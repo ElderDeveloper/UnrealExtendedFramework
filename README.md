@@ -15,7 +15,7 @@
 <p align="center">
   <img alt="Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal%20Engine-5.8-0E1128?style=for-the-badge&logo=unrealengine&logoColor=white">
   <img alt="C++ and Blueprint" src="https://img.shields.io/badge/API-C%2B%2B%20%2B%20Blueprint-00599C?style=for-the-badge&logo=cplusplus&logoColor=white">
-  <img alt="Eighteen plugins" src="https://img.shields.io/badge/Suite-18%20Plugins-00A6A6?style=for-the-badge">
+  <img alt="Nineteen plugins" src="https://img.shields.io/badge/Suite-19%20Plugins-00A6A6?style=for-the-badge">
   <img alt="Mixed licensing" src="https://img.shields.io/badge/License-MIT%20%2B%20Additional%20Terms-F2C94C?style=for-the-badge">
 </p>
 
@@ -32,7 +32,7 @@
 
 ---
 
-The **18 plugins** in this repository declare **69 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 17 plugins. Only Gameplay requires the core Framework.
+The **19 plugins** in this repository declare **71 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 18 plugins. Only Gameplay requires the core Framework.
 
 | I want to… | Start here |
 |:--|:--|
@@ -66,6 +66,7 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
+| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, compare builds and export filtered reports. [Status](ANALYTICS_PLAN.md) | `0.9.0` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
@@ -83,10 +84,11 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.12 or later in the 1.x series for Steam and EOS, 1.11 or later for Discord and 1.10 or later for Framework. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.12 or later in the 1.x series for Steam and EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
+| Analytics | Analytics Studio, Analytics Studio Settings |
 | Animation | Animation Studio, Animation Validation |
 | Atlassian | Backlot, Jira and Confluence commands, standalone tabs, bug reports and settings |
 | EOS | Open Dev Auth Tool, Sync PIE Logins from Dev Auth Tool, Show PIE Sign-In Plan |
@@ -112,7 +114,7 @@ flowchart TB
     SG["SQL Gameplay"]
     Game["Animation · GAS · Quest · Save"]
     Services["Discord · EOS · Firebase · Meta · PlayFab · Steam"]
-    Tools["Atlassian · Debug · Perf Sentinel"]
+    Tools["Analytics · Atlassian · Debug · Perf Sentinel"]
 
     F --> C
     F --> G
@@ -256,6 +258,12 @@ Save games for any genre, standalone on the foundation. Steam is optional:
 - **Autosave:** on a timer or on request, blockable by reason (cutscene, combat, menu).
 - **Steam saves:** turn on **Save to Steam**, and every slot is kept on Steam Cloud too, per Steam user, across machines and offline. Needs **Unreal Extended Steam**; see [Steam](UnrealExtendedSave/README.md#steam).
 - **Other cloud stores** (EOS, Firebase) through the platform layer, with a conflict policy and uploads that are tried again.
+
+### 📊 Extended Analytics
+
+Open **Extended Framework → Analytics → Analytics Studio → Report sample**. Select **Failure rate** to inspect the two failed attempts, then compare builds A and B. You can also [generate the interactive report offline](UnrealExtendedAnalytics/README.md#run-without-unreal) without starting Unreal.
+
+[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
 
 ### 🛠️ Extended Debug
 
@@ -411,6 +419,7 @@ PerfSentinel.AnalysisStatus
 
 | Plugin | Documented test environment | Setup |
 |:--|:--|:--|
+| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 host](UnrealExtendedAnalytics/Docs/Host.md). | Use Foundation 1.10.0 or later in the 1.x series and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
 | [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
 | [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [authoring tools](UnrealExtendedSQL/Tools/README.md) use Python 3.11+ with SQLite 3.37+. |
 | [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |
@@ -441,6 +450,7 @@ YourProject/
         ├── UnrealExtendedGAS/
         ├── UnrealExtendedQuest/
         ├── UnrealExtendedSave/
+        ├── UnrealExtendedAnalytics/
         ├── UnrealExtendedDebug/
         ├── UnrealExtendedSQL/
         ├── UnrealExtendedSQLGameplay/
@@ -449,6 +459,7 @@ YourProject/
         ├── UnrealExtendedSteam/
         ├── UnrealExtendedFirebase/
         ├── UnrealExtendedDiscord/
+        ├── UnrealExtendedMeta/
         ├── UnrealExtendedPerfSentinel/
         └── UnrealExtendedAtlassian/
 ```
@@ -500,6 +511,7 @@ These are the plugin dependencies in the `.uplugin` files. The middle column omi
 | UnrealExtendedSave | Foundation. Steam is needed only for Steam saves. | — |
 | UnrealExtendedSQL | Foundation | SQLiteCore |
 | UnrealExtendedSQLGameplay | Foundation, SQL | SQLiteCore |
+| UnrealExtendedAnalytics | Foundation | SQLiteCore (Editor targets only) |
 | UnrealExtendedDebug | Foundation | — |
 | UnrealExtendedPlayFab | Foundation | — |
 | UnrealExtendedEOS | Foundation | OnlineSubsystem, OnlineSubsystemUtils, OnlineSubsystemEOS, EOSShared, EOSVoiceChat, AudioCapture, EnhancedInput |
@@ -638,6 +650,7 @@ Find the following settings under **Project Settings → Extended Framework**.
 | File access | Extended Framework → Extended File Access | `UEFFileAccessSettings` |
 | Platform layer (provider order, several stores at once, catalog, Local provider, lobbies) | Extended Framework → Extended Platform | `UEFPlatformSettings` |
 | Analytics (consent, sinks, forwarded channels) | Extended Framework → Extended Analytics | `UEFAnalyticsSettings` |
+| Local recording, imports and mappings | Extended Framework → Analytics Studio | `UEAStudioSettings` |
 | Save games | Extended Framework → Extended Save | `UESaveSettings` |
 | Debug tools | Extended Framework → Extended Debug | `UEDbgSettings` |
 | Object pool | Extended Framework → Extended Object Pool | `UEFObjectPoolSettings` |
@@ -646,13 +659,15 @@ Configure only one provider at a time, verify its authentication flow in a devel
 
 ## 🧑‍💻 C++ Module Reference
 
-The 18 descriptors list 69 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
+The 19 descriptors list 71 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
 
 | Capability | Module name |
 |:--|:--|
 | Foundation: HTTP, JSON, results, async, settings, credentials, status, messages, analytics, platform layer, test helpers | `ExtendedFoundation` |
 | Foundation: `EF_LOG` logging | `UnrealExtendedFrameworkLog` |
 | Shared Level Editor menu | `ExtendedFoundationEditor` |
+| Gameplay analytics helpers and opt-in desktop recording | `ExtendedAnalytics` |
+| Analytics Studio, session playback, SQLite library and reports | `ExtendedAnalyticsEditor` |
 | Core runtime | `UnrealExtendedFramework` |
 | Core editor tools (UncookedOnly) | `UnrealExtendedFrameworkEditor` |
 | Desktop profile selection (RuntimeNoCommandlet) | `ExtendedDeviceProfileSelector` |
@@ -707,9 +722,11 @@ Keep `Editor` and `UncookedOnly` modules out of shipping targets. All SQL Gamepl
 
 ## 🧪 Testing and Validation
 
+[Analytics verification](UnrealExtendedAnalytics/Docs/Verification.md) covers the journal, import, SQLite index, reports and exports on Linux. The [Win64 trial](UnrealExtendedAnalytics/Docs/Host.md) prepares enabled and disabled projects and six tests for an Unreal host.
+
 [Meta verification](UnrealExtendedMeta/README.md#automation) separates offline checks, host automation and signed device tests. Keep the plugin disabled unless the consuming target is configured. The mobile and Quest SDKs have separate distribution terms.
 
-Run the automation groups for the plugins enabled in your project. HTTP clients can use `FEFScopedHttpMock` for offline tests. The experimental plugins also provide dedicated test projects.
+Run the automation groups for the plugins enabled in your project. HTTP clients can use `FEFScopedHttpMock` for offline tests. Some experimental plugins also provide dedicated test projects.
 
 ### From the editor
 
@@ -760,6 +777,7 @@ ExtendedFramework/
 ├── UnrealExtendedSave/            # Save games: slots, backups, migrations, saveables, cloud sync
 ├── UnrealExtendedSQL/             # SQLite catalogs, transactional worlds, networking and tools
 ├── UnrealExtendedSQLGameplay/     # Rules, optional gameplay features and database editor
+├── UnrealExtendedAnalytics/       # Local recording and the Analytics Studio dashboard
 ├── UnrealExtendedDebug/           # Cheats, debug menu, watches for development builds
 ├── UnrealExtendedPlayFab/         # PlayFab services + async Blueprint nodes
 ├── UnrealExtendedEOS/             # EOS services + Blueprint layer
@@ -771,6 +789,7 @@ ExtendedFramework/
 ├── UnrealExtendedAtlassian/       # Jira/Confluence Backlot workspace + capture (editor)
 ├── .github/workflows/             # SQL release workflow
 ├── ARCHITECTURE.md                # Layering, conventions, async and settings rules
+├── ANALYTICS_PLAN.md              # Analytics Studio milestones and verification
 ├── META_PLAN.md                   # Meta implementation status and release evidence
 ├── FIREBASE_PLAN.md               # Firebase implementation plan
 ├── LICENSE
@@ -797,6 +816,7 @@ The public API prefixes help identify ownership at a glance:
 | `EEOS` / `UEEOS` | Epic Online Services integration |
 | `ESteam` / `UESteam` | Steam integration |
 | `EFB` / `UEFB` | Firebase integration |
+| `EAStudio` / `UEAStudio` | Analytics Studio settings, subsystem and gameplay helpers |
 | `EMeta` / `UEMeta` | Meta mobile and Quest integration |
 | `EDiscord` / `UEDiscord` | Discord integration |
 | `PerfSentinel` | Performance tooling |

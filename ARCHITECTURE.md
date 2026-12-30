@@ -4,7 +4,7 @@ Use this guide when adding a module or changing a public API. See the [plugin ca
 
 ## Layers
 
-The 18 plugin descriptors declare 69 modules across runtime, editor and uncooked targets.
+The 19 plugin descriptors declare 71 modules across runtime, editor and uncooked targets.
 The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
 
 | Plugins | Require | Responsibility |
@@ -17,6 +17,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
 | SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
 | Discord, EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
+| Analytics | Foundation | Explicit gameplay instrumentation, an opt-in desktop journal and an indexed editor dashboard |
 | Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
 
 Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
@@ -77,6 +78,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | `EEOS` | EOS |
 | `ESteam` | Steam |
 | `EFB` | Firebase |
+| `EAStudio` | Analytics Studio |
 | `EMeta` | Meta |
 | `EDiscord` | Discord |
 | `ExtendedAtlassian` | Atlassian |
@@ -103,6 +105,7 @@ its original notice.
   Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Framework now requires Foundation 1.10 for the optional voice routing provider contract.
+  Analytics requires Foundation 1.10 or later in the 1.x series.
   Discord requires 1.11, which added companions and writes to several providers to the platform layer.
   Steam and EOS require 1.12 for the lobby calls their providers implement.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
@@ -245,6 +248,30 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   feature's writes in addition to the store and never takes its place.
 - A rule that every store needs, such as join codes, kicked players or matching versions, belongs in
   `UEFLobbySubsystem`. A provider only carries calls to its store and reports what the store tells it.
+
+### Analytics Studio
+
+[UnrealExtendedAnalytics](UnrealExtendedAnalytics/README.md) has two modules. `ExtendedAnalytics`
+provides project policy, a game-instance subsystem and C++ and Blueprint gameplay helpers.
+Each helper submits once to Foundation. Its other sinks, forwarded messages, debug history
+and vendor integrations remain independent. Assign one owner to each gameplay action.
+
+The [LocalAnalytics sink](UnrealExtendedAnalytics/Docs/Recording.md) requires project enablement,
+Foundation collection with granted consent and an explicit host grant per account and instance.
+It accepts only subsequent eligible deliveries, filters merged fields and enqueues owned rows
+for a bounded desktop writer. The host must end instrumentation before account changes.
+Stopping seals delivered rows. Revocation closes admission and requests cleanup of pending data.
+
+`ExtendedAnalyticsEditor` adds a dockable **Analytics Studio** tab and settings under **Analytics**.
+A worker reads external files into an in-memory [preview](UnrealExtendedAnalytics/Docs/EventFormat.md).
+Sealed windows and explicitly accepted copies back the [local library](UnrealExtendedAnalytics/Docs/Index.md).
+The editor alone depends on SQLiteCore. Each database operation runs on one worker thread.
+The index is disposable. Deletion records survive rebuilds. Refresh the library after runtime erasure.
+
+[Reports](UnrealExtendedAnalytics/Docs/Reporting.md) use the project, session and signed 64-bit
+sequence as event identity. Attempts and funnels stay inside a single capture window. Slate
+and the standalone HTML tool share the same reporting model. Explicit CSV and JSONL exports
+are separate copies. The plugin has no uploader or collection path for a future web service.
 
 ### Meta profiles
 
