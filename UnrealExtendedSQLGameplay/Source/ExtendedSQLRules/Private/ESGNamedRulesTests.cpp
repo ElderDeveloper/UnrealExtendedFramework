@@ -24,7 +24,23 @@ bool FESGNamedProject::RunTest(const FString&)
 	TestFalse(TEXT("wrong source"),InstallSQLRules(T.Db.ToSharedRef(),Doc.Replace(TEXT("test_source"),TEXT("test_source_2")),Problem));
 	TestFalse(TEXT("wrong version"),InstallSQLRules(T.Db.ToSharedRef(),Doc.Replace(TEXT("\"owner\":\"project\",\"version\":1"),TEXT("\"owner\":\"project\",\"version\":2")),Problem));
 	TestFalse(TEXT("mismatched budget"),InstallSQLRules(T.Db.ToSharedRef(),Doc.Replace(TEXT("1000"),TEXT("10")),Problem));
-	if (!TestTrue(TEXT("install"),InstallSQLRules(T.Db.ToSharedRef(),Doc,Problem))) { AddError(Problem); return false; }
+	// A large set of indexed session rules still executes ordinary plans.
+	TArray<FString> ExtraQueries;
+	for (int32 I=0; I<255; ++I)
+	{
+		const FString Id=FString::Printf(TEXT("rating_%d"),I);
+		const FString Spec=TEXT(R"({"id":")")+Id+TEXT(R"(","version":1,"mode":"read","runs_on":"server","cardinality":"scalar","columns":[{"id":"out_answer","alias":"answer","type":"int64"}],"budget":{"class":"interaction","max_steps":1000,"max_rows":1},)")+Pins+TEXT("}");
+		const auto Loaded=T.Db->LoadContract(TEXT("SELECT points AS answer FROM reputation WHERE player_id=:player AND guild_id=:guild"),Spec);
+		if (!TestTrue(TEXT("Load ")+Id+TEXT(" ")+Loaded.Message,Loaded.IsSuccess())) return false;
+		ExtraQueries.Add(TEXT(R"({"query":")")+Id+TEXT(R"(","type":"int64",)")+Fields+TEXT("}"));
+	}
+	const FString Large=Doc.LeftChop(2)+TEXT(",")+FString::Join(ExtraQueries,TEXT(","))+TEXT("]}");
+	TArray<FString> TooMany;
+	TooMany.Init(TEXT("{}"),1025);
+	const FString Oversize=TEXT(R"({"version":1,"rules":[)")+FString::Join(TooMany,TEXT(","))+TEXT("]}");
+	TestFalse(TEXT("oversized registry"),InstallSQLRules(T.Db.ToSharedRef(),Oversize,Problem));
+	TestTrue(TEXT("reports the entry limit"),Problem.Contains(TEXT("1024")));
+	if (!TestTrue(TEXT("install"),InstallSQLRules(T.Db.ToSharedRef(),Large,Problem))) { AddError(Problem); return false; }
 	TestFalse(TEXT("immutable during session"),InstallSQLRules(T.Db.ToSharedRef(),Doc,Problem));
 	FESGContext Switched;
 	Switched.Authority=T.Db;

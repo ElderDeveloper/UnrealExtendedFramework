@@ -132,6 +132,7 @@ bool FESGItemsAttachmentTransferSQL::RunTest(const FString& Parameters)
 		ON_SCOPE_EXIT { World->DestroyWorld(false); };
 		auto* Controller=World->SpawnActor<APlayerController>();
 		if (!TestNotNull(TEXT("Authenticated owner"),Controller)) return false;
+		Controller->SetAsLocalPlayerController();
 		auto* Component=NewObject<UESQLAttachmentComponent>(Controller);
 		Controller->AddInstanceComponent(Component);
 		Component->RegisterComponent();

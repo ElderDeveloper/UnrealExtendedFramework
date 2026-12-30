@@ -45,6 +45,43 @@ namespace ESQL
 			return sqlite3_exec(Db, Sql, nullptr, nullptr, nullptr) == SQLITE_OK;
 		}
 
+		// Ask SQLite to delimit statements, including complete trigger bodies.
+		// Report the statement's position without returning SQL, data or paths.
+		FESQLResult InitializeSchema(sqlite3* Db,const FString& Schema)
+		{
+			const FTCHARToUTF8 Text(*Schema);
+			const char* Cursor=Text.Get();
+			const char* End=Cursor+Text.Length();
+			int32 Index=0,Line=1;
+			int Code=sqlite3_exec(Db,"BEGIN",nullptr,nullptr,nullptr);
+			while (Code==SQLITE_OK && Cursor<End)
+			{
+				while (Cursor<End && (*Cursor==' ' || *Cursor=='\t' || *Cursor=='\n' || *Cursor=='\r'))
+					if (*Cursor++=='\n') ++Line;
+				if (Cursor==End) break;
+				const char* Tail=nullptr;
+				sqlite3_stmt* Statement=nullptr;
+				Code=sqlite3_prepare_v2(Db,Cursor,static_cast<int>(End-Cursor),&Statement,&Tail);
+				if (Code!=SQLITE_OK) { ++Index; break; }
+				if (Statement)
+				{
+					++Index;
+					do { Code=sqlite3_step(Statement); } while (Code==SQLITE_ROW);
+					const int Final=sqlite3_finalize(Statement);
+					if (Code!=SQLITE_DONE) break;
+					Code=Final;
+					if (Code!=SQLITE_OK) break;
+				}
+				if (!Tail || Tail<=Cursor) { Code=SQLITE_ERROR; break; }
+				while (Cursor<Tail) if (*Cursor++=='\n') ++Line;
+			}
+			if (Code==SQLITE_OK) Code=sqlite3_exec(Db,"COMMIT",nullptr,nullptr,nullptr);
+			if (Code==SQLITE_OK) return FESQLResult();
+			Exec(Db,"ROLLBACK");
+			return FESQLResult::Error(EESQLStatus::SchemaMismatch,FString::Printf(
+				TEXT("Initial schema failed at statement %d (starting line %d)."),Index,Line),Code);
+		}
+
 		bool CheckValue(sqlite3* Db, const char* Sql, const char* Expected)
 		{
 			sqlite3_stmt* Statement = nullptr;
@@ -479,12 +516,8 @@ namespace ESQL
 			return Failure(sqlite3_errcode(Db), TEXT("Connection settings did not take effect."));
 		if (bCreate && !bDisk && !Profile.InitialSchema.IsEmpty())
 		{
-			if (!Exec(Db, "BEGIN") || !Exec(Db, TCHAR_TO_UTF8(*Profile.InitialSchema)) || !Exec(Db, "COMMIT"))
-			{
-				const int Code = sqlite3_errcode(Db);
-				Exec(Db, "ROLLBACK");
-				return FESQLResult::Error(EESQLStatus::SchemaMismatch, TEXT("Initial schema failed."), Code);
-			}
+			Result=InitializeSchema(Db,Profile.InitialSchema);
+			if (!Result.IsSuccess()) return Result;
 		}
 		if (Profile.Role != EESQLRole::Authority &&
 			(!Exec(Db, "PRAGMA query_only=ON") || !CheckValue(Db, "PRAGMA query_only", "1")))

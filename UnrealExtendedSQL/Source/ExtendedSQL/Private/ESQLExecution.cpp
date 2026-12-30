@@ -328,7 +328,8 @@ static bool BindValue(sqlite3_stmt* Prepared, int Index, const FESQLValue& Value
 			return Reject(EESQLStatus::TooLarge, TEXT("Text exceeds the value limit."));
 		if (FCString::Strlen(*Value.TextValue) != Value.TextValue.Len())
 			return Reject(EESQLStatus::InvalidArgument, TEXT("Use a blob for embedded zeros."));
-		const FTCHARToUTF8 Utf8(*Value.TextValue);
+		// The length check above already found the terminator.
+		const FTCHARToUTF8 Utf8(*Value.TextValue, Value.TextValue.Len() + 1);
 		if (Utf8.Length() > Limits.MaxValueBytes)
 			return Reject(EESQLStatus::TooLarge, TEXT("Text exceeds the value limit."));
 		Code = sqlite3_bind_text(Prepared, Index, Utf8.Get(), Utf8.Length(), SQLITE_TRANSIENT);
@@ -419,8 +420,21 @@ FESQLResult ExtractRow(sqlite3_stmt* Prepared, int32 MaxValueBytes, int64& Remai
 		{
 			const char* Bytes = reinterpret_cast<const char*>(sqlite3_column_text(Prepared, Index));
 			if (!Bytes) return SqlError(SQLITE_NOMEM);
+			// Nonzero ASCII is already canonical UTF-8. Identifiers, JSON and
+			// empty cells need neither a temporary decode nor a second encoding.
+			int32 Plain = 0;
+			while (Plain < Size && Bytes[Plain] != 0 && uint8(Bytes[Plain]) < 128) ++Plain;
+			if (Plain == Size)
+			{
+				auto& Cell = Row.AddDefaulted_GetRef();
+				Cell.Type = EESQLType::Text;
+				if (Size) Cell.TextValue = FString::ConstructFromPtrSize(Bytes, Size);
+				break;
+			}
+			// Validate all other input by exact round trip, including malformed
+			// encodings and zero bytes anywhere in the original SQLite value.
 			const FUTF8ToTCHAR Decoded(Bytes, Size);
-			FString Text(Decoded.Length(), Decoded.Get());
+			FString Text = FString::ConstructFromPtrSize(Decoded.Get(), Decoded.Length());
 			const FTCHARToUTF8 Encoded(*Text);
 			if (Encoded.Length() != Size || FMemory::Memcmp(Encoded.Get(), Bytes, Size) != 0)
 				return FESQLResult::Error(EESQLStatus::SchemaMismatch, TEXT("Text cannot round-trip through FString."));
@@ -519,9 +533,16 @@ FESQLResult RunStatement(sqlite3* Db, const FESQLStatement& Statement, const FES
 		|| (Statement.bAtLeast && Statement.ExpectedChanges < 0)
 		|| (!Guard.IsWrite() && Statement.ExpectedChanges != -1))
 		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid SQL text or affected-row check."));
-	const FTCHARToUTF8 Sql(*Statement.Sql);
-	if (Sql.Length() > Limits.MaxSqlBytes)
-		return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("Statement exceeds its SQL length limit."));
+	// The statement pool compares exact TCHAR text. A cache hit doesn't need
+	// SQL bytes unless the current limit could be exceeded (UTF-8 uses at most
+	// four bytes per input code unit). Still reject oversized SQL before lookup.
+	TOptional<FTCHARToUTF8> Sql;
+	if (Statement.Sql.Len() > Limits.MaxSqlBytes / 4)
+	{
+		Sql.Emplace(*Statement.Sql, Statement.Sql.Len() + 1);
+		if (Sql->Length() > Limits.MaxSqlBytes)
+			return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("Statement exceeds its SQL length limit."));
+	}
 
 	// The policy must remain active through sqlite3_step, which can transparently reprepare.
 	// Installing a new authorizer expires SQLite's prepared programs. Keep one per
@@ -565,7 +586,11 @@ FESQLResult RunStatement(sqlite3* Db, const FESQLStatement& Statement, const FES
 	};
 
 	const char* Tail = nullptr;
-	if (!bHit) Code = sqlite3_prepare_v3(Db, Sql.Get(), Sql.Length(), Pool ? SQLITE_PREPARE_PERSISTENT : 0, &Prepared, &Tail);
+	if (!bHit)
+	{
+		if (!Sql.IsSet()) Sql.Emplace(*Statement.Sql, Statement.Sql.Len() + 1);
+		Code = sqlite3_prepare_v3(Db, Sql->Get(), Sql->Length(), Pool ? SQLITE_PREPARE_PERSISTENT : 0, &Prepared, &Tail);
+	}
 	if (Guard.Stopped(false)) return Guard.Failure();
 	if (Code != SQLITE_OK) return SqlError(Code);
 	if (!Prepared) return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Supply one SQL statement."));

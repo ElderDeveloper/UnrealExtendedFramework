@@ -13,6 +13,24 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLSessionTest, "UnrealExtendedSQL.Session.Pr
 
 bool FESQLSessionTest::RunTest(const FString& Parameters)
 {
+	{
+		FESQLProfile Broken;
+		Broken.Id=TEXT("schema_diagnostic");
+		Broken.InitialSchema=TEXT("CREATE TABLE t(x UNIQUE);\nCREATE TRIGGER copy_value AFTER INSERT ON t BEGIN\n"
+			" SELECT 'one;two'; SELECT 1; END;\nINSERT INTO t VALUES('private_value');\nINSERT INTO t VALUES('private_value');");
+		TSharedPtr<FESQLSession> Candidate;
+		const auto Conflict=FESQLSession::Open(Broken,Candidate);
+		TestTrue(TEXT("Runtime schema failure locates the outer statement"),Conflict.Status==EESQLStatus::SchemaMismatch
+			&& Conflict.Message.Contains(TEXT("statement 4 (starting line 5)")));
+		TestFalse(TEXT("No seed values in diagnostics"),Conflict.Message.Contains(TEXT("private_value")));
+		Broken.InitialSchema=TEXT("CREATE TABLE retry(x);\n  BROKEN private_name;");
+		const auto Parse=FESQLSession::Open(Broken,Candidate);
+		TestTrue(TEXT("Syntax failure locates the next statement"),Parse.Status==EESQLStatus::SchemaMismatch
+			&& Parse.Message.Contains(TEXT("statement 2 (starting line 2)")) && !Parse.Message.Contains(TEXT("private_name")));
+		Broken.InitialSchema=TEXT("CREATE TABLE retry(x); -- trailing comment");
+		TestTrue(TEXT("A fresh session can retry"),FESQLSession::Open(Broken,Candidate).IsSuccess());
+		if (Candidate) Candidate->Close();
+	}
 	FESQLProfile Profile;
 	const FString Input = TEXT(R"({"format":1,"id":"example","databases":{"world":{"storage":"memory"}},"budgets":{"queue_depth":2,"max_rows":3}})");
 	const auto Parse = [&Profile](const FString& Text) { return FESQLProfile::FromJson(Text, TEXT("world"), Profile); };

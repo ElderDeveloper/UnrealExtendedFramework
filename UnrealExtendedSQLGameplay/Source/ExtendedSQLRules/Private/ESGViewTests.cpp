@@ -464,12 +464,22 @@ bool FESGTicketTest::RunTest(const FString&)
 		return Intent.Verb == TEXT("fill") ? Large : FString(TEXT(R"({"do":"rule_change","key":"gold","amount":-1})"));
 	});
 
-	// The mark of the restore comes a moment after the binding. A ticket that is pinned before would be carried out in
-	// another restore of this save.
+	// Exercise the host's immediate binding. A bare controller in a test
+	// world has no local player, so newer engines otherwise wait for the
+	// timeline as they would for a remote client.
+	CastChecked<APlayerController>(Channel.GetOwner())->SetAsLocalPlayerController();
 	FESGIntent Pay = Decide(TEXT("pay"),Start);
-	bool bPinned = true;
-	Channel.OnNativeBinding.AddLambda([&](bool bBound) { FESGIntent Early = Pay; if (bBound) bPinned = Channel.PinGameplayIntent(Early); });
-	if (!TestTrue(TEXT("bind"),Channel.BindGameplayPlayer(W.Profile.Id,TEXT("camp"),TEXT("ada")))) return false;
+	bool bSawBinding = false, bPinned = false;
+	const auto Listener = Channel.OnNativeBinding.AddLambda([&](bool bBound)
+	{
+		if (!bBound) return;
+		bSawBinding = true;
+		FESGIntent Early = Pay;
+		bPinned = Channel.PinGameplayIntent(Early);
+	});
+	const bool bBound = Channel.BindGameplayPlayer(W.Profile.Id,TEXT("camp"),TEXT("ada"));
+	Channel.OnNativeBinding.Remove(Listener);
+	if (!TestTrue(TEXT("bind"),bBound) || !TestTrue(TEXT("Local binding arrives before the timeline"),bSawBinding)) return false;
 	TestFalse(TEXT("No ticket without the mark"),bPinned);
 	W.Settle();
 	TestTrue(TEXT("A moment later it is complete"),Channel.PinGameplayIntent(Pay) && Pay.Timeline.IsValid());

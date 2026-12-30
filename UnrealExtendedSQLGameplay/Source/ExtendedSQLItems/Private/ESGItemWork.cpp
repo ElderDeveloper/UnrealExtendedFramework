@@ -408,6 +408,14 @@ bool PrepareRecipe(FESGContext& C, const FJsonObject& A)
 	if (!bExplain) { if (!Prepare(C,A,Plan,nullptr)) return false; }
 	else if (!C.Attempt([&] { return Prepare(C,A,Plan,&Shortage); },Refusal)) return Blocked(Refusal);
 	else if (Shortage.Num()) return Blocked(TEXT("missing"));
+	// Include the opt-in in the quote. The name comes from the accepted job,
+	// never from an override of the product or its authored provenance.
+	if (Bool(A,TEXT("trace_output")))
+	{
+		const auto* Product = Obj(*Plan,TEXT("output"));
+		if (!Product || Product->HasField(TEXT("provenance"))) return C.Fail(TEXT("invalid_output"));
+		Plan->SetBoolField(TEXT("trace_output"),true);
+	}
 	const FString Canonical = Json(*Plan);
 	const FTCHARToUTF8 Utf8(*Canonical);
 	Plan->SetStringField(TEXT("quote"),LexToString(FBlake3::HashBuffer(Utf8.Get(),Utf8.Length())));
@@ -479,9 +487,14 @@ bool StartJob(FESGContext& C, const FJsonObject& Input)
 		if (!PrepareRecipe(C,Input)) return false;
 		if (Str(*C.Output,TEXT("quote")) != Str(Input,TEXT("quote"))) return C.Fail(TEXT("stale_quote"));
 		Job = C.Output;
+		if (Bool(*Job,TEXT("trace_output")))
+		{
+			Ensure(*Job,TEXT("output")).SetStringField(TEXT("provenance"),Key);
+			Job->RemoveField(TEXT("trace_output"));
+		}
 		C.Output = MakeShared<FJsonObject>();
 	}
-	else if (Input.HasField(TEXT("byproducts")) || Input.HasField(TEXT("quote")) || Input.HasField(TEXT("batch"))) return C.Fail(TEXT("invalid_job"));
+	else if (Bool(Input,TEXT("trace_output")) || Input.HasField(TEXT("byproducts")) || Input.HasField(TEXT("quote")) || Input.HasField(TEXT("batch"))) return C.Fail(TEXT("invalid_job"));
 	FStore S(C);
 	const FString Lane = bRecipe ? Str(*Job,TEXT("lane")) : Str(Input,TEXT("lane")), Line = Str(Input,TEXT("line"));
 	const int64 Units = Int(Input,TEXT("units"),1), Duration = bRecipe ? Int(*Job,TEXT("duration")) : Int(Input,TEXT("duration"));

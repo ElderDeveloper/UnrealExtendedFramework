@@ -960,6 +960,7 @@ FESGStep FESGItemJobQuoteArgs::Step() const
 	if (!Variant.IsEmpty()) ESG::Typed::Set(*O, TEXT("variant"), Variant);
 	if (SetBatch) ESG::Typed::Set(*O, TEXT("batch"), Batch);
 	if (SetUnits) ESG::Typed::Set(*O, TEXT("units"), Units);
+	if (SetTraceOutput) ESG::Typed::Set(*O, TEXT("trace_output"), TraceOutput);
 	if (!From.IsEmpty()) ESG::Typed::Set(*O, TEXT("from"), From);
 	if (!Roots.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("roots"), Roots);
 	if (Roles.Num()) ESG::Typed::Set(*O, TEXT("roles"), Roles);
@@ -1010,6 +1011,7 @@ FESGStep FESGItemJobStartArgs::Step() const
 	if (!Variant.IsEmpty()) ESG::Typed::Set(*O, TEXT("variant"), Variant);
 	if (SetBatch) ESG::Typed::Set(*O, TEXT("batch"), Batch);
 	if (SetUnits) ESG::Typed::Set(*O, TEXT("units"), Units);
+	if (SetTraceOutput) ESG::Typed::Set(*O, TEXT("trace_output"), TraceOutput);
 	if (!From.IsEmpty()) ESG::Typed::Set(*O, TEXT("from"), From);
 	if (!Roots.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("roots"), Roots);
 	if (Roles.Num()) ESG::Typed::Set(*O, TEXT("roles"), Roles);

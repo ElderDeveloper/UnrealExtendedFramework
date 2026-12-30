@@ -197,6 +197,7 @@ bool FESGItemControllerButtons::RunTest(const FString&)
 	World->InitializeActorsForPlay(FURL());
 	auto* Player=World->SpawnActor<APlayerController>();
 	if (!TestNotNull(TEXT("Controller"),Player)) return false;
+	Player->SetAsLocalPlayerController();
 	auto* Channel=NewObject<UESGIntentComponent>(Player);
 	Channel->RegisterComponent();
 	auto* Buttons=NewObject<UESGItemRequests>(Player);

@@ -235,7 +235,14 @@ bool ESG::InstallSQLRules(TSharedRef<FESQLSession> Session, const FString& Regis
 		!Decode(Registry,Root) || Int(*Root,TEXT("version"))!=1) return false;
 	Named::FIndex Index;
 	const auto& Rules = Arr(*Root,TEXT("rules"));
-	if (Rules.IsEmpty() || Rules.Num()>256) return false;
+	// This is the session registry, not a plan. The document size and
+	// each rule's parameter, choice and execution limits still apply.
+	constexpr int32 MaxRules = 1024;
+	if (Rules.IsEmpty() || Rules.Num()>MaxRules)
+	{
+		Error = FString::Printf(TEXT("Gameplay SQL registry has %d entries. Expected 1 to %d."),Rules.Num(),MaxRules);
+		return false;
+	}
 	for (int32 I=0; I<Rules.Num(); ++I)
 	{
 		if (Rules[I]->Type!=EJson::Object || !Named::Validate(Session.Get(),*Rules[I]->AsObject(),Index))

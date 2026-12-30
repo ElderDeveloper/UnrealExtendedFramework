@@ -14,6 +14,7 @@ from esql_source import (COMMON_FUNCTIONS, build, cell, decode, digest, encoded,
                          name, parse, read_tree, require, statements)
 
 DESCRIPTOR = "gameplay_rules.json"
+MAX_RULES = 1024
 COMMON = {"owner", "version", "label", "scope", "budget", "callers", "bind", "pick", "types", "fixture"}
 RESERVED = {"ask", "do", "version", "when", "at_least", "at_most", "is", "field", "times", "plus"}
 TYPES = {"INTEGER": "int64", "INT": "int64", "TEXT": "text"}
@@ -231,7 +232,7 @@ def compile_rules(source, *, generate=False, replace=False):
     fields(config, {"version", "rules"}, DESCRIPTOR)
     require(type(config.get("version")) is int and config["version"] == 1, f"{DESCRIPTOR}.version expected 1")
     entries = config.get("rules")
-    require(type(entries) is list and 1 <= len(entries) <= 256, f"{DESCRIPTOR}.rules expected 1..256 entries")
+    require(type(entries) is list and 1 <= len(entries) <= MAX_RULES, f"{DESCRIPTOR}.rules expected 1..{MAX_RULES} entries")
     available = gameplay.manifests()
     enabled = {n for n, f in available.items() if f["runtime"]}
     native = {op for n in enabled for op in available[n]["operations"]}

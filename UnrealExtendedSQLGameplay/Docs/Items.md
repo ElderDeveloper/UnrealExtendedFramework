@@ -369,6 +369,8 @@ A recipe says what is taken and what comes out. It names only items that are def
 
 `item_job_quote` calculates everything for the player: products, quality, time, fee and the exact copies. With `explain` it names what is missing. Send the same arguments and the returned `quote` with `item_job_start`. If anything changed in between, the answer is `stale_quote`.
 
+For products that must retain their origin, set `trace_output` to `true` on both the quote and the start. The primary product carries the accepted job ID as its `provenance` through collection and transfers. All units of that job share the ID. Use a fresh job ID per copy for individual tracking. Ordinary products and byproducts keep their usual stacking rules. This option requires a recipe with a primary product and no authored provenance.
+
 ```json
 {"do":[
   {"do":"item_container_add","container":"furnace","owner":"alice","slots":2},

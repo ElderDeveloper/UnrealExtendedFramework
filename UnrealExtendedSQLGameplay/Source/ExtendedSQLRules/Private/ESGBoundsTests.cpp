@@ -31,6 +31,43 @@ bool FESGBoundsTest::RunTest(const FString&)
 		break;
 	}
 	TestTrue(TEXT("exercised byte limit"),Stopped);
+
+	// Hold the plan and its one-digit revision size constant. Only the client's
+	// note changes the number of bytes in the receipt and the traced bindings.
+	FESGRequest Note;
+	Note.Scope=TEXT("notes");
+	Note.Issuer=TEXT("ada");
+	Note.bTrace=true;
+	Note.Resolve=[](const FJsonObject&, const FJsonObject&) { return Parse(TEXT(R"({"do":"rule_read","key":"stars"})")); };
+	auto SendNote=[&](const TCHAR* Key,const FString& Text)
+	{
+		FJsonObject Input;
+		Input.SetStringField(TEXT("note"),Text);
+		Note.Request=Key;
+		Note.Input=Json(Input);
+		return Fixture.Run(Note);
+	};
+	const auto Empty=SendNote(TEXT("a"),FString());
+	if (!TestTrue(TEXT("baseline receipt ") + Empty.Reason,Empty.bAccepted)) return false;
+	// The snapshot reserves 29 bytes beyond the canonical input and outcome.
+	FESQLStatement Size;
+	Size.Sql=TEXT("SELECT 29+length(CAST(input AS BLOB))+length(CAST(outcome AS BLOB)) FROM rule_receipt WHERE scope='notes'");
+	auto Measured=MakeShared<FESQLResult>();
+	Fixture.Db->Read(MoveTemp(Size),[Measured](FESQLResult Reply){ *Measured=MoveTemp(Reply); });
+	Fixture.Drain();
+	if (!TestTrue(TEXT("measured receipt"),Measured->Rows.Num()==1)) return false;
+	const int32 Room=int32(Fixture.Profile.Limits.MaxResultBytes-Measured->Rows[0][0].IntegerValue);
+	const FString Unicode=TEXT("\u00E9\u20AC\U0001F680");
+	const int32 Encoded=FTCHARToUTF8(*Unicode).Length();
+	if (!TestTrue(TEXT("two, three and four byte UTF-8 characters"),Encoded==9 && Room>Encoded)) return false;
+	const FString Filled=FString::ChrN(Room-Encoded,TEXT('x'))+Unicode;
+	const auto Full=SendNote(TEXT("b"),Filled);
+	TestTrue(TEXT("UTF-8 receipt exactly at the readback limit ") + Full.Reason,Full.bAccepted);
+	TestEqual(TEXT("trace counts encoded bytes"),Full.Cost.BoundBytes-Empty.Cost.BoundBytes,int64(Room));
+	const auto Beyond=SendNote(TEXT("c"),Filled+TEXT("x"));
+	TestTrue(TEXT("one extra byte cannot commit"),!Beyond.bTerminal && Beyond.Reason==TEXT("receipt_too_large"));
+	TestTrue(TEXT("exact-limit receipt can replay"),SendNote(TEXT("b"),Filled).bReplay);
+
 	TestTrue(TEXT("strings don't count as nesting"), SafeDepth(TEXT(R"({"text":"[[{{}}]"})")));
 	TestFalse(TEXT("bound parser depth"),SafeDepth(FString::ChrN(65,'[')+FString::ChrN(65,']')));
 	auto State=MakeShared<FJsonObject>();

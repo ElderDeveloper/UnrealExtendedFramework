@@ -65,6 +65,61 @@ bool FESQLExecutionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("VM steps reported"), Values.Steps > 0);
 	TestTrue(TEXT("Embedded zeros in SQL text fail round-trip validation"),
 		Read(Db, Sql(TEXT("SELECT CAST(x'610062' AS TEXT)")), Limits, Cancelled).Status == EESQLStatus::SchemaMismatch);
+	TestTrue(TEXT("Malformed UTF-8 after ASCII is refused"),
+		Read(Db, Sql(TEXT("SELECT CAST(x'617fc0af' AS TEXT)")), Limits, Cancelled).Status == EESQLStatus::SchemaMismatch);
+	{
+		FStatementPool Pool;
+		Pool.Capacity = 4;
+		Pool.Reset();
+		ON_SCOPE_EXIT { Pool.Reset(); };
+		FESQLStatement Echo = Sql(TEXT("SELECT :s AS value; -- \u03a9"));
+		auto ReadEcho = [&](const FString& Input, const FESQLLimits& Cap)
+		{
+			Echo.Parameters.Add(TEXT("s"), FESQLValue::Text(Input));
+			return Read(Db, Echo, Cap, Cancelled, &Pool);
+		};
+		auto RoundTrips = [&](const FString& Input, const FESQLLimits& Cap)
+		{
+			const FESQLResult Result = ReadEcho(Input, Cap);
+			return Result.IsSuccess() && Result.Rows.Num() == 1 && Result.Rows[0].Num() == 1
+				&& Result.Rows[0][0].Type == EESQLType::Text
+				&& Result.Rows[0][0].TextValue.Equals(Input, ESearchCase::CaseSensitive);
+		};
+		const FString Plain = FString::ChrN(4096, TEXT('x')) + TEXT("X\x01\x7f\r\n");
+		const FString Mixed = TEXT("\u00e9\u20ac\U0001f680");
+		TestTrue(TEXT("Long ASCII and control characters survive"), RoundTrips(Plain, Limits));
+		TestTrue(TEXT("Empty string stays text on reuse"), RoundTrips(TEXT(""), Limits));
+		FESQLLimits Exact = Limits;
+		Exact.MaxSqlBytes = Echo.Sql.Len() + 1; // The trailing omega is two bytes in UTF-8.
+		Exact.MaxValueBytes = Exact.MaxResultBytes = 9;
+		TestTrue(TEXT("Two, three and four byte characters fit exactly on reuse"), RoundTrips(Mixed, Exact));
+		TestTrue(TEXT("Repeated reads hit the prepared statement"), Pool.Hits.Load() == 2);
+		--Exact.MaxSqlBytes;
+		TestTrue(TEXT("Even cached SQL must fit the current byte limit"),
+			ReadEcho(Mixed, Exact).Status == EESQLStatus::TooLarge);
+		++Exact.MaxSqlBytes;
+		--Exact.MaxValueBytes;
+		TestTrue(TEXT("A cached binding must fit the current byte limit"),
+			ReadEcho(Mixed, Exact).Status == EESQLStatus::TooLarge);
+		FString Broken = TEXT("abc");
+		Broken.GetCharArray()[1] = 0;
+		TestTrue(TEXT("An embedded zero in bound text is refused"),
+			ReadEcho(Broken, Limits).Status == EESQLStatus::InvalidArgument);
+
+		TArray<FESQLCommand> Previews;
+		for (const FString* Input : { &Plain, &Mixed })
+		{
+			auto& Preview = Previews.AddDefaulted_GetRef();
+			Preview.bPreview = true;
+			auto& Update = Preview.Statements.Add_GetRef(Sql(TEXT("UPDATE account SET amount=0 WHERE id=1 AND amount=10 AND length(:s)=:n"), 1));
+			Update.Parameters.Add(TEXT("s"), FESQLValue::Text(*Input));
+			Update.Parameters.Add(TEXT("n"), FESQLValue::Integer(Input == &Plain ? Plain.Len() : 3));
+		}
+		const int64 Before = Pool.Hits.Load();
+		const auto Results = WriteGroup(Db, Previews, Limits, false, nullptr, nullptr, false, {}, nullptr, &Pool);
+		TestTrue(TEXT("Reused writes bind fresh text and roll back each preview"),
+			Results.Num() == 2 && Results[0].IsSuccess() && Results[1].IsSuccess() && Pool.Hits.Load() == Before + 1);
+	}
 	Typed.Parameters.Remove(TEXT("n"));
 	TestTrue(TEXT("Missing binding"), Read(Db, Typed, Limits, Cancelled).Status == EESQLStatus::InvalidArgument);
 	for (const TCHAR* Rejected : {

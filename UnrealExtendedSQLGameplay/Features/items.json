@@ -2852,6 +2852,11 @@
           "type": "count"
         },
         {
+          "name": "trace_output",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "from",
           "optional": true,
           "type": "id"
@@ -2974,6 +2979,11 @@
           "name": "units",
           "optional": true,
           "type": "count"
+        },
+        {
+          "name": "trace_output",
+          "optional": true,
+          "type": "bool"
         },
         {
           "name": "from",

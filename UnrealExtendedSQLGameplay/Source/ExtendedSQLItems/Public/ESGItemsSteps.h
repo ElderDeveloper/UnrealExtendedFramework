@@ -1207,6 +1207,8 @@ struct EXTENDEDSQLITEMS_API FESGItemJobQuoteArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetBatch")) int64 Batch = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetUnits = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetUnits")) int64 Units = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTraceOutput = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTraceOutput")) bool TraceOutput = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString From;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Roots;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Roles;
@@ -1277,6 +1279,8 @@ struct EXTENDEDSQLITEMS_API FESGItemJobStartArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetBatch")) int64 Batch = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetUnits = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetUnits")) int64 Units = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTraceOutput = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTraceOutput")) bool TraceOutput = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString From;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Roots;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Roles;

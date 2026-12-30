@@ -62,6 +62,11 @@ bool FESQLAttachmentTest::RunTest(const FString&)
 	};
 
 	const FString Key = TEXT("portrait_1");
+	// A standalone controller without a net driver or ULocalPlayer is already
+	// local on older engines. Newer engines need the designation from GameMode.
+	if (!Controller->IsLocalController())
+		TestFalse(TEXT("A remote owner cannot start a download"), Component->DownloadAttachment(Key) != 0);
+	Controller->SetAsLocalPlayerController();
 	TArray<uint8> Payload;
 	for (int32 Index = 0; Index < 2 * 8192 + 31; ++Index) Payload.Add(uint8(Index * 13));
 	TestEqual(TEXT("Require key"), Component->DownloadAttachment(TEXT("")), int64(0));

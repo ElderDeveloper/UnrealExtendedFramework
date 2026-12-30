@@ -70,6 +70,7 @@ bool FESQLGuestCheckpointTest::RunTest(const FString&)
 	ON_SCOPE_EXIT { World->DestroyWorld(false); };
 	auto* Controller = World->SpawnActor<APlayerController>();
 	if (!Controller) return false;
+	Controller->SetAsLocalPlayerController();
 	auto* Component = NewObject<UESQLAttachmentComponent>(Controller);
 	Controller->AddInstanceComponent(Component);
 	Component->RegisterComponent();

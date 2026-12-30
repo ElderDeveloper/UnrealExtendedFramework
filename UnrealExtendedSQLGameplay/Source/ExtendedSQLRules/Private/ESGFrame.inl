@@ -111,9 +111,11 @@ bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
 bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 {
 	const auto Projection = PoolProjection;
+	static const FString ChangedEvent(TEXT("attribute_changed"));
 	if (!Projection.Select || !Projection.Prepare || R.Resolve || R.bPreview || (Lane->Tip && !Opening::IsReady(*Lane->Tip->Root)) ||
 		!R.Input.Contains(TEXT("attribute_settle"),ESearchCase::CaseSensitive) ||
-		OwnerOf(TEXT("attribute_settle")) != TEXT("attributes") || !SafeDepth(R.Input)) return false;
+		OwnerOf(TEXT("attribute_settle")) != TEXT("attributes") || FESGContext::EventOwner(ChangedEvent) != TEXT("attributes") ||
+		!SafeDepth(R.Input)) return false;
 	// Work that follows a new amount belongs to the evaluator. Ask who cares about these owners before going around it.
 	TArray<bool (*)(const FJsonObject&, const FString&)> Cares;
 	for (const auto& Entry : FollowUps())
@@ -191,7 +193,11 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		if (Trimmed < 0 || Seq < Trimmed || Seq > 9007199254740991LL-Count || Seq-Trimmed > 512 ||
 			Seq-Trimmed!=Head[7].IntegerValue ||
 			(Seq>Trimmed && (Head[8].IntegerValue!=Trimmed+1 || Head[9].IntegerValue!=Seq))) return;
+		// The game thread checked the sole event owner. The SQL snapshot excludes
+		// counted events. No handler or live provider registry is needed here.
+		FWorkerDispatch Dispatch;
 		FESGContext C;
+		C.Worker=&Dispatch;
 		C.Scope=Request.Scope;
 		C.Issuer=Request.Issuer;
 		C.Now=Request.Now;
@@ -221,7 +227,7 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 			Event->SetNumberField(TEXT("after"),AfterUnits);
 			Event->SetNumberField(TEXT("seq"),NextSeq);
 			if (!C.Events.IsEmpty()) Events.AppendChar(TEXT(','));
-			C.EmitOwned(TEXT("attribute_changed"),MoveTemp(Event));
+			C.EmitOwned(ChangedEvent,MoveTemp(Event));
 			Events += Prefix;
 			AppendInteger(Events,AfterUnits);
 			Events += StampField;
@@ -236,7 +242,8 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 			Events += Source;
 			Events += TEXT("\"}");
 		};
-		if (!Projection.Prepare(Request.Input,Data,C,Write,OwnerWrite,Plan,Emit) || C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
+		if (!Projection.Prepare(Request.Input,Data,C,Write,OwnerWrite,Plan,Emit) || Dispatch.bUnsupported ||
+			C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
 		Events.AppendChar(TEXT(']'));
 		auto& Result=Draft->Settlement;
 		Result.bAccepted=true;
@@ -248,8 +255,7 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		Rules->SetNumberField(TEXT("seq"),Seq+Count);
 		Rules->SetNumberField(TEXT("trimmed"),Through);
 		const FString Header=Json(*Rules);
-		if (FTCHARToUTF8(*Events).Length()>Limits.MaxValueBytes ||
-			FTCHARToUTF8(*Header).Length()>Limits.MaxValueBytes) return;
+		if (Utf8Bytes(Events)>Limits.MaxValueBytes || Utf8Bytes(Header)>Limits.MaxValueBytes) return;
 		Self->Canonical=LexToString(Request.ExpectedRevision)+TEXT("/")+Plan;
 		auto& Batch=Draft->Batch;
 		Batch.DebugName=TEXT("gameplay_frame");

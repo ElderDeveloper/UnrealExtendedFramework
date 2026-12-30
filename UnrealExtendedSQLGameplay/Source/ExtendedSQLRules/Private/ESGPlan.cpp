@@ -556,6 +556,12 @@ namespace ESG
 		/** Part of a save or a close. What does not fit now has no later chance. */
 		bool bLastChance = false;
 		~FOperation() { if (Lane) --Lane->Busy; }
+		// Match FTCHARToUTF8(*Text).Length(), including its first-NUL boundary,
+		// without allocating a converted buffer before the SQL bind.
+		static int32 Utf8Bytes(const FString& Text)
+		{
+			return FPlatformString::ConvertedLength<UTF8CHAR>(*Text,FCString::Strlen(*Text));
+		}
 		void Measure(const FESQLCommand& Batch)
 		{
 			Cost.Statements += Batch.Statements.Num();
@@ -565,7 +571,7 @@ namespace ESG
 					const auto& Value=Pair.Value;
 					switch (Value.Type)
 					{
-					case EESQLType::Text: Cost.BoundBytes+=FTCHARToUTF8(*Value.TextValue).Length(); break;
+					case EESQLType::Text: Cost.BoundBytes+=Utf8Bytes(Value.TextValue); break;
 					case EESQLType::Blob: Cost.BoundBytes+=Value.BlobValue.Num(); break;
 					case EESQLType::Null: break;
 					default: Cost.BoundBytes+=8; break;
@@ -897,7 +903,7 @@ namespace ESG
 			auto Values = Keys(R);
 			Values.Add(TEXT("input"), FESQLValue::Text(Canonical));
 			const FString Stored = Json(Outcome);
-			const int32 Size = FTCHARToUTF8(*Stored).Length(), InputSize = FTCHARToUTF8(*Canonical).Length();
+			const int32 Size = Utf8Bytes(Stored), InputSize = Utf8Bytes(Canonical);
 			if (Size > Limits.MaxValueBytes || InputSize > Limits.MaxValueBytes || 29LL + FMath::Max(Size,1) + FMath::Max(InputSize,1) > Limits.MaxResultBytes)
 				return false;
 			Values.Add(TEXT("outcome"), FESQLValue::Text(Stored));

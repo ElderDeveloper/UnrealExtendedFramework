@@ -3,6 +3,47 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGItemJobTrace, "UnrealExtendedSQLGameplay.Items.OutputProvenance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGItemJobTrace::RunTest(const FString&)
+{
+	using namespace ESG;
+	World::FFixture T{*this};
+	T.Execute(TEXT(R"({"do":[
+		{"do":"item_define","item":"raw","max_stack":20},{"do":"item_define","item":"bar","max_stack":20},
+		{"do":"item_container_add","container":"bag","owner":"alice"},
+		{"do":"item_give","item":"raw","to":"bag","count":3},
+		{"do":"item_give","item":"bar","to":"bag"},
+		{"do":"item_recipe","recipe":"roll","revision":0,"route":"press","lane":"mill","price":[{"item":"raw"}],"output":{"item":"bar"}},
+		{"do":"item_recipe","recipe":"marked","revision":0,"route":"press","lane":"mill","price":[{"item":"raw"}],"output":{"item":"bar","provenance":"fixed"}}
+	]})"));
+	T.Execute(TEXT(R"({"do":"item_job_quote","recipe":"marked","route":"press","from":"bag","to":"bag","trace_output":true})"),0,TEXT("alice"),TEXT("invalid_output"));
+	for (const TCHAR* Name : {TEXT("first"),TEXT("second")})
+	{
+		auto Order=Parse(TEXT(R"({"do":"item_job_quote","recipe":"roll","route":"press","from":"bag","to":"bag","trace_output":true})"));
+		T.Execute(Json(*Order));
+		const FString Offer=Str(*T.Result,TEXT("quote"));
+		if (!TestFalse(TEXT("Quoted with trace"),Offer.IsEmpty())) return false;
+		Order->SetStringField(TEXT("quote"),Offer);
+		Order->SetStringField(TEXT("job"),Name);
+		Order->SetStringField(TEXT("do"),TEXT("item_job_start"));
+		Order->SetBoolField(TEXT("auto"),true);
+		Order->RemoveField(TEXT("trace_output"));
+		T.Execute(Json(*Order),0,TEXT("alice"),TEXT("stale_quote"));
+		Order->SetBoolField(TEXT("trace_output"),true);
+		T.Execute(Json(*Order));
+		T.Execute(FString::Printf(TEXT(R"({"do":"item_job_complete","job":"%s"})"),Name));
+	}
+	for (const TCHAR* Name : {TEXT("first"),TEXT("second")})
+	{
+		T.Execute(FString::Printf(TEXT(R"({"do":"item_count","from":"bag","item":"bar","provenance":"%s"})"),Name));
+		TestEqual(TEXT("Exactly one product per job"),Int(*T.Result,TEXT("count")),int64(1));
+	}
+	T.Execute(TEXT(R"({"do":"item_count","from":"bag","item":"bar"})"));
+	TestEqual(TEXT("Existing stock was preserved"),Int(*T.Result,TEXT("count")),int64(3));
+	return !HasAnyErrors();
+}
+
 // A recipe from the quote on the screen to the product in the bag. The quote is a check sum, so a file cannot name it.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGItemRecipes, "UnrealExtendedSQLGameplay.Items.Recipes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

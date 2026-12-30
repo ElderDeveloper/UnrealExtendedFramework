@@ -192,6 +192,16 @@ class ProjectRules(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             self.run_tool(False)
 
+    def test_registry_size(self):
+        for index in range(255):
+            name = f"rating_{index}"
+            self.rules.append(dict(self.question, query=name))
+            self.put(f"queries/{name}.sql", QUERY)
+        self.assertEqual(len(self.run_tool()["rules"]), 257)
+        self.rules.extend([self.question] * (1025 - len(self.rules)))
+        with self.assertRaisesRegex(ValueError, "1..1024 entries"):
+            self.run_tool()
+
     def test_registry(self):
         self.run_tool()
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as errors:

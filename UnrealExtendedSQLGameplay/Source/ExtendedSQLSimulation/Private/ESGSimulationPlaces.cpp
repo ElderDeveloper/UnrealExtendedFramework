@@ -438,10 +438,10 @@ struct FPlaceNow
 	bool bOpen = false;
 };
 
-/** Somebody in the line. The name points into the family, which nobody changes while the line is looked at. */
+/** Each supplies a temporary name. The sorted queue needs it after collection. */
 struct FWaiting
 {
-	const FString* Key = nullptr;
+	FString Key;
 	/** Places by their index, and units. */
 	TArray<TPair<int32,int64>,TInlineAllocator<4>> Costs;
 	/** Earliest tick for a claim, for a grant, and the end of the wait. Whoever has room waits for the last change of the
@@ -512,7 +512,7 @@ static FLine LineOf(const FRow& Root, bool bAutomatic)
 		if (const FRow* T = AsRow(Pair.Value); T && Fits(*T) && QuickIs(*T, State, TEXT("waiting")) && !T->Values.Contains(*Held)) { bAny = true; break; }
 	if (!bAny) return Line;
 	Line.Waiting.Reserve(All->Values.Num());
-	Each(All, [&](const FString& Key, const FRow& T)
+	Each(All, [&](FString Key, const FRow& T)
 	{
 		if (!QuickIs(T, State, TEXT("waiting")) || T.Values.Contains(*Held)) return;
 		FWaiting W;
@@ -528,7 +528,7 @@ static FLine LineOf(const FRow& Root, bool bAutomatic)
 			W.bPossible &= W.Costs.Last().Value <= Place.Capacity;
 			Changed = FMath::Max(Changed, Place.Changed);
 		}
-		W.Key = &Key;
+		W.Key = MoveTemp(Key);
 		W.Sequence = Quick(T, Sequence);
 		W.Skips = Quick(T, Skips);
 		W.Enqueued = Quick(T, Enqueued);
@@ -601,7 +601,7 @@ static void Serve(FLine& Line, int64 Tick, int32 Limit, const FRow* Named, FQueu
 		// Whoever still waited at that tick has a claim, also if the wait is over by now.
 		if (W.From > Tick || W.Until <= Tick) continue;
 		// The host may look at single tickets before they are served. The others are none of its business.
-		if (Named && Named->HasField(*W.Key) && !Bool(*Named, *W.Key)) continue;
+		if (Named && Named->HasField(W.Key) && !Bool(*Named, W.Key)) continue;
 		const bool bRoom = HasRoomFor(Line, W);
 		if (bRoom && W.At > Tick)
 		{
@@ -618,11 +618,11 @@ static void Serve(FLine& Line, int64 Tick, int32 Limit, const FRow* Named, FQueu
 		for (FWaiting* Earlier : Deferred)
 		{
 			if (!Meets(*Earlier, W)) continue;
-			Overtaken.Add(*Earlier->Key);
+			Overtaken.Add(Earlier->Key);
 			++Earlier->Skips;
 			Keep(*Earlier);
 		}
-		Out.Grants.Add(*W.Key);
+		Out.Grants.Add(W.Key);
 		Out.Passed.Add(MoveTemp(Overtaken));
 		for (int32 I = Early.Num() - 1; I >= 0; --I)
 			if (!HasRoomFor(Line, *Early[I]))

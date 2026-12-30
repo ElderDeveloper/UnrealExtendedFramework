@@ -3,6 +3,7 @@ import base64
 from contextlib import closing
 import json
 import sqlite3
+import unittest
 
 from esql_publish import DRAFT, RECORD
 from esql_testing import Project, project_files
@@ -165,3 +166,7 @@ class Projection(Project):
         self.refuse("missing row", "projection_apply", **self.save, image=self.edit("DELETE FROM zone"))
         self.refuse("round-trip", "projection_apply", **self.save, image=self.edit("UPDATE entry SET title='ignored'"))
         self.refuse("CHECK", "projection_apply", **self.save, image=self.edit("UPDATE entry SET reward=-2"))
+
+
+if __name__ == "__main__":
+    unittest.main()

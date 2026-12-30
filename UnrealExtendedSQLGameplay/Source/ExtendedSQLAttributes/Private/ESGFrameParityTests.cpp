@@ -97,6 +97,27 @@ bool FESGAttributeFrameParity::RunTest(const FString&)
 	R.Request=TEXT("final");
 	const auto Answer=Parse(DB.Run(R).Output);
 	TestEqual(TEXT("No lost update across writers"),Int(*Answer,TEXT("amount")),int64(58));
+
+	// Counted events require the complete evaluator and its event definitions.
+	// The same hit can use the isolated worker again after removing the counter.
+	if (!DB.Send(TEXT("count_setup"),TEXT(R"({"do":[
+		{"do":"rule_register_event","type":"attribute_changed","counted":true},
+		{"do":"attribute_add","owner":"target","attributes":{"hp":{"kind":"pool","whole":true,"amount":8,"maximum":10}}}
+	]})")).bAccepted) return false;
+	R.Scope=TEXT("test_world");
+	R.Request=TEXT("count_hit");
+	R.Input=Hit(TEXT("target"));
+	const auto Counted=DB.Run(R);
+	if (!TestTrue(TEXT("Counted hit uses the evaluator"),Counted.bAccepted && !Counted.Cost.bProjected &&
+		Counted.Events.Num()==1) || !DB.Reopen()) return false;
+	const auto Total=DB.Send(TEXT("read_count"),TEXT(R"({"do":"rule_total","type":"attribute_changed",
+		"version":1,"unit":"times","measure":"events","select":"all","holder":"target"})"));
+	if (!Total.bAccepted || !TestEqual(TEXT("One persisted hit"),Int(*Parse(Total.Output),TEXT("value")),int64(1))) return false;
+	if (!DB.Send(TEXT("stop_count"),TEXT(R"({"do":"rule_register_event","type":"attribute_changed","remove":true})")).bAccepted) return false;
+	R.Request=TEXT("plain_hit");
+	const auto Plain=DB.Run(R);
+	TestTrue(TEXT("Uncounted hit uses the worker"),Plain.bAccepted && Plain.Cost.bProjected && Plain.Events.Num()==1 &&
+		Str(*Plain.Events[0]->AsObject(),TEXT("event"))==TEXT("attribute_changed") && Int(*Parse(Plain.Output),TEXT("amount"))==6);
 	return true;
 }
 #endif
