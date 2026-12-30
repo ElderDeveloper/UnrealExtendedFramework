@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_change", "key": "planks", "amount": 3}, "expect": "ok"},
+    {
+      "do": [
+        {"do": "rule_change", "key": "planks", "amount": -2},
+        {"do": "rule_change", "key": "rope", "amount": -1},
+        {"do": "rule_change", "key": "repairs", "amount": 1}
+      ],
+      "expect": "insufficient"
+    },
+    {"plan": {"do": "rule_read", "key": "planks"}, "expect": "ok", "out": {"value": 3}},
+    {"plan": {"do": "rule_read", "key": "repairs"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_change", "key": "rope", "amount": 1}, "expect": "ok"},
+    {
+      "key": "gate_repair",
+      "do": [
+        {"do": "rule_change", "key": "planks", "amount": -2},
+        {"do": "rule_change", "key": "rope", "amount": -1},
+        {"do": "rule_change", "key": "repairs", "amount": 1}
+      ],
+      "expect": "ok"
+    },
+    {"plan": {"do": "rule_read", "key": "planks"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "rope"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "key": "repairs"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

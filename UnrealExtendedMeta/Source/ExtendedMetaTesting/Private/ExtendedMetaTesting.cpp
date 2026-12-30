@@ -157,7 +157,22 @@ bool FEMetaTraceTest::RunTest(const FString&)
         Rows[1].Operation == Rows[2].Operation && Rows[1].Operation != Rows[0].Operation);
     TestTrue(TEXT("Submission scope restored for completion only"), DuringReply && DuringReply == Rows[0].Id && Before == After);
     TestTrue(TEXT("Outcomes"), Rows[2].Outcome == EEFTraceOutcome::Skipped && Rows[3].Outcome == EEFTraceOutcome::Accepted);
-    TestFalse(TEXT("No operation, arguments or reply data"), EFGameplayTrace::ToJson(Rows, 0).Contains(TEXT("synthetic-")));
+    const FString Json = EFGameplayTrace::ToJson(Rows, 0);
+    TestFalse(TEXT("No operation, arguments or reply data"), Json.Contains(TEXT("synthetic-")) ||
+        Json.Contains(TEXT("Quest.State")) || Json.Contains(TEXT("\"private\"")) || Json.Contains(TEXT("\"Token\"")));
+    int32 Dropped = -1;
+    TArray<FEFGameplayTraceEntry> Imported;
+    if (!TestTrue(TEXT("Inspector accepts the complete trace"), EFGameplayTrace::FromJson(Json, Imported, Dropped)
+        && Dropped == 0 && Imported.Num() == Rows.Num())) return false;
+    for (int32 Index = 0; Index < Imported.Num(); ++Index)
+    {
+        const auto& Event = Imported[Index];
+        TestTrue(TEXT("Trace keeps only the expected status and correlation"),
+            Event.Id == Rows[Index].Id && Event.Operation == Rows[Index].Operation &&
+            Event.Outcome == Rows[Index].Outcome &&
+            Event.Stage == (Index < 2 ? TEXT("Meta.Request") : TEXT("Meta.Result")) &&
+            Event.Detail == (Index < 2 ? TEXT("Started") : Index == 2 ? TEXT("Cancelled") : TEXT("Completed")));
+    }
     return true;
 }
 #endif

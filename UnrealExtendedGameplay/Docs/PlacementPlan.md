@@ -1,6 +1,6 @@
 # Placement support plan
 
-Draft 3 · 2026-11-01 · Implemented in code (phases 1 to 5, and the guide from phase 6); see [Placement.md](Placement.md) for use and for what is not done yet (automation tests, asset-preview drawing, the PIE, performance and network checks).
+Draft 3 · 2026-11-01 · Phases 1 to 5 and the guide from phase 6 are implemented. The [editor checks](Placement.md#editor-automation) and [single-player PIE trial](../../Tests/IntegratedVerification.md#repeating-the-combined-editor-checks) ran on 30 December 2026. Visual inspection, the Insights capture and the listen-server run remain open.
 
 Placement support is a toolkit in `UnrealExtendedGameplay` for answering two questions about an object that a player, a script or an AI wants to put somewhere: **where exactly does it go**, and **is it allowed there**. It solves poses, checks rules, draws a preview and runs a local placement session. It does not own inventory, item data, saving, networking or what a placement means to the game. The project keeps those and plugs into the toolkit at the seams described below.
 
@@ -332,13 +332,22 @@ The phases are an order of work, not a reduced first release. The whole plan is 
 | 5. Adapters and authoring | Input binder, interaction, definitions, editor tools, status | In PIE, moving an actor through an interaction; box fitting on a real mesh in the editor |
 | 6. Proof | Performance capture, network run, `Docs/Placement.md` | Every shape in §12 works without plugin changes; a listen-server client places through a project-style command with a deferred outcome |
 
-PIE checks run in an existing level of any consuming project; no check assets are kept.
+### Results from 30 December 2026
+
+- [x] **1. Core** passed on UE 5.8.4 and 5.9.0. The geometry test includes rotated intersections, contact at the edge and a narrow gap in the region union.
+- [x] **2. Evaluation** passed its automated pose, rule, conflict and authority checks on both engines. The [rendered UE 5.8.4 PIE capture](../../Tests/PluginPlans/Placement/PlacementDebug.png) shows all four poses, the support names, normals and refusal reasons. The lower row rejects three disallowed orientations and a 30° slope over a 10° limit.
+- [x] **3. Spatial** passed in UE 5.8.4 PIE. The trial used two adjacent regions rotated 37°. It accepted a footprint inside one region and across the seam, rejected protruding and outside footprints, then disabled and re-enabled the anchor.
+- [x] **4. Sessions** passed in the same PIE world. Spawn and move each ran confirm → cancel → confirm. The test waited for each deferred result, counted the two spawned actors, checked the moved actor's position and verified the handler had no pending calls.
+- [x] **5. Adapters and authoring** passed. The move interaction took and released its claim in PIE. Both editors fitted a real engine cube from bounds and simple collision and checked mirrored scale, rotation, padding and contact offset.
+- [ ] **6. Proof** still needs the remaining §12 examples, a performance capture and the listen-server test with a client command and a deferred result.
+
+The [PIE fixture](../../Tests/PluginPlans/Placement/PlanTrialPlacement.cpp) uses the engine's Entry level and transient actors. The [reproduction steps](../../Tests/IntegratedVerification.md#rendered-placement-check) cover both the headless test and the optional D3D11 debug view. Inspect game-specific ghost materials separately.
 
 **Tests.** Automation tests cover what is pure and shared by every consumer: the math, the solvers and the rules against a test world, under `Systems/Placement/Tests`, named `UnrealExtendedGameplay.Placement.*`. They include the idempotence property, box-intersection edge cases, region unions, Pending against Invalid, and claim mismatches. Everything else is checked by playing it, once per phase. Project behaviour (inventory, saving, networking, recovery) is tested by the project.
 
 **Performance.** Evaluation cost and query count per active session are measured with Unreal Insights in phase 6, and budgets are set from those numbers. There is no idle per-object tick, no per-frame world scan and no preview-transform RPC.
 
-**Repository checks.** Run `python3 Scripts/lint_repository.py` after Build.cs or descriptor changes. Unreal assets are changed through the editor (MCP or Python), never by moving `.uasset` files on disk.
+**Repository checks.** After Build.cs or descriptor changes, rebuild the affected targets. Run the [editor automation](Placement.md#editor-automation) in a project with Gameplay enabled. Change Unreal assets through the editor.
 
 ## 14. Compatibility
 

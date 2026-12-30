@@ -17,7 +17,7 @@ struct EXTENDEDSAVE_API FESaveBuild
 {
 	GENERATED_BODY()
 
-	/** Package version, engine version and custom versions. */
+	/** Package version, engine version, custom versions and the editor-only filter flag. */
 	UPROPERTY()
 	TArray<uint8> Versions;
 

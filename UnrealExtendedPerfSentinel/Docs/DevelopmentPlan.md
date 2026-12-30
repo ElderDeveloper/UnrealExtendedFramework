@@ -2,7 +2,13 @@
 
 Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıldı ve o sırada hangi işler çalışıyordu? [Rapor sekmesinde](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) önce ilgili kaydı seç. Bütçeden ölçümün kaynağına, takılan kareden iş parçacıklarına geçebilirsin.
 
-**Uygulama durumu.** Üç aşamanın kodu ve çevrimdışı testleri hazır. [İncelemeler](../Scripts/perf_sentinel_studies.py) işaretleri, yavaş kareleri, yükleme isteklerini ve sınıf sayımlarını işliyor. İçerik incelemeleri için aşağıdaki veriler gerekir. Python testleri yapay kayıtlarla çalıştırıldı. UE 5.6 ve 5.8’de derleme, gerçek izler ve çalışma zamanı maliyeti henüz doğrulanmadı.
+**Uygulama durumu.** Üç aşamanın kodu ve çevrimdışı testleri hazır. [İncelemeler](../Scripts/perf_sentinel_studies.py) işaretleri, yavaş kareleri, yükleme isteklerini ve sınıf sayımlarını işliyor. [PlanTrial kaydı](../../Tests/PluginPlans/Verification.md#perfsentinel) gerçek liman izindeki ölçümleri ve kapsam sınırlarını gösterir. Çalışma zamanı maliyeti için odaklı ön plan ölçümü hâlâ gerekli.
+
+- [x] UE 5.6.1 ve 5.8.4'te `PerfSentinel.Settings`, `PerfSentinel.Analysis` ve Foundation varlık telemetrisi grubundaki yedi editör testi geçti.
+- [x] UE 5.6.1'de gerçek oyun izini aynı sürümde çözümle. Desteklenmeyen iki sağlayıcı ve ağ örneklerinde `raw_ping_ms` alanının yokluğu doğrulandı.
+- [x] UE 5.8.4 editör oyununda D3D12, Win64 Development paketinde D3D11 kayıtlarını aynı sürümde çözümle. İşaretler, metrikler ve varlık istekleri eşleşti. `objects` ve `stack_samples` sağlayıcıları erişilebilirken sıfır örneğin ölçüm sayılmadığı doğrulandı.
+- [x] `FCPUTime` yüzdelerini 16 mantıksal çekirdekte doğrula. Eski kayıtta ters yazılan iki alanı çözümleyici ayırdı. Yeni editör kaydı tüm işlemciye göre %29,96 ve tek çekirdeğe göre %479,32 bildirdi.
+- [ ] UE 5.8.4 Win64 Development paketinde D3D12 kaydından sonra sürecin neden 777003 ile kapandığını belirle. Aynı koşuda çalıştırıcının sıfır dönmesi ve [iz denetiminin](../../Tests/PluginPlans/analyze_inventory.py) geçmesi gerekiyor.
 
 ## Bugün elimizde ne var?
 
@@ -130,6 +136,6 @@ Her analiz `share_summary.json` oluşturur. Bu dosya yalnızca sabit alan adlar�
 
 [Framework](../../UnrealExtendedFramework/Source/UnrealExtendedFramework/Systems/Loading/EFLoadingScreenSubsystem.h) yükleme ve oyun yaşam döngüsünü yönetir. [Debug](../../UnrealExtendedDebug/Source/ExtendedDebug/Public/EDbgSubsystem.h) bugün canlı gözlemleri sunuyor. Senaryoları aynı araç çalıştırıyor. [PlanTrial](../../Tests/PluginPlans/README.md) üç eklentiyi aynı test projesinde kullanır. PerfSentinel kanıt toplar, analiz eder ve raporlar. Proje bu araçları birlikte kullanıyorsa işaretleri ve kimlikleri mevcut telemetri çağrılarıyla iletir. [Mevcut iki modül](../UnrealExtendedPerfSentinel.uplugin) korunur. Yeni eklenti veya zorunlu bağımlılık eklenmez.
 
-- [Python testlerini](../Scripts/tests/test_perf_sentinel_analyze.py) eklentinin `Scripts` dizininde `python -m unittest discover -s tests` ile çalıştır. [İnceleme testleri](../Scripts/tests/test_perf_sentinel_studies.py) bozuk raporu, sürüm değişimini, gizlilik sınırını ve tüm inceleme türlerini kapsar.
+- [x] [Python testlerini](../Scripts/tests/test_perf_sentinel_analyze.py) eklentinin `Scripts` dizininde `python -m unittest discover -s tests` ile çalıştır. [37 test geçti](../../Tests/PluginPlans/Verification.md). [İnceleme testleri](../Scripts/tests/test_perf_sentinel_studies.py) yapay kayıtlarda bozuk raporu, sürüm değişimini, gizlilik sınırını ve inceleme türlerini kapsar.
 - UE 5.6 ve 5.8'de Editor ve Development Game derlemelerini al. [Ayar testlerini](../Source/UnrealExtendedPerfSentinel/PerfSentinelSettingsTests.cpp) `PerfSentinel.Settings` filtresiyle çalıştır. Paketli oyunda kayıt alıp aynı motor sürümündeki editörde analiz et.
 - UE 5.6’da yukarıdaki sağlayıcı denetimini gerçek bir iz üzerinde tekrarla. Ağ örneklerinde `raw_ping_ms` bulunmadığını doğrula. UE 5.8’de sağlayıcıların veri ürettiği ve erişilemediği durumları ayrı dene. [ToolsetRegistry entegrasyonu](../Source/UnrealExtendedPerfSentinelEditor/UnrealExtendedPerfSentinelEditor.Build.cs) olmadan da pano çalışmalı. UE 5.8 derleme kuralı sürümü, motor eklentisinin tanım dosyasını ve ek kaynak dizinini denetliyor. Motor eklentisinin bulunmadığı kurulumda bağımlılığın gerçekten devre dışı kaldığını derlemeyle doğrula.

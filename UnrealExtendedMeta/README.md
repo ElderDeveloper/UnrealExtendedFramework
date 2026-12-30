@@ -2,7 +2,7 @@
 
 **Experimental 0.2.0 · UE 5.8 · Foundation 1.9 or newer in the 1.x series**
 
-One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. This branch contains source and offline test evidence. Packaged builds, store approval, live identity, ad eligibility and device behavior remain unverified.
+One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. The desktop Off profile passed the [UE 5.8.4 Editor tests](../META_PLAN.md#win64-integration-with-foundation-1120). Packaged builds, store approval, live identity, ad eligibility and device behavior remain unverified.
 
 | Goal | Configuration | Guide |
 |---|---|---|
@@ -98,7 +98,22 @@ python3 -B Scripts/trial.py /outside/repo/MetaTrial --profile Off
 
 The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all four trial profiles without credentials. See the [verification record](../META_PLAN.md#reproduce-the-local-pass) for a single command that includes the local vendor inputs. The validator and trial generator check Foundation's descriptor against its version header. The generator snapshots both plugins into a fresh directory. Replace older trials with fresh snapshots to pick up source changes. Generate separate snapshots with `--profile Mobile`, `--profile Quest` and `--profile Server`. The dedicated server trial uses `MetaTrialServer` and leaves both remote operations disabled.
 
-When an engine is available, pass `--existing --engine /path/to/UE_5.8` to the same trial directory. Add `--print-only` to preview commands. This builds the host Editor plus Development and Shipping game or server targets, then runs the Editor suite with NullRHI. The report must include all six [required tests](Scripts/trial.py), including catalog handling, trace privacy and audit roots. The dedicated server mock has [separate instructions](Resources/Server/README.md#checks). Configure the client overlay before running UAT. The Entry map is a minimal host. Use a configured XR map for headset certification.
+When an engine is available, pass `--existing --engine /path/to/UE_5.8` to the same trial directory. Add `--print-only` to preview commands. This builds the host Editor plus Development and Shipping game or server targets, then runs the Editor suite with NullRHI. The report must include all [required tests](Scripts/trial.py), including catalog handling, trace privacy, SDK-free Quest provider isolation and audit roots. The dedicated server mock has [separate instructions](Resources/Server/README.md#checks). Configure the client overlay before running UAT. The Entry map is a minimal host. Use a configured XR map for headset certification.
+
+### Win64 editor and saved catalog
+
+From the Meta plugin directory, choose a fresh, short path outside the framework checkout. The offline validator needs Python 3.11+, Clang with the Windows toolchain, and .NET 8 for `--rules`. The editor trial uses the installed UE 5.8 toolchain.
+
+```powershell
+python -B Scripts/validate.py --rules --cxx clang++
+python -B Scripts/trial.py D:\Trials\Meta58 --engine "C:\Program Files\Epic Games\UE_5.8" --editor-only --catalog-audit --with-providers
+```
+
+`--editor-only` omits game and server builds. `--with-providers` adds Discord, Firebase and PlayFab from adjacent plugin folders to the Off profile and copies both [identity examples](Resources/Identity/README.md) into the trial game module. The runner checks the offline test names in that snapshot, including Foundation platform tests. It excludes the Firebase emulator and live groups. Omit this option to test Meta and Foundation alone.
+
+`--catalog-audit` saves a synthetic [catalog](Tests/Trial/MetaTrialCatalog.cpp) under `/Game/MetaTrialCatalog` and checks queued writes across accounts. A second editor process runs `EFAssetAudit -Providers -RequireComplete` with a process-only catalog setting. The report must identify the saved asset as a root from the Meta provider with no coverage gaps. Inspect `Saved/MetaReport/index.json` and `Saved/MetaReport/catalog.json` in the trial. Existing fixtures and reports are preserved. This checks saved editor metadata. Cooked packages and Quest hardware need separate tests.
+
+### Device packaging
 
 Run the following from distinct generated trial directories. Configure packaging format, signing and distribution settings in the project first. Use `RunUAT.bat` on Windows. Run Mobile → Quest → Mobile and retain each receipt, manifest, package hash, audit output and device log separately.
 

@@ -1,6 +1,6 @@
 # Discord Social SDK: development plan
 
-**Status, 30 December 2026: nothing in this plan is built yet.** The plugin on main shows the game on Discord
+**30 December 2026 · Status privacy implemented. Real Discord checks pending.** The plugin on main shows the game on Discord
 without any SDK. This plan adds Discord's Social SDK as an optional part: sign-in, a friends list in the game, and
 invites sent from it. Chat, lobbies and voice are not part of it, see [Later](#later).
 
@@ -19,7 +19,7 @@ The [guide](SocialSDK.md) shows the result from the game's side. This plan says 
 2. Do [step 0](#step-0-the-plugin-of-today-with-the-real-discord). It needs no SDK.
 3. [Get the SDK](SocialSDK.md#get-ready-now): the portal, the form, the download, the folder. Send the form early,
    because step 1 cannot be compiled without the download.
-4. Then tell Claude Code in this repository: *Read UnrealExtendedDiscord/Docs/DevelopmentPlan.md and do step 1.*
+4. Once the SDK files are available, follow [step 1](#step-1-find-and-load-the-sdk) and verify builds with and without the SDK.
 
 ## Decisions
 
@@ -127,8 +127,11 @@ one first:
 - [ ] Close the game and accept an invite. With **Register Launch Command** the game starts, and **Take Pending Join**
       has the secret.
 - [ ] Quit Discord and start it again while the game runs. The activity comes back.
-- [ ] Take the player's name and the activity's text out of the status that `UEDiscordSubsystem::Initialize` registers.
-      EOS and Firebase no longer show such details either, since commit `3defe529`.
+- [x] Remove player names, activity text and remote error bodies from the shared status. On 30 December 2026,
+      [Subsystem.Activity](../Source/ExtendedDiscord/Private/Tests/EDiscordTests.cpp) verified that Discord
+      still received the chosen activity while `Extended.Status` showed only `connected` and whether an activity
+      was set. All 9 Discord and 22 Foundation platform tests passed in the [UE 5.8.4 Development Editor trial](../../UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog).
+      The tests simulate the desktop application. The four checks above still require Discord accounts.
 
 ### Step 1: find and load the SDK
 

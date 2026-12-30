@@ -122,7 +122,7 @@ bool FEFAssetBatchTest::RunTest(const FString&)
 
 	// A resident guard keeps the object alive, but its original path may stop resolving before delivery.
 	const auto Original = F.PendingObject();
-	UObject* Resident = NewObject<UObject>(GetTransientPackage(), FName(*Original.Path.GetAssetName()), RF_Transient);
+	UObject* Resident = NewObject<UEFTestAsyncAction>(GetTransientPackage(), FName(*Original.Path.GetAssetName()), RF_Transient);
 	const auto Ticket = Loader->RequestAssets(F.Game.Get(), { Original }, {}, Collect);
 	if (!TestTrue(TEXT("Resident hit waits for delivery"), Ticket.IsValid() && Results.Num() == 4 && F.Starts.IsEmpty())) return false;
 	const FString NewName = Original.Path.GetAssetName() + TEXT("_Moved");
@@ -153,7 +153,7 @@ bool FEFAssetLifetimeTest::RunTest(const FString&)
 	TestFalse(TEXT("Cannot cancel twice"), Loader->CancelRequest(First));
 	TestTrue(TEXT("Delivery deferred, including cancellation"), A.IsEmpty() && B.IsEmpty());
 
-	const TWeakObjectPtr<UObject> Asset(NewObject<UObject>(GetTransientPackage(), FName(*Item.Path.GetAssetName()), RF_Transient));
+	const TWeakObjectPtr<UObject> Asset(NewObject<UEFTestAsyncAction>(GetTransientPackage(), FName(*Item.Path.GetAssetName()), RF_Transient));
 	if (!TestTrue(TEXT("Simulated load resolved"), Asset.IsValid() && Item.Path.ResolveObject() == Asset.Get())) return false;
 	F.Replies[1](false);
 	F.Replies[0](false);
@@ -295,7 +295,7 @@ bool FEFAssetScopeTest::RunTest(const FString&)
 	TestTrue(TEXT("Game instance lease survives"), F.Loader->ReleaseLease(Persistent));
 	TestTrue(TEXT("Other game survives"), Other.Loader->ReleaseLease(Foreign));
 
-	UObject* Owner = NewObject<UObject>(Other.Game.Get());
+	UObject* Owner = NewObject<UEFTestAsyncAction>(Other.Game.Get());
 	Other.Loader->RequestAssets(Owner, { Actor }, Travel, Reply);
 	Other.Tick();
 	if (!TestTrue(TEXT("Owner holds a lease"), Deliveries == 1 && Other.Loader->GetAssetSnapshot().ActiveLeases == 1)) return false;
@@ -308,7 +308,7 @@ bool FEFAssetScopeTest::RunTest(const FString&)
 	Other.Tick();
 	TestTrue(TEXT("Lost owner receives no late reply"), Deliveries == 1 && Abandoned == 2);
 
-	UObject* Moved = NewObject<UObject>(Other.Game.Get());
+	UObject* Moved = NewObject<UEFTestAsyncAction>(Other.Game.Get());
 	Other.Loader->RequestAssets(Moved, { Actor }, Travel, Reply, Abandon);
 	if (!TestTrue(TEXT("Move the owner into a different instance"), Moved->Rename(nullptr, F.Game.Get(),
 		REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty))) return false;

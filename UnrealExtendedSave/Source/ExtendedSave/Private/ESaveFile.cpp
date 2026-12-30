@@ -29,8 +29,19 @@ namespace ESaveFilePrivate
 	/** Only the game thread uses it. */
 	TArray<TWeakPtr<FWriting>> Writing;
 
-	/** How long WaitForWrites waits. Only a write that failed takes this long. */
+	/** The platform I/O and the readback share this deadline. */
 	constexpr double MaxWaitSeconds = 3.0;
+
+	/** The generic platform queues writes on this pipe, but posts their callbacks to the game thread. */
+	struct FSaveIO : ISaveGameSystem
+	{
+		static bool WaitForPendingIO()
+		{
+			// A task with no prerequisites follows the writes already queued. Later saves need not finish.
+			return !AsyncTaskPipe.HasWork()
+				|| AsyncTaskPipe.Launch(UE_SOURCE_LOCATION, []() {}).Wait(FTimespan::FromSeconds(MaxWaitSeconds));
+		}
+	};
 
 	/** The first bytes of a slot's file: ESAV. */
 	constexpr uint32 FileMark = 0x56415345;
@@ -398,14 +409,30 @@ void ESaveFile::WaitForWrites()
 	using namespace ESaveFilePrivate;
 
 	const double GiveUp = FPlatformTime::Seconds() + MaxWaitSeconds;
+	bool bWaitedForIO = false;
 	for (const TWeakPtr<FWriting>& Weak : Writing)
 	{
 		const TSharedPtr<FWriting> Entry = Weak.Pin();
-		TArray<uint8> Bytes;
-		while (Entry && !Entry->bOver)
+		if (!Entry || Entry->bOver)
 		{
-			// The platform's answer needs the game thread, which is here. The file shows it as well.
-			Entry->bOver = UGameplayStatics::LoadDataFromSlot(Bytes, Entry->FileName, UESaveSettings::Get()->UserIndex) && Bytes == *Entry->Bytes;
+			continue;
+		}
+		if (!bWaitedForIO)
+		{
+			if (!FSaveIO::WaitForPendingIO())
+			{
+				UE_LOG(LogExtendedSave, Warning, TEXT("Pending save I/O did not finish within %.0f seconds."), MaxWaitSeconds);
+				return;
+			}
+			bWaitedForIO = true;
+		}
+		TArray<uint8> Bytes;
+		const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+		while (!Entry->bOver)
+		{
+			// Verify the bytes as well. Some platforms implement saves outside the generic pipe.
+			Entry->bOver = UGameplayStatics::DoesSaveGameExist(Entry->FileName, UserIndex)
+				&& UGameplayStatics::LoadDataFromSlot(Bytes, Entry->FileName, UserIndex) && Bytes == *Entry->Bytes;
 			if (!Entry->bOver && FPlatformTime::Seconds() > GiveUp)
 			{
 				UE_LOG(LogExtendedSave, Warning, TEXT("%s is not written after %.0f seconds; the game goes on without it."), *Entry->FileName, MaxWaitSeconds);

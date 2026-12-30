@@ -85,6 +85,8 @@ Run `python -B -m unittest discover -s Tools` in the plugin directory. When nati
 
 For a full native run, enable all runtime features in an editor project. Use `Automation RunTests UnrealExtendedSQLGameplay` with `-ESGVerifyImages` and a fresh `-ReportExportPath=<folder>`. Check the exported index with `python -B Tools/verify_automation.py <folder>/index.json`. Add `-ESGQuestSweep` and `--require-quest-sweep` for the persistent quest checks. Use `--frame-report` for attribute timings.
 
+The [30 December run](../Tests/IntegratedVerification.md#full-sql-gameplay-run) records the source inventory, editor layout, warning checks and optional world fixture. See [Frame300 timing](../Tests/IntegratedVerification.md#frame300-timing) for the separate performance limits.
+
 Keep project [scenarios](Docs/Testing.md) in a separate folder. Pass the same folder to Unreal with `-ESGScenarios=<folder>` and to the verifier with `--scenarios <folder>`. To check an authored database on its own, run [Content.File](Docs/Content.md#try-and-test).
 
 ## Boundaries

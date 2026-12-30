@@ -1,0 +1,30 @@
+"""Check the integration report gates without launching an editor."""
+import unittest
+
+import integration
+
+
+class IntegrationReport(unittest.TestCase):
+    def setUp(self):
+        self.report = {
+            "succeeded": 1, "succeededWithWarnings": 0,
+            "tests": [{"fullTestPath": "Trial.Group.One", "state": "Success", "entries": []}],
+        }
+
+    def test_group_or_exact_name(self):
+        self.assertEqual(integration.verify(self.report, ("Trial.Group", "Trial.Group.One")), 1)
+        for missing in ("Trial.Grou", "Trial.Group.Two"):
+            with self.assertRaises(ValueError):
+                integration.verify(self.report, (missing,))
+
+    def test_reject_partial_duplicate_and_error(self):
+        for update in ({"notRun": 1}, {"succeeded": 2}, {"tests": self.report["tests"] * 2, "succeeded": 2}):
+            with self.assertRaises(ValueError):
+                integration.verify({**self.report, **update}, ("Trial",))
+        self.report["tests"][0]["entries"].append({"event": {"type": "Error"}})
+        with self.assertRaises(ValueError):
+            integration.verify(self.report, ("Trial",))
+
+
+if __name__ == "__main__":
+    unittest.main()

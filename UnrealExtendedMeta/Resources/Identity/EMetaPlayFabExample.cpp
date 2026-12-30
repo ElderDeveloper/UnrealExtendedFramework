@@ -62,14 +62,14 @@ namespace EMetaFacebook
     }
 }
 
-void UEMetaPlayFabExample::Authenticate(const FString& ExpectedTicket, EMetaFacebook::EIntent Intent,
+void UEMetaPlayFabExample::Authenticate(uint64 ExpectedGeneration, const FString& ExpectedTicket, EMetaFacebook::EIntent Intent,
     const FEMetaReply& Reply, EMetaFacebook::FDone Done)
 {
     const UEPFSettings* Settings = GetSettings();
     const bool bLink = Intent == EMetaFacebook::EIntent::Link;
     FEFHttpRequest Request;
     if (bClosing || Active.IsValid() || !Settings || !Settings->ApiBaseUrlOverride.IsEmpty()
-        || bLink != IsAuthenticated() || bLink == ExpectedTicket.IsEmpty()
+        || ExpectedGeneration != GetSessionGeneration() || bLink != IsAuthenticated() || bLink == ExpectedTicket.IsEmpty()
         || !ExpectedTicket.Equals(GetSessionTicket(), ESearchCase::CaseSensitive)
         || !EMetaFacebook::PlayFabBody(Settings->TitleId, Reply, bLink, Request.Body))
     {
@@ -86,12 +86,11 @@ void UEMetaPlayFabExample::Authenticate(const FString& ExpectedTicket, EMetaFace
     if (bLink) Request.Headers.Add(TEXT("X-Authorization"), ExpectedTicket);
     Pending = MoveTemp(Done);
     TWeakObjectPtr<UEMetaPlayFabExample> Weak(this);
-    const uint64 Generation = GetSessionGeneration();
-    Active = FEFHttpOperation::Start(Request, [Weak, ExpectedTicket, bLink, Generation](const FEFHttpResponse& Response)
+    Active = FEFHttpOperation::Start(Request, [Weak, ExpectedTicket, bLink, ExpectedGeneration](const FEFHttpResponse& Response)
     {
         UEMetaPlayFabExample* Self = Weak.Get();
         if (!Self || Self->bClosing) return;
-        if (Generation != Self->GetSessionGeneration()
+        if (ExpectedGeneration != Self->GetSessionGeneration()
             || !ExpectedTicket.Equals(Self->GetSessionTicket(), ESearchCase::CaseSensitive)
             || bLink != Self->IsAuthenticated())
         {
@@ -128,7 +127,10 @@ void UEMetaPlayFabExample::Deinitialize()
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Auth/EPFAuthSubsystem.h"
+#include "Http/EFHttpMock.h"
 #include "Misc/AutomationTest.h"
+#include "Testing/EFTestHelpers.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaPlayFabExampleTest, "UnrealExtendedMeta.Example.PlayFab",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -155,6 +157,48 @@ bool FEMetaPlayFabExampleTest::RunTest(const FString&)
     FEPFAuthContext Context;
     TestTrue(TEXT("Credential collision"), EMetaFacebook::ReadPlayFab(Response, true, Context).HasCode(TEXT("AccountConflict")));
     TestFalse(TEXT("No new session after conflict"), Context.HasSessionTicket());
+
+    // A logout while the native dialog is open can leave two identical empty
+    // tickets. Neither the dialog reply nor a late HTTP success may sign in.
+    struct FState
+    {
+        TGuardValue<FString> Title{GetMutableDefault<UEPFSettings>()->TitleId, FString(TEXT("A1"))};
+        TGuardValue<FString> Base{GetMutableDefault<UEPFSettings>()->ApiBaseUrlOverride, FString()};
+        FEFScopedHttpMock Mock;
+        EFTest::FScopedGameInstance Game;
+        int32 Rejections = 0;
+        int32 Completions = 0;
+        bool bCancelled = false;
+    };
+    const auto State = MakeShared<FState>();
+    auto* Auth = State->Game.GetSubsystem<UEPFAuthSubsystem>();
+    auto* Bridge = State->Game.GetSubsystem<UEMetaPlayFabExample>();
+    if (!TestNotNull(TEXT("Auth subsystem"), Auth) || !TestNotNull(TEXT("Example bridge"), Bridge)) return false;
+    const uint64 Before = Bridge->GetSessionGeneration();
+    Auth->Logout();
+    Bridge->Authenticate(Before, {}, EMetaFacebook::EIntent::SignIn, Reply, [State](const FEFResult& Result)
+    {
+        if (Result.HasCode(TEXT("IdentityRejected"))) ++State->Rejections;
+    });
+    TestEqual(TEXT("Stale dialog refused"), State->Rejections, 1);
+    TestEqual(TEXT("No request for stale dialog"), State->Mock->CountRequests(TEXT("/Client/LoginWithFacebook")), 0);
+    State->Mock->AddResponse(EEFHttpVerb::Post, TEXT("/Client/LoginWithFacebook"), 200,
+        TEXT(R"({"code":200,"data":{"SessionTicket":"synthetic","PlayFabId":"old"}})"));
+    Bridge->Authenticate(Bridge->GetSessionGeneration(), {}, EMetaFacebook::EIntent::SignIn, Reply,
+        [State](const FEFResult& Result)
+        {
+            ++State->Completions;
+            State->bCancelled = Result.IsCancelled();
+        });
+    Auth->Logout();
+    ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Late Facebook reply"), [State]() { return State->Completions > 0; }));
+    ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+    {
+        TestEqual(TEXT("One request for current dialog"), State->Mock->CountRequests(TEXT("/Client/LoginWithFacebook")), 1);
+        TestEqual(TEXT("One completion"), State->Completions, 1);
+        TestTrue(TEXT("Success after logout becomes cancellation"), State->bCancelled);
+        TestFalse(TEXT("Late reply cannot restore a session"), State->Game.GetSubsystem<UEPFAuthSubsystem>()->IsLoggedIn());
+    }));
     return true;
 }
 #endif

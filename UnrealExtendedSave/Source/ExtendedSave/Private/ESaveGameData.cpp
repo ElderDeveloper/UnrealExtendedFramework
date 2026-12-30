@@ -148,6 +148,10 @@ FESaveBuild FESaveBuild::GetCurrent()
 	Writer << Package.FileVersionUE5;
 	Writer << Engine;
 	Custom.Serialize(Writer);
+	// Keep the policy with the build that wrote each record. A slot can contain
+	// old records and new ones after a partial update.
+	uint8 FilterEditorOnly = 1;
+	Writer << FilterEditorOnly;
 	return Build;
 }
 
@@ -155,6 +159,7 @@ FArchive& FESaveBuild::Prepare(FArchive& Reader, const FESaveBuild* Build)
 {
 	if (!Build || Build->Versions.Num() == 0)
 	{
+		Reader.SetFilterEditorOnly(true);
 		return Reader;
 	}
 	FMemoryReader VersionReader(Build->Versions, /*bIsPersistent*/ true);
@@ -165,6 +170,13 @@ FArchive& FESaveBuild::Prepare(FArchive& Reader, const FESaveBuild* Build)
 	VersionReader << Package.FileVersionUE5;
 	VersionReader << Engine;
 	Custom.Serialize(VersionReader);
+	// A build without the trailing byte used the native archive defaults.
+	uint8 FilterEditorOnly = 0;
+	if (!VersionReader.AtEnd())
+	{
+		VersionReader << FilterEditorOnly;
+	}
+	Reader.SetFilterEditorOnly(FilterEditorOnly != 0);
 	Reader.SetUEVer(Package);
 	Reader.SetEngineVer(Engine);
 	Reader.SetCustomVersions(Custom);

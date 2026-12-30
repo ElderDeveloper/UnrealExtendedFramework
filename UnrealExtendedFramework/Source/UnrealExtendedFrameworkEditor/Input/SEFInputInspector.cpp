@@ -9,6 +9,7 @@
 #include "EnhancedActionKeyMapping.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -108,7 +109,7 @@ namespace EFInputInspector
 		return Property->ContainerPtrToValuePtr<TArray<FEnhancedActionKeyMapping>>(Input);
 	}
 
-	static FString KeyName(const FEnhancedActionKeyMapping& Mapping, const UEFLocalInputBindings* Bindings)
+	static FString KeyName(const FEnhancedActionKeyMapping& Mapping, const UEFLocalInputBindings* Bindings, const UEnhancedPlayerInput& Input)
 	{
 		FString Name;
 		if (Bindings)
@@ -126,7 +127,12 @@ namespace EFInputInspector
 			}
 		}
 		Name += Mapping.Key.GetDisplayName().ToString();
-		if (Mapping.bShouldBeIgnored) Name += TEXT(" (ignored)");
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+		const bool bIgnored = Input.IsKeyIgnored(Mapping.Key, Mapping.Action.Get());
+#else
+		const bool bIgnored = Mapping.bShouldBeIgnored;
+#endif
+		if (bIgnored) Name += TEXT(" (ignored)");
 		return Name;
 	}
 }
@@ -318,7 +324,7 @@ void SEFInputInspector::UpdateSnapshot()
 			const auto* Instance = Input->FindActionInstanceData(Action);
 			const auto Event = Instance ? Instance->GetTriggerEvent() : ETriggerEvent::None;
 			const FString ActionName = Action->GetName();
-			const FString Key = KeyName(Mapping, Bindings);
+			const FString Key = KeyName(Mapping, Bindings, *Input);
 			FString Hint = Action->GetPathName();
 			if (Mapping.IsPlayerMappable()) Hint += TEXT("\nMapping   ") + Mapping.GetMappingName().ToString();
 			if (Instance) Hint += FString::Printf(TEXT("\nElapsed   %.3f s     Triggered   %.3f s"),

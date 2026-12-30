@@ -35,6 +35,10 @@ elif "-List" in args:
         if mode == "uncooked" and asset == "IMC_Trial":
             continue
         print(f'LogPakFile: Display: "../../../PlanTrial/Content/Controls/{asset}.uasset" offset 64')
+    if "Development" in pathlib.Path(args[0]).parts or mode == "shipping-map":
+        for name in ("L_DepotTest", "L_Menu", "L_Harbor"):
+            if name != "L_Harbor" or mode != "missing-harbor":
+                print(f'LogPakFile: Display: "Maps/{name}.umap" offset 64')
 elif "BuildCookRun" in args:
     folder = pathlib.Path(next(a.split("=", 1)[1] for a in args if a.startswith("-archivedirectory=")))
     folder.mkdir()
@@ -134,6 +138,11 @@ class DriverTest(unittest.TestCase):
             self.assertTrue((trial / "Plugins" / name / (name + ".uplugin")).is_file())
         self.assertFalse(list(trial.rglob("__pycache__")))
         self.assertTrue((trial / "Plugins/UnrealExtendedDebug/Tests/Integration/ExtendedInventoryTest.h").is_file())
+        tags = (trial / "Config/Tags/ExtendedSettingsTags.ini").read_text()
+        self.assertIn('Tag="Settings.Display.DisplayMode"', tags)
+        self.assertIn('Tag="Settings.Audio.MasterVolume"', tags)
+        self.assertEqual(tags.count('Tag="Settings.Controls.MouseSensitivity"'), 1)
+        self.assertEqual(tags.count('Tag="Settings.Controls.MouseSensitivityX"'), 1)
         (trial / "Config/DefaultGame.ini").write_text("preserve")
         _, count = self.invoke("success", failed=True)
         self.assertEqual(count, 0)
@@ -198,10 +207,10 @@ class DriverTest(unittest.TestCase):
     def test_trial_games_with_separate_capture(self):
         self.use_trial()
         report, count = self.invoke("success", "--playtests", "--capture-inventory")
-        self.assertEqual(count, 12)
+        self.assertEqual(count, 13)
         games = report["steps"][6:]
-        self.assertEqual([s["name"] for s in games], ["door-fault", "door", "InventorySameMap", "InventoryMenu",
-                                                    "InventoryHarbor", "InventoryHarbor-trace"])
+        self.assertEqual([s["name"] for s in games], ["door-fault", "door", "InventorySameMap", "InventoryHoldLifecycle",
+                                                     "InventoryMenu", "InventoryHarbor", "InventoryHarbor-trace"])
         self.assertEqual(games[0]["exit_code"], 1)
         self.assertIn("mismatch", games[0]["result"])
         self.assertTrue(all("-NullRHI" not in s["command"] for s in games))
@@ -232,8 +241,24 @@ class DriverTest(unittest.TestCase):
         self.assertIn("-Controls", report["steps"][3]["command"])
         self.assertIn("-RequireAudio", report["steps"][-3]["command"])
         self.assertIn("DA_TrialAudio.DA_TrialAudio", (trial / "Config/DefaultGame.ini").read_text())
+        self.assertIn("bUseIoStore=False\nbUseZenStore=False", (trial / "Config/DefaultGame.ini").read_text())
         for step in report["steps"][-2:]:
             self.assertEqual(set(step["packaged_controls"]), validate.CONTROL_ASSETS)
+            maps = next(arg for arg in step["command"] if arg.startswith("-map="))
+            expected = validate.TRIAL_MAPS if step["name"] == "package-Development" else set()
+            self.assertEqual(set(step["packaged_trial_maps"]), expected)
+            self.assertEqual(set(maps[5:].split("+")), {"/Engine/Maps/Entry"} | {"/Game/Maps/" + m for m in expected})
+
+    def test_trial_maps_only_ship_in_development(self):
+        self.use_trial()
+        report, _ = self.invoke("shipping-map", "--package-controls", failed=True)
+        self.assertIn("Test maps in Shipping", report["steps"][-1]["reason"])
+
+    def test_missing_development_map_blocks_shipping(self):
+        self.use_trial()
+        report, _ = self.invoke("missing-harbor", "--package-controls", failed=True)
+        self.assertIn("Missing Development maps: L_Harbor", report["steps"][-2]["reason"])
+        self.assertEqual(report["steps"][-1]["status"], "skipped")
 
     def test_controls_reject_archive_without_cooked_mapping(self):
         self.use_trial()
@@ -275,6 +300,8 @@ class DriverTest(unittest.TestCase):
             ["Demo", report["host"], "Shipping"],
         ])
         self.assertIn("-Project=" + str(self.project), steps[0]["command"])
+        for step in steps[:3]:
+            self.assertIn("-Log=" + str(Path(step["log"]).with_name(step["name"] + "-ubt.txt")), step["command"])
         self.assertEqual(set(steps[3]["passed_tests"]), validate.EXPECTED)
         self.assertIn("-NullRHI", steps[3]["command"])
         self.assertIn("-RequireProfiles", steps[4]["command"])

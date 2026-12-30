@@ -5,6 +5,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "ESaveFile.h"
+#include "ESaveGameData.h"
+#include "ESaveValueArchive.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
 #include "ESaveSettings.h"
 #include "ESaveSubsystem.h"
 #include "ESaveTestFixture.h"
@@ -16,6 +20,39 @@
 #include "Kismet/GameplayStatics.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveValueArchiveTest, "UnrealExtendedSave.PackagedText",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveValueArchiveTest::RunTest(const FString& Parameters)
+{
+	const auto NoReferences = [](UObject*&) {};
+	const FText Pattern = NSLOCTEXT("ESaveTests", "Coins", "{0} coins");
+	FText Original = FText::Format(Pattern, FText::AsNumber(27));
+	TArray<uint8> Bytes;
+	{
+		FMemoryWriter Memory(Bytes, true);
+		FESaveValueArchive Writer(Memory, NoReferences);
+		TestTrue(TEXT("Editor and packaged writers filter the same fields"), Writer.IsFilterEditorOnly());
+		static_cast<FArchive&>(Writer) << Original;
+	}
+	FESaveBuild Build = FESaveBuild::GetCurrent();
+	for (const FESaveBuild* Saved : { static_cast<const FESaveBuild*>(nullptr), static_cast<const FESaveBuild*>(&Build) })
+	{
+		FMemoryReader Memory(Bytes, true);
+		FESaveValueArchive Reader(FESaveBuild::Prepare(Memory, Saved), NoReferences);
+		if (!TestTrue(TEXT("Current and recorded builds filter editor data"), Reader.IsFilterEditorOnly())) return false;
+		FText Loaded;
+		static_cast<FArchive&>(Reader) << Loaded;
+		TestTrue(TEXT("Formatted text consumes exactly its field"), !Reader.IsError() && Reader.AtEnd());
+		TestEqual(TEXT("Formatted value"), Loaded.ToString(), Original.ToString());
+	}
+	// Recreate an earlier build descriptor. Its own native layout must be retained.
+	Build.Versions.Pop();
+	FMemoryReader Legacy(Bytes, true);
+	TestFalse(TEXT("Earlier build has no editor filter"), FESaveBuild::Prepare(Legacy, &Build).IsFilterEditorOnly());
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveRoundTripTest, "UnrealExtendedSave.RoundTripAndBackup",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -52,6 +89,9 @@ bool FESaveRoundTripTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	// InitializeStandalone creates a world before its network actors are initialized.
+	// Until that pass IsNetStartupActor treats a new spawn as part of the map.
+	World->InitializeActorsForPlay(FURL());
 	AESaveTestActor* Actor = World->SpawnActor<AESaveTestActor>();
 	if (!TestNotNull(TEXT("the test actor spawns"), Actor))
 	{
@@ -633,8 +673,13 @@ bool FESavePlayerTest::RunTest(const FString& Parameters)
 	EFTest::FScopedGameInstance Game;
 	UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
 	UWorld* World = Game.GetWorld();
-	APlayerController* Player = World ? World->SpawnActor<APlayerController>() : nullptr;
-	AESaveTestPawn* Pawn = World ? World->SpawnActor<AESaveTestPawn>() : nullptr;
+	if (!TestNotNull(TEXT("the test world exists"), World))
+	{
+		return false;
+	}
+	World->InitializeActorsForPlay(FURL());
+	APlayerController* Player = World->SpawnActor<APlayerController>();
+	AESaveTestPawn* Pawn = World->SpawnActor<AESaveTestPawn>();
 	if (!TestNotNull(TEXT("the save subsystem exists"), Save) || !TestNotNull(TEXT("the player exists"), Player) || !TestNotNull(TEXT("the pawn exists"), Pawn))
 	{
 		return false;

@@ -1,6 +1,10 @@
 # Unreal Extended Debug geliştirme planı
 
-**Uygulama durumu.** Üç aşamanın araçları [ExtendedDebug](../Source/ExtendedDebug/) modülünde bulunuyor. Örnek depo senaryosu, senaryo çalıştırıcısı, CI denetleyicisi, girdi kaydı, düzenleyici ve inceleme araçları için kaynak kodu ve testler eklendi. [PlanTrial](../../Tests/PluginPlans/README.md) geçici bir test projesinde üç boş harita ve geçiş profili üretir. UE 5.6 ve 5.8 için gerçek editör, çoklu PIE, ağ, ekran görüntüsü ve paket kabulü aşağıdaki tabloda açık bırakıldı.
+**Uygulama durumu.** Üç aşamanın araçları [ExtendedDebug](../Source/ExtendedDebug/) modülünde bulunuyor. [PlanTrial](../../Tests/PluginPlans/README.md) geçici bir test projesinde üç boş harita ve geçiş profili üretir. [Doğrulama kaydı](../../Tests/PluginPlans/Verification.md) her koşunun sonucunu ve kapsamını gösterir.
+
+- [x] UE 5.6.1 ve 5.8.4 editörlerinde etkin ayarla 11 Debug testi, kapalı ayarla ayrı süreçte yalnızca `UnrealExtendedDebug.Disabled` geçti.
+- [x] UE 5.8.4 Win64 Shipping denemesinde `Entry` ve altı denetim varlığını doğrula. Geliştirme haritaları pakete girmedi. Debug seçenekleriyle açılan oyunda yerel oyuncu ve gerçek viewport vardı. Yeni kullanıcı dizininde Debug ve PerfSentinel dosyası oluşmadı.
+- [x] UE 5.6.1 ve 5.8.4 bağımsız editör oyunlarında ve Win64 Development paketlerinde ikinci denemedeki kasıtlı kapı hatası doğru gözlemde yakalandı. Ardından üç temiz deneme ve dört envanter senaryosu geçti. Yerel oyun ve varlık izleri aynı çalıştırma kimliğiyle doğrulandı.
 
 ## İlk teslim · Depo kapısındaki hatayı yeniden üretme
 
@@ -73,7 +77,7 @@ Kumanda kısayolunun iki düğmesi aynı Slate kullanıcısına ait olmalıdır.
 
 ## Diğer eklentilerle çalışma
 
-[Framework planındaki](../../UnrealExtendedFramework/Docs/DevelopmentPlan.md) örnekleri [proje bağlayıcısıyla](../Tests/Integration/ExtendedInventoryTest.h) sına. [InventorySameMap](../Tests/Fixtures/InventorySameMap.json) aynı dünyadaki `InventorySync` bekleyişini, [InventoryMenu](../Tests/Fixtures/InventoryMenu.json) menünün açılıp kapanmasının beklemeyi bozmadığını kontrol eder. [InventoryHarbor](../Tests/Fixtures/InventoryHarbor.json) 0,4 saniye sonra `L_Menu → L_Harbor` geçişini başlatır. `arrival_map` ve `OnArrival` eşleşen oyun örneğinin yükleme olayını bekler. Bir saniyelik süre burada varıştan itibaren Framework’ün kendi `ReadinessStartedAtSeconds` değeriyle ölçülür. [PlanTrial komutu](../../Tests/PluginPlans/README.md) bu denemeyi isteğe bağlı olarak aynı `RunId` ile kaydeder. Erken kapanışı, son engel adını ve Framework zaman aşımı sonucunu ayrı doğrula.
+[Framework planındaki](../../UnrealExtendedFramework/Docs/DevelopmentPlan.md) örnekleri [proje bağlayıcısıyla](../Tests/Integration/ExtendedInventoryTest.h) sına. [InventorySameMap](../Tests/Fixtures/InventorySameMap.json) aynı dünyadaki `InventorySync` bekleyişini, [InventoryHoldLifecycle](../Tests/Fixtures/InventoryHoldLifecycle.json) erken bırakma ve duraklatılmış oyunda süre dolumunu, [InventoryMenu](../Tests/Fixtures/InventoryMenu.json) menünün açılıp kapanmasının beklemeyi bozmadığını kontrol eder. [InventoryHarbor](../Tests/Fixtures/InventoryHarbor.json) 0,4 saniye sonra `L_Menu → L_Harbor` geçişini başlatır. `arrival_map` ve `OnArrival` eşleşen oyun örneğinin yükleme olayını bekler. Bir saniyelik süre burada varıştan itibaren Framework’ün kendi `ReadinessStartedAtSeconds` değeriyle ölçülür. [PlanTrial komutu](../../Tests/PluginPlans/README.md) bu denemeyi isteğe bağlı olarak aynı `RunId` ile kaydeder. Erken kapanışı, son engel adını ve Framework zaman aşımı sonucunu ayrı doğrula.
 
 [PerfSentinel](../../UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) kullanan proje aynı `RunId` ve gerektiğinde `OccurrenceId` değerlerini sağlayabilir. Örnek işaret `I1_A1_T7_HarborMapLoaded` birinci oyun örneği, ilk deneme ve 7 numaralı geçişi tanımlar. Performans kaydını görsel karşılaştırmadan ayrı çalıştır.
 
@@ -87,7 +91,7 @@ Aşağıdaki motor kontrollerini UE 5.6 ve 5.8 için ayrı çalıştır. Depo d�
 
 | Ortam | Kabul koşulu |
 |---|---|
-| Çevrimdışı | `python3 -B -m unittest discover -s UnrealExtendedDebug/Scripts -v` ile rapor doğrulama, sahte başarı, eski kimlik, çökme ve süre aşımı yollarını sına. |
+| Çevrimdışı | [12 test geçti](../../Tests/PluginPlans/Verification.md). Rapor doğrulama, sahte başarı, eski kimlik, çökme, süre aşımı ve açıkça seçilen D3D11 yolları sınandı. |
 | Editor | Etkin ayarla `Automation RunTests UnrealExtendedDebug` çalıştır. [Çalıştırıcı ve kayıt testleri](../Source/ExtendedDebug/Private/Tests/EDbgPlaytestTests.cpp) ile [inceleme testlerini](../Source/ExtendedDebug/Private/Tests/EDbgInspectTests.cpp) sonuçlarda ara. Kapalı profilde yalnızca `UnrealExtendedDebug.Disabled` çalıştır. |
 | PIE ve Development | Gerçek viewport, profil temizliği, iki kullanıcı, farklı kare hızları ve yazma reddini dene. Aynı depo senaryosunda menü ve CI sonuçlarını karşılaştır. |
 | Sunucu ve iki istemci | Başka oyuncunun bilgisinin taşınmadığını, ret ve kopma durumlarını ve çizimsiz zaman aşımını doğrula. |

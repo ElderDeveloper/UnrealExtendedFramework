@@ -14,6 +14,10 @@
 #include <thread>
 #if defined(__linux__)
 #include <sys/resource.h>
+#elif defined(_WIN32)
+#define NOMINMAX
+#include <windows.h>
+#include <psapi.h>
 #endif
 
 namespace
@@ -258,6 +262,10 @@ namespace
 #if defined(__linux__)
         struct rusage Usage{};
         if (!getrusage(RUSAGE_SELF, &Usage)) std::cout << ", peak RSS KiB " << Usage.ru_maxrss;
+#elif defined(_WIN32)
+        PROCESS_MEMORY_COUNTERS Usage{};
+        if (GetProcessMemoryInfo(GetCurrentProcess(), &Usage, sizeof(Usage)))
+            std::cout << ", peak working set KiB " << Usage.PeakWorkingSetSize / 1024;
 #endif
         std::cout << '\n';
     }

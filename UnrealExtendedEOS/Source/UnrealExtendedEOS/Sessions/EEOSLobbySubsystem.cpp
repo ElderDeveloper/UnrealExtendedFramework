@@ -832,8 +832,18 @@ bool UEEOSLobbySubsystem::IsLocalLobbyMember(const FNamedOnlineSession* Session,
 void UEEOSLobbySubsystem::RefreshLobbyState(const FNamedOnlineSession* Session)
 {
 	const auto Context = CaptureEOSContext();
-	const auto Local = Context.Identity.IsValid() ? Context.Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	const bool bLocalMember = !Context.LocalId.IsEmpty() && IsLocalLobbyMember(Session, Local);
+	auto Local = Context.Identity.IsValid() ? Context.Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
+	bool bHasLocalId = !Context.LocalId.IsEmpty();
+#if WITH_DEV_AUTOMATION_TESTS
+	if (TestLobbyUser.IsValid())
+	{
+		Local = TestLobbyUser;
+		bHasLocalId = !Local->ToString().IsEmpty();
+		TestNamedLobby.Reset();
+		if (Session) TestNamedLobby = MakeShared<FNamedOnlineSession>(*Session);
+	}
+#endif
+	const bool bLocalMember = bHasLocalId && IsLocalLobbyMember(Session, Local);
 	// Once the member list has caught up with the join, or the joined lobby is gone, the
 	// ordinary rule applies again.
 	if (!JoinedLobbyAwaitingMemberList.IsEmpty() && (!Session || !Session->SessionInfo.IsValid()
@@ -1678,16 +1688,23 @@ bool UEEOSLobbySubsystem::InviteToLobby(const FString& UserId)
 
 bool UEEOSLobbySubsystem::IsInLobby() const
 {
-	if (bShuttingDown || !GetEOSReadiness().bNativeLoggedIn) return false;
+	if (bShuttingDown) return false;
+	const auto IsLiveMember = [this](const FNamedOnlineSession* Session, const FUniqueNetIdPtr& User)
+	{
+		return IsLocalLobbyMember(Session, User) && Session && Session->SessionInfo.IsValid() && Session->SessionInfo->IsValid()
+			&& Session->SessionState != EOnlineSessionState::NoSession && Session->SessionState != EOnlineSessionState::Creating
+			&& Session->SessionState != EOnlineSessionState::Destroying;
+	};
+#if WITH_DEV_AUTOMATION_TESTS
+	if (TestLobbyUser.IsValid()) return IsLiveMember(TestNamedLobby.Get(), TestLobbyUser);
+#endif
+	if (!GetEOSReadiness().bNativeLoggedIn) return false;
 	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
 	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
 	const auto* Native = Sessions.IsValid() ? Sessions->GetNamedSession(LOBBY_SESSION_NAME) : nullptr;
 	const auto Context = CaptureEOSContext();
 	const auto Local = Context.Identity.IsValid() ? Context.Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	const bool bLocalMember = IsLocalLobbyMember(Native, Local);
-	return bLocalMember && Native && Native->SessionInfo.IsValid() && Native->SessionInfo->IsValid()
-		&& Native->SessionState != EOnlineSessionState::NoSession && Native->SessionState != EOnlineSessionState::Creating
-		&& Native->SessionState != EOnlineSessionState::Destroying;
+	return IsLiveMember(Native, Local);
 }
 
 FString UEEOSLobbySubsystem::GetCurrentLobbyId() const

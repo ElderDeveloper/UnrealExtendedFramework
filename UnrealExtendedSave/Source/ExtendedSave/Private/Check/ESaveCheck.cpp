@@ -24,6 +24,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
 #include "UObject/CoreRedirects.h"
 #include "UObject/Package.h"
 #include "UObject/TextProperty.h"
@@ -106,6 +108,62 @@ namespace ESaveCheckPrivate
 		}
 	}
 
+	// Unreal deliberately skips a redirect if the original class still exists. Both
+	// versions of our fixtures are compiled together, so give the sample the paths
+	// of two retired classes that really are absent from this process.
+	const FString RetiredScope = TEXT("/Script/ExtendedSave.ESaveCheckV01Scope");
+	const FString RetiredTrap = TEXT("/Script/ExtendedSave.ESaveCheckV01Trap");
+
+	bool UseRetiredClassPaths(UESaveGameData& Data)
+	{
+		FESaveRecord& Old = Data.Records.FindChecked(OldId);
+		const auto Entries = ESaveValueList::GetEntries(Old.Values);
+		const FString LivePath = UESaveCheckOldScope::StaticClass()->GetPathName();
+		for (const FString& Name : { FString(TEXT("SoftClass")), FString(TEXT("AnyClass")) })
+		{
+			const auto* Entry = ESaveValueList::FindEntry(Data.Names, Entries, Name);
+			if (!Entry)
+			{
+				return false;
+			}
+			FMemoryReader Reader(Old.Values, true);
+			Reader.Seek(Entry->ValueStart);
+			if (Name == TEXT("AnyClass"))
+			{
+				uint8 Kind = 0;
+				Reader << Kind;
+				if (Kind != static_cast<uint8>(EESaveReferenceKind::Path))
+				{
+					return false;
+				}
+			}
+			const int64 Offset = Reader.Tell();
+			FString Path;
+			Reader << Path;
+			// The replacement is also ASCII and occupies exactly the same field.
+			if (Path != LivePath || Reader.Tell() != Entry->End || Path.Len() != RetiredScope.Len())
+			{
+				return false;
+			}
+			Path = RetiredScope;
+			FMemoryWriter Writer(Old.Values, true);
+			Writer.Seek(Offset);
+			Writer << Path;
+		}
+		for (FESaveInnerObject& Item : Old.Inner)
+		{
+			if (Item.Class == FSoftClassPath(UESaveCheckOldScope::StaticClass()))
+			{
+				Item.Class = FSoftClassPath(RetiredScope);
+			}
+			else if (Item.Class == FSoftClassPath(UESaveCheckOldTrap::StaticClass()))
+			{
+				Item.Class = FSoftClassPath(RetiredTrap);
+			}
+		}
+		return true;
+	}
+
 	/** What has another name since the old version of the example classes. */
 	void AddRedirects()
 	{
@@ -122,8 +180,8 @@ namespace ESaveCheckPrivate
 		Redirects.Emplace(ECoreRedirectFlags::Type_Struct, Module + TEXT("ESaveCheckOldPack"), Module + TEXT("ESaveCheckNewPack"));
 		Redirects.Emplace(ECoreRedirectFlags::Type_Struct, Module + TEXT("ESaveCheckOldCrate"), Module + TEXT("ESaveCheckNewCrate"));
 		Redirects.Emplace(ECoreRedirectFlags::Type_Property, Module + TEXT("ESaveCheckNewPack.Amount"), Module + TEXT("ESaveCheckNewPack.Number"));
-		Redirects.Emplace(ECoreRedirectFlags::Type_Class, Module + TEXT("ESaveCheckOldScope"), Module + TEXT("ESaveCheckScope"));
-		Redirects.Emplace(ECoreRedirectFlags::Type_Class, Module + TEXT("ESaveCheckOldTrap"), Module + TEXT("ESaveCheckTrap"));
+		Redirects.Emplace(ECoreRedirectFlags::Type_Class, RetiredScope, Module + TEXT("ESaveCheckScope"));
+		Redirects.Emplace(ECoreRedirectFlags::Type_Class, RetiredTrap, Module + TEXT("ESaveCheckTrap"));
 		FCoreRedirects::AddRedirectList(Redirects, TEXT("UnrealExtendedSave check"));
 	}
 
@@ -386,6 +444,7 @@ UESaveGameData* FESaveCheck::MakeSample()
 	UESaveCheckOld* Old = NewObject<UESaveCheckOld>();
 	Old->Fill();
 	Write(*Old, OldId, false, Directory, *Data);
+	Expect(TEXT("A renamed class"), UseRetiredClassPaths(*Data), TEXT("writing the former class paths"));
 
 	AESaveCheckActor* First = SpawnActor();
 	AESaveCheckActor* Second = SpawnActor();

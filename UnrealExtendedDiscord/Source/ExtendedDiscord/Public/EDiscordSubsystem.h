@@ -209,7 +209,7 @@ private:
 	FString PendingJoin;
 
 	TSet<FString> ReportedProblems;
-	FString LastProblem;
+	bool bReportedProblem = false;
 
 	FDateTime StartedUtc;
 	int32 StatusHandle = 0;

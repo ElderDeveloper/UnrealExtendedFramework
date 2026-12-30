@@ -1,6 +1,10 @@
 # Unreal Extended Framework geliştirme planı
 
-**Uygulama durumu.** P0–P3 için kod ve otomasyon senaryoları eklendi. [Geçiş API’si ve Blueprint örneği](LoadingTransitions.md) ile [oyuncu arayüzü ve editör denetimi](PlayerPresentation.md) kullanım ayrıntılarını içeriyor. Aşağıdaki kabul koşullarının UE 5.6 ve 5.8 üzerinde doğrulanması bekliyor.
+**Uygulama durumu.** P0–P3 için kod ve otomasyon senaryoları eklendi. [Geçiş API’si ve Blueprint örneği](LoadingTransitions.md) ile [oyuncu arayüzü ve editör denetimi](PlayerPresentation.md) kullanım ayrıntılarını içeriyor. [PlanTrial kaydı](../../Tests/PluginPlans/Verification.md) motor sürümlerini, test kapsamını ve açık kalan kontrolleri ayırır.
+
+- [x] UE 5.6.1 ve 5.8.4 editörlerinde hazır olma, başarısız geçiş, tek sonuç, Blueprint bekleme, profil doğrulama, zorunlu varlıklar, oyuncu bildirimi ve modal girdi testleri geçti.
+- [x] UE 5.6.1 ve 5.8.4 sürümlerinde hem bağımsız editör oyununda hem de Win64 Development paketinde dört envanter senaryosu geçti. Gerçek viewport üzerinde erken bırakma, duraklatma, menü yalıtımı ve liman geçişi ölçüldü.
+- [ ] Aynı kontrollerin tek ve çift PIE, gerçek seviye akışı, World Partition ve adanmış sunucu kapsamını tamamla. MoviePlayer kiplerini ayrı ayrı doğrula.
 
 ## Bugün bir geçiş nasıl işliyor?
 
@@ -29,6 +33,8 @@ Core ticker üzerinde her oyun örneğinin tek bir etkin denetimi var.
 | Katman zaten açık. İkinci istek 0,6 saniyede ekleniyor. | İlk istek bırakılıp ekran tekrar gösterilse bile kalan istek ilk başlangıçtan itibaren 1 saniyede zaman aşımına uğrar. Eski kimlikle bırakma sonraki oturumu etkilemez. |
 | Elle gizleme, ardından yeniden gösterim. | Gizliyken istek kalır, denetim durur. Yeniden gösterimde yeni süre başlar. Sınır sıfırsa otomatik kapanış olmaz. |
 | Ayrı testte istekten 0,4 saniye sonra `L_Menu → L_Harbor` geçişi başlıyor. | Harita yükleme süresi sınıra katılmaz. Liman yüklendikten sonra bırakılmayan istek için tam 1 saniye tanınır. Kapanışta etkin denetim kalmaz. |
+
+[InventoryHoldLifecycle](../../UnrealExtendedDebug/Tests/Fixtures/InventoryHoldLifecycle.json) gerçek viewport üzerinde aynı haritada iki isteği art arda dener. Önce 0,4 saniyedeki bırakmayı ve yinelenen çağrıyı, sonra duraklatılmış oyunda zaman aşımını denetler. [PlanTrial](../../Tests/PluginPlans/README.md) için `--playtests` seçeneği bu akışı çalıştırır.
 
 Dünya denetimi başladıktan sonra yeni istek ekle. İlk denetimin süresi uzamamalı. Son isteğin bırakılmasıyla aynı karede zaman sınırına ulaşılırsa önce işlenen olay geçerli olsun. İki sıralamayı da sına. Her durumda tek kapanış olmalı ve önceki oturumun denetimi bir sonraki ekranı kapatmamalı. Testler bittiğinde geçici ayarları geri al.
 
@@ -61,7 +67,7 @@ Dünya denetimi başladıktan sonra yeni istek ekle. İlk denetimin süresi uzam
 **Kabul ölçütleri**
 
 1. **Görsel hazırlık.** P0 ile birlikte `RequestLoadingScreenHold` artık viewport yoksa `PrepareLoadingSession` çağrısını atlıyor. Adanmış sunucuda ve viewport oluşmadan önce isteğin kaydedildiğini doğrula.
-2. **Kaynakları ayır.** Geçiş profilinde zorunlu oyun varlıklarını ve isteğe bağlı görselleri ayır. Yolları doğrula ve tekilleştir. [Preload](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Assets/EFAssetLoading.cpp#L22) boş yolları eleyip liste boş kalınca tamamlanma işlevini hemen çağırır ve boş tanıtıcı döndürür. Önce istek kaydını oluştur. Dönüşte kimliği doğrula, eksik zorunlu varlığı bildir. İptal sonrası gelen yanıtı yok say. Geçişe özgü tanıtıcıları bırakırken oyun örneğinin ön yükleme tanıtıcısını koru.
+2. **Kaynakları ayır.** Geçiş profilinde zorunlu oyun varlıklarını ve isteğe bağlı görselleri ayır. Yolları doğrula ve tekilleştir. [Preload çağrısının kullandığı Submit](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Assets/EFAssetLoading.cpp#L46) boş yolları eleyip liste boş kalınca tamamlanma işlevini hemen çağırır ve boş tanıtıcı döndürür. Önce istek kaydını oluştur. Dönüşte kimliği doğrula, eksik zorunlu varlığı bildir. İptal sonrası gelen yanıtı yok say. Geçişe özgü tanıtıcıları bırakırken oyun örneğinin ön yükleme tanıtıcısını koru.
 3. **İki yüzeyi birlikte denetle.** [Alt sistemde](../Source/UnrealExtendedFramework/Systems/Loading/EFLoadingScreenSubsystem.cpp#L386) arka plan ve materyalleri `TryResolve` ile kontrol et. [Slate bileşeni](../Source/UnrealExtendedFramework/Systems/Loading/Widget/SEFLoadingScreenWidget.cpp#L23) ayrıca yazı tipi için `Resolve`, arka plan için `WaitForStreaming` ve `UpdateResource` çağırıyor. Hızlı yolda iki yüzey de eşzamanlı yüklemeyi, derleme ve doku beklemesini, kaynak yenilemeyi atlasın. Hazır olmayan görsel için düz renk ve varsayılan yazı tipi kullan. Atlanan materyalin dizinini koru. Katmanların sırası değişmemeli.
 4. **Kaynakların ömrünü doğrula.** [Slate bileşeninin güçlü referansları](../Source/UnrealExtendedFramework/Systems/Loading/Widget/SEFLoadingScreenWidget.h) harita yükündeki çöp toplamayı atlatmalı. MoviePlayer çizimi yalnızca hazırlanmış verilere erişsin. Gösterim başlamadan iptal edilirse sonraki yükte eski widget görünmemeli. Tamamlanan öğe sayısı bilinmiyorsa ilerleme alanında aşama adını göster.
 5. **Geçiş türlerini ayrı dene.** Alt seviye akışını, World Partition ile yüklemeyi ve kesintisiz sunucu geçişini ayrı çalıştır. Motor olaylarını kaydet. Harita olayları gelmezse mevcut istek açma ve bırakma yolunu kullan. [Dünya başına nesne havuzunun](../Source/UnrealExtendedFramework/Systems/Pool/EFObjectPoolSubsystem.cpp#L78) hazırlığına ihtiyaç duyan proje bunu kendi hazır olma sorgusuyla bildirsin.

@@ -14,6 +14,9 @@ public class ExtendedSave : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// GetPlayerKey uses FUniqueNetIdWrapper::ToString in the world save implementation.
+		PrivateDependencyModuleNames.Add("CoreOnline");
+
 		PublicDependencyModuleNames.AddRange(
 			new string[]
 			{

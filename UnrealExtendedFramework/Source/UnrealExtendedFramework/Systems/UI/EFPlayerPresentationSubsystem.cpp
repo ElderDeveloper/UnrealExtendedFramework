@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Interfaces/UI/EFUISemantics.h"
+#include "Internationalization/StringTableRegistry.h"
 #include "Misc/ScopeExit.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundMix.h"

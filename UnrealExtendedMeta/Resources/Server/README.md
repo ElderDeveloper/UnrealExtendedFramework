@@ -59,7 +59,7 @@ Use the dedicated server API in [EMetaServer.h](../../Source/ExtendedMetaServer/
 
 ## Checks
 
-Run `python3 -B -m unittest -v` in this directory for the offline suite. Run `Automation RunTests UnrealExtendedMeta.Server` in a Development Server built with development automation tests to exercise Foundation's scoped HTTP mock. Keep that process isolated.
+Run `python3 -B -m unittest -v` in this directory for the offline suite. On Windows the local tests use a nonblocking byte-range lock. The Linux deployment keeps its existing `flock` behavior. Run `Automation RunTests UnrealExtendedMeta.Server` in a Development Server built with development automation tests to exercise Foundation's scoped HTTP mock. Keep that process isolated.
 
 The following opt-in checks send real network requests. Use only a dedicated test app and test user, inject `EMETA_SANDBOX_ONLY=DEDICATED_TEST_APP`, and leave production delivery disabled. Both use a temporary ledger.
 

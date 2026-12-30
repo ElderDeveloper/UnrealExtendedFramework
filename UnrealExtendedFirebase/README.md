@@ -185,36 +185,49 @@ A complete Firebase project template ships in [`Resources/FirebaseProject/`](Res
 
 ### 1. Offline Automation Tests (No Network / No Emulators)
 
-Runs against `FEFScopedHttpMock` and fake backends, both with and without the Native C++ SDK:
+Use the offline groups explicitly. The emulator and live gates can report success with a skip message when their flags are absent. Inspect `index.json` in the report directory for failures and missing groups. This run uses `FEFScopedHttpMock` and fake backends.
 
 ```powershell
+$groups = 'Admin','Analytics','Blueprints','Client','Editor','Native','Platform','Privacy','Rest','Runtime','Shared'
+$filter = ($groups | ForEach-Object { "UnrealExtendedFirebase.$_" }) -join '+'
 UnrealEditor-Cmd.exe YourProject.uproject `
-  -ExecCmds="Automation RunTests UnrealExtendedFirebase+ExtendedFoundation;Quit" `
+  -ExecCmds="Automation RunTests $filter+ExtendedFoundation.Platform" `
+  -ReportExportPath="$PWD\Saved\FirebaseOffline" `
   -unattended -nop4 -NullRHI -nosplash -TestExit="Automation Test Queue Empty"
 ```
 
+For a fresh UE 5.8 host with the other providers present, use the [desktop trial](../UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog) with `--with-providers`. It checks the exported names against the snapshot. Without the native SDK, the Native group exercises fallback and validation.
+
 ### 2. Security Rules Unit Tests (Firebase Emulator)
 
+Run each emulator or functions command block from the [Firebase project directory](Resources/FirebaseProject/). The rules tests clear the three local test stores before each case. Reserve the loopback ports in `firebase.json` for this demo project. Use a shell without `HTTP_PROXY` or `http_proxy` if the local Realtime Database WebSocket stalls.
+
 ```powershell
-cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject
-npm --prefix tests install
+npm --prefix tests ci --ignore-scripts
 firebase emulators:exec --only firestore,database,storage --project demo-efb-tests "npm --prefix tests test"
 ```
 
 ### 3. Reference Cloud Functions Build (TypeScript)
 
 ```powershell
-cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject/functions
-npm ci
-npm test
+npm --prefix functions ci --ignore-scripts
+npm --prefix functions test
+```
+
+With the functions built and test dependencies installed, run the [callable statistics test](Resources/FirebaseProject/tests/stats.emulator.test.mjs) alongside the rules tests. Running files in sequence keeps the rules suite's resets separate from concurrent updates. The callable test signs in two local users, submits simultaneous duplicate operations, checks conflicts and reads the stored totals.
+
+```powershell
+firebase emulators:exec --only auth,firestore,database,storage,functions --project demo-efb-tests `
+  "node --test --test-concurrency=1 tests/rules.test.mjs tests/stats.emulator.test.mjs"
 ```
 
 ### 4. End-to-End C++ Emulator Suite (REST, Functions & Native SDK)
 
+Use a dedicated Development Editor host with Foundation, Firebase and Save enabled. Replace the project path and put `UnrealEditor-Cmd.exe` on `PATH`. The following command requires the Save slot to upload, sync back and load. Omit `-FirebaseRequireSaveTests` if the host intentionally lacks Save. The REST and callable tests use the local emulators. Add `+UnrealExtendedFirebase.Emulator.NativeSdkRoundTrip` to the filter only with the native SDK linked.
+
 ```powershell
-cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject
 firebase emulators:exec --only auth,firestore,database,storage,functions --project demo-efb-tests `
-  "UnrealEditor-Cmd.exe YourProject.uproject -FirebaseRunEmulatorTests -FirebaseRunFunctionsEmulatorTests -ExecCmds=\"Automation RunTests UnrealExtendedFirebase.Emulator;Quit\" -unattended -nop4 -NullRHI -nosplash -TestExit=\"Automation Test Queue Empty\""
+  'UnrealEditor-Cmd.exe "D:\Trials\YourProject.uproject" -FirebaseRunEmulatorTests -FirebaseRunFunctionsEmulatorTests -FirebaseRequireSaveTests -ExecCmds="Automation RunTests UnrealExtendedFirebase.Emulator.RestFullRoundTrip+UnrealExtendedFirebase.Emulator.FunctionsCallable" -unattended -nop4 -NullRHI -nosplash -TestExit="Automation Test Queue Empty" -ReportExportPath="D:\Trials\Saved\FirebaseEmulator"'
 ```
 
 ### 5. Opt-In Live Project Smoke Suite

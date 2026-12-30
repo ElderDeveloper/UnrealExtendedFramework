@@ -228,7 +228,7 @@ def index_entries(source):
         return []
     try:
         result = subprocess.run(["git", "--no-optional-locks", "-C", str(source), "ls-files", "-u", "-z", "--", "."],
-                                capture_output=True, timeout=30)
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
     except FileNotFoundError as exc:
         raise ValueError("Git is not on PATH. It is needed to find unresolved merges in the repository of this profile") from exc
     require(result.returncode == 0,

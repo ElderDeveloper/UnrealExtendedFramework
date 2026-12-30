@@ -79,6 +79,13 @@ namespace ExtendedAnalytics
         GConfig->GetBool(Preferences, TEXT("FailuresOnly"), bFailures, GEditorPerProjectIni);
         GConfig->GetBool(Preferences, TEXT("RememberSelection"), bRemember, GEditorPerProjectIni);
         if (bRemember) GConfig->GetArray(Preferences, TEXT("RecentFiles"), RecentFiles, GEditorPerProjectIni);
+        else ForgetFiles(); // Also clear paths left by older builds with remembering disabled.
+        FVector Widths;
+        if (!GConfig->GetVector(Preferences, TEXT("SessionColumns"), Widths, GEditorPerProjectIni) ||
+            Widths.ContainsNaN() || Widths.GetMin() < .01 || Widths.GetMax() > 1.)
+        {
+            Widths = FVector(.23, .51, .26);
+        }
         Source = LOCTEXT("Start", "Open a Foundation .jsonl recording or explore the two-session sample.");
         Details = LOCTEXT("Hint", "Select an event to inspect its approved fields.");
         ChildSlot
@@ -132,8 +139,9 @@ namespace ExtendedAnalytics
                 + SVerticalBox::Slot().AutoHeight().Padding(6)[ SessionBar() ]
                 + SVerticalBox::Slot().FillHeight(1)
                 [
-                SNew(SSplitter)
-                + SSplitter::Slot().Value(.23f)
+                SAssignNew(SessionColumns, SSplitter)
+                .OnSplitterFinishedResizing(this, &SAnalyticsStudio::SaveColumnWidths)
+                + SSplitter::Slot().Value(float(Widths.X))
                 [
                     SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight().Padding(8)
@@ -147,8 +155,8 @@ namespace ExtendedAnalytics
                         .OnSelectionChanged(this, &SAnalyticsStudio::SelectWindow)
                     ]
                 ]
-                + SSplitter::Slot().Value(.51f)[ Timeline() ]
-                + SSplitter::Slot().Value(.26f)[ Inspector() ]
+                + SSplitter::Slot().Value(float(Widths.Y))[ Timeline() ]
+                + SSplitter::Slot().Value(float(Widths.Z))[ Inspector() ]
                 ]
                 ]
             ]
@@ -162,6 +170,20 @@ namespace ExtendedAnalytics
         UpdateReport();
         RefreshRecording(0, 0);
         RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAnalyticsStudio::RefreshRecording));
+    }
+
+    void SAnalyticsStudio::ForgetFiles()
+    {
+        RecentFiles.Reset();
+        GConfig->RemoveKey(Preferences, TEXT("RecentFiles"), GEditorPerProjectIni);
+        GConfig->RemoveKey(Preferences, TEXT("LastFolder"), GEditorPerProjectIni);
+    }
+
+    void SAnalyticsStudio::SaveColumnWidths()
+    {
+        const FVector Sizes(SessionColumns->SlotAt(0).GetSizeValue(), SessionColumns->SlotAt(1).GetSizeValue(),
+            SessionColumns->SlotAt(2).GetSizeValue());
+        GConfig->SetVector(Preferences, TEXT("SessionColumns"), Sizes, GEditorPerProjectIni);
     }
 
     EActiveTimerReturnType SAnalyticsStudio::RefreshRecording(double, float)
@@ -274,11 +296,7 @@ namespace ExtendedAnalytics
                 {
                     bRemember = State == ECheckBoxState::Checked;
                     GConfig->SetBool(Preferences, TEXT("RememberSelection"), bRemember, GEditorPerProjectIni);
-                    if (!bRemember)
-                    {
-                        RecentFiles.Reset();
-                        GConfig->RemoveKey(Preferences, TEXT("RecentFiles"), GEditorPerProjectIni);
-                    }
+                    if (!bRemember) ForgetFiles();
                 })
                 [ SNew(STextBlock).Text(LOCTEXT("Remember", "Remember files")) ]
             ]
@@ -413,7 +431,7 @@ namespace ExtendedAnalytics
         const FString Folder = Settings->FileSinkFolder.IsEmpty() ? TEXT("Analytics") : Settings->FileSinkFolder;
         FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / Folder);
         FString Recent;
-        if (GConfig->GetString(Preferences, TEXT("LastFolder"), Recent, GEditorPerProjectIni) &&
+        if (bRemember && GConfig->GetString(Preferences, TEXT("LastFolder"), Recent, GEditorPerProjectIni) &&
             IFileManager::Get().DirectoryExists(*Recent)) Root = MoveTemp(Recent);
         if (!IFileManager::Get().DirectoryExists(*Root)) Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
         TArray<FString> Paths;
@@ -530,9 +548,9 @@ namespace ExtendedAnalytics
                 Files = MoveTemp(PendingFiles);
                 if (Files.Num() && Files[0] != FStudioLoader::SamplePath() && Files[0] != FStudioLoader::SamplePath(true))
                 {
-                    GConfig->SetString(Preferences, TEXT("LastFolder"), *FPaths::GetPath(Files[0]), GEditorPerProjectIni);
                     if (bRemember)
                     {
+                        GConfig->SetString(Preferences, TEXT("LastFolder"), *FPaths::GetPath(Files[0]), GEditorPerProjectIni);
                         RecentFiles = Files;
                         GConfig->SetArray(Preferences, TEXT("RecentFiles"), RecentFiles, GEditorPerProjectIni);
                     }

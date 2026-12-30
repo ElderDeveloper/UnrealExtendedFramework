@@ -542,7 +542,11 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 			if (const FObject Counts = ReportObject(Data, TEXT("tables")))
 			{
 				TArray<FString> Keys;
-				Counts->Values.GetKeys(Keys);
+				Keys.Reserve(Counts->Values.Num());
+				for (const auto& Pair : Counts->Values)
+				{
+					Keys.Emplace(Pair.Key.Len(), *Pair.Key);
+				}
 				Keys.Sort();
 				for (const FString& Key : Keys)
 				{

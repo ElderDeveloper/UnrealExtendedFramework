@@ -2,7 +2,10 @@
 
 #include "Misc/AutomationTest.h"
 #include "Components/CapsuleComponent.h"
+#include "CoreGlobals.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Misc/ScopeExit.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
@@ -537,6 +540,16 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	// World ticks consult the engine's context even in this isolated physics scene.
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	const uint64 SavedFrameCounter = GFrameCounter;
+	ON_SCOPE_EXIT
+	{
+		World->EndPlay(EEndPlayReason::Quit);
+		GFrameCounter = SavedFrameCounter;
+		World->DestroyWorld(false);
+		GEngine->DestroyWorldContext(World);
+	};
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
 	// No game mode starts play in a bare world; the world settings do what it would.
@@ -547,7 +560,6 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 
 	if (!TestNotNull(TEXT("Soft collision subsystem"), UEGSoftCollisionSubsystem::Get(World)))
 	{
-		World->DestroyWorld(false);
 		return false;
 	}
 
@@ -580,7 +592,6 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 	ACharacter* Free = SpawnPawn(FVector(1040.0, 0.0, 500.0), true);
 	if (!TestTrue(TEXT("Pawns spawned"), A && B && Fixed && Free))
 	{
-		World->DestroyWorld(false);
 		return false;
 	}
 
@@ -588,9 +599,13 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 	const FVector FreeStart = Free->GetActorLocation();
 
 	constexpr float DeltaSeconds = 1.0f / 60.0f;
-	for (int32 Frame = 0; Frame < 90; ++Frame)
+	constexpr int32 FrameCount = 90;
+	for (int32 Frame = 0; Frame < FrameCount; ++Frame)
 	{
 		World->Tick(LEVELTICK_All, DeltaSeconds);
+		// Match FTestWorldWrapper::TickTestWorld. The tick manager visits each tick
+		// function only once per engine frame, including movement and the snapshot.
+		++GFrameCounter;
 	}
 
 	TestTrue(TEXT("Overlapping pawns separate"), FVector::Dist2D(A->GetActorLocation(), B->GetActorLocation()) > 55.0);
@@ -602,6 +617,8 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 	auto* Component = UEGSoftCollisionComponent::FindSoftCollisionComponent(A);
 	if (TestNotNull(TEXT("Soft collision component"), Component))
 	{
+		TestEqual(TEXT("The snapshot advanced the push clock every frame"),
+			Component->GetPushClock(), static_cast<double>(DeltaSeconds) * FrameCount, 0.001);
 		FEGSoftPushRequest Request;
 		Request.Sequence = 7;
 		Component->ClientQueue.Add(Request, 0.0);
@@ -630,7 +647,6 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Next request remains eligible"), Component->ServerState.IsDuplicate(8));
 	}
 
-	World->DestroyWorld(false);
 	return true;
 }
 

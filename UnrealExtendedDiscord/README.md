@@ -19,7 +19,8 @@ one Application ID. Players without Discord notice nothing.
 
 In play-in-editor the plugin stays off, so your profile does not show a game you have not announced yet.
 **Connect In Editor** turns it on there. `Extended.Status` in the console says whether Discord is connected,
-and if not, why.
+and if not, why. The connected status shows whether an activity is set. It omits the player's name,
+activity text and Discord's error payloads.
 
 ## Show what the player is doing
 

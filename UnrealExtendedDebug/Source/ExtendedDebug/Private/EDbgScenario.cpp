@@ -4,6 +4,7 @@
 
 #if EXTENDED_DEBUG_ENABLED
 
+#include "Containers/StringView.h"
 #include "CoreGlobals.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -52,12 +53,12 @@ namespace EDbgScenario
 namespace
 {
 	// Compare the stored spelling explicitly for both JSON keys and project identifiers.
-	template <typename T>
-	const T* FindExact(const TMap<FString, T>& Fields, const FString& Key)
+	template <typename KeyType, typename T>
+	const T* FindExact(const TMap<KeyType, T>& Fields, const FString& Key)
 	{
 		for (const auto& Pair : Fields)
 		{
-			if (Pair.Key.Equals(Key, ESearchCase::CaseSensitive))
+			if (FStringView(*Pair.Key, Pair.Key.Len()).Equals(FStringView(Key), ESearchCase::CaseSensitive))
 			{
 				return &Pair.Value;
 			}
@@ -131,8 +132,9 @@ namespace
 		MemberCount += Step->Values.Num() + Expect->Values.Num();
 		for (const auto& Pair : Expect->Values)
 		{
-			const EEDbgObservationType* Type = FindExact(Policy.Observations, Pair.Key);
-			if (!Type || !IsIdentifier(Pair.Key, true))
+			const FString Name(Pair.Key.Len(), *Pair.Key);
+			const EEDbgObservationType* Type = FindExact(Policy.Observations, Name);
+			if (!Type || !IsIdentifier(Name, true))
 			{
 				return TEXT("Unknown observation identifier.");
 			}
@@ -141,7 +143,7 @@ namespace
 			{
 				return TEXT("Observation value does not match the registered type.");
 			}
-			Out.Expect.Add(Pair.Key, *Type == EEDbgObservationType::Boolean
+			Out.Expect.Add(Name, *Type == EEDbgObservationType::Boolean
 				? FEDbgValue::Boolean(Pair.Value->AsBool()) : FEDbgValue::Integer(int32(Pair.Value->AsNumber())));
 		}
 		return nullptr;

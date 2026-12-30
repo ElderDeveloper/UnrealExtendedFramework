@@ -24,6 +24,7 @@
 #include "Misc/Guid.h"
 #include "Platform/EFPlatformSettings.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "Testing/EFTestHelpers.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
@@ -121,9 +122,9 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 	}
 	GetMutableDefault<UEFPlatformSettings>()->bLocalFallbackInEditor = false;
 
-	UGameInstance* GI = NewObject<UGameInstance>(GetTransientPackage());
-	GI->AddToRoot();
-	GI->Init();
+	// Save's Blueprint actions need a world for activation and cancellation.
+	auto TestGame = MakeUnique<EFTest::FScopedGameInstance>();
+	UGameInstance* GI = TestGame->Get();
 
 	const FEFBAppOptions Opts = EFBEmulatorTestPrivate::MakeEmulatorAppOptions();
 	const FEFBEmulatorConfig EmuCfg = EFBEmulatorTestPrivate::MakeEmulatorConfig();
@@ -449,6 +450,7 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 	}
 
 	// 4c. Real UnrealExtendedSave (UESaveSubsystem) cloud sync round-trip when plugin is loaded (§16.2, Phase 6 exit)
+	bool bRanSaveChecks = false;
 	if (UClass* SaveSubClass = FindObject<UClass>(nullptr, TEXT("/Script/ExtendedSave.ESaveSubsystem")))
 	{
 		UClass* SaveSettingsClass = FindObject<UClass>(nullptr, TEXT("/Script/ExtendedSave.ESaveSettings"));
@@ -458,6 +460,8 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 		UGameInstanceSubsystem* SaveSub = GI->GetSubsystemBase(SaveSubClass);
 		if (SaveSub && SaveSettingsClass && SaveActionClass && SyncActionClass && LoadActionClass)
 		{
+			bRanSaveChecks = true;
+			AddInfo(TEXT("Running UnrealExtendedSave upload, cloud sync and load checks."));
 			auto InvokeUFunction = [](UObject* Target, UFunction* Fn, TFunctionRef<void(uint8*)> FillParams, TFunctionRef<void(const uint8*)> ReadParams)
 			{
 				if (!Target || !Fn) return;
@@ -483,10 +487,6 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 			{
 				if (FStrProperty* P = FindFProperty<FStrProperty>(Fn, Name)) P->SetPropertyValue_InContainer(Buf, Val);
 			};
-			auto SetNameProp = [](UFunction* Fn, uint8* Buf, const TCHAR* Name, FName Val)
-			{
-				if (FNameProperty* P = FindFProperty<FNameProperty>(Fn, Name)) P->SetPropertyValue_InContainer(Buf, Val);
-			};
 			auto SetFloatProp = [](UFunction* Fn, uint8* Buf, const TCHAR* Name, float Val)
 			{
 				if (FFloatProperty* P = FindFProperty<FFloatProperty>(Fn, Name)) P->SetPropertyValue_InContainer(Buf, Val);
@@ -507,13 +507,26 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 			const bool bOrigUpload = UploadProp ? UploadProp->GetPropertyValue_InContainer(SaveSettingsCdo) : false;
 			if (UploadProp) UploadProp->SetPropertyValue_InContainer(SaveSettingsCdo, true);
 
-			const FString SlotName = TEXT("EfbEmuCloudSlot");
-			if (UFunction* SetValFn = SaveSubClass->FindFunctionByName(TEXT("SetValue")))
+			const FString SlotName = TEXT("EfbEmu") + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(16);
+			// Read the loaded metadata rather than the slot list, which already
+			// contains the downloaded entry before LoadGameFromSlot runs.
+			auto HasMarker = [SaveSubClass, SaveSub, SlotName]()
+			{
+				const auto* Active = FindFProperty<FObjectPropertyBase>(SaveSubClass, TEXT("ActiveData"));
+				UObject* Data = Active ? Active->GetObjectPropertyValue_InContainer(SaveSub) : nullptr;
+				const auto* Info = Data ? FindFProperty<FStructProperty>(Data->GetClass(), TEXT("Info")) : nullptr;
+				const auto* Extra = Info ? FindFProperty<FMapProperty>(Info->Struct, TEXT("Extra")) : nullptr;
+				if (!Extra || !CastField<FStrProperty>(Extra->KeyProp) || !CastField<FStrProperty>(Extra->ValueProp)) return false;
+				const auto* Values = Extra->ContainerPtrToValuePtr<TMap<FString, FString>>(Info->ContainerPtrToValuePtr<void>(Data));
+				return Values->FindRef(TEXT("HeroKey")) == SlotName;
+			};
+			if (UFunction* SetValFn = SaveSubClass->FindFunctionByName(TEXT("SetSlotExtra")))
 			{
 				InvokeUFunction(SaveSub, SetValFn,
-					[&](uint8* Buf) { SetNameProp(SetValFn, Buf, TEXT("Key"), FName(TEXT("HeroKey"))); SetStrProp(SetValFn, Buf, TEXT("Value"), TEXT("FirebaseCloudSynced")); },
+					[&](uint8* Buf) { SetStrProp(SetValFn, Buf, TEXT("Key"), TEXT("HeroKey")); SetStrProp(SetValFn, Buf, TEXT("Value"), SlotName); },
 					[](const uint8*) {});
 			}
+			TestTrue(TEXT("SetSlotExtra stored the test marker"), HasMarker());
 			if (UFunction* SaveFn = SaveActionClass->FindFunctionByName(TEXT("SaveGameToSlot")))
 			{
 				InvokeUFunction(SaveActionClass->GetDefaultObject(), SaveFn,
@@ -521,22 +534,17 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 					[&](const uint8* Buf) { ActivateReturnedAction(SaveFn, Buf); });
 			}
 
-			bool bSaveUploaded = false;
 			TestTrue(TEXT("UnrealExtendedSave uploaded slot to Firebase Storage emulator"),
 				EFBEmulatorTestPrivate::WaitForCondition([&]()
 				{
-					if (bSaveUploaded) return true;
-					bool bListed = false;
-					Platform->ListCloudFiles([&](const FEFResult& R, const TArray<FEFCloudFileInfo>& Files)
+					// A slow list callback can outlive this polling interval.
+					const auto Listed = MakeShared<TOptional<bool>>();
+					Platform->ListCloudFiles([Listed, SlotName](const FEFResult& R, const TArray<FEFCloudFileInfo>& Files)
 					{
-						if (R.IsSuccess())
-						{
-							bSaveUploaded = Files.ContainsByPredicate([&](const FEFCloudFileInfo& F) { return F.Name.Contains(SlotName); });
-						}
-						bListed = true;
+						*Listed = R.IsSuccess() && Files.ContainsByPredicate([&](const FEFCloudFileInfo& F) { return F.Name.Contains(SlotName); });
 					});
-					EFBEmulatorTestPrivate::WaitForCondition([&]() { return bListed; }, 3.0);
-					return bSaveUploaded;
+					return EFBEmulatorTestPrivate::WaitForCondition([&]() { return Listed->IsSet(); }, 3.0)
+						&& Listed->GetValue();
 				}, 15.0));
 
 			if (UFunction* DelFn = SaveSubClass->FindFunctionByName(TEXT("DeleteSlot")))
@@ -547,6 +555,17 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 			{
 				SaveSub->ProcessEvent(NewGameFn, nullptr);
 			}
+			TestFalse(TEXT("New game discarded the marker"), HasMarker());
+			UFunction* ExistsFn = SaveSubClass->FindFunctionByName(TEXT("DoesSlotExist"));
+			auto SlotExists = [&]()
+			{
+				bool bExists = false;
+				InvokeUFunction(SaveSub, ExistsFn,
+					[&](uint8* Buf) { SetStrProp(ExistsFn, Buf, TEXT("SlotName"), SlotName); },
+					[&](const uint8* Buf) { if (FBoolProperty* Ret = CastField<FBoolProperty>(ExistsFn->GetReturnProperty())) bExists = Ret->GetPropertyValue_InContainer(Buf); });
+				return bExists;
+			};
+			TestFalse(TEXT("Local slot removed before cloud sync"), SlotExists());
 			if (UFunction* SyncFn = SyncActionClass->FindFunctionByName(TEXT("SyncSlotFromCloud")))
 			{
 				InvokeUFunction(SyncActionClass->GetDefaultObject(), SyncFn,
@@ -554,16 +573,9 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 					[&](const uint8* Buf) { ActivateReturnedAction(SyncFn, Buf); });
 			}
 
-			UFunction* ExistsFn = SaveSubClass->FindFunctionByName(TEXT("DoesSlotExist"));
 			TestTrue(TEXT("UnrealExtendedSave SyncSlotFromCloud restored local slot from Firebase"),
-				EFBEmulatorTestPrivate::WaitForCondition([&]()
-				{
-					bool bExists = false;
-					InvokeUFunction(SaveSub, ExistsFn,
-						[&](uint8* Buf) { SetStrProp(ExistsFn, Buf, TEXT("SlotName"), SlotName); },
-						[&](const uint8* Buf) { if (FBoolProperty* Ret = CastField<FBoolProperty>(ExistsFn->GetReturnProperty())) bExists = Ret->GetPropertyValue_InContainer(Buf); });
-					return bExists;
-				}, 15.0));
+				EFBEmulatorTestPrivate::WaitForCondition(SlotExists));
+			TestFalse(TEXT("Downloading the slot alone does not activate it"), HasMarker());
 
 			if (UFunction* LoadFn = LoadActionClass->FindFunctionByName(TEXT("LoadGameFromSlot")))
 			{
@@ -572,23 +584,8 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 					[&](const uint8* Buf) { ActivateReturnedAction(LoadFn, Buf); });
 			}
 
-			UFunction* GetValFn = SaveSubClass->FindFunctionByName(TEXT("GetValue"));
-			FString RestoredValue;
 			TestTrue(TEXT("UnrealExtendedSave loaded synced value from Firebase"),
-				EFBEmulatorTestPrivate::WaitForCondition([&]()
-				{
-					bool bFound = false;
-					FString Val;
-					InvokeUFunction(SaveSub, GetValFn,
-						[&](uint8* Buf) { SetNameProp(GetValFn, Buf, TEXT("Key"), FName(TEXT("HeroKey"))); },
-						[&](const uint8* Buf)
-						{
-							if (FBoolProperty* Ret = CastField<FBoolProperty>(GetValFn->GetReturnProperty())) bFound = Ret->GetPropertyValue_InContainer(Buf);
-							if (FStrProperty* OutP = FindFProperty<FStrProperty>(GetValFn, TEXT("OutValue"))) Val = OutP->GetPropertyValue_InContainer(Buf);
-						});
-					if (bFound) RestoredValue = Val;
-					return bFound && RestoredValue == TEXT("FirebaseCloudSynced");
-				}, 15.0));
+				EFBEmulatorTestPrivate::WaitForCondition(HasMarker));
 
 			if (UFunction* DelFn = SaveSubClass->FindFunctionByName(TEXT("DeleteSlot")))
 			{
@@ -596,6 +593,10 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 			}
 			if (UploadProp) UploadProp->SetPropertyValue_InContainer(SaveSettingsCdo, bOrigUpload);
 		}
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FirebaseRequireSaveTests")))
+	{
+		TestTrue(TEXT("UnrealExtendedSave must be enabled with its cloud sync actions"), bRanSaveChecks);
 	}
 
 	// 4d. Switching off one Firebase feature routes that feature cleanly to Local while others remain Firebase (Phase 6 exit)
@@ -630,8 +631,7 @@ bool FEFBEmulatorRestSuiteTest::RunTest(const FString&)
 
 	// Clean up
 	AdminClient->Shutdown();
-	GI->Shutdown();
-	GI->RemoveFromRoot();
+	TestGame.Reset();
 
 	if (UEFBSettings* S = GetMutableDefault<UEFBSettings>())
 	{

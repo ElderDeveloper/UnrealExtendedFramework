@@ -7,6 +7,7 @@
 #include "Components/EFWorldSettingsComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CoreDelegates.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/DefaultValueHelper.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -30,6 +31,15 @@
 #include "UnrealExtendedFramework/Libraries/Monitor/EFMonitorLibrary.h"
 
 static const int32 SettingsUserIndex = 0;
+
+static auto& SettingsEngineInitDelegate()
+{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+	return FCoreDelegates::GetOnPostEngineInit();
+#else
+	return FCoreDelegates::OnPostEngineInit;
+#endif
+}
 
 namespace EFModularSettingsConsole
 {
@@ -257,7 +267,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 	// on a first launch. They are handed over once the engine takes them, which is still before the first map.
 	if (GEngine && !GEngine->IsInitialized())
 	{
-		EngineStartedHandle = FCoreDelegates::OnPostEngineInit.AddUObject(this, &UEFModularSettingsSubsystem::HandleEngineStarted);
+		EngineStartedHandle = SettingsEngineInitDelegate().AddUObject(this, &UEFModularSettingsSubsystem::HandleEngineStarted);
 	}
 
 	if (UDeviceProfileManager::DeviceProfileManagerSingleton)
@@ -307,7 +317,7 @@ void UEFModularSettingsSubsystem::Deinitialize()
 		PendingReapplyHandle.Reset();
 	}
 
-	FCoreDelegates::OnPostEngineInit.Remove(EngineStartedHandle);
+	SettingsEngineInitDelegate().Remove(EngineStartedHandle);
 	EngineStartedHandle.Reset();
 
 	ViewExtension.Reset();
@@ -1026,7 +1036,7 @@ void UEFModularSettingsSubsystem::UnregisterConsoleCommands()
 void UEFModularSettingsSubsystem::RegisterConsoleCommand(const TCHAR* Name, const TCHAR* Help, const FConsoleCommandWithArgsDelegate& Delegate)
 {
 	IConsoleManager& ConsoleManager = IConsoleManager::Get();
-	if (ConsoleManager.FindConsoleObject(Name) != nullptr)
+	if (ConsoleManager.IsNameRegistered(Name))
 	{
 		ConsoleManager.UnregisterConsoleObject(Name, false);
 	}

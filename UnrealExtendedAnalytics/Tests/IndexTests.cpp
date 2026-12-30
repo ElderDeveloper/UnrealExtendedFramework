@@ -296,7 +296,20 @@ namespace
         assert(RunIndex({EIndexAction::Query, "../relative", {}, {}}, {}, Running).Status == EIndexStatus::Invalid);
         const auto Target = Root.parent_path() / "outside";
         Put(Target, "intact");
-        FS::create_symlink(Target, Studio / "index.next");
+        FS::create_hard_link(Target, Studio / "index.next");
+        RunAt(Root, EIndexAction::Rebuild, nullptr, EIndexStatus::FileError);
+        assert(FS::file_size(Target) == 6);
+        FS::remove(Studio / "index.next");
+        std::error_code LinkError;
+        FS::create_symlink(Target, Studio / "index.next", LinkError);
+#if defined(_WIN32)
+        if (LinkError.value() == 1314) // ERROR_PRIVILEGE_NOT_HELD on Windows without developer mode.
+        {
+            std::cout << "Skipped file and directory symlinks (Windows privilege unavailable). Hard link rejected.\n";
+            return;
+        }
+#endif
+        assert(!LinkError);
         RunAt(Root, EIndexAction::Rebuild, nullptr, EIndexStatus::FileError);
         assert(FS::file_size(Target) == 6);
         FS::remove(Studio / "index.next");

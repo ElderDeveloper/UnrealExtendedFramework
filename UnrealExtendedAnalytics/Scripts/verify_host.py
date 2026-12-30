@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import platform
 import re
@@ -18,6 +19,11 @@ ANALYTICS = "UnrealExtendedAnalytics"
 TARGET = "AnalyticsTrial"
 CONFIGURATIONS = ("Development", "Shipping")
 MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0")
+DISABLED_TESTS = ["ExtendedFoundation.Analytics.ConsentAndBatching"]
+EDITOR_TESTS = ["UnrealExtendedAnalytics.Editor.Settings", "UnrealExtendedAnalytics.Editor.Blueprint",
+                "UnrealExtendedFoundation.Editor.Menu"]
+PIE_TESTS = {"Capture": "AnalyticsTrial.PIE.Capture", "Reopen": "AnalyticsTrial.PIE.Reopen",
+             "Travel": "AnalyticsTrial.PIE.Travel"}
 
 
 def require(condition, message):
@@ -173,7 +179,7 @@ EnvironmentLabel=QA
     return project
 
 
-def prepare(directory, foundation, analytics=ROOT):
+def prepare(directory, foundation, analytics=ROOT, *, pie=False):
     target = directory.resolve()
     require(not directory.is_symlink() and not target.exists(), "Choose a new, unused destination")
     for source in (foundation, analytics):
@@ -188,10 +194,15 @@ def prepare(directory, foundation, analytics=ROOT):
     target.mkdir(parents=True, exist_ok=False)
     projects = {state: stage_project(target / state, state == "Enabled", foundation, analytics)
                 for state in ("Disabled", "Enabled")}
+    if pie:
+        # Test-only editor code. Never add the two-world fixture to the shipped plugin or game target.
+        fixture = analytics / "Tests/Host/EAStudioPIETests.cpp"
+        destination = target / "Enabled/Plugins" / ANALYTICS / "Source/ExtendedAnalyticsEditor/Private/Tests"
+        write(destination / fixture.name, fixture.read_text(encoding="utf-8"))
     return projects, version, tests
 
 
-def commands(engine, projects, tests, report):
+def commands(engine, projects, tests, report, *, pie=False):
     # Use executable entry points directly and restrict the only arguments embedded in ExecCmds.
     require(tests and all(re.fullmatch(r"UnrealExtendedAnalytics\.[A-Za-z0-9_.]+", name) for name in tests),
             "Unsafe automation filter")
@@ -201,12 +212,25 @@ def commands(engine, projects, tests, report):
     result = []
     for project in projects.values():
         for suffix, configuration in (("Editor", "Development"), ("", "Development"), ("", "Shipping")):
+            log = project.parent / (TARGET + suffix + "-" + configuration + ".log")
             result.append([str(tool), TARGET + suffix, "Win64", configuration, "-Project=" + str(project),
-                           "-WaitMutex", "-NoHotReload"])
-    result.append([str(editor), str(projects["Enabled"]), "-unattended", "-NullRHI",
-                   "-NoSplash", "-ExecCmds=Automation RunTest " + "+".join(tests) + ";Quit",
-                   "-ReportExportPath=" + str(report)])
+                           "-WaitMutex", "-NoHotReload", "-Log=" + str(log)])
+    for state, names, destination in suites(tests, report, pie):
+        action = [str(editor), str(projects[state]), "-unattended", "-NullRHI", "-NoSplash", "-NoSound",
+                  "-NoAnalytics", "-nop4", "-NoSaveConfig", "-ExecCmds=Automation RunTests " + "+".join(names),
+                  "-TestExit=Automation Test Queue Empty", "-ReportExportPath=" + str(destination)]
+        if names[0] in PIE_TESTS.values():
+            action.append("-StudioTrial")
+        result.append(action)
     return result
+
+
+def suites(tests, report, pie):
+    yield "Disabled", DISABLED_TESTS, report.with_name("DisabledAutomation")
+    yield "Enabled", tests + EDITOR_TESTS, report
+    if pie:
+        for phase, name in PIE_TESTS.items():
+            yield "Enabled", [name], report.with_name("PIE" + phase)
 
 
 def receipt_evidence(path, configuration):
@@ -227,7 +251,7 @@ def receipt_evidence(path, configuration):
         for field in ("Name", "Value"):
             if isinstance(prop.get(field), str):
                 values.append(prop[field].replace("\\", "/").lower())
-    for key in ("Plugins", "EnabledPlugins", "Modules"):
+    for key in ("Plugins", "EnabledPlugins", "BuildPlugins", "Modules"):
         entries = receipt.get(key, [])
         if isinstance(entries, dict):
             values.extend(name.lower() for name, enabled in entries.items() if enabled)
@@ -253,8 +277,46 @@ def compare_receipts(disabled, enabled, configuration):
         existing = {item.rsplit("/", 1)[-1] for item in baseline if marker in item}
         added = {item.rsplit("/", 1)[-1] for item in candidate if marker in item} - existing
         require(not added, "New runtime dependency requires review: " + marker)
+    additions = set(candidate) - set(baseline)
+    permitted = {"unrealextendedanalytics", "extendedanalytics",
+                 "$(projectdir)/plugins/unrealextendedanalytics/unrealextendedanalytics.uplugin"}
+    require(additions <= permitted and not set(baseline) - set(candidate),
+            "Unexpected change in the game receipt outside Analytics Studio")
     return {"configuration": configuration, "disabledReferences": len(baseline), "enabledReferences": len(candidate),
             "baselineSQLite": mentions(baseline, "sqlite")}
+
+
+def link_inputs(project, configuration):
+    """Read Win64 UBT's monolithic linker response, including statically linked objects omitted by receipts."""
+    build = project.parent / "Intermediate/Build/Win64"
+    responses = list(build.glob(f"*/{TARGET}/{configuration}/{TARGET}*.exe.rsp"))
+    require(len(responses) == 1, "Expected one Win64 game linker response for " + configuration)
+    base = project.parent.resolve().as_posix().lower() + "/"
+    inputs = Counter()
+    for raw in responses[0].read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip().replace("\\", "/").lower()
+        if line.startswith(("/out:", "/pdb:")):
+            continue
+        require(not line.startswith("@"), "Nested linker responses require review")
+        if line:
+            inputs[line.replace(base, "$(projectdir)/")] += 1
+    require(any("/unrealextendedfoundation/" in line and ".obj" in line for line in inputs),
+            "No Foundation object in linker inputs")
+    return inputs
+
+
+def compare_links(projects, configuration):
+    baseline = link_inputs(projects["Disabled"], configuration)
+    candidate = link_inputs(projects["Enabled"], configuration)
+    require(not any("extendedanalytics" in line for line in baseline), "Disabled game links Analytics Studio")
+    added = candidate - baseline
+    require(added and not baseline - candidate, "Unexpected removal or absence of Analytics linker inputs")
+    prefix = '"$(projectdir)/plugins/unrealextendedanalytics/intermediate/build/win64/'
+    runtime = rf"x64/unrealgame/{configuration.lower()}/extendedanalytics/[a-z0-9_.-]+\.obj\""
+    for line in added:
+        require(line.startswith(prefix) and re.fullmatch(runtime, line[len(prefix):]),
+                "Unexpected non-runtime Analytics linker input: " + line)
+    return {"sharedLinkInputs": baseline.total(), "analyticsRuntimeObjects": added.total()}
 
 
 def find_receipt(project, configuration):
@@ -267,23 +329,29 @@ def find_receipt(project, configuration):
     return paths[0]
 
 
-def run(engine, projects, tests, report, actions, evidence):
+def run(engine, projects, tests, report, actions, evidence, *, pie=False):
     require(platform.system() == "Windows", "Win64 builds must run on Windows")
-    require(not report.exists() and not report.is_symlink(), "Automation output must be fresh")
+    checks = list(suites(tests, report, pie))
+    for _, _, folder in checks:
+        require(not folder.exists() and not folder.is_symlink(), "Automation output must be fresh")
     version = read_json(engine / "Engine/Build/Build.version")
     require((version.get("MajorVersion"), version.get("MinorVersion")) == (5, 8), "Expected UE 5.8")
     evidence["enginePatch"] = version.get("PatchVersion")
     evidence["engineChangelist"] = version.get("Changelist")
+    automation_start = len(actions) - len(checks)
     for number, action in enumerate(actions):
         require(Path(action[0]).is_file(), "Missing engine tool " + Path(action[0]).name)
-        if number == len(actions) - 1:
-            require(not report.exists() and not report.is_symlink(), "Automation output must be fresh")
+        if number >= automation_start:
+            _, names, folder = checks[number - automation_start]
+            require(not folder.exists() and not folder.is_symlink(), "Automation output must be fresh")
         subprocess.run(action, check=True, timeout=7200, shell=False)
         evidence["commandsPassed"] += 1
-    evidence["testsPassed"] = verify_report(report / "index.json", tests)
+        if number >= automation_start:
+            evidence.setdefault("reports", {})[folder.name] = verify_report(folder / "index.json", names)
+    evidence["testsPassed"] = sum(evidence["reports"].values())
     for config in CONFIGURATIONS:
         receipts = [find_receipt(projects[state], config) for state in ("Disabled", "Enabled")]
-        evidence["receiptChecks"].append(compare_receipts(*receipts, config))
+        evidence["receiptChecks"].append({**compare_receipts(*receipts, config), **compare_links(projects, config)})
 
 
 def main():
@@ -292,23 +360,27 @@ def main():
     parser.add_argument("--foundation", type=Path, default=ROOT.parent / FOUNDATION, help="Foundation plugin directory")
     parser.add_argument("--engine", type=Path, help="UE 5.8 installation containing Engine/")
     parser.add_argument("--run", action="store_true", help="Actually build and run automation on Windows")
+    parser.add_argument("--pie", action="store_true", help="Also exercise two local PIE instances and restart the editor")
     args = parser.parse_args()
     if args.run and not args.engine:
         parser.error("--run requires --engine")
-    projects, version, tests = prepare(args.directory, args.foundation)
+    projects, version, tests = prepare(args.directory, args.foundation, pie=args.pie)
     root = args.directory.resolve()
     report = root / "Automation"
     engine = args.engine.resolve() if args.engine else Path("UE_5.8")
-    actions = commands(engine, projects, tests, report)
-    evidence = {"status": "prepared", "foundation": version, "expectedTests": tests,
+    actions = commands(engine, projects, tests, report, pie=args.pie)
+    evidence = {"status": "prepared", "foundation": version, "expectedTests": tests + EDITOR_TESTS,
+                "disabledTests": DISABLED_TESTS,
+                "pieTests": list(PIE_TESTS.values()) if args.pie else [],
                 "commandsPassed": 0, "receiptChecks": []}
-    print("Foundation", version, "expected unattended tests", len(tests))
+    print("Foundation", version, "expected enabled tests", len(evidence["expectedTests"]),
+          "disabled tests", len(DISABLED_TESTS))
     for action in actions:
         print(subprocess.list2cmdline(action), flush=True)
     try:
         if args.run:
             evidence["status"] = "failed"
-            run(engine, projects, tests, report, actions, evidence)
+            run(engine, projects, tests, report, actions, evidence, pie=args.pie)
             evidence["status"] = "built-and-checked"
     finally:
         write(root / "evidence.json", json.dumps(evidence, indent=2))

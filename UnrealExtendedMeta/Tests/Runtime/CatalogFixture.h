@@ -72,8 +72,9 @@ struct UEFAssetLoadSubsystem
         assert(Leases.empty());
     }
 };
-struct UGameInstance : UObject
+class UGameInstance : public UObject
 {
+public:
     UEFAssetLoadSubsystem Service;
     template<class T> T* GetSubsystem() { return &Service; }
 };

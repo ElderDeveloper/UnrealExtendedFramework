@@ -14,7 +14,10 @@ namespace ESaveCheckPrivate
 		FESaveCheckStack Stack;
 		Stack.Item = Item;
 		Stack.Amount = Amount;
-		Stack.Weight = Amount / 3.0;
+		// Generate identical input bits on fast and precise FP builds. Division by
+		// three and multiplication by its rounded reciprocal differ by one ULP at 7.
+		constexpr double UnitWeight = 0.33333333333333331;
+		Stack.Weight = Amount * UnitWeight;
 		Stack.Notes.Add(FString::Printf(TEXT("%d in a box"), Amount));
 		Stack.Notes.Add(TEXT("a \"quoted\" note, (with) a comma"));
 		Stack.Stats.Add(TEXT("Damage"), Amount * 2);

@@ -274,15 +274,15 @@ namespace ESG::Dynamic
 
 	double MostOf(const FRow& Ref)
 	{
-		constexpr double Endless = std::numeric_limits<double>::infinity();
-		double Low = -Endless, High = Endless;
+		constexpr double UnboundedValue = std::numeric_limits<double>::infinity();
+		double Low = -UnboundedValue, High = UnboundedValue;
 		auto Follow = [&](const FRow& Math)
 		{
 			const double Times = Num(Math, TEXT("times"), 1.), Plus = Num(Math, TEXT("plus"));
 			const double A = Times ? Low * Times : 0, B = Times ? High * Times : 0;
 			const FString Mode = Str(Math, TEXT("round"));
-			Low = FMath::Clamp(Rounded(FMath::Min(A, B) + Plus, Mode), Num(Math, TEXT("min"), -Endless), Num(Math, TEXT("max"), Endless));
-			High = FMath::Clamp(Rounded(FMath::Max(A, B) + Plus, Mode), Num(Math, TEXT("min"), -Endless), Num(Math, TEXT("max"), Endless));
+			Low = FMath::Clamp(Rounded(FMath::Min(A, B) + Plus, Mode), Num(Math, TEXT("min"), -UnboundedValue), Num(Math, TEXT("max"), UnboundedValue));
+			High = FMath::Clamp(Rounded(FMath::Max(A, B) + Plus, Mode), Num(Math, TEXT("min"), -UnboundedValue), Num(Math, TEXT("max"), UnboundedValue));
 		};
 		Follow(Ref);
 		for (const auto& V : Arr(Ref, TEXT("$edits"))) if (AsRow(V)) Follow(*AsRow(V));

@@ -50,7 +50,7 @@ namespace EDbgRecording
 		if (Keys != 6 || Root.Values.Num() != 6) return false;
 		for (const auto& Pair : Root.Values)
 		{
-			const FString& Key = Pair.Key;
+			const FString Key(Pair.Key.Len(), *Pair.Key);
 			if (!Key.Equals(TEXT("version"), ESearchCase::CaseSensitive) && !Key.Equals(TEXT("map"), ESearchCase::CaseSensitive)
 				&& !Key.Equals(TEXT("profile"), ESearchCase::CaseSensitive) && !Key.Equals(TEXT("mapping"), ESearchCase::CaseSensitive)
 				&& !Key.Equals(TEXT("player"), ESearchCase::CaseSensitive) && !Key.Equals(TEXT("events"), ESearchCase::CaseSensitive)) return false;

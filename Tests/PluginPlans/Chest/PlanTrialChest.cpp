@@ -13,7 +13,6 @@
 #include "Messages/EFGameplayTrace.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/FileHelper.h"
-#include "NativeGameplayTags.h"
 #include "Platform/EFLocalPlatformProvider.h"
 #include "Platform/EFPlatformSubsystem.h"
 #include "Testing/EFTestHelpers.h"
@@ -28,11 +27,9 @@
 #include "UnrealExtendedQuest/Nodes/EGQuestNode_Stage.h"
 #include "UnrealExtendedQuest/Nodes/EGQuestNode_Start.h"
 
-UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_PlanTrialChest, "PlanTrial.Chest.Opened");
-
 namespace PlanTrialChest
 {
-	static UEGQuestGraph* MakeQuest()
+	static UEGQuestGraph* MakeQuest(FGameplayTag EventTag)
 	{
 		auto* Graph = NewObject<UEGQuestGraph>();
 		Graph->RegenerateGUID();
@@ -43,7 +40,7 @@ namespace PlanTrialChest
 		auto* End = Graph->ConstructQuestNode<UEGQuestNode_End>();
 		for (UEGQuestNode* Node : TArray<UEGQuestNode*>{Start, Stage, Objective, End}) Node->RegenerateGUID();
 		auto* Count = NewObject<UEGQuestTracker_EventCount>(Objective);
-		Count->ExactEventTag = TAG_PlanTrialChest;
+		Count->ExactEventTag = EventTag;
 		Count->RequiredCount = 2; // Keep the objective visible after the first chest.
 		Objective->SetTracker(Count);
 		Graph->SetNodes({Stage, Objective, End});
@@ -100,11 +97,15 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 		return false;
 	}
 	World->SetGameInstance(Game.Get());
-	auto* Graph = MakeQuest();
+	// Reuse the Quest runtime module's automation tag. Registering a native
+	// tag here would give the editor module its own gameplay tag table.
+	const FGameplayTag ChestOpened = FGameplayTag::RequestGameplayTag(TEXT("ExtendedQuest.Test.Action.Step"));
+	if (!TestTrue(TEXT("Quest fixture event registered"), ChestOpened.IsValid())) return false;
+	auto* Graph = MakeQuest(ChestOpened);
 	auto* Routes = NewObject<UEGQuestActionRoutes>();
 	auto& Route = Routes->Routes.AddDefaulted_GetRef();
 	Route.ActionTag = EFGameplayActions::InteractionCompleted;
-	Route.QuestEventTag = TAG_PlanTrialChest;
+	Route.QuestEventTag = ChestOpened;
 	Route.Audience = EEGQuestActionAudience::Instigator;
 	APlayerState* Players[2];
 	UEGQuestComponent* Hosts[2];

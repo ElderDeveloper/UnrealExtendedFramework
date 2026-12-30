@@ -8,23 +8,22 @@
 #include "EFBTestClock.h"
 #include "EFBTypes.h"
 #include "Engine/GameInstance.h"
+#include "Testing/EFTestHelpers.h"
 #include "UObject/Package.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
 /**
  * Reusable RAII UGameInstance test harness for Firebase subsystem automation tests.
- * Safely initializes and shuts down a transient UGameInstance without modifying GWorld.
+ * The standalone world gives Blueprint actions a real world context.
  */
 struct FEFBTestGameInstance
 {
-	UGameInstance* GameInstance = nullptr;
+	TUniquePtr<EFTest::FScopedGameInstance> Game = MakeUnique<EFTest::FScopedGameInstance>();
+	UGameInstance* GameInstance = Game->Get();
 	TSharedRef<FEFBTestClock> Clock = MakeShared<FEFBTestClock>();
 
 	explicit FEFBTestGameInstance(const FEFBAppOptions* CustomOptions = nullptr, EEFBActiveBackend Backend = EEFBActiveBackend::Rest)
 	{
-		GameInstance = NewObject<UGameInstance>(GetTransientPackage());
-		GameInstance->AddToRoot();
-		GameInstance->Init();
-
 		FEFBAppOptions Opts;
 		if (CustomOptions)
 		{
@@ -48,19 +47,10 @@ struct FEFBTestGameInstance
 		}
 	}
 
-	~FEFBTestGameInstance()
-	{
-		Shutdown();
-	}
-
 	void Shutdown()
 	{
-		if (GameInstance)
-		{
-			GameInstance->Shutdown();
-			GameInstance->RemoveFromRoot();
-			GameInstance = nullptr;
-		}
+		Game.Reset();
+		GameInstance = nullptr;
 	}
 
 	template <typename TSubsystem>
@@ -77,3 +67,4 @@ struct FEFBTestGameInstance
 		}
 	}
 };
+#endif

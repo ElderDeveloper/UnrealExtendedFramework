@@ -7,8 +7,8 @@ public class ExtendedAnalyticsEditor : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "ApplicationCore", "DesktopPlatform",
-            "InputCore", "Json", "Projects", "SQLiteCore", "Slate", "SlateCore", "ToolMenus", "UnrealEd",
+            "Core", "CoreUObject", "Engine", "ApplicationCore", "BlueprintGraph", "DesktopPlatform",
+            "InputCore", "Json", "Projects", "Settings", "SettingsEditor", "SQLiteCore", "Slate", "SlateCore", "ToolMenus", "UnrealEd",
             "ExtendedFoundation", "ExtendedFoundationEditor", "ExtendedAnalytics"
         });
     }

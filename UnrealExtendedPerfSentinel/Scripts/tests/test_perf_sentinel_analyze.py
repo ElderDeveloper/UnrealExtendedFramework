@@ -98,6 +98,22 @@ def native_evidence(frame_scale: float = 1.0) -> dict[str, object]:
 
 
 class PerfSentinelAnalyzerTests(unittest.TestCase):
+    def test_legacy_cpu_percentages_use_machine_and_one_core_units(self) -> None:
+        rows = [
+            {"process_cpu_percent": 506.14, "process_cpu_one_core_percent": 31.63375},
+            {"process_cpu_percent": 80.0, "process_cpu_one_core_percent": 10.0},
+            {"process_cpu_percent": 23.0, "process_cpu_one_core_percent": 368.0},
+            {"process_cpu_percent": 0.0, "process_cpu_one_core_percent": 0.0},
+            {"process_cpu_percent": 90.0},
+            {"process_cpu_percent": 39.5, "process_cpu_one_core_percent": 17.0},
+        ]
+        unchanged = [dict(row) for row in rows[2:]]
+        self.assertEqual(MODULE.normalize_process_cpu_units(rows), 2)
+        self.assertEqual(rows[0], {"process_cpu_percent": 31.63375, "process_cpu_one_core_percent": 506.14})
+        self.assertEqual(rows[1], {"process_cpu_percent": 10.0, "process_cpu_one_core_percent": 80.0})
+        self.assertEqual(rows[2:], unchanged)
+        self.assertEqual(MODULE.normalize_process_cpu_units(rows), 0)
+
     def run_analyzer(self, root: Path, native: dict[str, object], *extra: str, comparable: bool = False,
                      scenario: str | int | None = "HitchFixture") -> subprocess.CompletedProcess[str]:
         trace = root / "capture.utrace"

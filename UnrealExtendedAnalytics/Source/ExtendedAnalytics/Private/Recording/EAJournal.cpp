@@ -9,6 +9,7 @@
 #include <vector>
 #ifdef _WIN32
 #include <io.h>
+#include <thread>
 #else
 #include <sys/stat.h>
 #include <unistd.h>
@@ -390,7 +391,19 @@ namespace EARecording
         if (Kind == FS::file_type::not_found) return true;
         std::error_code Ec;
         std::uintmax_t Ignored = 0;
-        return Kind == FS::file_type::directory && Scan(Dir, Ignored, true) && FS::remove(Dir, Ec) && !Ec;
+        if (Kind != FS::file_type::directory || !Scan(Dir, Ignored, true)) return false;
+        if (FS::remove(Dir, Ec)) return true;
+#ifdef _WIN32
+        // Windows can return ERROR_DIR_NOT_EMPTY while a just-unlinked segment is still
+        // delete-pending. On the writer only, retry the empty directory, never its contents.
+        for (int Attempt = 0; Attempt < 5 && Ec.value() == 145; ++Attempt)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (Type(Dir) != FS::file_type::directory) return false;
+            if (FS::remove(Dir, Ec)) return true;
+        }
+#endif
+        return false;
     }
 
     bool FJournal::ReserveSegment()
@@ -438,7 +451,10 @@ namespace EARecording
     {
         if (!Initialized)
         {
-            if (!EnsureLayout() || !Directory(Folder, true)) return false;
+            // Reject tombstones before recreating a just-erased directory. Windows can keep a
+            // removed directory pending while another handle closes. Writable rechecks after creation.
+            if (!EnsureLayout() || Type(Erased / (Policy.Capture + ".erased")) != FS::file_type::not_found ||
+                SessionErased(Policy) || !Directory(Folder, true)) return false;
             Initialized = true;
         }
         if (!Writable() || Manifest.SegmentCount >= 999999 || !ReserveSegment()) return false;
@@ -521,7 +537,12 @@ namespace EARecording
             if (BeforeWrite) BeforeWrite(*this);
 #endif
             if (Snapshot().Phase == EPhase::Revoking) return;
-            if (std::fwrite(Line.data(), 1, Line.size(), Stream) != Line.size()) { Fail("Write failed"); return; }
+#ifdef EA_RECORDER_STANDALONE
+            const auto Written = WriteForTest(Line.data(), 1, Line.size(), Stream);
+#else
+            const auto Written = std::fwrite(Line.data(), 1, Line.size(), Stream);
+#endif
+            if (Written != Line.size()) { Fail("Write failed"); return; }
             ++Manifest.Recorded;
             Offset += Line.size();
             Dirty = true;

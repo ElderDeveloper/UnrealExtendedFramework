@@ -4,6 +4,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Components/BoxComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "NativeGameplayTags.h"
@@ -34,6 +35,8 @@ bool FEGInteractionRegressionTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	// Destroying the sight blocker during the test needs a registered world.
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
 	AActor* Interactor = World->SpawnActor<AActor>();
 	UEGInteractionSystemComponent* System = NewObject<UEGInteractionSystemComponent>(Interactor);
 	Interactor->AddInstanceComponent(System);
@@ -239,6 +242,7 @@ bool FEGInteractionRegressionTest::RunTest(const FString& Parameters)
 		System->ValidateServerRequest(Side, TAG_EGTestInteraction, SideHit, SideBox, ServerHit, ServerDefinition));
 
 	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
 	return true;
 }
 

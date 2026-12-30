@@ -1,6 +1,8 @@
 # UnrealExtendedFirebase — implementation plan
 
-**Status:** plan only; nothing is built. Revised twice on 2026-12-10. The first check compared the first draft with UEF `main` at `f32c8b9` (Foundation 1.3.0), the UE 5.6 and 5.8 launcher installs on the development machine, and Google's current documentation. The second check read the foundation's code paths, the engine's build, cook and HTTP code, the Firebase SDKs' sources and Google's protocol, pricing and policy pages, to settle failure handling, limits, setup and operations before any code is written. Section 1 lists what each check changed. The decisions Phase 0 needed were taken the same day (§19.1). Facts that only a build or a device can settle name the phase that settles them.
+**30 December 2026 · Beta 0.1.0.** The [plugin descriptor](UnrealExtendedFirebase/UnrealExtendedFirebase.uplugin) now declares eight modules. The [runtime](UnrealExtendedFirebase/Source/ExtendedFirebase/Private/ExtendedFirebaseModule.cpp) requires Foundation 1.8 or newer in the 1.x series. See the [setup and test guide](UnrealExtendedFirebase/README.md) for the implemented configuration and the [roadmap](#17-roadmap) for release gates.
+
+The original design review on 10 December compared UEF `main` at `f32c8b9` (Foundation 1.3.0) with the UE 5.6 and 5.8 launcher installs, Firebase sources and provider documentation. Section 1 records those design decisions and their historical version assumptions.
 
 `UnrealExtendedFirebase` brings Firebase to the Extended suite in three layers:
 
@@ -1298,7 +1300,7 @@ Four tiers, from always-on to manual:
 
 ### 16.1 Offline suite (`Automation RunTests UnrealExtendedFirebase`)
 
-Runs with `-NullRHI -unattended -nop4`, makes no network calls, and passes with and without the SDK (native-only cases are skipped without it). Time-dependent rules run on an injected clock, so no test sleeps.
+Use `-NullRHI -unattended -nop4` with the offline groups below. The table describes intended coverage. The no-SDK build exercises the REST fallback and input checks. Verifying native operations requires the native SDK. A broad `UnrealExtendedFirebase` filter also selects gated emulator and live cases, which can return success after printing a skip notice. Exclude them from offline totals.
 
 | Suite | Covers |
 |:--|:--|
@@ -1311,11 +1313,14 @@ Runs with `-NullRHI -unattended -nop4`, makes no network calls, and passes with 
 | `UnrealExtendedFirebase.Platform.*` | Each feature, `SupportsFeature` and `IsFeatureAvailable` gating, the leaderboard window math at the top, middle and bottom of a board and for missing users, keep-best preconditions, ties, friends batching, Local takeover when a feature is off, provider order, timeouts, `Deinitialize` |
 | `UnrealExtendedFirebase.Admin.*` | RSA-2048 keys generated in the test (no key files committed): JWT signing and verifying, the token exchange, its cache and shared refresh, the `invalid_grant` re-sign, the metadata-server path, keyless signing through a mocked `signJwt`; custom tokens and reserved claims; ID token checks (valid, expired, future `iat`, wrong `aud` or `iss`, `alg` none or HS256, unknown `kid` refetches once, tampered signature, `Cache-Control`, revocation, emulator tokens refused outside emulator mode); App Check checks and minting; V4 signed URLs against Google's published test vectors; the percent condition against vectors produced once with the Node Admin SDK; batch results; request and response handling for every service |
 | `UnrealExtendedFirebase.Blueprints.*` | Async node cancel, timeout, failure before activation, double finish; listener nodes and their owners; struct conversion thunks |
-| `UnrealExtendedFirebase.Native.*` | With the SDK only: the app registry across simulated PIE cycles, the future bridge's thread hand-off, listener removal, and every documented SDK misuse caught by Shared's checks before the SDK sees it (§11.2) |
+| `UnrealExtendedFirebase.Native.*` | [Backend fallback and validation](UnrealExtendedFirebase/Source/ExtendedFirebaseTesting/Private/Tests/EFBNativeTests.cpp). Native app reuse across simulated PIE cycles requires the SDK. |
+| `UnrealExtendedFirebase.Editor.*` | [Configuration import, doctor and cook checks](UnrealExtendedFirebase/Source/ExtendedFirebaseTesting/Private/Tests/EFBEditorTests.cpp) with temporary project fixtures. An actual cook has its own Phase 8 exit checks. |
 
 ### 16.2 Emulator suite (`UnrealExtendedFirebase.Emulator.*`)
 
-Opt-in with `-FirebaseRunEmulatorTests`, against `firebase emulators:start` run from `Resources/FirebaseProject/` under a `demo-` project id (§15.2). Run once per back end:
+**30 December 2026.** Both [Editor emulator cases](UnrealExtendedFirebase/Source/ExtendedFirebaseTesting/Private/Tests/EFBEmulatorTests.cpp) selected by the [REST and Functions command](UnrealExtendedFirebase/README.md#4-end-to-end-c-emulator-suite-rest-functions--native-sdk) passed in Win64 UE 5.6.1 with zero reported errors, warnings or skips. The run used `demo-efb-tests` on loopback with `-FirebaseRunFunctionsEmulatorTests` and `-FirebaseRequireSaveTests` as well. The native SDK case was excluded. Native listeners, real token verification, live quotas and device services remain open.
+
+Opt in with `-FirebaseRunEmulatorTests` against `firebase emulators:start` run from `Resources/FirebaseProject/` under a `demo-` project ID (§15.2). Run once per back end.
 
 - Admin mints a custom token → the client signs in → the client's ID token passes `FEFBIdTokenVerifier` in emulator mode.
 - Firestore: client write, Admin read; Admin write reaches a client listener (native); a write the rules forbid fails with `PermissionDenied`; a transaction under contention retries and succeeds.
@@ -1391,6 +1396,8 @@ Each phase ends with its exit check, and its exit includes the plugin README's s
 
 ### Phase 0 — Skeleton and Win64 SDK spike
 
+- [x] **Development Editor without the SDK.** On 30 December 2026 the isolated Win64 hosts compiled with UHT and UBT on UE 5.6.1 and 5.8.4, Foundation 1.12.0, MSVC 14.50.35724 and Windows SDK 10.0.22621.0. UE 5.6 reported a nonpreferred compiler. The 5.6 host enabled Save for the emulator test. The 5.8 host added Meta, Discord and PlayFab for the [combined provider run](UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog). The native SDK, Shipping link and PIE exits below remain separate.
+
 - **Build:**
   - `UnrealExtendedFirebase.uplugin` (opt-in, beta, a platform list per module, `AndroidPermission` as an optional Android-only plugin dependency); `Config/DefaultUnrealExtendedFirebase.ini` and `FilterPlugin.ini`;
   - every module with its `Build.cs`, copyright line and `EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedFirebase")`, `bUseUnity = false` and `bEnableExceptions` where §5.4 says;
@@ -1407,15 +1414,22 @@ Each phase ends with its exit check, and its exit includes the plugin README's s
 
 ### Phase 1 — Shared module
 
+- [x] **Shared suite on both engines.** Values, checks, codecs and errors/JWT/clock passed on Win64 UE 5.6.1 and UE 5.8.4. Both editors ran all 33 offline Firebase tests and all 22 Foundation platform tests. No case failed or skipped. Each report included one expected warning from the mocked Admin token exchange. The [offline command](UnrealExtendedFirebase/README.md#1-offline-automation-tests-no-network--no-emulators) excludes gates requiring emulators or live credentials.
+
 - **Build:** types, `FEFBValue`, documents and queries, `FEFBError` and `EFBResultCodes` with the mapping table, input checks (§6.5), the service core, the three settings classes, tags, message payloads, log categories, all codecs, unverified JWT decoding; the testing module's skeleton with the injected clock.
 - **Exit:** `UnrealExtendedFirebase.Shared.*` passes on 5.6 and 5.8.
 
 ### Phase 2a — REST layer
 
+- [x] **Offline REST exit.** All four REST tests and `Runtime.LifecycleAndClock` passed on both engines, including ordering, circuit breaking, emulator routing, authorization and 401 replay.
+
 - **Build:** `FEFBRestClient`, authorizers, the retry policy (§11.3), write order per path, the circuit breaker, error mapping per service, emulator routing, and the API clients Admin uses.
 - **Exit:** `UnrealExtendedFirebase.Rest.*` and the REST parts of `.Runtime.*` pass offline.
 
 ### Phase 2b — Admin
+
+- [x] **Offline Admin suite.** All four tests passed on both engines. The mocked `invalid_grant` case logged the expected clock-skew warning and re-signed once. Live roles and production service access still require D17.
+- [x] **Admin emulator checks.** The UE 5.6.1 REST test created a custom token, verified both anonymous and custom users' emulator tokens, read a client-written Firestore document and preserved both increments in a pair of competing transactions. The final value was 155.
 
 - **Build:** Admin settings, every credential source, the token manager, all of §9.4 and §9.5, the C++ classes and their subsystems, the status reporter.
 - **Confirm against the Admin SDK sources:** the App Check custom-token claims and `exchangeCustomToken` request, the Google ID token routes, gzip handling; produce the percent-condition test vectors with the Node Admin SDK.
@@ -1428,6 +1442,9 @@ Each phase ends with its exit check, and its exit includes the plugin README's s
 
 ### Phase 3 — Client core and REST back end
 
+- [x] **Offline client, lifecycle and privacy.** All three Client cases, the shared Runtime case and `Privacy.ZeroSecretLeakage` passed on both engines.
+- [x] **REST emulator round trip.** The SDK-free editor signed in anonymously and with a custom token. Firestore allowed the owner write and denied the unauthorized write. The Realtime Database SSE listener observed 10 and then 15 after an ETag transaction. Cloud Storage completed a 300 KiB resumable upload and byte-for-byte download. Callable success and failure mapping passed against the shipped local project.
+
 - **Build:**
   - `UEFBSubsystemBase`, the service core, pending calls, the listener table, back-end interfaces and selection, readiness (§11.4), sessions (§11.5);
   - the REST back ends for App, Auth (with the credential provider and the saved session), Firestore, Realtime Database (with Server-Sent Events listeners), Storage, Functions, Remote Config (with Installations) and App Check (debug and custom exchange).
@@ -1435,25 +1452,39 @@ Each phase ends with its exit check, and its exit includes the plugin README's s
 
 ### Phase 4 — Native back end on desktop
 
+- [x] **SDK-free behavior.** Both Native tests passed on both engines through their fallback and input validation paths. The native SDK branches, listener lifetime and PIE reuse remain unverified.
+
 - **Build:** `FEFBAppRegistry`, the future bridge, listener registrations and the native back end for every service the SDK implements on desktop: offline cache, C++ transactions, Firestore and Realtime Database listeners, `OnDisconnect`, App Check debug and custom providers. Mobile reuses this code in Phase 9; desktop is where it can be built and debugged on this machine.
 - **Exit:** the Phase 3 emulator checks pass through the native back end, with the same error codes as REST; `.Native.*` passes, including every misuse case; listeners deliver on the game thread and stop cleanly at PIE end; presence survives a dropped connection; the Phase 0 PIE checks pass with every service on.
 
 ### Phase 5 — Analytics, crash keys, status
+
+- [x] **Offline analytics.** The consent, outbox, privacy, GA4 sanitization and batching tests passed on both engines. The debug endpoint and live stream still need a configured project.
 
 - **Build:** `FEFBGa4MeasurementClient`, the sink, consent handling, desktop crash keys, final status reporters, the runtime doctor.
 - **Exit:** `UnrealExtendedFirebase.Analytics.*` passes; a development run against `/debug/mp/collect` returns no validation messages for the events the foundation and the plugin send; with D17's project, events appear in the web stream's realtime report.
 
 ### Phase 6 — Platform provider and reference functions
 
+- [x] **Offline provider suite.** Eight Platform tests passed on both engines. The suite exercises the stable leaderboard cursor for tied scores, repeated stat IDs, lost replies, feature selection, cloud storage, presence and erasure.
+- [x] **Provider emulator exit.** The UE 5.6.1 test saved a unique marker in `ESaveGameData.Info.Extra`, checked the cloud upload, deleted the local slot, cleared the marker, synced the slot back, then verified that loading it restored the marker. Disabling Firebase stats selected Local while cloud storage stayed on Firebase. Direct and callable leaderboard submissions were read back as 4200 and 9001 respectively.
+- [x] **Offline statistics delivery, 30 December 2026.** The [reference function tests](UnrealExtendedFirebase/Resources/FirebaseProject/functions/test/stats.test.cjs) compiled and passed 4/4 with the locked packages. They check ordered updates, rejection before writing, per-user receipts after a lost reply and a Firestore transaction retry. The tests replace Firestore calls locally. Node 22.16.0 issued engine warnings because the project declares Node 20 and some locked dependencies require 24.12 or later. Confirm runtime compatibility before deployment.
+- [x] **Callable statistics with emulators.** The [loopback transaction test](UnrealExtendedFirebase/Resources/FirebaseProject/tests/stats.emulator.test.mjs) passed with Auth, Functions and Firestore. Two overlapping submissions with the same operation ID applied one increment batch. Conflicting reuse returned `ALREADY_EXISTS`, a new operation applied independently, and another player could reuse that ID. A request without authentication was rejected.
+
 - **Build:** `UEFBPlatformProvider` with all five features and both write paths for scores and stats; and, by Decision D10, the reference Cloud Functions in TypeScript: Steam ticket and EOS token to custom token, App Check token minting for the custom provider, the GA4 proxy, the callable leaderboard and stats writes, and account erasure.
 - **Exit:** `UnrealExtendedFirebase.Platform.*` passes; on the emulators, `UnrealExtendedSave` writes and reads a cloud slot through Firebase after sign-in, a leaderboard runs through the `Callable` path, and the Local provider serves a feature that is switched off.
 
 ### Phase 7 — Blueprint layer
 
+- [x] **Offline Blueprint suite.** Both async lifecycle and listener/library tests passed without world-context warnings on both engines. The [test harness](UnrealExtendedFirebase/Source/ExtendedFirebaseTesting/Public/EFBTestHarness.h) now creates a standalone world through Foundation. The per-operation Blueprint inventory remains a separate check.
+
 - **Build:** the base node, Wait For Firebase, one-shot nodes, listener nodes with owners, the library, and `ExtendedFirebaseAdminBlueprints`.
 - **Exit:** `UnrealExtendedFirebase.Blueprints.*` passes; every client and Admin operation that §12 lists is reachable from Blueprint.
 
 ### Phase 8 — Editor tooling, rules and emulator project
+
+- [x] **Offline editor tooling.** `ConfigImporter` and `DoctorAndCookSecurityCheck` passed on both engines using temporary project fixtures. UAT packaging and each target's clean and intentionally failing cooks remain open.
+- [x] **Shipped rules, 30 December 2026.** All eight [rules tests](UnrealExtendedFirebase/Resources/FirebaseProject/tests/rules.test.mjs) passed on `demo-efb-tests`. Six Firestore cases cover ownership, private stat receipts, achievement progression, both leaderboard orders, tied scores and default denial. Realtime Database and Storage verify presence and cloud-file permissions. The [combined command](UnrealExtendedFirebase/README.md#3-reference-cloud-functions-build-typescript) reported nine passes including Phase 6, zero skips and zero failures with Firebase CLI 15.10.0, Java 21.0.8 and Node 22.16.0.
 
 - **Build:** importer, the editor doctor, the cook check, the credential store UI, `Resources/FirebaseProject/` with rules, indexes and rules tests.
 - **Exit:** for each target platform, the cook check fails a cook, through the packaging setting and through `-FirebaseCookCheck=Fail`, with a planted key file, a secret in a staged platform ini file and a filled `EFSecret` field; UAT reports the failure; a Development cook only warns; a clean cook passes; the importer fills settings and writes the mobile files from sample files; the rules tests and the emulator suite pass against the shipped rules, including the denied-write cases.

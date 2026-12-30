@@ -692,6 +692,23 @@ def screenshot_list(spikes: list[dict[str, Any]]) -> list[str]:
     return screenshots
 
 
+def normalize_process_cpu_units(counters: list[dict[str, Any]]) -> int:
+    """Repair paired counters from older captures in memory, before indexing or reporting."""
+    repaired = 0
+    for row in counters:
+        total = float_or_none(row.get("process_cpu_percent"))
+        single = float_or_none(row.get("process_cpu_one_core_percent"))
+        # Old monitors swapped FCPUTime members. Confirm the ratio is a logical core count,
+        # even when both values are under 100. Never guess from a single missing sample.
+        if total is None or single is None or not 0 < single < total:
+            continue
+        ratio = total / single
+        if math.isfinite(ratio) and round(ratio) > 1 and math.isclose(ratio, round(ratio), rel_tol=1e-5):
+            row["process_cpu_percent"], row["process_cpu_one_core_percent"] = single, total
+            repaired += 1
+    return repaired
+
+
 def numeric_series(counters: list[dict[str, Any]], key: str) -> list[tuple[float, float]]:
     points: list[tuple[float, float]] = []
     for row in counters:
@@ -2467,6 +2484,8 @@ def main() -> int:
 
     spikes = load_ndjson(spikes_path, log)
     counters = load_ndjson(counters_path, log)
+    if repaired := normalize_process_cpu_units(counters):
+        log.write(f"Corrected reversed process CPU percentages in {repaired} legacy samples.")
     network_path = args.network_samples
     if not network_path and metadata.get("network_samples_file"):
         network_path = Path(str(metadata["network_samples_file"])).resolve()

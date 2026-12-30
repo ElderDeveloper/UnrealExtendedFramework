@@ -131,9 +131,20 @@ Start with Unreal's OpenXR tracking interfaces. Use OpenXRHandTracking for hand 
 
 ## Release checks
 
-- [ ] Run `UnrealExtendedMeta.Runtime.Catalog` and `UnrealExtendedMeta.Editor.CatalogAudit`. Test a cold catalog load in a cooked build, cancel during loading, change accounts, verify store readback and confirm no lingering leases.
-- [ ] Run `UnrealExtendedMeta.Quest.InputBoundaries` in Editor. Build a second project without the vendor SDK and confirm no Quest provider registers.
-- [ ] Run `ExtendedFoundation.Platform.QueuedWriteAccounts` alongside `UnrealExtendedMeta.Quest.InputBoundaries`. Check mixed-provider and anonymous writes, a same-user suspend/resume, and switching users while suspended. Only writes for the departing Quest account should receive cancellation.
+### SDK-free editor checks
+
+The [Win64 trial](../../README.md#win64-editor-and-saved-catalog) ran on UE 5.8.4 on 2026-12-30 with the Off profile. Keep the editor automation report and the separate saved-asset audit together.
+
+- [x] Run `UnrealExtendedMeta.Runtime.Catalog` and `UnrealExtendedMeta.Editor.CatalogAudit`. The runtime fixture used a resident catalog and a test bridge. It checked cancellation and completion with zero pending requests, active leases and held paths. The separate `EFAssetAudit -Providers -RequireComplete` run reported `/Game/MetaTrialCatalog` as a referenced Meta root with zero gaps.
+- [x] Run `UnrealExtendedMeta.Quest.InputBoundaries` alongside `ExtendedFoundation.Platform.QueuedWriteAccounts`. Foundation exercised anonymous writes, two test stores with matching user IDs, account changes and provider-specific cancellation. The Quest input test covered score parsing, session identifiers and delivery of a queued invitation only to its owner.
+- [x] Build an SDK-free Win64 project separate from the game. In `UnrealExtendedMeta.Quest.NoSdkRegistration`, a live game instance initialized Foundation without creating a Quest subsystem or registering a `MetaQuest` store. The generated Quest module definitions set both `WITH_EMETA_QUEST` and `WITH_EMETA_QUEST_XR` to zero.
+
+The five filters above passed together with zero errors or warnings. [InputBoundaries](../../Source/ExtendedMetaQuest/Private/Tests/EMetaQuestTests.cpp) also drove the production queue owner through an unknown user on resume, the same user returning, a different user appearing during revalidation and a confirmed sign-out. The guard identified the departing account once. Foundation's queue ran separately. The native SDK lifecycle callbacks still require a headset.
+
+### Cooked builds and device checks
+
+- [ ] Test a cold catalog load in a cooked build, cancel during loading, change accounts, verify store readback and confirm no lingering leases.
+- [ ] Check mixed-provider and anonymous writes on a headset during a same-user suspend/resume and a user switch while suspended. Only writes for the departing Quest account should receive cancellation.
 - [ ] Verify signed Android ARM64 launch, channel entitlement success and denial, offline start, stalled initialization and retry. Inspect merged manifest and packaged loader. Confirm phone app IDs, ad permissions and login providers are absent.
 - [ ] Confirm zero user, missing grants, restricted ages, account changes and late completions leave protected operations closed. Check a Foundation fallback provider and conflicting catalogs.
 - [ ] Exercise each achievement type, rejected server-only writes, interrupted increment, 64-bit scores, partial user fields, ties and bounded pages.

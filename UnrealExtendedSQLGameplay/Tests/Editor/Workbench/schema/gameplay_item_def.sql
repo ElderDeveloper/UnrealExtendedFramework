@@ -1,0 +1,21 @@
+CREATE TABLE gameplay_item_def (
+    item_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    max_stack INTEGER NOT NULL,
+    weight REAL NOT NULL,
+    value REAL NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    also_fills TEXT NOT NULL CHECK(json_valid(also_fills)),
+    most_owned INTEGER,
+    stays TEXT NOT NULL,
+    lasts REAL,
+    turns_into TEXT,
+    inner TEXT,
+    gives TEXT NOT NULL CHECK(json_valid(gives)),
+    tags TEXT NOT NULL CHECK(json_valid(tags)),
+    traits TEXT NOT NULL CHECK(json_valid(traits)),
+    was TEXT NOT NULL CHECK(json_valid(was))
+) STRICT;

@@ -404,6 +404,12 @@ private:
 	FString JoinedLobbyAwaitingMemberList;
 	/** Owner, listed member, or the lobby the engine just reported joining (see above). */
 	bool IsLocalLobbyMember(const FNamedOnlineSession* Session, const FUniqueNetIdPtr& Local) const;
+#if WITH_DEV_AUTOMATION_TESTS
+	// Only the offline switch fixture supplies a signed-in user and named session.
+	// Keep them per subsystem so another game instance still queries its own OSS.
+	FUniqueNetIdPtr TestLobbyUser;
+	TSharedPtr<FNamedOnlineSession> TestNamedLobby;
+#endif
 	TMap<FString, FString> CachedLobbyAttributes;
 	TSharedPtr<class FOnlineSessionSearch> LobbySearch;
 

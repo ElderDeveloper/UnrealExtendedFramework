@@ -2,16 +2,23 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-#include "Editor/DetailsPanel/EGQuestActionRoutes_Details.h"
 #include "Messages/EFGameplayAction.h"
 #include "Misc/AutomationTest.h"
-#include "NativeGameplayTags.h"
 #include "UnrealExtendedQuest/EGQuestActionRoutes.h"
+#include "UnrealExtendedQuestEditor/Editor/DetailsPanel/EGQuestActionRoutes_Details.h"
 
-UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EGPreviewOre, "ExtendedQuest.Test.Preview.Ore");
-UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EGPreviewIron, "ExtendedQuest.Test.Preview.Ore.Iron");
-UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EGPreviewRare, "ExtendedQuest.Test.Preview.Rare");
-UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EGPreviewEvent, "ExtendedQuest.Test.Preview.Event");
+// Reuse the runtime fixture in EGQuestActionTests.cpp. Registering native tags
+// in an editor-only module gives the editor a different tag table than the game.
+namespace EGQuestRoutePreview
+{
+	struct FTestTags
+	{
+		const FGameplayTag Ore = FGameplayTag::RequestGameplayTag(TEXT("ExtendedQuest.Test.Action.Ore"));
+		const FGameplayTag Iron = FGameplayTag::RequestGameplayTag(TEXT("ExtendedQuest.Test.Action.Ore.Iron"));
+		const FGameplayTag Rare = FGameplayTag::RequestGameplayTag(TEXT("ExtendedQuest.Test.Action.Rare"));
+		const FGameplayTag Event = FGameplayTag::RequestGameplayTag(TEXT("ExtendedQuest.Test.Action.Step"));
+	};
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestRoutePreviewTest, "QuestPlugin.Editor.ActionRoutes.Preview",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -19,27 +26,28 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestRoutePreviewTest, "QuestPlugin.Editor.A
 bool FEGQuestRoutePreviewTest::RunTest(const FString& Parameters)
 {
 	using namespace EGQuestRoutePreview;
+	const FTestTags Tags;
 	UEGQuestActionRoutes* Asset = NewObject<UEGQuestActionRoutes>();
 	FEFGameplayAction Sample;
 	Sample.ActionTag = EFGameplayActions::ItemCollected;
-	Sample.SourceTags.AddTag(TAG_EGPreviewIron);
+	Sample.SourceTags.AddTag(Tags.Iron);
 	TestEqual(TEXT("Empty list"), Analyze(*Asset, Sample).Winner, INDEX_NONE);
 
 	FEGQuestActionRoute Rule;
 	Rule.ActionTag = Sample.ActionTag;
-	Rule.SourceTag = TAG_EGPreviewOre;
-	Rule.QuestEventTag = TAG_EGPreviewEvent;
+	Rule.SourceTag = Tags.Ore;
+	Rule.QuestEventTag = Tags.Event;
 	Asset->Routes.Add(Rule);
 	TestEqual(TEXT("A child does not match its parent source"), Analyze(*Asset, Sample).Winner, INDEX_NONE);
-	Rule.SourceTag = TAG_EGPreviewRare;
+	Rule.SourceTag = Tags.Rare;
 	Rule.Audience = EEGQuestActionAudience::Shared;
 	Asset->Routes.Add(Rule);
 	Rule.SourceTag = FGameplayTag();
 	Asset->Routes.Add(Rule);
 	TestEqual(TEXT("Fallback handles an unmatched source"), Analyze(*Asset, Sample).Winner, 2);
 
-	Sample.SourceTags.AddTag(TAG_EGPreviewRare);
-	Sample.SourceTags.AddTag(TAG_EGPreviewOre);
+	Sample.SourceTags.AddTag(Tags.Rare);
+	Sample.SourceTags.AddTag(Tags.Ore);
 	const FResult Preview = Analyze(*Asset, Sample);
 	TestEqual(TEXT("First row wins across audiences"), Preview.Winner, 0);
 	TestTrue(TEXT("Multi-tag overlap and fallback match, but both lose"), Preview.Suppressed.Num() == 2 &&
@@ -60,15 +68,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestRouteAuditTest, "QuestPlugin.Editor.Act
 bool FEGQuestRouteAuditTest::RunTest(const FString& Parameters)
 {
 	using namespace EGQuestRoutePreview;
+	const FTestTags Tags;
 	UEGQuestActionRoutes* Asset = NewObject<UEGQuestActionRoutes>();
 	FEGQuestActionRoute Rule;
 	Rule.ActionTag = EFGameplayActions::ItemCollected;
 	Asset->Routes.Add(Rule); // Missing event, must not hide later valid rules.
-	Rule.QuestEventTag = TAG_EGPreviewEvent;
+	Rule.QuestEventTag = Tags.Event;
 	Asset->Routes.Add(Rule);
 	Rule.Audience = EEGQuestActionAudience::Shared;
 	Asset->Routes.Add(Rule);
-	Rule.SourceTag = TAG_EGPreviewOre;
+	Rule.SourceTag = Tags.Ore;
 	Asset->Routes.Add(Rule);
 	Rule.ActionTag = EFGameplayActions::EnemyKilled;
 	Asset->Routes.Add(Rule);

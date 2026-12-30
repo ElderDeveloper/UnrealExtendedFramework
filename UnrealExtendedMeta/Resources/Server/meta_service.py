@@ -5,7 +5,6 @@ One database per project/environment. Never mount on the public game API.
 Use HTTPS on both sides. The deployment guide describes trust boundaries.
 """
 from contextlib import closing, contextmanager
-import fcntl
 import hashlib
 import hmac
 import http.client
@@ -15,6 +14,11 @@ import re
 import sqlite3
 import time
 from urllib.parse import urlencode
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 
 class Rejected(Exception):
@@ -153,13 +157,21 @@ class Store:
 
     @contextmanager
     def serial(self, key):
-        # Bounded set of local file locks. Independent UWSGI workers share the same
-        # Linux filesystem. Never keep a SQLite transaction open across remote I/O.
-        with open(self.filename + "." + digest(key)[:2] + ".lock", "a") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise Rejected(409) from None
+        # Never keep a SQLite transaction open across remote I/O. All workers
+        # use the same local filesystem and release the lock on file close.
+        with open(self.filename + "." + digest(key)[:2] + ".lock", "a+b") as lock:
+            if os.name == "nt":
+                # Windows offline tests lock the same byte on every handle.
+                lock.seek(0)
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                except PermissionError:
+                    raise Rejected(409) from None
+            else:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise Rejected(409) from None
             yield
 
     def reserve(self, scope, request_id, timestamp):

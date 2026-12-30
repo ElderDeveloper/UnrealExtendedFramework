@@ -254,8 +254,21 @@ Bellek denetimine açık lease sayısı, benzersiz yol ve yaş ile başla. Boyut
 - [x] [Mevcut başlıkta][api] boş yol filtresini doğru tarif et ve sınıf için disk erişimsiz çözümlemeyi ekle.
 - [x] Nesne ve sınıf `Resolve` çağrılarında ölçümü sadece senkron yola girince başlat. İlk günlük satırını koru, tekrarları sayaçta tut.
 - [x] Boş liste, yalnız boş yol, önceden yüklenmiş nesne, eksik varlık ve sınıf çözümlemesi için test yaz. Aynı yolu iki kez yüklemeye zorlayan testte iki ölçüm ve en fazla bir günlük satırı doğrula.
-- [ ] Pilotta kodu değiştirmeden önce seçimden önizlemeye kadar geçen süreyi ve senkron girişimleri kaydet. Aynı verilerle yeni yolu karşılaştır.
+- [x] Yerleşim pilotunda seçimden önizlemeye kadar geçen süreyi ve senkron girişimleri eski ve yeni yolda aynı verilerle ölç. [Karşılaştırma ve sınırları](#yerleşim-pilotu).
 - [x] Bu aşamada SQL kapsamlarını, mevcut Blueprint pinlerini ve geçiş durum makinesini olduğu gibi bırak.
+
+### Yerleşim pilotu
+
+30 Aralık 2026'da Win64 üzerinde PlanTrial (UE 5.8.4) ve Stonehollow (UE 5.9.0) editörlerinde [PreviewComparison](../../UnrealExtendedGameplay/Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementAssetTests.cpp) çalıştı. Değişiklikten önce alınmış bir kayıt yoktu. Her editörde aynı derlemede önce korunan eski yol (`bTrackPreviewAssets=false`), ardından takipli yol çalıştırıldı. Her iki yolda da bellekteki motor küpü ve varsayılan yüzey malzemesi kullanıldı.
+
+| B seçimi → ilk hazır geometri | İlk (ms) | Sonraki 100 ölçümün medyanı (ms) | p95 (ms) | En uzun (ms) | Senkron girişim |
+|---|---:|---:|---:|---:|---:|
+| 5.8.4 eski yol | 0,280 | 0,251 | 0,345 | 0,715 | 0 |
+| 5.8.4 takipli yol | 16,276 | 16,737 | 17,851 | 18,780 | 0 |
+| 5.9.0 eski yol | 0,252 | 0,264 | 0,470 | 0,720 | 0 |
+| 5.9.0 takipli yol | 15,984 | 16,777 | 18,130 | 23,132 | 0 |
+
+Her A → B → kapat döngüsünde geçici bileşen silindi. Bekleyen istek, etkin lease ve tutulan yol sayıları başlangıç değerlerine döndü. Takipli yolda sonuç bir sonraki motor güncellemesinde teslim edildi. Aradaki süreye editörün güncelleme aralığı da giriyor. Ölçüm sırasında başka derlemeler çalışıyordu. NullRHI kullanıldığı için diskteki ilk yükleme, GPU ve önizlemenin ekrana geldiği an bu ölçümün dışında.
 
 ### Dosya yerleşimi
 

@@ -29,8 +29,9 @@ EMetaFacebook::Firebase(Auth, GenerationBeforeDialog, EMetaFacebook::EIntent::Li
     [](const FEFResult& Result) { /* Refresh the current user's profile on success. */ });
 
 // PlayFab. Get the subsystem with GameInstance->GetSubsystem<UEMetaPlayFabExample>().
-// Keep Bridge->GetSessionTicket() from before Mobile.Login only in memory.
-Bridge->Authenticate(TicketBeforeDialog, EMetaFacebook::EIntent::Link, Reply,
+// Capture Bridge->GetSessionGeneration() and Bridge->GetSessionTicket()
+// before Mobile.Login. Keep both only in memory.
+Bridge->Authenticate(GenerationBeforeDialog, TicketBeforeDialog, EMetaFacebook::EIntent::Link, Reply,
     [](const FEFResult& Result) { /* Keep the same guest on a conflict. */ });
 ```
 
@@ -42,7 +43,7 @@ Use one in-flight identity transition. Guard callbacks with weak references and 
 
 - [Firebase](https://firebase.google.com/docs/auth/ios/facebook-login) uses `UEFBAuthSubsystem::SignInWithCredential` or `LinkWithCredential`. The existing native and REST implementations handle generic identity credentials differently. Validate both token forms against the chosen backend. Fail closed on unsupported credentials. Host code owns teardown and timeout handling for Firebase callbacks.
 - [PlayFab sign-in](https://learn.microsoft.com/en-us/rest/api/playfab/client/authentication/login-with-facebook?view=playfab-rest) and [linking](https://learn.microsoft.com/en-us/rest/api/playfab/client/account-management/link-facebook-account?view=playfab-rest) use Foundation HTTP against the title's fixed PlayFab origin. The example installs a verified login result via the existing protected `UEPFSubsystem::SetSharedAuthContext`. It does not populate private `UEPFAuthSubsystem` profile caches, broadcast that subsystem's login events, or start its refresh timer. Consumers must observe the example completion, use shared session accessors on the bridge, and request fresh credentials for reauthentication. Disable concurrent automatic login and reauthentication. Each game instance supports one active PlayFab player. The example checks the session generation so signing out also cancels a late response when the session ticket was empty.
-- Run `Automation RunTests UnrealExtendedMeta.Example` after copying the chosen examples. The tests cover request shape and collision handling. Test guest recovery, cancellation, revocation, stale callbacks and account conflicts on a configured test title before enabling any flow. No deployed identity provider has been verified here.
+- Run `Automation RunTests UnrealExtendedMeta.Example` after copying the chosen examples, or use the [desktop trial](../../README.md#win64-editor-and-saved-catalog) with `--with-providers`. The tests cover request shape, collision handling and PlayFab logout during a dialog or before a mocked reply. If updating the PlayFab sample, add the generation argument to each call. An empty ticket alone cannot detect logout while a sign-in dialog is open. Test guest recovery, cancellation, revocation, stale callbacks and account conflicts on a configured test title before enabling any flow. No deployed identity provider has been verified here.
 
 ## Optional trusted-host verifier
 

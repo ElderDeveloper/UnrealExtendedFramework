@@ -4,9 +4,11 @@
 #include "Modules/ModuleManager.h"
 
 #if PLAN_TRIAL_DEVELOPMENT
+#include "Assets/EFAssetLoadSubsystem.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "ExtendedInventoryTest.h"
 #include "HAL/PlatformMisc.h"
@@ -22,6 +24,18 @@
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogPlanTrial, Log, All);
+#elif UE_BUILD_SHIPPING
+#include "Containers/Ticker.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #endif
 
 class FPlanTrialModule final : public FDefaultGameModuleImpl
@@ -84,7 +98,7 @@ private:
 					if (!Recorder->IsIdle() || Action.Attempt != 1
 						|| !FParse::Value(FCommandLine::Get(), TEXT("EDbgScenario="), Scenario)
 						|| (Scenario != TEXT("InventoryHarbor") && Scenario != TEXT("InventoryMenu")
-							&& Scenario != TEXT("InventorySameMap"))) return false;
+							&& Scenario != TEXT("InventorySameMap") && Scenario != TEXT("InventoryHoldLifecycle"))) return false;
 					if (!Recorder->StartCapture(Scenario)) return false;
 					Session = Recorder->GetCurrentSession().SessionId;
 					return true;
@@ -100,7 +114,30 @@ private:
 				}
 			};
 #endif
-			if (Loading && ExtendedInventoryTest::Install(Game, FName(TEXT("/Game/Maps/L_Harbor")), 1, MoveTemp(Bookmark), MoveTemp(Control)))
+			ExtendedInventoryTest::FRequestAsset RequestAsset;
+			if (FParse::Param(FCommandLine::Get(), TEXT("EDbgAssetTrace")))
+			{
+				// A real engine texture, often already resident. Exercise request ownership, not disk throughput.
+				RequestAsset = [Weak = TWeakObjectPtr<UGameInstance>(Game)](int64 Transition)
+				{
+					auto* Assets = Weak.IsValid() ? Weak->GetSubsystem<UEFAssetLoadSubsystem>() : nullptr;
+					if (!Assets) return false;
+					FEFAssetItem Item;
+					Item.Path = FSoftObjectPath(TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+					Item.ExpectedClass = UTexture::StaticClass();
+					FEFAssetRequestOptions Options;
+					Options.Group = TEXT("PlanInventory");
+					Options.Scope = EEFAssetLoadScope::GameInstance;
+					Options.TransitionId = Transition;
+					return Assets->RequestAssets(Weak.Get(), {Item}, Options,
+						[Service = TWeakObjectPtr<UEFAssetLoadSubsystem>(Assets)](const FEFAssetBatchResult& Batch)
+						{
+							if (Service.IsValid() && Batch.Lease.IsValid()) Service->ReleaseLease(Batch.Lease);
+						}).IsValid();
+				};
+			}
+			if (Loading && ExtendedInventoryTest::Install(Game, FName(TEXT("/Game/Maps/L_Harbor")), 1,
+				MoveTemp(Bookmark), MoveTemp(Control), MoveTemp(RequestAsset)))
 			{
 				UE_LOG(LogPlanTrial, Display, TEXT("Inventory test bindings installed on L_Menu."));
 			}
@@ -115,6 +152,52 @@ private:
 	}
 
 	FTSTicker::FDelegateHandle InstallTicker;
+#elif UE_BUILD_SHIPPING
+public:
+	// Disposable PlanTrial host only. Shipping excludes the Debug adapter and cannot use its quit option.
+	virtual void StartupModule() override
+	{
+		FString Token;
+		FGuid Run;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("PlanTrialShippingCheck="), Token)
+			|| !FGuid::ParseExact(Token, EGuidFormats::Digits, Run) || !Run.IsValid()) return;
+		CheckTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Run, Start = FPlatformTime::Seconds(), ReadyAt = 0.0](float) mutable
+			{
+				const double Now = FPlatformTime::Seconds();
+				if (Now - Start > 45.0)
+				{
+					FPlatformMisc::RequestExit(false);
+					return false;
+				}
+				UGameViewportClient* Client = GEngine ? GEngine->GameViewport.Get() : nullptr;
+				UWorld* World = Client ? Client->GetWorld() : nullptr;
+				const FIntPoint Size = Client && Client->Viewport ? Client->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+				if (!World || !World->HasBegunPlay() || World->GetNetMode() != NM_Standalone
+					|| !World->GetGameInstance() || !World->GetGameInstance()->GetFirstLocalPlayerController()
+					|| World->GetMapName() != TEXT("Entry") || Size.X <= 0 || Size.Y <= 0)
+				{
+					ReadyAt = 0.0;
+					return true;
+				}
+				if (ReadyAt == 0.0) ReadyAt = Now;
+				if (Now - ReadyAt < 3.0) return true;
+				const FString Name = FString::Printf(TEXT("PlanTrialShipping-%s.txt"), *Run.ToString(EGuidFormats::DigitsWithHyphensLower));
+				const FString Proof = FString::Printf(TEXT("Shipping Entry %d %d"), Size.X, Size.Y);
+				FFileHelper::SaveStringToFile(Proof, *FPaths::Combine(FPaths::ProjectSavedDir(), Name),
+					FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+				FPlatformMisc::RequestExit(false);
+				return false;
+			}), 0.1f);
+	}
+
+	virtual void ShutdownModule() override
+	{
+		if (CheckTicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(CheckTicker);
+	}
+
+private:
+	FTSTicker::FDelegateHandle CheckTicker;
 #endif
 };
 

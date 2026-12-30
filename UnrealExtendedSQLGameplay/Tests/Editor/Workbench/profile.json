@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "esg_editor_test",
+  "databases": {
+    "catalog": {
+      "storage": "image",
+      "tables": ["gameplay_item_def", "gameplay_editor_desk"]
+    }
+  }
+}

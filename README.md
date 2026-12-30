@@ -722,7 +722,9 @@ Keep `Editor` and `UncookedOnly` modules out of shipping targets. All SQL Gamepl
 
 ## 🧪 Testing and Validation
 
-[Analytics verification](UnrealExtendedAnalytics/Docs/Verification.md) covers the journal, import, SQLite index, reports and exports on Linux. The [Win64 trial](UnrealExtendedAnalytics/Docs/Host.md) prepares enabled and disabled projects and six tests for an Unreal host.
+The [30 December integration checks](Tests/IntegratedVerification.md) cover the merged branches, the engine versions exercised and the remaining release checks. [PlanTrial results](Tests/PluginPlans/Verification.md) cover input, audio, loading, Debug and PerfSentinel.
+
+[Analytics verification](UnrealExtendedAnalytics/Docs/Verification.md) covers the journal, import, SQLite index, reports and exports on Linux and Windows. The [Win64 trial](UnrealExtendedAnalytics/Docs/Host.md) prepares enabled and disabled projects and can also exercise PIE, travel and reopening the library.
 
 [Meta verification](UnrealExtendedMeta/README.md#automation) separates offline checks, host automation and signed device tests. Keep the plugin disabled unless the consuming target is configured. The mobile and Quest SDKs have separate distribution terms.
 

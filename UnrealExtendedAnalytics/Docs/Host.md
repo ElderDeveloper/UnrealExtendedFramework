@@ -21,19 +21,53 @@ On Windows with UE 5.8, the Win64 C++ toolchain and a trusted source checkout, p
 
 ```powershell
 python -B Scripts/verify_host.py 'D:\Trials\UE58-110' --foundation 'D:\Suite110\UnrealExtendedFoundation' --engine 'D:\UE_5.8' --run
+python -B Scripts/verify_host.py 'D:\Trials\UE58-112' --engine 'D:\UE_5.8' --run --pie
 ```
 
 Repeat in separate directories for Foundation 1.11.0, 1.12.0 and 1.9.0. Omit `--foundation` to test the adjacent Foundation checkout. The script compares `VersionName` with the version header and preserves the plugin's compile-time guard. A checkout below the declared minimum is a compatibility probe. Record the failed guard as unsupported for that revision. Never report a staged project as a successful build.
 
-The script invokes UnrealBuildTool directly for Development Editor, Development game and Shipping game on each side. It then runs commandlet-compatible tests on the enabled editor with [headless flags](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-command-line-arguments-reference?application_version=5.8). It discovers explicitly tagged static test names from source and uses [Epic's automation syntax](https://dev.epicgames.com/documentation/en-us/unreal-engine/run-automation-tests-in-unreal-engine?application_version=5.8), joining names with `+` in `Automation RunTest ...;Quit`. The report directory is fresh. Missing, duplicate, skipped, unexpected and failing results in `Automation/index.json` fail verification.
+The script invokes UnrealBuildTool directly for Development Editor, Development game and Shipping game on each side. Each target has a dedicated log. The [headless editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-command-line-arguments-reference?application_version=5.8) then runs [automation](https://dev.epicgames.com/documentation/en-us/unreal-engine/run-automation-tests-in-unreal-engine?application_version=5.8) with `Automation RunTests` and exits when the test queue empties. Each report directory must be fresh. Missing, duplicate, skipped, unexpected and failing results in any `index.json` fail verification.
 
-Inspect `evidence.json` for the Foundation version, engine identifiers, command count, expected names, reported passes and receipt comparison. A status of `prepared` only indicates a dry run. `built-and-checked` records the six builds, automation and receipt checks. Preserve source revisions and sanitized artifacts alongside that file.
+| Report | What it checks |
+|---|---|
+| `DisabledAutomation` | Foundation consent, batching, a synthetic sink and message forwarding with Analytics Studio disabled. |
+| `Automation` | The six commandlet-compatible tests discovered from source plus the registered project settings pages, compiled Blueprint and C++ event parity, and Foundation editor menu. |
+| `PIECapture` with `--pie` | Two standalone PIE worlds in one editor. Each records its own failure and retry with local synthetic grants. The trial closes a Studio tab during a query, reopens it, checks session column widths and selects both timelines. |
+| `PIEReopen` with `--pie` | A second editor process reopens the library, verifies the saved session identities and inspects each retry again. |
+| `PIETravel` with `--pie` | A single-player PIE game starts an attempt, travels to a new world, verifies game instance ownership and finishes the attempt exactly once through the new world context. |
+
+The optional [PIE fixture](../Tests/Host/EAStudioPIETests.cpp) is copied only into the generated enabled editor module. It requires an empty trial, the explicit `-StudioTrial` launch flag, the configured local policy and a single local sink per world. The two runs share synthetic journals and a test marker under the enabled trial's Saved folder. A fresh trial is required for a new pair. No account login, upload grant or connection to a game server is required.
+
+Inspect `evidence.json` for the Foundation version, engine identifiers, command count, expected names, reported passes and receipt comparison. A status of `prepared` only indicates a dry run. `built-and-checked` records the six builds, requested automation, receipt checks and link comparison. Preserve source revisions and sanitized artifacts alongside that file.
+
+The runner checks executable entries, [runtime dependencies](https://dev.epicgames.com/documentation/en-us/unreal-engine/module-properties-in-unreal-engine?application_version=5.8), additional properties, `BuildPlugins` and available module listings in both game receipts. It also compares Win64 linker response files after normalizing the two project roots and excluding output names. The only permitted new inputs are object files from the runtime `ExtendedAnalytics` module. A missing runtime marker, added library, removed input or unexpected SDK fails verification.
+
+## Compare loose Development stages
+
+After both Win64 Development game targets have built, set `$Engine` to the UE installation root and `$Trial` to the generated project pair. Use fresh stage folders. This dependency check skips building and cooking. It produces loose staging manifests and files for comparison, without a playable cooked package.
+
+```powershell
+$tool = Join-Path $Engine 'Engine\Binaries\DotNET\AutomationTool\AutomationTool.exe'
+foreach ($state in 'Disabled', 'Enabled') {
+    $project = Join-Path $Trial $state
+    $stage = Join-Path $project 'StageGame'
+    if (Test-Path -LiteralPath $stage) { throw 'Choose a fresh stage directory' }
+    & $tool -NoCompile -NoCompileUAT -utf8output -NoP4 BuildCookRun -installed `
+        "-project=$project\AnalyticsTrial.uproject" -platform=Win64 -clientconfig=Development `
+        -target=AnalyticsTrial -skipbuild -skipbuildeditor -nocompileeditor -skipcook `
+        -stage -nodebuginfo -nobootstrapexe -skipiostore "-stagingdirectory=$stage" -unattended
+    if ($LASTEXITCODE) { throw "Staging failed for $state" }
+}
+```
+
+Under each `StageGame/Windows`, read the first tab-separated column of `Manifest_UFSFiles_Win64.txt` and `Manifest_NonUFSFiles_Win64.txt`. Check that each path occurs once and that the combined list covers the tree except for the two manifests. Compare the two path sets and common file contents. Only the Analytics descriptor should be added. Inspect any changed files, including the configuration and executable. Verify each staged executable matches its own build product. [The verification record](Verification.md#win64-development-game-comparison) gives the observed differences.
+
+To test Foundation with the same editor binary, launch the enabled host with `-DisablePlugins=UnrealExtendedAnalytics` and `-ExecCmds="Automation RunTests ExtendedFoundation.Analytics.ConsentAndBatching"`. Use a fresh report path, the same unattended options as above and `-TestExit="Automation Test Queue Empty"`. Check the startup log for Foundation mounting without Analytics. Run the dedicated disabled target separately for the full build matrix.
 
 ## Release checks still requiring inspection
 
-- Compare the game `.target` receipts for both configurations. The script checks executable entries and scans [runtime dependencies and receipt properties](https://dev.epicgames.com/documentation/en-us/unreal-engine/module-properties-in-unreal-engine?application_version=5.8) and available plugin and module listings. It rejects visible Analytics editor code, sample resources, new SQLite or known vendor references. A missing runtime plugin marker fails closed. Epic's public module reference describes receipt inputs. Confirm the emitted JSON shape against the installed engine. Monolithic builds may omit module names.
 - Package both games. Inspect the actual game link maps, plugin manifests and staged files, including packed containers. Verify the on/off difference introduces only the intended runtime code. Review SQLiteCore and possible vendor dependencies individually if the baseline already includes them. The receipt scan alone cannot prove that static libraries, credentials or fixtures are absent.
 - In an isolated test network, monitor editor and game connections with networking available. Exercise recording, playback, reporting, selected exports and erasure. Require zero analytics traffic, then repeat disconnected. Verify engine telemetry separately. Repeat in a second project with its existing providers and confirm their independent settings and traffic. Review mobile package manifests separately.
-- In a live editor run `UnrealExtendedFoundation.Editor.Menu`. Start two PIE instances and inspect their independent timelines. Close the tab mid-query, restore the layout, reopen the tab and repeat after an editor restart. Verify the [report walkthrough](Reporting.md) and local erasure. A headless pass cannot validate this workflow.
+- Inspect layout restoration in a rendered editor, including tab placement, high DPI, narrow docks and keyboard navigation. Verify the [report walkthrough](Reporting.md) and local erasure. The headless PIE run can check the widget state but cannot assess visual readability.
 
 The [offline tests](../Tests/test_host.py) use synthetic metadata, receipts and reports. They verify the harness independently of a UE installation.

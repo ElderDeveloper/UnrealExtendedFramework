@@ -9,6 +9,7 @@ class SEditableTextBox;
 class SSearchBox;
 class SVerticalBox;
 class SScrollBox;
+class SSplitter;
 
 namespace ExtendedAnalytics
 {
@@ -21,6 +22,9 @@ namespace ExtendedAnalytics
         void Close();
 
     private:
+#if WITH_DEV_AUTOMATION_TESTS
+        friend struct FStudioHostTrial;
+#endif
         using FIndex = TSharedPtr<int32>;
         using FList = SListView<FIndex>;
         static constexpr int32 PageSize = 250;
@@ -29,6 +33,7 @@ namespace ExtendedAnalytics
         TSharedPtr<SEditableTextBox> Project;
         TSharedPtr<SSearchBox> Search;
         TSharedPtr<FList> WindowList, EventList;
+        TSharedPtr<SSplitter> SessionColumns;
         TArray<FIndex> WindowRows, PageRows;
         TArray<int32> Matches;
         FTimelineScan Scan;
@@ -59,6 +64,8 @@ namespace ExtendedAnalytics
         bool bFailures = false;
 
         TSharedRef<SWidget> Toolbar();
+        void ForgetFiles();
+        void SaveColumnWidths();
         TSharedRef<SWidget> Timeline();
         TSharedRef<SWidget> Inspector();
         TSharedRef<ITableRow> WindowRow(FIndex Index, const TSharedRef<STableViewBase>& Owner);

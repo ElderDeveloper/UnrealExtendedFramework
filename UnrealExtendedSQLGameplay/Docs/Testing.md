@@ -4,6 +4,26 @@ A scenario is a JSON file with steps in the order in which they happen. Pass `-E
 
 Every plan runs six times: in memory, in memory after a save round trip, as a preview, in a database that is closed and opened again after each step, again under the same request, and finally the complete state in memory is compared with the one in the file. Any difference fails the test, also one that you did not ask for.
 
+## Try the gate repair
+
+[RepairGate.json](../Tests/Scenarios/RepairGate.json) starts with three planks. The first repair takes two planks and then fails because there is no rope. The following reads require all three planks to remain and the repair count to stay at zero. After adding one rope the same plan must finish with one plank, no rope and exactly one repair.
+
+Run from this plugin's directory with a project that enables Rules. Set `$Editor` and `$Project` to the paths of UnrealEditor-Cmd.exe and the host project file.
+
+```powershell
+$cases = (Resolve-Path Tests/Scenarios).Path
+$output = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString('N')))
+& $Editor $Project -unattended -nop4 -nosound -nullrhi -NoSaveConfig -ESGVerifyImages `
+    "-ESGScenarios=$cases" "-ESGScenarioLog=$output" "-ReportExportPath=$output/Report" `
+    '-ExecCmds=Automation RunTests UnrealExtendedSQLGameplay.Played' '-TestExit=Automation Test Queue Empty'
+if ($LASTEXITCODE) { throw 'Scenario failed' }
+Get-Content -LiteralPath "$output/RepairGate.txt"
+```
+
+The Win64 UE 5.8.4 run on 30 December 2026 passed all nine steps. The second answer had `reason=insufficient`. Steps three and four confirmed that the first attempt rolled back. See the [integration record](../../Tests/IntegratedVerification.md#sql-authoring) for the broader checks.
+
+## Write another scenario
+
 | Step field | Meaning |
 | --- | --- |
 | `plan`, or `do` with `when` | The plan of the host. |

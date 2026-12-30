@@ -38,6 +38,10 @@ public:
 	{
 		// Without defaults to compare with, Unreal compares with zero and leaves out what equals it.
 		ArNoDelta = true;
+		// UE 5.8 added editor-only developer notes inside FText histories. Games do
+		// not serialize them. Explicitly forward the policy from FESaveBuild::Prepare
+		// on reads, since the proxy's constructor can reset this flag.
+		SetFilterEditorOnly(IsSaving() || InInnerArchive.IsFilterEditorOnly());
 	}
 
 	using FObjectAndNameAsStringProxyArchive::operator<<;

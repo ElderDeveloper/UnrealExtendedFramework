@@ -75,6 +75,9 @@ Caveats:
   itself and holds achievement and stat calls until the stats arrive.
 
 `Automation RunTests UnrealExtendedSteam.Platform` checks the provider offline.
+Use `Automation RunTests UnrealExtendedSteam.Platform.LobbyRules` to isolate invite parsing and
+join errors. A launch argument identifies an invite. Wait for a successful join before treating
+the player as a member. Invite delivery and a second player's view still require Steam clients.
 
 ## Conventions
 

@@ -4,10 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Check/ESaveCheckTypes.h"
 #include "ESaveSettings.h"
 #include "ESaveSubsystem.h"
 #include "ESaveTestFixture.h"
 #include "ESaveTestTypes.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -20,6 +22,7 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 	{
 		TSharedPtr<ESaveTest::FScopedSettings> Settings;
 		TSharedPtr<EFTest::FScopedGameInstance> Game;
+		TStrongObjectPtr<UESaveTestObject> Marked;
 		FString Slot;
 		TOptional<FEFResult> Save;
 		TOptional<FEFResult> Load;
@@ -40,6 +43,9 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 	Progress->Money = 0;
 	Progress->Bag.Add(NewObject<UESaveTestItem>(Progress));
 	Progress->Bag[0]->Item = TEXT("Rope");
+	State->Marked.Reset(NewObject<UESaveTestObject>());
+	State->Marked->Score = 42;
+	Save->RegisterSaveable(State->Marked.Get());
 	Save->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Hat"));
 	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Save = Result; });
 
@@ -52,6 +58,8 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 		State->Game.Reset();
 		State->Game = MakeShared<EFTest::FScopedGameInstance>();
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
+		State->Marked.Reset(NewObject<UESaveTestObject>());
+		LatentSave->RegisterSaveable(State->Marked.Get());
 		TestEqual(TEXT("before a load it is a new game"), LatentSave->GetSaveObject<UESaveTestProgress>()->Money, 10);
 		TestTrue(TEXT("and the player still has the profile"), LatentSave->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Contains(TEXT("Hat")));
 		LatentSave->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Scarf"));
@@ -64,6 +72,7 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		UESaveTestProgress* Loaded = LatentSave->GetSaveObject<UESaveTestProgress>();
 		TestTrue(TEXT("the slot loads"), State->Load->IsSuccess());
+		TestEqual(TEXT("a marked object shares the slot with the save object"), State->Marked->Score, 42);
 		TestEqual(TEXT("a value that is 0 is saved like any other"), Loaded->Money, 0);
 		TestTrue(TEXT("an object that lives in it comes back"), Loaded->Bag.Num() == 1 && Loaded->Bag[0] && Loaded->Bag[0]->Item == TEXT("Rope") && Loaded->Bag[0]->GetOuter() == Loaded);
 		TestTrue(TEXT("the object is told each time it gets values"), Loaded->AfterLoadCalls == 2);
@@ -80,6 +89,29 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 		State->Game.Reset();
 		State->Settings.Reset();
 	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveUnsavedMarksTest, "UnrealExtendedSave.UnsavedMarks",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveUnsavedMarksTest::RunTest(const FString& Parameters)
+{
+	const ESaveTest::FScopedSettings Settings;
+	TGuardValue<bool> ReportMarks(GetMutableDefault<UESaveSettings>()->bReportUnsavedMarks, true);
+	EFTest::FScopedGameInstance Game;
+	UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+	UWorld* World = Game.GetWorld();
+	if (!TestNotNull(TEXT("test world"), World) || !TestNotNull(TEXT("save subsystem"), Save)
+		|| !TestNotNull(TEXT("actor with marks but no Saveable component"), World->SpawnActor<AESaveCheckActor>()))
+	{
+		return false;
+	}
+
+	AddExpectedMessage(TEXT("ESaveCheckActor is not saved, although ESaveCheckActor.Health is marked SaveGame"),
+		ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	Save->CaptureWorldState();
+	Save->CaptureWorldState(); // A second capture must not repeat the same warning.
 	return true;
 }
 

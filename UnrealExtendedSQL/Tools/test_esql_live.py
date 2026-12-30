@@ -386,6 +386,18 @@ class Proof(Project):
             (self.src / "loose.sql").write_text("ignored")
         self.assertIs(first["profile.json"], cache.tree(self.src)["profile.json"], "An unchanged text should be the same object")
 
+    def test_git_queries_do_not_inherit_the_editor_input_pipe(self):
+        import subprocess
+        # The editor can stay open while the profile gets its own repository.
+        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
+        self.assertEqual(cache.unmerged(self.src), [])
+        subprocess.run(["git", "-C", str(self.src), "init", "-q"], check=True)
+        with patch("subprocess.run", wraps=subprocess.run) as run:
+            self.assertEqual(cache.unmerged(self.src), [])
+        self.assertEqual([call.args[0][4] for call in run.call_args_list], ["rev-parse", "ls-files"])
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs.get("stdin"), subprocess.DEVNULL)
+
     def test_an_unresolved_merge_is_seen_at_once(self):
         import subprocess
         git = lambda *args, **kw: subprocess.run(["git", "-C", str(self.src), "-c", "user.name=t", "-c", "user.email=t@t", *args],

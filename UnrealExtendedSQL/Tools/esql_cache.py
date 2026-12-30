@@ -59,11 +59,12 @@ def tree(source):
 
 
 def repository_of(source):
-    """The path from a project up to its repository can be long, and each request asks."""
-    known = INDEXES.recall(source)
-    if not known or not known.exists():
-        known = INDEXES.keep(source, next((p / ".git" for p in (source, *source.parents) if (p / ".git").exists()), None))
-    return known
+    """A nested checkout may have appeared since the last editor request.
+
+    Its parent's index can still exist and look unchanged. Only cache index
+    results after resolving the closest repository for this request.
+    """
+    return next((p / ".git" for p in (source, *source.parents) if (p / ".git").exists()), None)
 
 
 def unmerged(source):
@@ -73,8 +74,10 @@ def unmerged(source):
         return []
     entry = INDEXES.recall((source, repository))
     if entry is None:
+        # The server's input pipe belongs to its listener. Git for Windows can
+        # block on that handle while the editor waits for our first reply.
         found = subprocess.run(["git", "--no-optional-locks", "-C", str(source), "rev-parse", "--git-path", "index"],
-                               capture_output=True, timeout=30)
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
         if found.returncode:
             return esql_source.index_entries(source)
         entry = INDEXES.keep((source, repository), dict(path=source / os.fsdecode(found.stdout.rstrip(b"\r\n")), known=None))

@@ -71,15 +71,23 @@ def main():
     check_plugin()
     subprocess.run([sys.executable, "-B", ROOT / "Tests/test_host.py"], cwd=ROOT, check=True)
     runtime = ROOT / "Source/ExtendedAnalytics"
-    flags = [os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wshadow",
-             "-pedantic", "-fno-rtti", "-fno-exceptions", "-pthread", "-DEA_INDEX_HOST=1",
-             "-DEA_RECORDER_STANDALONE=1", "-I", MODEL, "-I", runtime / "Private", "-I", runtime / "Public"]
-    link = ["-l:libsqlite3.so.0" if sys.platform.startswith("linux") else "-lsqlite3"]
-    if args.sanitize:
-        flags += ["-O1", "-g1", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all", "-fsanitize=address,undefined"]
-        link.append("-no-pie")
+    compiler = os.environ.get("CXX", "cl" if os.name == "nt" else "c++")
+    msvc = Path(compiler).stem.lower() in ("cl", "clang-cl")
+    if msvc:
+        require(not args.sanitize, "--sanitize requires a GCC or Clang toolchain on Linux")
+        flags = [compiler, "/nologo", "/std:c++20", "/O2", "/EHsc", "/utf-8", "/DEA_INDEX_HOST=1",
+                 "/DEA_RECORDER_STANDALONE=1", "/I", MODEL, "/I", runtime / "Private", "/I", runtime / "Public"]
+        link = ["winsqlite3.lib", "psapi.lib"]
     else:
-        flags.append("-O2")
+        flags = [compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wshadow",
+                 "-pedantic", "-fno-rtti", "-fno-exceptions", "-pthread", "-DEA_INDEX_HOST=1",
+                 "-DEA_RECORDER_STANDALONE=1", "-I", MODEL, "-I", runtime / "Private", "-I", runtime / "Public"]
+        link = ["-l:libsqlite3.so.0" if sys.platform.startswith("linux") else "-lsqlite3"]
+        if args.sanitize:
+            flags += ["-O1", "-g1", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all", "-fsanitize=address,undefined"]
+            link.append("-no-pie")
+        else:
+            flags.append("-O2")
     with tempfile.TemporaryDirectory(prefix="analytics-tests-") as tmp:
         build = Path(tmp)
         cases = ["ReaderTests", "ImportTests", "Preview", "ReportTests", "RecorderTests", "IndexTests", "StudioTests"]
@@ -89,16 +97,18 @@ def main():
         tests.append(ROOT / "Scripts/StudioReport.cpp")
 
         def compile_source(path):
-            obj = build / (path.stem + ".o")
-            subprocess.run([*flags, "-c", path, "-o", obj], check=True)
+            obj = build / (path.stem + (".obj" if msvc else ".o"))
+            output = ["/c", path, "/Fo:" + str(obj)] if msvc else ["-c", path, "-o", obj]
+            subprocess.run([*flags, *output], cwd=build, check=True)
             return obj
 
         print("Compiling portable model and tests", flush=True)
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             objects = list(pool.map(compile_source, model + tests))
         for name, obj in zip(cases, objects[len(model):]):
-            binary = build / name
-            subprocess.run([*flags, obj, *objects[:len(model)], *link, "-o", binary], check=True)
+            binary = build / (name + (".exe" if os.name == "nt" else ""))
+            output = ["/Fe:" + str(binary)] if msvc else ["-o", binary]
+            subprocess.run([*flags, obj, *objects[:len(model)], *link, *output], cwd=build, check=True)
             argv = {"Preview": ["sample", "", SAMPLE], "IndexTests": [build],
                     "RecorderTests": [build / "capture"], "StudioTests": ["--benchmark"] if args.benchmark else []}
             if name == "StudioReport":
@@ -116,7 +126,7 @@ def main():
             else:
                 subprocess.run([binary, *argv.get(name, [])], check=True, cwd=ROOT)
             print(name, "passed", flush=True)
-        binary = build / "Preview"
+        binary = build / ("Preview.exe" if os.name == "nt" else "Preview")
         if args.preview:
             print("Selected recordings", flush=True)
             result = subprocess.run([binary, "live" if args.live else "sealed", args.legacy_project, *args.preview])

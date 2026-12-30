@@ -84,6 +84,15 @@ Tek satır için `ExecuteSubtitleForPlayer` kullanılabilir. Genel istek ve sır
 
 ## P6 · Doğrulama ve paketleme
 
+[UE 5.6.1 ve 5.8.4 denemelerinde](../../Tests/PluginPlans/Verification.md) `EFValidateControls -RequireInput -RequireAudio` bir ayar satırı, bir IMC, iki değiştirici kullanımı ve bir ses profili buldu. Altı örnek varlık her iki Development paketinde ve UE 5.8.4 Shipping paketinde `UnrealPak` ile doğrulandı.
+
+Son editör çalıştırmalarında toplu ortalamaların p50 ve p95 değerleri aşağıdaki gibiydi. Bu tek makine ölçümüne kabul eşiği uygulanmadı. Fiziksel çıkış, mikrofon ve cihaz geçişleri ayrıca sınanmalı.
+
+| Motor | Üç değiştirici p50 / p95 (µs) | 256 kare stereo p50 / p95 (µs) |
+|---|---:|---:|
+| UE 5.6.1 | 0,103 / 0,112 | 3,206 / 3,572 |
+| UE 5.8.4 | 0,102 / 0,132 | 3,169 / 3,841 |
+
 ```sh
 UnrealEditor-Cmd Demo.uproject -run=EFValidateControls -RequireInput -RequireAudio -unattended -NullRHI
 python Tests/PluginPlans/validate.py --engine-root D:/UE_5.6 --project D:/Demo/Demo.uproject --editor-target DemoEditor --game-target Demo --require-controls

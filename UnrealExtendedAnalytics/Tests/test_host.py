@@ -52,11 +52,15 @@ class TrialHostTests(unittest.TestCase):
                 self.assertTrue((project.parent / "Plugins" / plugin / "Source").is_dir())
                 self.assertFalse((project.parent / "Plugins" / plugin / "Binaries").exists())
         commands = host.commands(self.engine, projects, names, self.trial / "Automation")
-        self.assertEqual(len(commands), 7)
-        self.assertEqual([cmd[3] for cmd in commands[:-1]], ["Development", "Development", "Shipping"] * 2)
+        self.assertEqual(len(commands), 8)
+        self.assertEqual([cmd[3] for cmd in commands[:-2]], ["Development", "Development", "Shipping"] * 2)
+        self.assertEqual(commands[-2][1], str(projects["Disabled"]))
+        self.assertIn("-ReportExportPath=" + str(self.trial / "DisabledAutomation"), commands[-2])
+        self.assertIn("-ExecCmds=Automation RunTests " + "+".join(host.DISABLED_TESTS), commands[-2])
         self.assertEqual(commands[-1][1], str(projects["Enabled"]))
         self.assertIn("-ReportExportPath=" + str(self.trial / "Automation"), commands[-1])
-        self.assertIn("-ExecCmds=Automation RunTest " + "+".join(names) + ";Quit", commands[-1])
+        self.assertIn("-ExecCmds=Automation RunTests " + "+".join(names + host.EDITOR_TESTS), commands[-1])
+        self.assertIn("-TestExit=Automation Test Queue Empty", commands[-1])
         self.assertIn("-NullRHI", commands[-1])
         with self.assertRaises(ValueError):
             host.commands(self.engine, projects, ["UnrealExtendedAnalytics.Unsafe;Quit"], self.trial / "Automation")
@@ -75,6 +79,21 @@ class TrialHostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             host.prepare(self.trial, self.foundation)
         self.assertEqual(sentinel.read_text(), "kept")
+
+    def test_isolated_pie_fixture(self):
+        self.fake_foundation("1.12.0")
+        projects, _, names = host.prepare(self.trial, self.foundation, pie=True)
+        fixtures = list(self.trial.rglob("EAStudioPIETests.cpp"))
+        self.assertEqual(len(fixtures), 1)
+        self.assertTrue(fixtures[0].is_relative_to(self.trial / "Enabled/Plugins" / host.ANALYTICS /
+                                                  "Source/ExtendedAnalyticsEditor"))
+        checks = host.commands(self.engine, projects, names, self.trial / "Automation", pie=True)
+        self.assertEqual(len(checks), 11)
+        for action, phase in zip(checks[-3:], ("Capture", "Reopen", "Travel")):
+            self.assertIn("-StudioTrial", action)
+            self.assertIn("-ExecCmds=Automation RunTests AnalyticsTrial.PIE." + phase, action)
+            self.assertIn("-ReportExportPath=" + str(self.trial / ("PIE" + phase)), action)
+        self.assertFalse(any("-StudioTrial" in command for command in checks[:-3]))
 
     def test_expected_tests_exclude_ui_and_comments(self):
         sample = self.root / "Source/Demo.cpp"
@@ -132,12 +151,47 @@ class TrialHostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             host.compare_receipts(before, before, "Shipping")
         for leak in ("SQLiteCore.dll", "ExtendedAnalyticsEditor.dll", "Plugins/Analytics/Resources/Samples/Extra.csv",
-                     "GameAnalytics.dll", "FirebaseAnalytics.dll", "AnalyticsUploader.exe"):
+                     "GameAnalytics.dll", "FirebaseAnalytics.dll", "AnalyticsUploader.exe", "UnknownPlugin.dll"):
             with self.subTest(leak=leak), self.assertRaises(ValueError):
                 host.compare_receipts(before, self.receipt("leak", [leak], True), "Shipping")
         with self.assertRaises(ValueError):
             host.compare_receipts(self.receipt("old", ["sqlite3.dll"]),
                                   self.receipt("new", ["sqlite3.dll", "SQLiteCore.dll"], True), "Shipping")
+
+    def test_ubt_build_plugins(self):
+        baseline, candidate = self.receipt("baseline"), self.receipt("candidate")
+        data = host.read_json(candidate)
+        data["BuildPlugins"] = [host.ANALYTICS]
+        candidate.write_text(json.dumps(data))
+        host.compare_receipts(baseline, candidate, "Shipping")
+        data["BuildPlugins"].append("UnexpectedSync")
+        candidate.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            host.compare_receipts(baseline, candidate, "Shipping")
+
+    def test_linker_evidence(self):
+        projects = {}
+        for state in ("Disabled", "Enabled"):
+            root = self.root / state
+            projects[state] = root / "AnalyticsTrial.uproject"
+            response = root / "Intermediate/Build/Win64/x64/AnalyticsTrial/Shipping/AnalyticsTrial-Win64-Shipping.exe.rsp"
+            base = f'"{root.as_posix()}/Plugins/'
+            lines = base + 'UnrealExtendedFoundation/Intermediate/EF.obj"\n"Shared.lib"\n'
+            host.write(response, lines)
+        with self.assertRaises(ValueError):
+            host.compare_links(projects, "Shipping")
+        runtime = base + 'UnrealExtendedAnalytics/Intermediate/Build/Win64/x64/UnrealGame/Shipping/ExtendedAnalytics/'
+        lines += runtime + 'EAStudioSubsystem.cpp.obj"\n'
+        response.write_text(lines)
+        self.assertEqual(host.compare_links(projects, "Shipping")["analyticsRuntimeObjects"], 1)
+        for problem in ('"SQLiteCore.lib"', '"GameAnalytics.obj"', '@extra.rsp', '"Shared.lib"',
+                        runtime.replace('/ExtendedAnalytics/', '/ExtendedAnalyticsEditor/') + 'Preview.cpp.obj"'):
+            with self.subTest(problem=problem), self.assertRaises(ValueError):
+                response.write_text(lines + problem)
+                host.compare_links(projects, "Shipping")
+        response.write_text(lines.replace('"Shared.lib"', ''))
+        with self.assertRaises(ValueError):
+            host.compare_links(projects, "Shipping")
 
     def test_stale_report_blocks_automation(self):
         self.fake_foundation("1.11.0")

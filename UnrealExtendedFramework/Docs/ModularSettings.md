@@ -250,4 +250,6 @@ What to know:
 
 ## Tests
 
+All 14 settings tests passed in the [UE 5.6.1 and 5.8.4 PlanTrial runs](../../Tests/PluginPlans/Verification.md). The player fixture explicitly marks its controller as local because UE 5.8 no longer infers this from standalone mode without a net driver. The trial copies the gameplay tags from [ExtendedSettingTags.csv](../Source/UnrealExtendedFramework/ModularSettings/Tags/ExtendedSettingTags.csv) into the project before the first editor launch. On a new host, check that `Config/Tags/ExtendedSettingsTags.ini` is present before running commandlets. The first cold launch can construct setting defaults before the module writes the file.
+
 The automation tests are under `UnrealExtendedFramework.ModularSettings`, in the plugin's [Tests](../Source/UnrealExtendedFramework/Tests) folder. They run in the editor and write to files of their own, never to the project's settings. The [validation script](../../Tests/PluginPlans/README.md) builds a trial project and runs them too.

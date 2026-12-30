@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Engine/World.h"
 #include "ModularSettings/Device/EFModularSettingsDeviceRules.h"
 #include "ModularSettings/Settings/Examples/EFGraphicsSettings.h"
 #include "UObject/Package.h"
@@ -14,7 +15,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFOverallQualityAloneTest, "UnrealExtendedFram
 bool FEFOverallQualityAloneTest::RunTest(const FString&)
 {
 	// The setting as an older container asset holds it: four presets, no Custom, High authored, no other quality setting.
-	UEFOverallQualitySetting* Overall = NewObject<UEFOverallQualitySetting>(GetTransientPackage());
+	// A world without a game instance cannot accidentally pick up the host project's quality settings.
+	UWorld* IsolatedWorld = NewObject<UWorld>(GetTransientPackage());
+	UEFOverallQualitySetting* Overall = NewObject<UEFOverallQualitySetting>(IsolatedWorld);
 	Overall->Values = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra") };
 	Overall->DisplayNames.SetNum(4);
 	Overall->DefaultValue = TEXT("High");

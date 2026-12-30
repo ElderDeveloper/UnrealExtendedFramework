@@ -62,7 +62,12 @@ bool FEGTargetingRegressionTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("No lock before possession with default pitch adjustment"),
 		Manual->GetIsTargetingEnabled() || Dynamic->GetIsTargetingEnabled());
 
+	// This isolated world has no game mode to designate the local controller. In UE 5.8
+	// possession alone leaves a controller with no net driver or local player non-local.
+	// Keep the viewport absent to exercise the switch fallback below.
+	Player->SetAsLocalPlayerController();
 	Player->Possess(Pawn);
+	TestTrue(TEXT("Fixture has a locally controlled pawn"), Pawn->GetController() == Player && Player->IsLocalController());
 	Pawn->bUseControllerRotationYaw = false;
 	Pawn->GetCharacterMovement()->bOrientRotationToMovement = true;
 	Player->SetIgnoreLookInput(true);

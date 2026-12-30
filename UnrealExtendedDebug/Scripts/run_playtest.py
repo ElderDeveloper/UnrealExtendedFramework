@@ -61,15 +61,21 @@ def equivalent(left, right):
     return type(left) is type(right) and left == right
 
 
-def verify(report, plan, run_id, exit_code, door_fault=False):
+def verify(report, plan, run_id, exit_code, door_fault=False, windows_game=False):
     require(type(report.get("schema")) is int and report["schema"] == 1
             and report.get("complete") is True and report.get("run_id") == run_id, "Incomplete or stale result")
     require(equivalent(report.get("scenario"), plan), "Wrong scenario in result")
     require(all(isinstance(report.get(k), str) and report[k].strip() for k in ("platform", "build", "engine")),
             "Missing build conditions")
     outcome = report.get("outcome")
+    # Windows standalone and packaged games can exit 0 after RequestExitWithStatus(false, 1).
+    # Only the injected demo has an independently verifiable mismatch down to the exact observation.
+    # UE 5.8 reports WindowsEditor when launched with UnrealEditor -game.
+    graceful_fault = (windows_game and report["platform"] in ("Windows", "WindowsEditor") and door_fault
+                      and exit_code == 0 and outcome == "mismatch")
     require(outcome in ("passed", "mismatch", "rejected", "timeout")
-            and exit_code == int(outcome != "passed"), "Unexpected execution or process outcome")
+            and (exit_code == int(outcome != "passed") or graceful_fault),
+            f"Unexpected result {outcome!r} or process exit code {exit_code}")
     require(type(report.get("player")) is int and report["player"] == 0
             and type(report.get("seed")) is int and -(2**31) <= report["seed"] < 2**31
             and equivalent(report["seed"], plan.get("seed", report["seed"])), "Wrong run conditions")
@@ -130,7 +136,7 @@ def verify(report, plan, run_id, exit_code, door_fault=False):
             if step_outcome == "mismatch":
                 require(different and report.get("first_mismatch"), "Failure lacks a mismatched observation")
     require((first_failure or "passed") == outcome, "Run outcome disagrees with attempts")
-    return exit_code
+    return int(outcome != "passed")
 
 
 def verify_capture(saved, run_id, scenario):
@@ -170,14 +176,44 @@ def verify_trace(report, folder, run_id):
     print(path, len(events), "rows,", info["dropped"], "dropped")
 
 
-def verify_asset_trace(report, folder, run_id):
+def verify_inventory_assets(events, scenario):
+    """PlanTrial requests one engine texture at the start of every inventory hold."""
+    rows = [row for row in events if row.get("group") == "PlanInventory"]
+    seen_requests = set()
+    seen_transitions = set()
+    expected = [(attempt, step) for attempt in range(1, scenario["repeats"] + 1)
+                for step in range(1, len(scenario["steps"]) + 1)]
+    require(len(rows) == 3 * len(expected), "Missing or extra PlanInventory events")
+    for index, key in enumerate(expected):
+        batch = rows[index * 3:index * 3 + 3]
+        request, completion, release = batch
+        request_id = request["requestId"]
+        transition = request.get("transitionId")
+        require([row["stage"] for row in batch] == ["Requested", "Completed", "Released"]
+                and all((row["attempt"], row["step"]) == key and row["requestId"] == request_id
+                        and row.get("transitionId") == transition for row in batch)
+                and request_id not in seen_requests and isinstance(transition, str)
+                and re.fullmatch(r"[1-9][0-9]*", transition) and transition not in seen_transitions,
+                "Wrong inventory request, transition or step")
+        seen_requests.add(request_id)
+        seen_transitions.add(transition)
+        items = completion["items"]
+        lease = completion.get("leaseId")
+        require(completion.get("code") == "Ready" and len(items) == 1 and isinstance(items[0], dict)
+                and items[0].get("path") == "/Engine/EngineResources/DefaultTexture.DefaultTexture"
+                and items[0].get("code") == "Ready" and release.get("code") == "Explicit"
+                and isinstance(lease, str) and re.fullmatch(r"[1-9][0-9]*", lease) and release.get("leaseId") == lease,
+                "Inventory texture did not resolve and release its lease")
+
+
+def verify_asset_trace(report, folder, run_id, inventory_example=False):
     info = report.get("asset_trace")
     require(isinstance(info, dict) and info.get("file") == "asset-trace.json",
             "Missing tracked asset artifact")
     path = folder / "asset-trace.json"
     trace = read_json(path, 4 * 1024 * 1024)
     events = trace.get("events")
-    # A scenario can legitimately issue no tracked asset requests.
+    # A custom scenario or DepotDoor can legitimately issue no tracked asset requests.
     require(trace.get("schema") == "Extended.Assets.1" and isinstance(events, list) and len(events) <= 256
             and equivalent(info.get("rows"), len(events))
             and type(info.get("dropped")) is int and info["dropped"] >= 0
@@ -198,6 +234,9 @@ def verify_asset_trace(report, folder, run_id):
                 and type(row.get("totalItems")) is int and row["totalItems"] >= len(items)
                 and equivalent(row.get("omittedItems"), row["totalItems"] - len(items)),
                 "Invalid asset item counts")
+    if inventory_example:
+        require(info["dropped"] == 0, "Incomplete inventory asset trace")
+        verify_inventory_assets(events, report["scenario"])
     print(path, len(events), "events,", info["dropped"], "dropped")
 
 
@@ -207,10 +246,12 @@ def launch(args):
     if args.depot_example:
         require(args.scenario == "DepotDoor" and args.map == "L_DepotTest", "Unexpected demo map or scenario")
     if args.inventory_example:
-        require(args.scenario in ("InventorySameMap", "InventoryMenu", "InventoryHarbor") and args.map == "L_Menu",
+        require(args.scenario in ("InventorySameMap", "InventoryMenu", "InventoryHarbor", "InventoryHoldLifecycle") and args.map == "L_Menu",
                 "Unexpected inventory map or scenario")
     require(not args.inject_door_fault or args.depot_example, "Fault injection requires the demo")
     require(not args.capture or args.inventory_example, "Capture requires the PlanTrial inventory example")
+    require(not args.dx11 or (args.capture and sys.platform == "win32" and not args.editor_project),
+            "--dx11 is only for packaged Windows inventory captures")
     if args.depot_example or args.inventory_example:
         fixture = Path(__file__).resolve().parents[1] / "Tests" / "Fixtures" / scenario.name
         if not scenario.exists():
@@ -236,6 +277,8 @@ def launch(args):
         command.extend([str(project), args.map, "-game", "-windowed", "-NoSaveConfig"])
     else:
         command.append(args.map)
+        if args.depot_example or args.inventory_example:
+            command.extend(["-windowed", "-NoSaveConfig"])
     command.extend(["-unattended", "-nosplash", "-EDbgScenario=" + args.scenario, "-EDbgRunId=" + run_id, "-EDbgQuit"])
     if args.depot_example:
         command.append("-EDbgDepotExample")
@@ -243,7 +286,16 @@ def launch(args):
         command.append("-PlanInventory")
     if args.capture:
         require(not (root.parent / "PerfSentinel" / run_id).exists(), "Trace folder already exists")
-        command.extend(["-PlanInventoryCapture", "-PerfSentinelRunId=" + run_id, "-PerfSentinelRole=standalone"])
+        command.extend(["-PlanInventoryCapture", "-PerfSentinelRunId=" + run_id, "-PerfSentinelRole=standalone",
+                        "-tracetailmb=0"])
+        if args.dx11:
+            command.append("-dx11")
+        # The game starts this trace mid-session. UE 5.6 cannot restore earlier metadata stacks.
+        settings = "[/Script/UnrealExtendedPerfSentinel.PerfSentinelSettings]:"
+        overrides = [settings + "CaptureProfile=LightweightBaseline"]
+        if args.asset_trace:
+            overrides.append(settings + "bEnableFoundationAssetMetrics=True")
+        command.append("-ini:Game:" + ",".join(overrides))
     if args.inject_door_fault:
         command.append("-EDbgDoorFault")
     if args.gameplay_trace:
@@ -254,13 +306,14 @@ def launch(args):
     result = subprocess.run(command, timeout=args.timeout, check=False)
     report_path = folder / "result.json"
     report = read_json(report_path, 4 * 1024 * 1024)
-    status = verify(report, plan, run_id, result.returncode, args.inject_door_fault)
+    status = verify(report, plan, run_id, result.returncode, args.inject_door_fault,
+                    windows_game=sys.platform == "win32")
     if args.capture:
         verify_capture(root.parent, run_id, args.scenario)
     if args.gameplay_trace:
         verify_trace(report, folder, run_id)
     if args.asset_trace:
-        verify_asset_trace(report, folder, run_id)
+        verify_asset_trace(report, folder, run_id, args.inventory_example)
     print(report_path, report["outcome"])
     return status
 
@@ -277,6 +330,7 @@ def main(argv=None):
     example.add_argument("--depot-example", action="store_true")
     example.add_argument("--inventory-example", action="store_true", help="Enable the PlanTrial inventory adapter")
     parser.add_argument("--capture", action="store_true", help="Require a matching PerfSentinel trace for PlanTrial inventory")
+    parser.add_argument("--dx11", action="store_true", help="Use Direct3D 11 for this packaged Windows inventory capture")
     parser.add_argument("--inject-door-fault", action="store_true")
     parser.add_argument("--gameplay-trace", action="store_true",
                         help="Save local Gameplay Event Inspector evidence and check run correlation")

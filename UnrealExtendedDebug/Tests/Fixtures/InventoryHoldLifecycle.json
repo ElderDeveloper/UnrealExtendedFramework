@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "InventoryHoldLifecycle",
+  "map": "L_Menu",
+  "profile": "InventoryTemporary",
+  "repeats": 1,
+  "steps": [
+    {
+      "action": "ReleaseInventory",
+      "timeout_ms": 2000,
+      "expect": {
+        "Loading.Visible": false,
+        "Loading.Held": false,
+        "Loading.TimedOut": false
+      }
+    },
+    {
+      "action": "PauseWithInventory",
+      "timeout_ms": 2000,
+      "expect": {
+        "Loading.Visible": false,
+        "Loading.Held": false,
+        "Loading.TimedOut": true,
+        "Loading.NamedBlocker": true
+      }
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "EFSettingsTestAccess.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "ModularSettings/EFModularSettingsLibrary.h"
 #include "ModularSettings/UI/SettingsStepper/EFSettingsWidgetStepper.h"
@@ -36,6 +37,26 @@ namespace EFSettingsRowTest
 		FEFSettingsTestAccess::SetUpRow(*Row, Tag, EEFSettingConfirmationType::OnConfirm);
 		return Row;
 	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLocalSettingsBeforeWorldTest, "UnrealExtendedFramework.ModularSettings.LocalBeforeWorld",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFLocalSettingsBeforeWorldTest::RunTest(const FString&)
+{
+	using namespace EFSettingsRowTest;
+	auto* Local = NewObject<UEFModularSettingsSubsystem>(NewObject<UGameInstance>());
+	auto* Source = NewObject<UEFModularSettingsMultiSelect>(Local);
+	Source->SettingTag = Choice;
+	Local->RegisterSetting(Source);
+	auto* Sibling = NewObject<UEFModularSettingsBool>(Local);
+	Sibling->SettingTag = Toggle;
+	TestNull(TEXT("Game instance has no world yet"), Source->GetWorld());
+	TestNull(TEXT("Missing setting stays local"), UEFModularSettingsLibrary::GetModularSetting(Source, Toggle, EEFSettingsSource::Local));
+	Local->RegisterSetting(Sibling);
+	TestTrue(TEXT("Resolve a sibling through the registering subsystem"),
+		UEFModularSettingsLibrary::GetModularSetting(Source, Toggle, EEFSettingsSource::Local) == Sibling);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsRowTest, "UnrealExtendedFramework.ModularSettings.Row",

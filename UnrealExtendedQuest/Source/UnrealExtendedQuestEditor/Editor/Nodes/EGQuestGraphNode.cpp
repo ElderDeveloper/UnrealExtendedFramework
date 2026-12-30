@@ -6,6 +6,7 @@
 #include "EdGraph/EdGraphNode.h"
 #include "Engine/Font.h"
 #include "Logging/TokenizedMessage.h"
+#include "Misc/EngineVersionComparison.h"
 #include "ScopedTransaction.h"
 
 #include "ToolMenu.h"
@@ -794,7 +795,12 @@ int32 UEGQuestGraphNode::EstimateNodeWidth() const
 		ResultFromString = NodeText;
 	}
 
-	if (const UFont* Font = GetDefault<UEditorEngine>()->EditorFont)
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+	const UFont* Font = UEditorEngine::GetEditorFont();
+#else
+	const UFont* Font = GetDefault<UEditorEngine>()->EditorFont;
+#endif
+	if (Font)
 	{
 		Result = Font->GetStringSize(*ResultFromString);
 	}

@@ -126,11 +126,9 @@ bool FEFBBlueprintsAsyncActionsTest::RunTest(const FString&)
 		GetMutableDefault<UEFBAdminSettings>()->bAllowAdminInPIEClients = false;
 
 		// Create a fresh GameInstance with Admin disabled in PIE/client mode -> UEFBAdminAuthSubsystem is not created!
-		UGameInstance* ClientGI = NewObject<UGameInstance>(GetTransientPackage());
-		ClientGI->AddToRoot();
-		ClientGI->Init();
+		EFTest::FScopedGameInstance Client;
 
-		UEFBAdminGetUserByUidAction* AdminNode = UEFBAdminGetUserByUidAction::GetUserByUid(ClientGI, TEXT("uid_any"), 5.f);
+		UEFBAdminGetUserByUidAction* AdminNode = UEFBAdminGetUserByUidAction::GetUserByUid(Client.Get(), TEXT("uid_any"), 5.f);
 		AdminNode->OnFailure.AddDynamic(Recv, &UEFBTestBlueprintReceiver::HandleFailure);
 		AdminNode->Activate();
 		Env.PumpTicks(6);
@@ -139,8 +137,6 @@ bool FEFBBlueprintsAsyncActionsTest::RunTest(const FString&)
 		TestEqual(TEXT("Admin node failed cleanly without Admin subsystem"), Recv->FailureCount, 1);
 		TestEqual(TEXT("Admin failure Source is FirebaseAdmin"), Recv->LastResult.Source, EFBResultSources::FirebaseAdmin);
 
-		ClientGI->Shutdown();
-		ClientGI->RemoveFromRoot();
 		GetMutableDefault<UEFBAdminSettings>()->bAllowAdminInPIEClients = bOrigAllowPie;
 	}
 

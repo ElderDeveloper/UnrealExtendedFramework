@@ -68,7 +68,7 @@ Only `SendEvents` deliveries with a sequence greater than the latest Foundation 
 - **Revoke Local Recording** drops pending events immediately and requests removal of active or still-closing journals. It never calls Foundation flush. Check `PendingErasures` and `FailedErasures` until the writer confirms completion. Retry a failed deletion with **Erase Local Capture** when storage is available.
 - **Erase Local Capture** accepts a capture GUID in the configured project. The return value acknowledges scheduling. This operation also works with recording disabled. Stop all other writers first. A project-scoped tombstone suppresses the journal and known legacy session copies on the next Studio refresh. Refresh the library to reconcile managed imports and rebuild derived SQLite data. Use the editor's session erase control for a whole session. Independent source files, exported reports, offline recovery copies, screenshots, backups and other providers need their own deletion policies.
 
-Use `Extended.Status` or **Get Recording Status** for state, the latest capture, queued, recorded and dropped counts, last successful checkpoint in Unix seconds, and outstanding or failed deletions. Disk failure closes the window, attempts cleanup and reports an error. There are no automatic retries of a failed journal. An invalid start GUID means no grant was opened. Check project settings, consent, sink ownership, labels, platform support and pending requests.
+Use `Extended.Status` or **Get Recording Status** for state, the latest capture, queued, recorded and dropped counts, last successful checkpoint in Unix seconds, and outstanding or failed deletions. Disk failure closes the window, attempts cleanup and reports an error. The writer never restarts a failed journal. On Windows, pending file deletions can briefly leave an empty folder busy. If Windows reports that folder as nonempty after the scan, the worker retries removing the folder up to five times at 5 ms intervals. It never removes unexpected contents. An invalid start GUID means no grant was opened. Check project settings, consent, sink ownership, labels, platform support and pending requests.
 
 ## Files, boundaries and failure modes
 
@@ -82,7 +82,7 @@ The store is `Saved/UnrealExtendedAnalytics/<projectId>/`. A random capture GUID
 
 ## Offline checks and interrupted capture recovery
 
-From the plugin directory run `python3 Scripts/verify_recorder.py` or add `--sanitize` on Linux. A C++20 compiler and Python 3 are required. Engine automation is under `UnrealExtendedAnalytics.Runtime`.
+From the plugin directory run `python3 Scripts/verify_recorder.py` on Linux or `python -B Scripts/verify_recorder.py` in an x64 Visual Studio developer shell on Windows. Add `--stress` to repeat seal, erase, repeat deletion and suppressed reopen 80 times. The optional `--sanitize` flag requires Linux. A C++20 compiler and Python 3 are required. Engine automation is under `UnrealExtendedAnalytics.Runtime`.
 
 For an interrupted, unsealed journal, first shut down every writer and confirm permission still applies. Supply the exact capture directory and a fresh private output outside the store.
 

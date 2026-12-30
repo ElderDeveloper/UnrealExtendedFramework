@@ -73,7 +73,9 @@ bool FEGChessInputLifetimeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Only the added mapping removed"), Input->HasMappingContext(Temporary));
 	TestTrue(TEXT("Project context still active"), Input->HasMappingContext(Project));
 	Input->RemoveMappingContext(Project);
-	LocalPlayer->SwitchController(nullptr);
+	// SwitchController always assigns the incoming controller. Unlink the test pair directly.
+	Controller->Player = nullptr;
+	LocalPlayer->PlayerController = nullptr;
 	return true;
 }
 

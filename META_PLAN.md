@@ -1,16 +1,16 @@
 # UnrealExtendedMeta readiness before device testing
 
-**2026-12-30 · Meta 0.2.0 · Foundation 1.9.0 · UE 5.8**
+**2026-12-30 · Meta 0.2.0 · Foundation 1.9 minimum, 1.12.0 integrated · UE 5.8**
 
-The local verification pass is complete. The next milestone is the first Unreal build. The plugin remains experimental and disabled by default. One descriptor serves mobile Facebook services and standalone Meta Quest.
+The plugin remains experimental and disabled by default. One descriptor serves mobile Facebook services and standalone Meta Quest. The [Windows integration run](#win64-integration-with-foundation-1120) covers the desktop Off profile. The device and trusted-server gates remain separate.
 
 Merged [main at 070a90d](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/070a90d2b0f6a118c36489dcd0c436fd45389622) into [the Meta branch at 8d57122](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/8d57122025c19acc416aaa1869fbb3273e58b075) in [0c52fcd](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/0c52fcd6113b042a18193fbddce104b99626faf4). The upgrade requires **Foundation 1.9 or newer in the 1.x series**. Update both plugin folders together and generate fresh trial snapshots. Existing native `Id` requests need no catalog.
 
 [Setup and examples](UnrealExtendedMeta/README.md) · [Mobile](UnrealExtendedMeta/Resources/Mobile/README.md) · [Quest](UnrealExtendedMeta/Resources/Quest/README.md) · [Identity](UnrealExtendedMeta/Resources/Identity/README.md) · [Server](UnrealExtendedMeta/Resources/Server/README.md)
 
-The checkboxes below cover work possible in this Linux workspace. The labels map to the [previous 54-item implementation and release plan](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/aa9d8f1479b2330bfe0eb92deb588335f01aa1e5/META_PLAN.md). A check applies only to the work stated here. The [external validation table](#external-validation-deferred) preserves the parts that require an engine installation, signed application, device, approved account or store.
+The checkboxes separate the Linux source checks from the Windows integration run. The labels map to the [previous 54-item implementation and release plan](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/aa9d8f1479b2330bfe0eb92deb588335f01aa1e5/META_PLAN.md). A check applies only to the work stated here. The [external validation table](#external-validation-deferred) lists remaining release gates.
 
-## Results
+## Earlier Linux validation
 
 | Evidence | Result | What it establishes |
 |---|---|---|
@@ -23,6 +23,16 @@ The checkboxes below cover work possible in this Linux workspace. The labels map
 
 ## Local checklist
 
+### Win64 integration with Foundation 1.12.0
+
+- [x] Run the [offline validator](UnrealExtendedMeta/Scripts/validate.py) with Python 3.13, Clang and .NET 8.0.300. All seven module constructors passed 422 fixture checks. The policy, Quest guards, sink and both lifecycle configurations passed. The standalone lifecycle fixture uses the engine's class declaration for `UGameInstance` on the Microsoft ABI.
+- [x] Run 60 Python tests with the pinned [identity dependencies](UnrealExtendedMeta/Resources/Identity/requirements.txt). All 25 trial and package tests, 26 backend tests and 9 identity tests passed. These include rejection of missing, duplicate, skipped or unexpected test rows and ledger lock release after interruption. Windows uses a nonblocking byte-range lock in the [reference ledger](UnrealExtendedMeta/Resources/Server/meta_service.py). Production deployment still targets Linux. The Windows rerun used no vendor archives.
+- [x] Compile and link a [Win64 Development Editor host](UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog) with UBT and UHT on UE 5.8.4. The Off profile built with Foundation 1.12.0, Discord, Firebase and PlayFab enabled. The trial also compiled both optional identity examples as game code. Renaming the Quest guard argument to `CurrentUser` resolved the MSVC C4459 name conflict.
+- [x] Run all 117 expected Editor tests with NullRHI. All six Meta tests, two identity examples, one catalog fixture, 22 Foundation platform tests, 9 Discord tests, 33 Firebase tests and 44 PlayFab tests passed. The one reported warning came from the Firebase Admin clock-skew fixture. The report contained no missing or skipped cases.
+- [x] Verify the [request lifecycle and exported gameplay trace](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/ExtendedMetaTesting.cpp) in Unreal. Two scoped game instances exercised account changes and cancellation. Blueprint proxy activation, reentrant cancellation and invalid photo rejection passed. JSON export and reimport preserved both requests' correlation IDs and outcomes without the synthetic names, arguments or credentials.
+- [x] Run the [consumer examples](UnrealExtendedMeta/Resources/Identity/README.md) with test credentials. The PlayFab example requires the generation captured before opening the dialog, rejects an old dialog after logout and discards a delayed successful HTTP response after a second logout. The Firebase example checks credential shape and case-sensitive user identity.
+- [x] Run `ExtendedFoundation.Platform.QueuedWriteAccounts`, save a [real catalog asset with synthetic data](UnrealExtendedMeta/Tests/Trial/MetaTrialCatalog.cpp), then run `EFAssetAudit -Providers -RequireComplete` in a separate process without explicit roots. The report marked `/Game/MetaTrialCatalog` as referenced by `Meta / Extended Platform catalog`, with one package visited and zero coverage gaps.
+
 ### Foundation 1.9 upgrade
 
 - [x] Compare all 140 Foundation files used for verification with the Git blobs from the merged main revision. Check version guards in the runtime, server and editor. Reject old, mixed and unsupported major versions in [validation and trial setup](UnrealExtendedMeta/Scripts/check_foundation.py).
@@ -31,7 +41,7 @@ The checkboxes below cover work possible in this Linux workspace. The labels map
 - [x] Inspect [Asset Inspector integration](UnrealExtendedMeta/Source/ExtendedMetaEditor/Private/ExtendedMetaEditor.cpp). Run the catalog source collector with stand-ins for unset, duplicate, script and subobject paths. Register only for explicit provider scans outside cook. See [Quest setup](UnrealExtendedMeta/Resources/Quest/README.md#direct-catalog-writes) for additional target roots.
 - [x] Exercise non-Shipping request tracing with simulated observers. Check separate operation numbers, restored callback scope, nested requests, timeouts, cancellation and fixed labels. Keep sensitive reply maps and rows transient. The Shipping fixture runs without any trace API.
 - [x] Exercise [Quest account transitions](UnrealExtendedMeta/Resources/Quest/quest_guard_tests.cpp) and review the exact provider and user filter against Foundation. Confirm same-user resume, anonymous writes and unrelated providers survive. Check case-sensitive UID matching in the [Firebase example](UnrealExtendedMeta/Resources/Identity/EMetaFirebaseExample.h).
-- [x] Prepare six required Editor tests, including [catalog writes](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/EMetaCatalogTests.cpp), trace privacy and audit roots. Validate synthetic reports with each required test omitted in turn. Unreal execution remains pending.
+- [x] Run six required Editor tests, including [catalog writes](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/EMetaCatalogTests.cpp), trace privacy and audit roots. Validate synthetic reports with each required test omitted in turn.
 
 ### A · Build profiles
 
@@ -53,7 +63,7 @@ The checkboxes below cover work possible in this Linux workspace. The labels map
 - [x] **B1, B2** Review Foundation 1.9 dependencies, developer settings, portable result and capability types, [subsystem](UnrealExtendedMeta/Source/ExtendedMeta/Private/EMetaSubsystem.cpp) ownership and disabled responses.
 - [x] **B3, B4** Exercise inline, repeated, cancelled, late and account-invalidated completions using [real request method bodies](UnrealExtendedMeta/Scripts/check_runtime.py) and Foundation pending calls. Reject success at the deadline even if the timeout ticker has not fired.
 - [x] **B4, B5** Review [Blueprint actions](UnrealExtendedMeta/Source/ExtendedMetaBlueprints/Private/EMetaAsyncAction.cpp) and prevent direct measurement commands from bypassing the sink. Block competing identity transitions. Logout can supersede a pending login.
-- [x] **B6, B7** Inspect the status and notification fields and prepare [Unreal automation](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/ExtendedMetaTesting.cpp) for two game instances, parent-channel forwarding, account changes and consent transitions. Keep tokens, proofs and social payloads on the owning callback. Engine automation was authored and reviewed only.
+- [x] **B6, B7** Inspect the status and notification fields and run [Unreal automation](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/ExtendedMetaTesting.cpp) for two game instances, parent-channel forwarding, account changes and consent transitions. Keep tokens, proofs and social payloads on the owning callback.
 
 ### M1 · Mobile measurement
 
@@ -112,13 +122,15 @@ done
 
 The placeholder engine path exercises command generation only. The [C# fixtures](UnrealExtendedMeta/Tests/Rules/Fixture.cs) supply target settings and collect dependencies and receipt files. They do not discover Unreal plugins or merge INI files. [Runtime fixtures](UnrealExtendedMeta/Tests/Runtime/) substitute containers, settings and a clock for selected engine types. They compile production logic but cannot validate UHT, reflection, the game thread, UObject destruction or real OS callbacks.
 
+For the [Win64 integration run](UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog), use a fresh trial with `--editor-only --catalog-audit --with-providers`. Check both `Saved/MetaReport/index.json` and `Saved/MetaReport/catalog.json`. The recorded run used UE 5.8.4 with SDK discovery disabled for the editor process after the build. No vendor SDK or account was required.
+
 ## External validation deferred
 
 These checks are outside this local pass. The [previous plan](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/aa9d8f1479b2330bfe0eb92deb588335f01aa1e5/META_PLAN.md) retains the full acceptance criteria. Use separate test apps and redact all evidence.
 
 | First real run | Conditions that still matter |
 |---|---|
-| UE 5.8 Editor, Off and Server | Compile with UBT and UHT. Run all six `UnrealExtendedMeta` Editor tests and `ExtendedFoundation.Platform.QueuedWriteAccounts`, two PIE instances and the server HTTP mock. Inspect gameplay trace exports for private data. Run `EFAssetAudit -Providers` on saved assets. Check Blueprint proxies and disabling the plugin. |
+| UE 5.8 Editor, Off and Server | Verify two simultaneous PIE instances, a consuming Blueprint graph and plugin disablement. Build the Development and Shipping game and server targets and exercise the dedicated server HTTP mock. Scoped game instances cover the subsystem tests, while multi-PIE and packaged behavior still require separate runs. |
 | Android and iOS | Build signed phone artifacts. Inspect merged permissions, shrinker rules, embedded frameworks, callbacks and staged IDs. Measure pre-consent traffic and vendor queue replay after offline revocation and restart. A native dialog whose result is lost can leave new dialogs busy. |
 | Quest | Confirm ownership begins within ten seconds of process launch, including splash time. Exercise channel, grant, offline, denial, age, account change, pause and resume paths. Check native and catalog-based scores and unlocks, cooked catalog availability, lease release on cancellation, account transitions with two providers, invitations and stale sessions. |
 | Store, identity and backend | Review redistribution terms, validate store submissions, provider redirects and guest recovery, test sandbox receipts and verify conversions in Events Manager. Deploy the reference ledger only with a trusted session, retention rules and operator recovery. SQLite locks are single-host. The sample identity attempt cache is single-process. |

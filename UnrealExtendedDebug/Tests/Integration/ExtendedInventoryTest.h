@@ -21,6 +21,8 @@ namespace ExtendedInventoryTest
 	using FBookmark = TFunction<void(const FString&)>;
 	// Optional host-owned capture. Start at preparation and stop exactly that recording at cleanup.
 	using FCaptureControl = TFunction<bool(const FEDbgActionContext&, bool)>;
+	using FRequestAsset = TFunction<bool(int64)>;
+	enum class EHoldCase { Timeout, Menu, Travel, Release, Pause };
 
 	struct FAttempt
 	{
@@ -29,6 +31,7 @@ namespace ExtendedInventoryTest
 		FString Prefix;
 		FBookmark Mark;
 		FCaptureControl Capture;
+		FRequestAsset RequestAsset;
 		bool bCapturing = false;
 		FName Harbor;
 		int64 Id = 0;
@@ -36,6 +39,8 @@ namespace ExtendedInventoryTest
 		double StartingTime = 0;
 		bool bArrived = false;
 		bool bTravel = false;
+		bool bReleaseEarly = false;
+		TWeakObjectPtr<UWorld> PausedWorld;
 		bool bDispatched = false;
 		bool bHeldSample = false;
 		bool bNamed = false;
@@ -47,12 +52,13 @@ namespace ExtendedInventoryTest
 			if (Mark) Mark(Prefix + Name);
 		}
 
-		bool Begin(int32 Instance, const FEDbgActionContext& Context, bool bTravelToHarbor, bool bCheckMenu, UEDbgSubsystem* Debug)
+		bool Begin(int32 Instance, const FEDbgActionContext& Context, EHoldCase Mode, UEDbgSubsystem* Debug)
 		{
 			auto* Loading = Screen.Get();
 			if (!Loading || !Debug || !Loading->GetGameInstance()->GetGameViewportClient()
 				|| Loading->HasLoadingScreenHolds() || Loading->IsLoadingScreenVisible() || Loading->GetActiveLoadingTransition().TransitionId) return false;
-			bTravel = bTravelToHarbor;
+			bTravel = Mode == EHoldCase::Travel;
+			bReleaseEarly = Mode == EHoldCase::Release;
 			bDispatched = bHeldSample = bNamed = bTimedOut = bObserved = false;
 			bArrived = false;
 			Hold = Loading->RequestLoadingScreenHold(TEXT("InventorySync"));
@@ -62,7 +68,15 @@ namespace ExtendedInventoryTest
 			if (Hold <= 0 || Id <= 0 || StartingTime <= 0 || !Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible()) return false;
 			Prefix = FString::Printf(TEXT("I%d_A%d_T%lld_"), Instance, Context.Attempt, Id);
 			Emit(TEXT("InventorySyncStart"));
-			if (bCheckMenu)
+			if (RequestAsset && !RequestAsset(Id)) return false;
+			if (Mode == EHoldCase::Pause)
+			{
+				UWorld* World = Loading->GetGameInstance()->GetWorld();
+				if (!World || UGameplayStatics::IsGamePaused(World) || !UGameplayStatics::SetGamePaused(World, true))
+					return false;
+				PausedWorld = World;
+			}
+			if (Mode == EHoldCase::Menu)
 			{
 				Debug->OpenMenu();
 				const bool bUnaffected = Debug->IsMenuOpen() && Loading->HasLoadingScreenHolds() && Loading->IsLoadingScreenVisible();
@@ -76,7 +90,8 @@ namespace ExtendedInventoryTest
 		{
 			auto* Loading = Screen.Get();
 			FEFLoadingTransition Info;
-			if (!Loading || !Loading->FindLoadingTransition(Id, Info))
+			if (!Loading || !Loading->FindLoadingTransition(Id, Info)
+				|| (PausedWorld.IsValid() && !UGameplayStatics::IsGamePaused(PausedWorld.Get())))
 			{
 				Ack(false);
 				return false;
@@ -95,7 +110,21 @@ namespace ExtendedInventoryTest
 				Emit(TEXT("InventorySyncEnd"));
 				Emit(bTravel ? TEXT("HarborScreenHidden") : TEXT("InventoryScreenHidden"));
 				const double Elapsed = Info.FinishedAtSeconds - Start;
-				Ack(bMeasuring && bHeldSample && Elapsed >= 1.0 && Elapsed < 2.0);
+				Ack(!bReleaseEarly && bMeasuring && bHeldSample && Elapsed >= 1.0 && Elapsed < 2.0);
+				return false;
+			}
+			if (bReleaseEarly && Now - StartingTime >= 0.4)
+			{
+				// A ready world must finish inside Release, before another poll can run.
+				Loading->ReleaseLoadingScreenHold(Hold);
+				const bool bClosed = !Loading->HasLoadingScreenHolds() && !Loading->IsLoadingScreenVisible()
+					&& Loading->FindLoadingTransition(Id, Info) && Info.Phase == EEFLoadingPhase::Finished
+					&& Info.Result.IsSuccess();
+				Loading->ReleaseLoadingScreenHold(Hold);
+				bObserved = true;
+				Emit(TEXT("InventorySyncEnd"));
+				if (bClosed) Emit(TEXT("InventoryScreenHidden"));
+				Ack(bHeldSample && bClosed && Now - StartingTime < 1.0 && !Loading->GetActiveLoadingTransition().TransitionId);
 				return false;
 			}
 			if (bTravel && !bDispatched && Now - StartingTime >= 0.4)
@@ -125,18 +154,25 @@ namespace ExtendedInventoryTest
 		bool Cleanup()
 		{
 			Detach();
+			bool bResumed = true;
+			if (UWorld* World = PausedWorld.Get())
+			{
+				bResumed = UGameplayStatics::SetGamePaused(World, false) && !UGameplayStatics::IsGamePaused(World);
+				PausedWorld.Reset();
+			}
 			auto* Loading = Screen.Get();
 			if (!Loading) return false;
 			if (Id && Loading->GetActiveLoadingTransition().TransitionId == Id) Loading->CancelLoadingTransition(Id);
 			if (Hold) Loading->ReleaseLoadingScreenHold(Hold);
 			Id = 0;
 			Hold = 0;
-			return true;
+			return bResumed;
 		}
 	};
 
 	/** HarborPackage must point to the project's approved cooked L_Harbor map. */
-	inline bool Install(UGameInstance* Game, FName HarborPackage, int32 Instance, FBookmark Mark = {}, FCaptureControl Capture = {})
+	inline bool Install(UGameInstance* Game, FName HarborPackage, int32 Instance, FBookmark Mark = {},
+		FCaptureControl Capture = {}, FRequestAsset RequestAsset = {})
 	{
 		if (!Game || !Game->GetWorld() || Game->GetWorld()->GetNetMode() != NM_Standalone || Instance < 1
 			|| !HarborPackage.ToString().EndsWith(TEXT("/L_Harbor"))) return false;
@@ -149,6 +185,7 @@ namespace ExtendedInventoryTest
 		Attempt->Harbor = HarborPackage;
 		Attempt->Mark = MoveTemp(Mark);
 		Attempt->Capture = MoveTemp(Capture);
+		Attempt->RequestAsset = MoveTemp(RequestAsset);
 		FEDbgTestBindings Bindings;
 		Bindings.Map = TEXT("L_Menu");
 		Bindings.Profile = TEXT("InventoryTemporary");
@@ -176,12 +213,12 @@ namespace ExtendedInventoryTest
 			Attempt->bArrived = true;
 			Attempt->Emit(TEXT("HarborMapLoaded"));
 		};
-		auto Add = [&](const TCHAR* Name, bool bTravel, bool bMenu)
+		auto Add = [&](const TCHAR* Name, EHoldCase Mode)
 		{
-			Bindings.Actions.Add(Name, [Attempt, Instance, bTravel, bMenu, Weak = TWeakObjectPtr<UEDbgSubsystem>(Debug)]
+			Bindings.Actions.Add(Name, [Attempt, Instance, Mode, Weak = TWeakObjectPtr<UEDbgSubsystem>(Debug)]
 				(const FEDbgActionContext& Context, FEDbgAcknowledge Ack) -> FEDbgDetach
 			{
-				if (!Attempt->Begin(Instance, Context, bTravel, bMenu, Weak.Get()))
+				if (!Attempt->Begin(Instance, Context, Mode, Weak.Get()))
 				{
 					Ack(false);
 					return {};
@@ -191,9 +228,11 @@ namespace ExtendedInventoryTest
 				return [Attempt]() { Attempt->Detach(); };
 			});
 		};
-		Add(TEXT("HoldInventory"), false, false);
-		Add(TEXT("TravelWithInventory"), true, false);
-		Add(TEXT("CheckMenuIsolation"), false, true);
+		Add(TEXT("HoldInventory"), EHoldCase::Timeout);
+		Add(TEXT("TravelWithInventory"), EHoldCase::Travel);
+		Add(TEXT("CheckMenuIsolation"), EHoldCase::Menu);
+		Add(TEXT("ReleaseInventory"), EHoldCase::Release);
+		Add(TEXT("PauseWithInventory"), EHoldCase::Pause);
 		auto Probe = [&](const TCHAR* Name, TFunction<bool(const FAttempt&)> Read)
 		{
 			Bindings.Probes.Add(Name, FEDbgProbe{EEDbgObservationType::Boolean, [Attempt, Read](int32) -> TOptional<FEDbgValue>

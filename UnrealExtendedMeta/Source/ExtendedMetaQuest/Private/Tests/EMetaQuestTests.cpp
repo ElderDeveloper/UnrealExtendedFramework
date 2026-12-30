@@ -2,7 +2,11 @@
 #include "EMetaQuestSession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "EMetaQuestGuards.h"
+#include "EMetaQuestProvider.h"
 #include "Misc/AutomationTest.h"
+#include "Platform/EFPlatformSubsystem.h"
+#include "Testing/EFTestHelpers.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaQuestBoundaryTest, "UnrealExtendedMeta.Quest.InputBoundaries",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -35,6 +39,33 @@ bool FEMetaQuestBoundaryTest::RunTest(const FString&)
     Session.StillOwner = [] { return true; };
     TestTrue(TEXT("Delivered once"), Session.Take(Value) && Value.Lobby == TEXT("Lobby123"));
     TestFalse(TEXT("Cannot re-read"), Session.Take(Value));
+
+    // The native bridge pauses without a new observation. On resume the SDK
+    // may return zero before it reports the same account or a different one.
+    FQueueOwner Queue;
+    TestTrue(TEXT("Publishing the initial user cancels nothing"), Queue.Observe(11, EQueueObservation::Ready) == 0);
+    TestTrue(TEXT("Unknown user on resume is inconclusive"), Queue.Observe(0, EQueueObservation::Checking) == 0);
+    TestTrue(TEXT("The same user keeps pending writes"), Queue.Observe(11, EQueueObservation::Ready) == 0);
+    TestTrue(TEXT("A switch during suspension retires only the previous user"),
+        Queue.Observe(22, EQueueObservation::Checking) == 11);
+    TestTrue(TEXT("Verification of the new user cannot cancel twice"), Queue.Observe(22, EQueueObservation::Ready) == 0);
+    TestTrue(TEXT("Confirmed sign-out retires the new user"), Queue.Observe(0, EQueueObservation::SignedOut) == 22);
     return true;
 }
+
+#if !WITH_EMETA_QUEST
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaQuestNoSdkTest, "UnrealExtendedMeta.Quest.NoSdkRegistration",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEMetaQuestNoSdkTest::RunTest(const FString&)
+{
+    TestFalse(TEXT("An SDK-free build cannot select Quest"), EMeta::BuildProfile() == TEXT("Quest"));
+    EFTest::FScopedGameInstance Game;
+    UEFPlatformSubsystem* Platform = Game.GetSubsystem<UEFPlatformSubsystem>();
+    if (!TestNotNull(TEXT("Foundation platform is initialized"), Platform)) return false;
+    TestNull(TEXT("No Quest subsystem was created"), Game.GetSubsystem<UEMetaQuestProvider>());
+    TestNull(TEXT("No Quest store registered with Foundation"), Platform->FindProvider(TEXT("MetaQuest")));
+    return true;
+}
+#endif
 #endif

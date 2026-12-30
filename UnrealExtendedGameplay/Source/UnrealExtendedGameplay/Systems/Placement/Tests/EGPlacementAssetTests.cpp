@@ -10,7 +10,9 @@
 #include "EnhancedInputComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 #include "InputAction.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/EFTestHelpers.h"
@@ -77,6 +79,84 @@ bool FEGPlacementInputLifetimeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Listener cancelled before dispatch"), Session->IsPlacing());
 	TestFalse(TEXT("Ordinary cancellation detached binder"), Binder->IsBound());
 	TestEqual(TEXT("No actor committed after cancellation"), FEGPlacementStats::Commits, Before);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGPlacementPreviewComparisonTest,
+	"UnrealExtendedGameplay.Placement.PreviewComparison",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGPlacementPreviewComparisonTest::RunTest(const FString& Parameters)
+{
+	const auto Game = MakeShared<EFTest::FScopedGameInstance>();
+	UWorld* World = Game->GetWorld();
+	auto* Loader = Game->GetSubsystem<UEFAssetLoadSubsystem>();
+	if (!TestNotNull(TEXT("World"), World) || !TestNotNull(TEXT("Assets"), Loader)) return false;
+	World->SetGameInstance(Game->Get());
+	AActor* Owner = World->SpawnActor<AActor>();
+	auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	auto* Material = UMaterial::GetDefaultMaterial(MD_Surface);
+	if (!TestNotNull(TEXT("Owner"), Owner) || !TestNotNull(TEXT("Mesh"), Cube) || !TestNotNull(TEXT("Material"), Material)) return false;
+	auto* Session = NewObject<UEGPlacementSessionComponent>(Owner);
+	Session->RegisterComponent();
+	Session->DefaultModes.AddDefaulted();
+	auto* Renderer = NewObject<UEGPlacementPreview_ActorClass>(Session);
+	Renderer->Look.GhostMaterial = Material;
+	Session->PreviewRenderer = Renderer;
+	FEGPlacementSelection B;
+	B.Visual.Meshes.AddDefaulted_GetRef().StaticMesh = Cube;
+	FEGPlacementSelection A = B;
+	A.Scale = 2.f;
+
+	// Keep the mesh resident and let the actual ticker deliver the tracked request.
+	// Measure up to the first automation poll with preview geometry, including any
+	// deferred frames. This does not measure the GPU or a cold disk load.
+	struct FSeries
+	{
+		TStrongObjectPtr<UStaticMesh> Mesh;
+		TArray<double> Warm;
+		double First = -1.;
+		double Start = -1.;
+		int64 Attempts = 0;
+	};
+	const FEFAssetSnapshot Initial = Loader->GetAssetSnapshot();
+	for (const bool bTracked : { false, true })
+	{
+		const auto Series = MakeShared<FSeries>();
+		Series->Mesh.Reset(Cube);
+		ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("100 resident preview switches"),
+			[this, Game, Series, Session, Owner, A, B, Initial, bTracked]
+		{
+			if (Series->Start < 0.)
+			{
+				Session->bTrackPreviewAssets = bTracked;
+				if (Series->First < 0.) Series->Attempts = EFAssets::GetSyncStats().Attempts;
+				if (!TestTrue(TEXT("Select A"), Session->BeginSession(A))) return true;
+				Series->Start = FPlatformTime::Seconds();
+				if (!TestTrue(TEXT("Select B"), Session->BeginSession(B))) return true;
+			}
+			if (Session->GetState() == EEGPlacementSessionState::Preparing) return false;
+			const double Elapsed = (FPlatformTime::Seconds() - Series->Start) * 1.e6;
+			if (!TestTrue(TEXT("B ready"), Session->GetState() == EEGPlacementSessionState::Previewing
+				&& Session->GetSelectionRef().Scale == B.Scale && Owner->FindComponentByClass<UStaticMeshComponent>())) return true;
+			Session->EndSession();
+			const auto Closed = Game->GetSubsystem<UEFAssetLoadSubsystem>()->GetAssetSnapshot();
+			if (!TestTrue(TEXT("Released selection"), !Owner->FindComponentByClass<UStaticMeshComponent>()
+				&& Closed.PendingRequests == Initial.PendingRequests && Closed.ActiveLeases == Initial.ActiveLeases
+				&& Closed.HeldPaths == Initial.HeldPaths)) return true;
+			Series->Start = -1.;
+			auto& Warm = Series->Warm;
+			if (Series->First < 0.) Series->First = Elapsed;
+			else Warm.Add(Elapsed);
+			if (Warm.Num() < 100) return false;
+			Warm.Sort();
+			const int64 Sync = EFAssets::GetSyncStats().Attempts - Series->Attempts;
+			TestEqual(TEXT("No synchronous fallback on resident paths"), Sync, int64(0));
+			AddInfo(FString::Printf(TEXT("Resident B preview %s first_us=%.2f n=%d median_us=%.2f p95_us=%.2f max_us=%.2f sync=%lld"),
+				bTracked ? TEXT("tracked") : TEXT("legacy"), Series->First, Warm.Num(), (Warm[49] + Warm[50]) / 2., Warm[94], Warm.Last(), Sync));
+			return true;
+		}, 60.f));
+	}
 	return true;
 }
 

@@ -63,13 +63,15 @@ Inspector->ConfigureVisual(Visual, MoveTemp(ApprovedPixels), Ready);
 
 1. Yalnızca test yapılandırmasında `WorldReadinessMaxWaitTime=1.0`, `WorldReadinessPollInterval=0.1` ve `HideDelayAfterWorldReady=0.0` değerlerini kullan. Oyunun kendi envanter veya kayıt servislerini başlatma.
 2. Örnek başlığı test modülüne ekle. Yerel oyuncu oluşup ilk haritanın yükleme ekranı kapandıktan sonra `ExtendedInventoryTest::Install(GameInstance, TEXT("/Game/Maps/L_Harbor"), 1)` çağır. Son sayıyı süreçteki her oyun örneği için farklı seç. Test ayrı bir geçici profil kullanır. Aynı oyunda iki test bağlayıcısı kurulmaz.
-3. [InventorySameMap](../Tests/Fixtures/InventorySameMap.json), [InventoryMenu](../Tests/Fixtures/InventoryMenu.json) ve [InventoryHarbor](../Tests/Fixtures/InventoryHarbor.json) dosyalarını test oyununun `Saved/ExtendedDebug/Scenarios` dizinine koy. Çevrimdışı oyunda `Extended.Debug.Run InventorySameMap` ile başla. Her senaryo için yeni bir süreç de kullanılabilir.
+3. [InventorySameMap](../Tests/Fixtures/InventorySameMap.json), [InventoryHoldLifecycle](../Tests/Fixtures/InventoryHoldLifecycle.json), [InventoryMenu](../Tests/Fixtures/InventoryMenu.json) ve [InventoryHarbor](../Tests/Fixtures/InventoryHarbor.json) dosyalarını test oyununun `Saved/ExtendedDebug/Scenarios` dizinine koy. Çevrimdışı oyunda `Extended.Debug.Run InventorySameMap` ile başla. Her senaryo için yeni bir süreç de kullanılabilir.
 
 ```sh
 python Scripts/run_playtest.py --executable /build/TestGame --saved /build/Saved --scenario InventoryHarbor --map L_Menu --timeout 90
 ```
 
-İlk test tek haritada bekleyişi, ikincisi F10 menüsü açılıp kapandığında isteğin korunmasını, üçüncüsü 0,4 saniye sonra başlayan tek harita değişimini sınar. Harita geçişinde süre Framework’ün yeni dünya için belirlediği `ReadinessStartedAtSeconds` değerinden itibaren ölçülür. Deneme aynı bekleme isteğinin kimliğini ve adını arar. Yükleme sonrası ilk saniyede gerçek bir gözlem gereklidir. Ekran erken kapanırsa, açık bir istek gözlenemezse, zaman aşımı kaydı yoksa veya son engellerde `InventorySync` bulunmazsa test geçemez. İki saniyelik denetim yalnızca bekleyiş içindir. Harita yükü olan senaryonun tüm adımı için üst sınır 30 saniyedir.
+`InventorySameMap` tek haritada bekleyişi, `InventoryMenu` F10 menüsü açılıp kapandığında isteğin korunmasını, `InventoryHarbor` ise 0,4 saniye sonra başlayan harita değişimini sınar. Harita geçişinde süre Framework’ün yeni dünya için belirlediği `ReadinessStartedAtSeconds` değerinden itibaren ölçülür. Deneme aynı bekleme isteğinin kimliğini ve adını arar. Yükleme sonrası ilk saniyede gerçek bir gözlem gereklidir. Ekran erken kapanırsa, açık bir istek gözlenemezse, zaman aşımı kaydı yoksa veya son engellerde `InventorySync` bulunmazsa test geçemez. İki saniyelik denetim yalnızca bekleyiş içindir. Harita yükü olan senaryonun tüm adımı için üst sınır 30 saniyedir.
+
+`InventoryHoldLifecycle` iki adımı aynı oyun örneğinde dener. İlkinde `InventorySync` isteğini 0,4 saniye sonra bırakır. Hazır dünyada ekran aynı çağrıda kapanmalı ve ikinci bırakma etkisiz kalmalı. İkincisinde yeni bir istek açıp oyunu duraklatır. Ekran bir saniyeden önce kapanmamalı, süre dolduğunda son engel `InventorySync` olmalı. Deneme, temizleme sırasında kendi koyduğu duraklatmayı kaldırır.
 
 PlanTrial ile `--inventory-example --capture` kullanıldığında çalıştırıcı Debug ve PerfSentinel’a aynı kimliği verir. Aktif başka bir kayıt varsa örnek onu durdurmaz. Kayıt açılamazsa, tamamlanamazsa ya da sonuçla eşleşmezse deneme başarısız olur.
 

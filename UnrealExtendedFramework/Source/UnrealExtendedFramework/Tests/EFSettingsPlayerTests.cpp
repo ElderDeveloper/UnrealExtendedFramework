@@ -17,8 +17,8 @@ namespace EFSettingsPlayerTest
 
 	/**
 	 * One player's settings on three machines: the server, the player's own client and somebody else's client. A
-	 * component on a controller belongs to a local player when the controller is one, which it always is in a
-	 * standalone world; the copies on the other machines sit on a player state no controller here owns.
+	 * component on the local controller represents the owner. The copies on the other machines sit on a
+	 * player state no controller here owns.
 	 */
 	struct FMachines
 	{
@@ -32,6 +32,8 @@ namespace EFSettingsPlayerTest
 			Server = FEFSettingsTestAccess::AddPlayerComponent(*World->SpawnActor<APlayerState>(), /*bBeginPlay*/ false);
 
 			APlayerController* Controller = World->SpawnActor<APlayerController>();
+			// Match GameModeBase's local login. Without a net driver UE 5.8 no longer infers this from standalone mode.
+			Controller->SetAsLocalPlayerController();
 			Controller->SetRole(ROLE_AutonomousProxy);
 			Owner = FEFSettingsTestAccess::AddPlayerComponent(*Controller, /*bBeginPlay*/ true);
 

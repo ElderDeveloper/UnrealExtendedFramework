@@ -3,6 +3,7 @@
 #include "EASessionReader.h"
 
 #include <cassert>
+#include <cerrno>
 #include <condition_variable>
 #include <fstream>
 #include <iostream>
@@ -150,7 +151,8 @@ static void PolicyTests(const FS::path& Base)
     FJournal Restored(C);
     assert(Restored.Enqueue(MakeRow(43)));
     Restored.Pump();
-    assert(Restored.Snapshot().Phase == EPhase::Failed && !FS::exists(Folder(C) / SegmentName(1)));
+    assert(Restored.Snapshot().Phase == EPhase::Failed && !FS::exists(Folder(C)));
+    assert(Read(Marker(C)) == M.SessionId + "\n");
 }
 
 static void Limits(const FS::path& Base)
@@ -294,6 +296,7 @@ static void Delayed(const FS::path& Base)
     static std::condition_variable Changed;
     static bool Paused = false, Released = false;
     auto C = Config(Base, 16);
+    C.QueueCount = 2;
     FJournal J(C);
     assert(J.Enqueue(MakeRow(43)));
     J.Pump();
@@ -309,7 +312,12 @@ static void Delayed(const FS::path& Base)
     {
         std::unique_lock Lock(Mutex);
         Changed.wait(Lock, []{ return Paused; });
+        // The producer must finish while the file worker is still blocked. A lock held across
+        // disk I/O would deadlock this test and trip the runner's subprocess timeout.
+        std::this_thread::sleep_for(std::chrono::seconds(2));
         assert(J.Enqueue(MakeRow(45)));
+        assert(!J.Enqueue(MakeRow(46)));
+        assert(J.Snapshot().Queued == 2);
         J.Stop(Now);
         J.Revoke();
         assert(!J.Enqueue(MakeRow(46)));
@@ -322,14 +330,45 @@ static void Delayed(const FS::path& Base)
     assert(Read(Marker(C)) == C.Session + "\n");
 }
 
+static void DiskFull(const FS::path& Base)
+{
+    const auto C = Config(Base, 23);
+    const auto Saves = Base / "SaveGames";
+    FS::create_directories(Saves);
+    std::ofstream(Saves / "profile.sav", std::ios::binary) << "synthetic profile";
+    FJournal Broken(C);
+    // Inject a real partial write with an ENOSPC result without exhausting the developer's drive.
+    Broken.WriteForTest = [](const void* Data, std::size_t Size, std::size_t Count, std::FILE* Stream)
+    {
+        assert(Size == 1 && Count > 7);
+        const auto Partial = std::fwrite(Data, Size, 7, Stream);
+        assert(Partial == 7);
+        errno = ENOSPC;
+        return Partial;
+    };
+    assert(Broken.Enqueue(MakeRow(43)) && Broken.Enqueue(MakeRow(44)));
+    Broken.Pump();
+    const auto Failure = Broken.Snapshot();
+    assert(Failure.Phase == EPhase::Failed && !Failure.Recorded && !Failure.Queued && Failure.Dropped == 2);
+    assert(!Broken.Enqueue(MakeRow(45)) && !FS::exists(Folder(C)) && FS::exists(Marker(C)));
+    FJournal Fresh(Config(Base, 24));
+    assert(Fresh.Enqueue(MakeRow(46)));
+    Close(Fresh);
+    assert(Seal(Fresh.Policy).Recorded == 1 && Read(Saves / "profile.sav") == "synthetic profile");
+}
+
 static void Interrupted(const FS::path& Base)
 {
     auto C = Config(Base, 17);
-    FJournal J(C);
-    assert(J.Enqueue(MakeRow(43)));
-    J.Pump();
-    assert(J.Enqueue(MakeRow(44)));
-    J.Pump();
+    {
+        FJournal J(C);
+        assert(J.Enqueue(MakeRow(43)));
+        J.Pump();
+        assert(J.Enqueue(MakeRow(44)));
+        J.Pump();
+        assert(J.Snapshot().Recorded == 2);
+        // Drop the exclusive Windows file handle without stopping or sealing the journal.
+    }
     const auto Data = Read(Folder(C) / "000001.jsonl.part");
     assert(Read(Folder(C) / "checkpoint.json").find(std::to_string(Data.size())) != std::string::npos);
     assert(!FS::exists(Folder(C) / "manifest.json"));
@@ -358,6 +397,14 @@ static int ValidatePreview(int argc, char** argv)
 int main(int argc, char** argv)
 {
     if (argc >= 2 && std::string_view(argv[1]) == "--validate") return ValidatePreview(argc, argv);
+    if (argc == 3 && std::string_view(argv[1]) == "--stress")
+    {
+        const FS::path Parent = FS::absolute(argv[2]);
+        assert(FS::create_directory(Parent));
+        for (int Cycle = 0; Cycle < 80; ++Cycle) PolicyTests(Parent / std::to_string(Cycle));
+        std::cout << "80 seal, erase, repeat deletion and suppressed reopen cycles passed.\n";
+        return 0;
+    }
     if (argc == 3 && std::string_view(argv[1]) == "--interrupt")
     {
         auto C = Config(argv[2], 17);
@@ -368,13 +415,14 @@ int main(int argc, char** argv)
         std::_Exit(0); // No close, destructor, shutdown delegate or seal.
     }
     assert(argc == 2);
-    const FS::path Base = argv[1];
+    const FS::path Base = FS::absolute(argv[1]);
     assert(FS::create_directory(Base));
     PolicyTests(Base / "policy");
     Limits(Base / "limits");
     Safety(Base / "safety");
     AgeAndStorage(Base / "age");
     Delayed(Base / "delay");
+    DiskFull(Base / "full");
     Interrupted(Base / "interrupted");
     std::cout << "Recorder core, reader interoperability, retention, permissions and delayed revoke passed\n";
 }

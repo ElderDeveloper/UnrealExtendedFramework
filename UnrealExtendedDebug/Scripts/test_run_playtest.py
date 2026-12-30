@@ -82,6 +82,14 @@ class PlaytestTests(unittest.TestCase):
         attempt["outcome"] = step["outcome"] = "mismatch"
         step["checks"]["Door.Open"]["observed"] = False
         self.assertEqual(cli.verify(self.report, self.plan, "Run_Test", 1, True), 1)
+        with self.assertRaises(cli.InvalidReport):
+            cli.verify(self.report, self.plan, "Run_Test", 0, True, windows_game=True)
+        for platform in ("Windows", "WindowsEditor"):
+            self.report["platform"] = platform
+            self.assertEqual(cli.verify(self.report, self.plan, "Run_Test", 0, True, windows_game=True), 1)
+        for code, windows in ((0, False), (2, True), (-1, True)):
+            with self.assertRaises(cli.InvalidReport):
+                cli.verify(self.report, self.plan, "Run_Test", code, True, windows_game=windows)
         step["checks"]["KeyCount"]["observed"] = 1
         with self.assertRaises(cli.InvalidReport):
             cli.verify(self.report, self.plan, "Run_Test", 1, True)
@@ -196,15 +204,36 @@ class PlaytestTests(unittest.TestCase):
                     with self.subTest(case=case):
                         self.assertEqual(cli.main(args), 0 if case in ("valid", "empty") else 2)
 
+    def test_each_inventory_hold_owns_one_request_and_lease(self):
+        scenario = {"repeats": 1, "steps": [{}, {}]}
+        rows = []
+        for step in (1, 2):
+            base = dict(group="PlanInventory", attempt=1, step=step, transitionId=str(step + 1),
+                        requestId=str(step), leaseId=str(step))
+            item = dict(path="/Engine/EngineResources/DefaultTexture.DefaultTexture", code="Ready")
+            rows.extend([dict(base, stage="Requested"), dict(base, stage="Completed", code="Ready", items=[item]),
+                         dict(base, stage="Released", code="Explicit")])
+        cli.verify_inventory_assets(rows, scenario)
+        for index, change in ((4, {"step": 1}), (4, {"attempt": 2}), (2, {"stage": "Abandoned"}),
+                              (5, {"transitionId": "2"}), (3, {"requestId": "1"}), (1, {"code": "TypeMismatch"}),
+                              (4, {"items": []}), (5, {"leaseId": "1"})):
+            altered = rows.copy()
+            altered[index] = rows[index] | change
+            with self.subTest(index=index, change=change), self.assertRaises(cli.InvalidReport):
+                cli.verify_inventory_assets(altered, scenario)
+        for altered in ([], rows[:-1], rows * 2, rows[3:] + rows[:3]):
+            with self.assertRaises(cli.InvalidReport):
+                cli.verify_inventory_assets(altered, scenario)
+
     def test_inventory_examples(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / "PlanTrial.uproject"
             project.write_text("{}")
-            for name in ("InventorySameMap", "InventoryMenu", "InventoryHarbor"):
+            for name in ("InventorySameMap", "InventoryHoldLifecycle", "InventoryMenu", "InventoryHarbor"):
                 args = ["--executable", sys.executable, "--saved", folder, "--scenario", name,
                         "--map", "L_Menu", "--inventory-example", "--editor-project", str(project)]
                 if name == "InventoryHarbor":
-                    args.extend(["--capture", "--gameplay-trace"])
+                    args.extend(["--capture", "--gameplay-trace", "--asset-trace"])
 
                 def success(command, timeout, check):
                     self.assertEqual(command[1:4], [str(project.resolve()), "L_Menu", "-game"])
@@ -214,6 +243,11 @@ class PlaytestTests(unittest.TestCase):
                     root = Path(folder) / "ExtendedDebug"
                     if name == "InventoryHarbor":
                         self.assertIn("-PlanInventoryCapture", command)
+                        self.assertIn("-tracetailmb=0", command)
+                        self.assertIn("-EDbgAssetTrace", command)
+                        settings = next(arg for arg in command if arg.startswith("-ini:Game:"))
+                        self.assertIn(":CaptureProfile=LightweightBaseline", settings)
+                        self.assertIn(":bEnableFoundationAssetMetrics=True", settings)
                         self.assertIn("-PerfSentinelRunId=" + run_id, command)
                         self.assertIn("-PerfSentinelRole=standalone", command)
                         capture = root.parent / "PerfSentinel" / run_id / "Trial_001"
@@ -229,25 +263,53 @@ class PlaytestTests(unittest.TestCase):
                     plan = cli.read_json(root / "Scenarios" / (name + ".json"), 16384)
                     self.assertEqual(plan["steps"][0].get("arrival_map"), "L_Harbor" if name == "InventoryHarbor" else None)
                     self.assertEqual(plan["repeats"], 1)
-                    checks = {k: {"expected": v, "observed": v} for k, v in plan["steps"][0]["expect"].items()}
+                    if name == "InventoryHoldLifecycle":
+                        self.assertEqual([s["action"] for s in plan["steps"]], ["ReleaseInventory", "PauseWithInventory"])
+                        self.assertEqual([s["expect"]["Loading.TimedOut"] for s in plan["steps"]], [False, True])
+                    steps = [{"step": index, "outcome": "passed",
+                              "checks": {k: {"expected": v, "observed": v} for k, v in step["expect"].items()}}
+                             for index, step in enumerate(plan["steps"], 1)]
                     report = self.report | {"run_id": run_id, "scenario": plan, "attempts": [{
                         "attempt": 1, "outcome": "passed", "cleaned": True,
-                        "steps": [{"step": 1, "outcome": "passed", "checks": checks}]}]}
+                        "steps": steps}]}
                     report["timeline"][0]["field"] = name
                     out = root / "Runs" / run_id
                     out.mkdir(parents=True)
                     if name == "InventoryHarbor":
                         self.assertIn("-EDbgGameplayTrace", command)
                         report["gameplay_trace"] = {"file": "gameplay-trace.json", "rows": 1, "dropped": 0}
+                        report["asset_trace"] = {"file": "asset-trace.json", "rows": 3, "dropped": 0}
+                        row = dict(group="PlanInventory", playtest=run_id, attempt=1, step=1, session="game",
+                                   requestId="4", transitionId="7", leaseId="4", totalItems=1, omittedItems=0,
+                                   items=[dict(path="/Engine/EngineResources/DefaultTexture.DefaultTexture", code="Ready")])
+                        assets = [dict(row, stage="Requested"), dict(row, stage="Completed", code="Ready"),
+                                  dict(row, stage="Released", code="Explicit")]
+                        (out / "asset-trace.json").write_text(json.dumps(
+                            {"schema": "Extended.Assets.1", "events": assets, "droppedEvents": 0}))
                         event = {"playtest": run_id, "attempt": 1, "step": 1, "stage": "Playtest.Finish", "detail": "passed"}
                         (out / "gameplay-trace.json").write_text(json.dumps({"version": 1, "dropped": 0, "events": [event]}))
                     else:
                         self.assertNotIn("-EDbgGameplayTrace", command)
+                        self.assertFalse(any("bEnableFoundationAssetMetrics" in arg for arg in command))
                     (out / "result.json").write_text(json.dumps(report), encoding="utf-8")
                     return subprocess.CompletedProcess(command, 0)
 
                 with patch.object(cli.subprocess, "run", side_effect=success):
                     self.assertEqual(cli.main(args), 0)
+
+    def test_packaged_dx11_is_explicit_and_cannot_hide_a_crash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            args = ["--executable", sys.executable, "--saved", folder, "--scenario", "InventoryHarbor",
+                    "--map", "L_Menu", "--inventory-example", "--capture"]
+            with patch.object(cli.sys, "platform", "win32"), patch.object(cli.subprocess, "run") as run:
+                run.return_value = subprocess.CompletedProcess([], 777003)
+                self.assertEqual(cli.main(args), 2)
+                self.assertNotIn("-dx11", run.call_args.args[0])
+                self.assertEqual(cli.main(args + ["--dx11"]), 2)
+                self.assertIn("-dx11", run.call_args.args[0])
+            with patch.object(cli.sys, "platform", "linux"), patch.object(cli.subprocess, "run") as run:
+                self.assertEqual(cli.main(args + ["--dx11"]), 2)
+                run.assert_not_called()
 
     def test_launch_fresh_result_and_reject_crash(self):
         with tempfile.TemporaryDirectory() as folder:

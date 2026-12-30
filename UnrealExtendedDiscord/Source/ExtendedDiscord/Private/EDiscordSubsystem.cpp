@@ -57,8 +57,8 @@ void UEDiscordSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 		case EEDiscordState::Connected:
 			Status.State = EEFServiceState::Ready;
-			Status.Summary = TEXT("connected as ") + This->User.DisplayName;
-			Status.Details.Add(TEXT("Activity"), This->bCleared ? FString(TEXT("none")) : FString::Printf(TEXT("%s / %s"), *This->Activity.Details, *This->Activity.State));
+			Status.Summary = TEXT("connected");
+			Status.Details.Add(TEXT("Activity"), This->bCleared ? TEXT("none") : TEXT("set"));
 			break;
 		case EEDiscordState::Searching:
 			Status.State = EEFServiceState::Starting;
@@ -74,9 +74,10 @@ void UEDiscordSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			Status.Summary = This->DescribeOff();
 			break;
 		}
-		if (!This->LastProblem.IsEmpty())
+		// A remote error can echo player-provided fields. Keep the shared report anonymous.
+		if (This->bReportedProblem)
 		{
-			Status.Details.Add(TEXT("Last problem"), This->LastProblem);
+			Status.Details.Add(TEXT("Problem since connect"), TEXT("yes"));
 		}
 		return Status;
 	});
@@ -149,7 +150,7 @@ void UEDiscordSubsystem::Connect()
 		return;
 	}
 
-	LastProblem.Reset();
+	bReportedProblem = false;
 	const UEDiscordSettings* Settings = UEDiscordSettings::Get();
 	if (Settings->bRegisterLaunchCommand && !GIsEditor)
 	{
@@ -225,7 +226,7 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 	switch (Item.Kind)
 	{
 	case FEDiscordNews::EKind::Connected:
-		UE_LOG(LogExtendedDiscord, Log, TEXT("Connected to Discord as %s."), *Item.User.DisplayName);
+		UE_LOG(LogExtendedDiscord, Log, TEXT("Connected to Discord."));
 		User = Item.User;
 		SetState(EEDiscordState::Connected);
 		break;
@@ -274,7 +275,7 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 		break;
 
 	case FEDiscordNews::EKind::JoinRequest:
-		UE_LOG(LogExtendedDiscord, Log, TEXT("%s asks to join through Discord."), *Item.User.DisplayName);
+		UE_LOG(LogExtendedDiscord, Log, TEXT("A player asks to join through Discord."));
 		OnJoinRequest.Broadcast(Item.User);
 		break;
 	}
@@ -282,7 +283,7 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 
 void UEDiscordSubsystem::Report(const FString& Problem)
 {
-	LastProblem = Problem;
+	bReportedProblem = true;
 	bool bKnown = false;
 	ReportedProblems.Add(Problem, &bKnown);
 	if (!bKnown)

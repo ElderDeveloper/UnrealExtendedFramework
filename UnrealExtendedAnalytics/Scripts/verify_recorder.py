@@ -74,7 +74,8 @@ def recover(binary, folder, output, names):
     result = subprocess.run([binary, "--validate", project.name, session, folder.name, *names], input=preview)
     require(result.returncode == 0)
     check_permission()
-    with os.fdopen(os.open(output, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as file:
+    mode = os.O_CREAT | os.O_WRONLY | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(output, mode, 0o600), "wb") as file:
         file.write(preview)
         file.flush()
         os.fsync(file.fileno())
@@ -93,6 +94,19 @@ def exercise(binary, tmp):
         require(recover(binary, folder, output, []) == count)
         require(output.read_bytes().endswith(b"}\n") and not (folder / "manifest.json").exists())
         blocked = output.with_name("forbidden.jsonl")
+        # A duplicate closed segment plus its interrupted counterpart is ambiguous, even when
+        # the same checkpoint would otherwise validate. Never guess which copy was committed.
+        completed = folder / "000001.jsonl"
+        with completed.open("xb") as duplicate:
+            duplicate.write(output.read_bytes())
+        try:
+            recover(binary, folder, blocked, [])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Ambiguous segment pair recovered")
+        require(not blocked.exists())
+        completed.unlink()
         marker = folder.parents[1] / "Erased" / (folder.name + ".erased")
         marker.touch()
         try:
@@ -102,29 +116,39 @@ def exercise(binary, tmp):
         else:
             raise AssertionError("Revoked capture recovered")
         require(not blocked.exists())
-    print("Interrupted checkpoint recovery, truncated UTF-8 tail and tombstone checks passed", flush=True)
+    print("Checkpoint recovery, truncated UTF-8 tail, duplicate segment and tombstone checks passed", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--stress", action="store_true", help="Also repeat seal, erase and blocked reopen 80 times")
     parser.add_argument("--recover", type=Path, help="Offline, interrupted capture directory")
     parser.add_argument("--output", type=Path, help="New, independent .jsonl preview outside the store")
     parser.add_argument("--event", action="append", default=[], help="Explicitly approved custom event for recovery")
     args = parser.parse_args()
     if bool(args.recover) != bool(args.output):
         parser.error("Specify --recover and --output together")
+    if args.stress and args.recover:
+        parser.error("Run the synthetic stress exercise separately from recovery")
     with tempfile.TemporaryDirectory(prefix="analytics-recorder-") as tmp:
-        binary = Path(tmp) / "recorder"
-        flags = ["-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-pedantic", "-pthread",
-                 "-fno-exceptions", "-fno-rtti", "-DEA_RECORDER_STANDALONE=1",
-                 "-I", RUNTIME / "Private", "-I", RUNTIME / "Public", "-I", MODEL]
-        if args.sanitize:
-            flags += ["-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                      "-fno-omit-frame-pointer", "-no-pie"]
-        subprocess.run([os.environ.get("CXX", "c++"), *flags, ROOT / "Tests/RecorderTests.cpp",
-                        RUNTIME / "Private/Recording/EAJournal.cpp", MODEL / "EASessionReader.cpp",
-                        "-o", binary], check=True)
+        binary = Path(tmp) / ("recorder.exe" if os.name == "nt" else "recorder")
+        sources = [ROOT / "Tests/RecorderTests.cpp", RUNTIME / "Private/Recording/EAJournal.cpp",
+                   MODEL / "EASessionReader.cpp"]
+        compiler = os.environ.get("CXX", "cl" if os.name == "nt" else "c++")
+        if Path(compiler).stem.lower() in ("cl", "clang-cl"):
+            if args.sanitize:
+                parser.error("--sanitize requires a GCC or Clang toolchain on Linux")
+            flags = ["/nologo", "/std:c++20", "/EHsc", "/utf-8", "/DEA_RECORDER_STANDALONE=1",
+                     "/I", RUNTIME / "Private", "/I", RUNTIME / "Public", "/I", MODEL, "/Fe:" + str(binary)]
+        else:
+            flags = ["-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-pedantic", "-pthread",
+                     "-fno-exceptions", "-fno-rtti", "-DEA_RECORDER_STANDALONE=1",
+                     "-I", RUNTIME / "Private", "-I", RUNTIME / "Public", "-I", MODEL, "-o", binary]
+            if args.sanitize:
+                flags += ["-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                          "-fno-omit-frame-pointer", "-no-pie"]
+        subprocess.run([compiler, *flags, *sources], cwd=tmp, check=True)
         if args.recover:
             try:
                 count = recover(binary, args.recover, args.output, args.event)
@@ -133,6 +157,8 @@ def main():
             print(f"Recovered {count} committed rows to an independent preview")
         else:
             exercise(binary, Path(tmp))
+            if args.stress:
+                subprocess.run([binary, "--stress", Path(tmp) / "stress"], check=True, timeout=180)
 
 
 if __name__ == "__main__":

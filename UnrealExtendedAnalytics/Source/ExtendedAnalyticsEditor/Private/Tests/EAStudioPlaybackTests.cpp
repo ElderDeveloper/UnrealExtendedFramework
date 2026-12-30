@@ -6,12 +6,42 @@
 #include "Analytics/EFAnalyticsSettings.h"
 #include "EAStudioSettings.h"
 #include "Dom/JsonObject.h"
+#include "ISettingsCategory.h"
+#include "ISettingsContainer.h"
+#include "ISettingsEditorModule.h"
+#include "ISettingsModule.h"
+#include "ISettingsSection.h"
 #include "Misc/AutomationTest.h"
+#include "Modules/ModuleManager.h"
 #include "Model/EASessionImport.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioSettingsTest, "UnrealExtendedAnalytics.Editor.Settings",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEAStudioSettingsTest::RunTest(const FString&)
+{
+    const auto* Studio = GetDefault<UEAStudioSettings>();
+    const auto* Foundation = GetDefault<UEFAnalyticsSettings>();
+    // Project Settings lazily discovers developer settings the first time a viewer opens.
+    FModuleManager::LoadModuleChecked<ISettingsEditorModule>(TEXT("SettingsEditor")).UpdateSettings(true);
+    auto& Registry = FModuleManager::LoadModuleChecked<ISettingsModule>(TEXT("Settings"));
+    const auto Container = Registry.GetContainer(TEXT("Project"));
+    if (!TestTrue(TEXT("Project settings registered"), Container.IsValid())) return false;
+    const auto Category = Container->GetCategory(TEXT("Extended Framework"));
+    if (!TestTrue(TEXT("Suite category registered"), Category.IsValid())) return false;
+    const auto LocalPage = Category->GetSection(Studio->GetSectionName());
+    const auto FoundationPage = Category->GetSection(Foundation->GetSectionName());
+    if (!TestTrue(TEXT("Both pages visible"), LocalPage.IsValid() && FoundationPage.IsValid())) return false;
+    TestTrue(TEXT("Different pages and titles"), LocalPage != FoundationPage &&
+        !LocalPage->GetDisplayName().EqualTo(FoundationPage->GetDisplayName()));
+    TestTrue(TEXT("Studio page edits local policy"), LocalPage->GetSettingsObject().Get() == Studio);
+    TestTrue(TEXT("Foundation page edits analytics routing"), FoundationPage->GetSettingsObject().Get() == Foundation);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioBridgeTest, "UnrealExtendedAnalytics.Editor.FoundationFormat",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

@@ -13,10 +13,14 @@ MODEL = ROOT / "Source/ExtendedAnalyticsEditor/Private/Model"
 
 def build(binary):
     units = ["EASessionReader", "EASessionImport", "EAReports", "EADashboard"]
-    sources = [MODEL / (name + ".cpp") for name in units]
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-fno-exceptions", "-fno-rtti",
-                    "-Wall", "-Wextra", "-Wshadow", "-Werror", "-pedantic", "-I", MODEL, *sources,
-                    HERE / "StudioReport.cpp", "-o", binary], check=True)
+    sources = [MODEL / (name + ".cpp") for name in units] + [HERE / "StudioReport.cpp"]
+    compiler = os.environ.get("CXX", "cl" if os.name == "nt" else "c++")
+    if Path(compiler).stem.lower() in ("cl", "clang-cl"):
+        flags = ["/nologo", "/std:c++20", "/O2", "/EHsc", "/utf-8", "/I", MODEL, "/Fe:" + str(binary)]
+    else:
+        flags = ["-std=c++20", "-O1", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Wshadow",
+                 "-Werror", "-pedantic", "-I", MODEL, "-o", binary]
+    subprocess.run([compiler, *flags, *sources], cwd=binary.parent, check=True)
 
 
 def data(binary, source, legacy, compare):
@@ -54,7 +58,7 @@ def main():
     compare = args.compare or ([] if args.input else ["A", "B"])
     try:
         with tempfile.TemporaryDirectory(prefix="analytics-report-") as tmp:
-            binary = Path(tmp) / "report"
+            binary = Path(tmp) / ("report.exe" if os.name == "nt" else "report")
             build(binary)
             payload = data(binary, source, args.legacy_project, compare)
         count = payload["reports"][0]["events"]

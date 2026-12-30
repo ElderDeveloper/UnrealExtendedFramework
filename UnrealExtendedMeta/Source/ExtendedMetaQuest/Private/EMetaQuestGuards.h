@@ -19,15 +19,15 @@ namespace EMetaQuest
         }
     };
 
-    constexpr bool SameAccount(std::uint64_t Owner, std::uint64_t Current)
+    constexpr bool SameAccount(std::uint64_t Owner, std::uint64_t CurrentUser)
     {
-        return Owner != 0 && Owner == Current;
+        return Owner != 0 && Owner == CurrentUser;
     }
 
     constexpr bool AccountAllowed(bool Entitled, bool RequiresAgeCheck, bool Adult,
-        std::uint64_t Owner, std::uint64_t Current)
+        std::uint64_t Owner, std::uint64_t CurrentUser)
     {
-        return Entitled && (!RequiresAgeCheck || Adult) && SameAccount(Owner, Current);
+        return Entitled && (!RequiresAgeCheck || Adult) && SameAccount(Owner, CurrentUser);
     }
 
     // A game instance may lose SDK access without logging out. Keep the last
@@ -37,15 +37,15 @@ namespace EMetaQuest
     struct FQueueOwner
     {
         // Return the single former account to cancel. Zero means do nothing.
-        std::uint64_t Observe(std::uint64_t Current, EQueueObservation Observation)
+        std::uint64_t Observe(std::uint64_t CurrentUser, EQueueObservation Observation)
         {
             const bool bSignedOut = Observation == EQueueObservation::SignedOut
                 || Observation == EQueueObservation::Active;
-            if (!Current && !bSignedOut) return 0;
+            if (!CurrentUser && !bSignedOut) return 0;
             const std::uint64_t Previous = Owner;
-            if (Current != Owner) Owner = 0;
-            if (Current && Observation == EQueueObservation::Ready) Owner = Current;
-            return Previous != Current ? Previous : 0;
+            if (CurrentUser != Owner) Owner = 0;
+            if (CurrentUser && Observation == EQueueObservation::Ready) Owner = CurrentUser;
+            return Previous != CurrentUser ? Previous : 0;
         }
 
     private:

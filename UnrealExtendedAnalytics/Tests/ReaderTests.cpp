@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <locale>
 
 namespace
 {
@@ -138,6 +139,22 @@ namespace
             Reject(Change(Current(), When, Time), E::InvalidTime);
     }
 
+    void Locale()
+    {
+        // Exercise a decimal-comma locale without depending on OS locale packs.
+        struct Comma : std::numpunct<char>
+        {
+            char do_decimal_point() const override { return ','; }
+            char do_thousands_sep() const override { return '.'; }
+            std::string do_grouping() const override { return "\3"; }
+        };
+        const auto Original = std::locale::global(std::locale(std::locale::classic(), new Comma));
+        CHECK(Read(Extra(R"("value":"1234.5","score":"-12345")")).Attributes.at("value") == "1234.5");
+        Reject(Extra(R"("value":"1.234,5")"), E::InvalidField);
+        Reject(Extra(R"("score":"-12.345")"), E::InvalidField);
+        std::locale::global(Original);
+    }
+
     void Privacy()
     {
         const auto Baseline = Read(Legacy());
@@ -237,6 +254,7 @@ int main()
 {
     Formats();
     SequencesAndTimes();
+    Locale();
     Privacy();
     Mapping();
     MalformedInput();

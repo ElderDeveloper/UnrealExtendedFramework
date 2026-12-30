@@ -250,7 +250,7 @@ bool FEELocReviewStore::Read(const FEELocalizationSession& Session, const FStrin
 		{
 			FEELocReviewRecord Record;
 			if (!Pair.Value || Pair.Value->Type != EJson::Object || !ReadRecord(Pair.Value->AsObject(), Record)) return Invalid();
-			Unresolved.Add(Pair.Key, MoveTemp(Record));
+			Unresolved.Add(FString(Pair.Key.Len(), *Pair.Key), MoveTemp(Record));
 		}
 	}
 	if (!Unresolved.IsEmpty())

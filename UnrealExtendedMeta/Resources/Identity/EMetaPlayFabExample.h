@@ -13,8 +13,8 @@ class UEMetaPlayFabExample final : public UEPFSubsystem
 {
     GENERATED_BODY()
 public:
-    /** Capture the current session ticket before Mobile.Login. Use an empty ticket for SignIn. */
-    void Authenticate(const FString& ExpectedTicket, EMetaFacebook::EIntent Intent,
+    /** Capture both values before Mobile.Login. The ticket is empty for SignIn. */
+    void Authenticate(uint64 ExpectedGeneration, const FString& ExpectedTicket, EMetaFacebook::EIntent Intent,
                       const FEMetaReply& Reply, EMetaFacebook::FDone Done);
     void CancelPending();
     virtual void Deinitialize() override;

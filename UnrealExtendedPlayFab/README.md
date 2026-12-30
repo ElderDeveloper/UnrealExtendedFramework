@@ -91,8 +91,14 @@ forwarded message channels, session events) go to PlayFab as telemetry through
 Enable Foundation and PlayFab, then run the following with the HTTP mock in a Development Editor.
 
 ```text
-Automation RunTests UnrealExtendedPlayFab.Session+UnrealExtendedPlayFab.Platform+UnrealExtendedPlayFab.AnalyticsSink+UnrealExtendedPlayFab.Async
+Automation RunTests UnrealExtendedPlayFab
 ```
 
 The session group covers two game instances, queued and late responses, provider replies after
 logout, automatic refresh cancellation and a statistics replay with a rotated entity token.
+
+All 44 PlayFab tests passed in the [Win64 UE 5.8.4 provider trial](../UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog)
+with Foundation 1.12.0 on 30 December 2026. The four session tests and the separate
+[Meta identity example](../UnrealExtendedMeta/Resources/Identity/README.md) use the HTTP mock.
+The example also checks logout while the sign-in dialog is open and before a late sign-in reply.
+Live title configuration, provider redirects and account recovery still need a test title.

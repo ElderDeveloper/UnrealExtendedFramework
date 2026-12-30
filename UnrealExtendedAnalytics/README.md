@@ -28,7 +28,9 @@ Record a consenting desktop playtest, inspect attempts, compare builds and reope
 
 Select **Failures only** to inspect #3, then turn it off and search for `a2` to see both retry events. Timeline search is case-sensitive and applies to names and approved attribute values. **Isolate attempt** groups events by the exact level and attempt ID in that window. The whole-window summary includes events outside the active report filters. A page shows at most 250 matches. A large timeline search processes at most 4,096 candidate events per tick. Changing the query replaces any unfinished search.
 
-Use **Open session…** to combine up to 16 recordings. **Live files** defers a final row without a newline in each file. Use **Reload** to read appended events. Clear that option for a closed recording. A failed read or cancelled load leaves the prior preview intact. **Clear preview** releases the displayed data. Closing the tab cancels pending work. The last directory and failure filter are local editor preferences. **Remember files** optionally saves paths for **Reopen last**. Disable it to forget those paths. Unreal manages the dock layout. Project Settings → Extended Framework → **Analytics Studio** controls the fallback project and additional event names. See the [format and limits](Docs/EventFormat.md).
+Use **Open session…** to combine up to 16 recordings. **Live files** defers a final row without a newline in each file. Use **Reload** to read appended events. Clear that option for a closed recording. A failed read or cancelled load leaves the prior preview intact. **Clear preview** releases the displayed data. Closing the tab cancels pending work.
+
+The editor saves session column widths, the failure filter and named filter presets per user and project. **Remember files** opts into saving both the last folder and the file selection for **Reopen last**. Disable it to forget both. Unreal manages the dock layout. Under **Project Settings → Extended Framework**, use **Analytics Studio** for recording and import policy and **Extended Analytics** for Foundation routing and consent. See the [format and limits](Docs/EventFormat.md).
 
 ## Explore Analytics Studio
 
@@ -113,7 +115,7 @@ Without an input the tool uses the synthetic four-session sample. Without an out
 
 ## Verification
 
-In the plugin folder on Linux, install Python 3.10+, a GCC or Clang C++20 toolchain and the system SQLite 3 shared library. Run the following commands in a fresh checkout.
+Use Python 3.10+ from the plugin folder. On Linux, install a GCC or Clang C++20 toolchain and the system SQLite 3 shared library. Run the following commands in a fresh checkout.
 
 ```sh
 python3 -B Scripts/validate.py --benchmark
@@ -121,9 +123,11 @@ python3 -B Scripts/validate.py --sanitize
 python3 -B Scripts/validate.py --preview Resources/Samples/TwoSessions.jsonl
 ```
 
+On Windows, use an x64 Visual Studio developer shell with MSVC and the Windows SDK. Run `python -B Scripts/validate.py --benchmark` and `python -B Scripts/report.py --output Playtest.html`. The portable tests link the SDK's `winsqlite3.lib`. The editor uses Unreal's SQLiteCore module. Sanitizer runs require Linux.
+
 The runner uses temporary directories for all build and test data. It covers the model, journal, interrupted-file recovery, real SQLite transactions, exports, dashboard and isolated host scripts. The count-only preview also accepts `--live` and `--legacy-project`. The optional [browser test](Tests/test_dashboard.py) uses Playwright and Chromium on the synthetic HTML report. Use `python3 -B Tests/test_dashboard.py Playtest.html Overview.png Comparison.png` with fresh screenshot destinations.
 
-Follow the [Win64 host guide](Docs/Host.md) for real engine builds, six unattended editor tests, interactive PIE, receipt comparison and remaining platform checks. See the [local verification record](Docs/Verification.md) before integrating.
+Follow the [Win64 host guide](Docs/Host.md) for engine builds, automation, optional PIE travel and replay, receipt comparison and remaining platform checks. See the [local verification record](Docs/Verification.md) before integrating.
 
 ## Troubleshooting and cleanup
 

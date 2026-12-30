@@ -17,6 +17,16 @@
 
 UEFModularSettingsBase* UEFModularSettingsLibrary::GetModularSetting(const UObject* WorldContextObject, FGameplayTag Tag, EEFSettingsSource Source, APlayerState* SpecificPlayer)
 {
+	// Registered local settings can apply their siblings before the first world exists.
+	// Keep Auto, Player and World resolution tied to the caller's actual world.
+	if (Source == EEFSettingsSource::Local)
+	{
+		const auto* Setting = Cast<UEFModularSettingsBase>(WorldContextObject);
+		if (Setting && IsValid(Setting->ModularSettingsSubsystem))
+		{
+			return Setting->ModularSettingsSubsystem->GetLocalSettingByTag(Tag);
+		}
+	}
 	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull);
 	if (!World) return nullptr;
 

@@ -99,9 +99,24 @@ Set `Session->bTrackPreviewAssets = true` before `BeginSession` to use Foundatio
 - A tracked session ends silently if its original world closes, including on a controller retained by seamless travel. Built-in previews discard their mesh components without invoking Blueprint hooks. Custom renderers should tie their resources to the original world or explicitly close the session before travel.
 - Custom renderers may override `GatherTrackedAssets` and `CanBeginTracked`. Their existing `GatherPreload` paths remain optional. Use `EFAssets::TryResolve` in custom preview code to keep it free of synchronous loads.
 
-Run `UnrealExtendedGameplay.Placement.TrackedPreview` in the editor for 100 A→B→close cycles, lease counts and fallback checks. Verify the default ghost material in a cooked build as a separate packaging check.
+## Editor automation
+
+Run `Automation RunTests UnrealExtendedGameplay.Placement` in the editor. The tests use a temporary world.
+
+| Test | What it checks |
+| --- | --- |
+| [Geometry](../Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementEvaluationTests.cpp) | Spin round trips on floors, walls and ceilings, grid coordinates, rotated boxes, touching faces, margins and small gaps inside a union of regions |
+| [Decision](../Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementEvaluationTests.cpp) | Solving an exact pose twice, preview and authority scopes, the pose and orientation mismatch flags, and a failed claim taking precedence over a pending region |
+| [InputLifetime](../Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementAssetTests.cpp) | Lifetime of the input bindings used by the session |
+| [TrackedPreview](../Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementAssetTests.cpp) | 100 rapid A → B → close cycles, missing optional material, lease counts and cleanup of the original world |
+| [PreviewComparison](../Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementAssetTests.cpp) | Same resident mesh and material with tracking off, then on. Each series includes one first selection and 100 repeats. The test records the time from selecting B until the first poll with B's geometry, synchronous attempts and ownership after close. |
+| [EditorFit](../Source/UnrealExtendedGameplayEditor/Placement/Tests/EGPlacementEditorTests.cpp) | Fit the engine cube by bounds and simple collision, with rotation, mirrored scale and padding. Check the contact offset, cleared clearance boxes and the missing-mesh case. |
+
+The [resident comparison](../../UnrealExtendedFoundation/Docs/AssetManagementPlan.md#yerleşim-pilotu) includes deferred delivery by the engine ticker. Frame scheduling affects the numbers. It does not measure cold disk access or the time until the GPU presents a frame. Verify the default ghost material separately in a cooked build.
 
 ## Debugging
+
+The [PIE reference view](../../Tests/PluginPlans/Placement/PlacementDebug.png) shows accepted and refused placements on the same four supports. [Reproduce the capture](../../Tests/IntegratedVerification.md#rendered-placement-check) in the isolated trial to review contact points, axes, slope and rule messages together.
 
 - `Extended.Placement.Debug 1` draws the evaluated boxes, pose, normal, support and reasons; `2` adds nearby regions and anchors.
 - `Extended.Status` reports active sessions, evaluations, average evaluation time, cache hit rate and commits.
@@ -109,6 +124,5 @@ Run `UnrealExtendedGameplay.Placement.TrackedPreview` in the editor for 100 A→
 
 ## Not yet done
 
-- The automation tests from the plan (math, solver idempotence, box edge cases, region unions, Pending against Invalid, claim mismatches) are not written.
 - Spec boxes are not drawn in an asset preview; data assets have no viewport. Fit them with the **Fit Shape** buttons and check them in a level with `Extended.Placement.Debug 1`.
 - Phase checks (PIE runs, the performance capture and the listen-server run) have not been done.

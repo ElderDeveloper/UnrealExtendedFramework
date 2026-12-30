@@ -639,9 +639,9 @@ void AddMemoryFields(const TSharedRef<FJsonObject>& Root)
 void AddEngineLoadFields(const TSharedRef<FJsonObject>& Root)
 {
 	const FCPUTime CpuTime = FPlatformTime::GetCPUTime();
-	// Process CPU over the engine's last update interval: relative to all logical cores, and to one core.
-	Root->SetNumberField(TEXT("process_cpu_percent"), CpuTime.CPUTimePctRelative);
-	Root->SetNumberField(TEXT("process_cpu_one_core_percent"), CpuTime.CPUTimePct);
+	// FCPUTime::CPUTimePctRelative measures one core's capacity and can exceed 100% on a multicore host.
+	Root->SetNumberField(TEXT("process_cpu_percent"), CpuTime.CPUTimePct);
+	Root->SetNumberField(TEXT("process_cpu_one_core_percent"), CpuTime.CPUTimePctRelative);
 
 	if (GDynamicRHI && !GUsingNullRHI)
 	{

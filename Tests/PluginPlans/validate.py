@@ -1,5 +1,6 @@
 """Run Foundation, Framework, Debug and PerfSentinel checks in a project or isolated Unreal trial."""
 import argparse
+import csv
 import json
 import os
 from pathlib import Path
@@ -66,6 +67,22 @@ CHEST_TESTS = ("PlanTrial.Chest.SingleReward", "UnrealExtendedSave.GameplayTrace
 
 
 CONTROL_ASSETS = {"IA_Trial", "IMC_Trial", "SC_Trial", "Mix_Trial", "DA_TrialAudio", "DA_TrialSettings"}
+TRIAL_MAPS = {"L_DepotTest", "L_Menu", "L_Harbor"}
+
+
+def prepare_trial_tags(directory):
+    # A cold commandlet constructs the settings defaults before StartupModule writes this file.
+    source = directory / "Plugins/UnrealExtendedFramework/Source/UnrealExtendedFramework/ModularSettings/Tags/ExtendedSettingTags.csv"
+    with source.open(encoding="utf-8-sig", newline="") as stream:
+        tags = [row["Tag"].strip() for row in csv.DictReader(stream)]
+    if not tags or any(not re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+", tag) for tag in tags):
+        raise ValueError("Invalid or empty ExtendedSettingTags.csv")
+    target = directory / "Config/Tags/ExtendedSettingsTags.ini"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("x", encoding="utf-8") as stream:
+        stream.write(";METADATA=(Diff=true, UseCommands=true)\n\n[/Script/GameplayTags.GameplayTagsList]\n")
+        for tag in dict.fromkeys(tags):
+            stream.write(f'GameplayTagList=(Tag="{tag}",DevComment="")\n')
 
 
 def prepare_trial(root, directory, chest=False, controls=False):
@@ -87,7 +104,7 @@ def prepare_trial(root, directory, chest=False, controls=False):
                            "AudioMixProfile=/Game/Controls/DA_TrialAudio.DA_TrialAudio\n"
                            "\n[/Script/UnrealEd.ProjectPackagingSettings]\n"
                            '+DirectoriesToAlwaysCook=(Path="/Game/Controls")\n'
-                           "bUsePakFile=True\nbUseIoStore=False\n")
+                           "bUsePakFile=True\nbUseIoStore=False\nbUseZenStore=False\n")
     if chest:
         plugins += CHEST_PLUGINS
         project = directory / "PlanTrial.uproject"
@@ -100,6 +117,7 @@ def prepare_trial(root, directory, chest=False, controls=False):
                            "\n[/Script/ExtendedFoundation.EFPlatformSettings]\nbLocalProviderCloudStorage=True\n")
     for plugin in plugins:
         shutil.copytree(root / plugin, directory / "Plugins" / plugin, ignore=ignore)
+    prepare_trial_tags(directory)
 
 
 def check_chest_trace(path):
@@ -186,7 +204,7 @@ def trial_games(project, engine, host, timeout, capture):
     inventory = base + ["--map", "L_Menu", "--inventory-example", "--scenario"]
     yield ("door-fault", depot + ["--inject-door-fault"])
     yield ("door", depot)
-    for scenario in ("InventorySameMap", "InventoryMenu", "InventoryHarbor"):
+    for scenario in ("InventorySameMap", "InventoryHoldLifecycle", "InventoryMenu", "InventoryHarbor"):
         yield (scenario, inventory + [scenario])
     if capture:
         yield ("InventoryHarbor-trace", inventory + ["InventoryHarbor", "--capture"])
@@ -195,6 +213,7 @@ def trial_games(project, engine, host, timeout, capture):
 def check_packaged_controls(step, files, folder):
     """Inspect the cooked payload itself. An archive containing only engine assets must fail."""
     found = set()
+    maps = set()
     listing = folder / (step["name"] + "-pak.log")
     step["pak_log"] = str(listing)
     with listing.open("wb") as out:
@@ -205,12 +224,22 @@ def check_packaged_controls(step, files, folder):
                 raise ValueError(f"UnrealPak could not list {pak.name} ({result.returncode})")
     with listing.open(encoding="utf-8", errors="replace") as stream:
         for line in stream:
-            match = re.search(r'(?:^|[/ "])Controls/([a-zA-Z0-9_]+)\.uasset(?=["\s]|$)', line.replace("\\", "/"))
+            line = line.replace("\\", "/")
+            match = re.search(r'(?:^|[/ "])Controls/([a-zA-Z0-9_]+)\.uasset(?=["\s]|$)', line)
             if match:
                 found.add(match[1])
+            match = re.search(r'(?:^|[/ "])Maps/([a-zA-Z0-9_]+)\.umap(?=["\s]|$)', line)
+            if match and match[1] in TRIAL_MAPS:
+                maps.add(match[1])
     step["packaged_controls"] = sorted(CONTROL_ASSETS & found)
+    step["packaged_trial_maps"] = sorted(maps)
     if missing := CONTROL_ASSETS - found:
         raise ValueError("Missing cooked controls: " + ", ".join(sorted(missing)))
+    if step["name"] == "package-Shipping":
+        if maps:
+            raise ValueError("Test maps in Shipping: " + ", ".join(sorted(maps)))
+    elif missing := TRIAL_MAPS - maps:
+        raise ValueError("Missing Development maps: " + ", ".join(sorted(missing)))
 
 
 def execute(step, folder, timeout):
@@ -369,12 +398,15 @@ def main(argv=None):
         report["host"] = host
         if args.chest and host != "Win64":
             raise ValueError("--chest requires Win64 for SQL Gameplay")
-        if host == "Win64" and re.search(r'[&|<>^%!"]', str(build) + str(project)):
+        if host == "Win64" and re.search(r'[&|<>^%!"]', str(build) + str(project) + str(folder)):
             raise ValueError("Windows batch build paths cannot contain shell metacharacters")
         for step in steps[:3]:
             target = args.editor_target if step["name"] == "editor" else args.game_target
             config = "Shipping" if step["name"] == "shipping" else "Development"
-            step["command"] = [str(build), target, host, config, f"-Project={project}", "-WaitMutex", "-NoHotReloadFromIDE"]
+            # Different engine versions can build concurrently and share UBT's default Log.txt.
+            build_log = folder / (step["name"] + "-ubt.txt")
+            step["command"] = [str(build), target, host, config, f"-Project={project}", "-WaitMutex",
+                               "-NoHotReloadFromIDE", f"-Log={build_log}"]
         base = [str(editor), str(project), "-unattended", "-nop4", "-NullRHI", "-nosplash",
                 "-NoSaveConfig", "-stdout", "-FullStdOutLogOutput"]
         trial_controls = bool(args.trial_dir and (args.controls or args.require_controls or args.package_controls))
@@ -406,8 +438,12 @@ def main(argv=None):
             unrealpak = engine / "Binaries" / host / ("UnrealPak.exe" if host == "Win64" else "UnrealPak")
             for config in ("Development", "Shipping"):
                 archive = folder / config
+                maps = ["/Engine/Maps/Entry"]
+                if config == "Development":
+                    maps.extend("/Game/Maps/" + name for name in sorted(TRIAL_MAPS))
                 command = [str(uat), "BuildCookRun", f"-project={project}", "-unattended", "-nop4",
-                           f"-platform={host}", f"-clientconfig={config}", "-build", "-cook", "-stage", "-pak",
+                           f"-platform={host}", f"-clientconfig={config}", "-map=" + "+".join(maps),
+                           "-build", "-cook", "-stage", "-pak",
                            "-skipiostore", "-package", "-archive", f"-archivedirectory={archive}"]
                 steps.append(dict(name="package-" + config, archive=str(archive), unrealpak=str(unrealpak), status="skipped",
                                   reason="earlier interruption", command=command))

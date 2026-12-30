@@ -26,7 +26,12 @@ with (base / "calls").open("a") as calls:
 value = lambda key: next(a.split("=", 1)[1] for a in args if a.startswith("-" + key + "="))
 
 def report(kind, result):
-    (pathlib.Path(value("SaveCheckDir")) / f"Report_5.{minor}.1_{kind}.txt").write_text("table\n\nRESULT: " + result + "\n")
+    folder = pathlib.Path(value("SaveCheckDir"))
+    sample = f"5.{minor}.1_{kind}"
+    (folder / (sample + ".save")).write_bytes(b"sample")
+    loaded = ["ok      The file of Unreal " + path.stem.replace("_", " ") for path in folder.glob("*.save")
+              if mode != "no earlier reads" or path.stem == sample]
+    (folder / f"Report_{sample}.txt").write_text("\n".join(loaded) + "\n\nRESULT: " + result + "\n")
 
 if tool.stem == "Build":
     sys.exit(6 if mode == "broken build " + minor else 0)
@@ -37,13 +42,21 @@ elif tool.stem == "RunUAT":
 elif tool.stem == "UnrealEditor-Cmd":
     folder = pathlib.Path(value("ReportExportPath"))
     folder.mkdir(parents=True)
-    tests = [{"fullTestPath": "UnrealExtendedSave.Seal", "state": "Success"}, {"fullTestPath": "UnrealExtendedSave.Values", "state": "Success"}]
+    tests = [{"fullTestPath": name, "state": "Success"} for name in NAMES]
+    if mode == "missing":
+        tests.pop()
+    if mode == "duplicate":
+        tests.append(tests[0])
+    if mode == "error event":
+        tests[0]["entries"] = [{"event": {"type": "Error", "message": "hidden error"}}]
     if mode == "failed test":
-        tests[0].update(state="Fail", entries=[{"event": {"type": "Error", "message": "Expected 'x' to be true."}}])
+        next(t for t in tests if t["fullTestPath"] == "UnrealExtendedSave.Seal").update(
+            state="Fail", entries=[{"event": {"type": "Error", "message": "Expected 'x' to be true."}}])
     if mode != "no report":
-        (folder / "index.json").write_text(json.dumps({"tests": tests}), encoding="utf-8-sig")
-    report("editor", "PASSED")
-    sys.exit(255 if mode == "failed test" else 0)
+        passed = 0 if mode == "bad total" else sum(test["state"] == "Success" for test in tests)
+        (folder / "index.json").write_text(json.dumps({"tests": tests, "succeeded": passed}), encoding="utf-8-sig")
+    report("editor", "FAILED" if mode == "failed values" else "PASSED")
+    sys.exit(255 if mode in ("failed test", "late crash") else 0)
 elif tool.stem == "SaveCheck":
     if mode != "game crashed":
         report("packaged", "FAILED" if mode == "failed game" else "PASSED")
@@ -57,7 +70,8 @@ class CheckEnginesTest(unittest.TestCase):
         self.base = Path(temp.name)
         self.runs = 0
         self.host = check_engines.HOSTS.get(sys.platform, check_engines.HOSTS["linux"])
-        (self.base / "tool.py").write_text(TOOL.replace("GAME", repr(self.host["game"])))
+        names = sorted(check_engines.expected_tests(Path(check_engines.__file__).resolve().parents[1]))
+        (self.base / "tool.py").write_text(f"NAMES = {names!r}\n" + TOOL.replace("GAME", repr(self.host["game"])))
         for minor in (6, 8, 9):
             file = self.base / f"UE_5.{minor}" / "Engine" / "Build" / "Build.version"
             file.parent.mkdir(parents=True)
@@ -89,6 +103,7 @@ class CheckEnginesTest(unittest.TestCase):
         self.assertEqual([call[0][-1] for call in self.calls], list("66669999"))
         self.assertEqual(self.summary.splitlines()[-1], "PASSED everywhere")
         self.assertIn("5.9.1 packaged: RESULT: PASSED", self.summary)
+        self.assertIn("-ubtargs=-WaitMutex", self.calls[2])
         game = self.calls[3]
         self.assertIn("-ExecCmds=Extended.Save.Check, Quit", game)
         self.assertIn(f"-SaveCheckDir={self.results}", game)
@@ -112,6 +127,16 @@ class CheckEnginesTest(unittest.TestCase):
     def test_editor_only(self):
         self.assertEqual(self.run_script(engines=(8,), options=["--skip-packaging"]), 0)
         self.assertEqual([call[1] for call in self.calls], ["Build", "UnrealEditor-Cmd"])
+
+    def test_a_partial_run_cannot_pass(self):
+        for mode, message in {"missing": "missing tests", "duplicate": "duplicate test",
+                              "error event": "hidden error", "bad total": "summary disagrees",
+                              "failed values": "editor: RESULT: FAILED",
+                              "late crash": "editor exited unsuccessfully",
+                              "no earlier reads": "did not confirm loading 5.6.1_editor.save"}.items():
+            with self.subTest(mode=mode):
+                self.assertEqual(self.run_script(mode, options=["--skip-packaging"]), 1)
+                self.assertIn(message, self.summary)
 
     def test_project_is_kept_and_follows_the_plugin(self):
         folder = self.base / "Project"

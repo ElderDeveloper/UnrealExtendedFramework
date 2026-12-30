@@ -16,6 +16,7 @@
 #include "Misc/ScopeLock.h"
 #include "Platform/EFPlatformProvider.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "Status/EFServiceStatus.h"
 #include "Testing/EFTestHelpers.h"
 
 // The tests play the Discord app themselves, so they need neither Discord nor an Application ID.
@@ -580,6 +581,17 @@ bool FEDiscordSetActivityTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("Discord took it"), Test->Results[0], TEXT("Success"));
 		TestEqual(TEXT("the text stayed"), At(Test->Shown, TEXT("details")), TEXT("\"Exploring the docks\""));
+		const TArray<FEFServiceStatus> Statuses = FEFServiceStatusRegistry::Collect();
+		const FEFServiceStatus* Status = Statuses.FindByPredicate([](const FEFServiceStatus& Item)
+		{
+			return Item.Service == TEXT("Discord") && Item.State == EEFServiceState::Ready;
+		});
+		if (TestNotNull(TEXT("Discord reports a ready connection"), Status))
+		{
+			TestEqual(TEXT("the report omits the player's name"), Status->Summary, TEXT("connected"));
+			TestEqual(TEXT("only the presence of an activity is reported"), Status->Details.Num(), 1);
+			TestEqual(TEXT("the report omits both activity fields"), Status->Details.FindRef(TEXT("Activity")), TEXT("set"));
+		}
 
 		// The same again is not sent; another case is. Discord refuses that one.
 		Test->ShownCount = 0;
@@ -596,6 +608,8 @@ bool FEDiscordSetActivityTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("results"), FString::Join(Test->Results, TEXT(" ")), TEXT("Success Success Failed"));
 		TestEqual(TEXT("one activity was sent"), Test->ShownCount, 1);
+		TestFalse(TEXT("the shared report omits Discord's error payload"),
+			FEFServiceStatusRegistry::FormatReport().Contains(TEXT("child is invalid")));
 		Discord->ClearActivity();
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("an empty profile"), [Test]() { return Test->Shows(TEXT("")) && Test->Shown.IsEmpty(); }));

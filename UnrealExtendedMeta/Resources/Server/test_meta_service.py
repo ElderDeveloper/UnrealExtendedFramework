@@ -176,6 +176,18 @@ class Commerce(Fixture):
         self.assertEqual(self.grant(), "consumed")
         self.assertEqual(self.quest.inventory("90", "Gems"), 50)
 
+    def test_serial_releases_after_interrupted_request(self):
+        other = Store(self.filename)
+        with self.assertRaises(Temporary):
+            with self.store.serial("purchase-1"):
+                with self.assertRaises(Rejected) as err:
+                    with other.serial("purchase-1"):
+                        self.fail("A concurrent worker entered the critical section")
+                self.assertEqual(err.exception.status, 409)
+                raise Temporary()
+        with other.serial("purchase-1"):
+            pass
+
     def test_refund_and_expiry(self):
         self.rows = [item(sku="Hat", expires=self.now + 2)]
         self.assertEqual(self.grant(sku="Hat"), "granted")

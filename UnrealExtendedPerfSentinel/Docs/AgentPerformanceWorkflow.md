@@ -31,7 +31,7 @@ Every analysis writes `llm_brief.md` (and the same content as `llm_brief.json`) 
 - [x] Context-aware baseline comparisons that reject unknown/incompatible context or ambiguous semantic scopes.
 - [x] Missing/partial renderer, memory, and capped-count observations distinguished from complete measured zero.
 - [ ] Game integration call sites for specific EOS/RTC/HTTP/platform SDK operations. The plugin supplies hooks; integrations must supply actual measurements.
-- [ ] Runtime capture and analyzer behavior verification. Tests and capture exercises were excluded by the user's instruction for this implementation.
+- [x] Runtime capture and analyzer behavior verified in [PlanTrial](../../Tests/PluginPlans/Verification.md#perfsentinel). UE 5.6 and 5.8 standalone games produced Harbor traces with matching asset requests and transition markers. The native extractor and Python analyzer agreed on the run and session. UE 5.6 excluded all 341 unfocused frames. UE 5.8 retained 356 focused frames in a short editor run. Packaged UE 5.8 captures exited cleanly on D3D11. The packaged D3D12 capture exited with 777003 and remains open. A foreground performance comparison still needs comparable workloads.
 
 ## Agent tools
 

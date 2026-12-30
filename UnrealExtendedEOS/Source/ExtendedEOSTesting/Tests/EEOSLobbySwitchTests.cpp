@@ -9,6 +9,7 @@
 #include "Misc/ScopeExit.h"
 #include "EEOSLobbyLifecycleTestObserver.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
 // Session fixtures never enter the OSS or EOS SDK; no live account or temporary world.
 namespace
 {
@@ -40,10 +41,15 @@ FOnlineSessionSearchResult MakeLobbyResult(const TCHAR* Id)
 
 struct FEEOSLobbyTestAccess
 {
-	static void Refresh(UEEOSLobbySubsystem* Subsystem, const FNamedOnlineSession* Session)
+	static void Refresh(UEEOSLobbySubsystem* Subsystem, FNamedOnlineSession* Session, bool bListed = true)
 	{
+		if (!Subsystem->TestLobbyUser.IsValid())
+			Subsystem->TestLobbyUser = FUniqueNetIdString::Create(TEXT("local-member"), FName(TEXT("EOS")));
+		if (Session && bListed)
+			Session->SessionSettings.MemberSettings.FindOrAdd(Subsystem->TestLobbyUser.ToSharedRef());
 		Subsystem->RefreshLobbyState(Session);
 	}
+	static bool CachedMember(const UEEOSLobbySubsystem* S) { return S->bInLobby; }
 	static FEEOSLobbyExitRequest& Exit(UEEOSLobbySubsystem* S) { return S->ExitRequest; }
 	static bool LocalRemovalAllowed(UEEOSLobbySubsystem* S) { return S->ShouldHandleLocalMemberRemoval(); }
 	static void RemoteExit(UEEOSLobbySubsystem* S, const FNamedOnlineSession* Native, bool bSuccess) { S->ReconcileRemoteLobbyExit(Native, bSuccess); }
@@ -132,6 +138,9 @@ bool FEEOSLobbyCacheRecoveryTest::RunTest(const FString& Parameters)
 	UEEOSLobbySubsystem* Lobby = NewObject<UEEOSLobbySubsystem>(GI);
 	FNamedOnlineSession Existing(UEEOSLobbySubsystem::GetLobbySessionName(), MakeLobbyResult(TEXT("old")).Session);
 	Existing.SessionState = EOnlineSessionState::Pending;
+	FEEOSLobbyTestAccess::Refresh(Lobby, &Existing, false);
+	TestFalse(TEXT("A named session alone cannot admit an unlisted user"), Lobby->IsInLobby());
+	TestTrue(TEXT("Unlisted session cannot populate the cached id"), Lobby->GetCurrentLobbyId().IsEmpty());
 	FEEOSLobbyTestAccess::Refresh(Lobby, &Existing);
 	TestTrue(TEXT("Native lobby restores an initially false membership cache"), Lobby->IsInLobby());
 	TestEqual(TEXT("Native id restores cached id"), Lobby->GetCurrentLobbyId(), FString(TEXT("old")));
@@ -308,6 +317,7 @@ bool FEEOSLobbyRemovalSwitchTest::RunTest(const FString&)
 		TestFalse(TEXT("Local left callback cannot clear admission during either switch phase"), FEEOSLobbyTestAccess::LocalRemovalAllowed(Lobby));
 		FEEOSLobbyTestAccess::RemoteExit(Lobby, nullptr, false);
 		TestTrue(TEXT("Scoped join completion owns the cache during a switch"), Lobby->IsInLobby());
+		TestTrue(TEXT("Unrelated exit preserves cached membership"), FEEOSLobbyTestAccess::CachedMember(Lobby));
 		TestEqual(TEXT("No unrelated destroy completion leaks into the new join"), Observer->DestroyCount, 0);
 		FEEOSLobbyTestAccess::Request(Lobby).Reset();
 	}
@@ -421,3 +431,4 @@ bool FEEOSLobbyTransferPolicyTest::RunTest(const FString&)
 	TestEqual(TEXT("Rejected transfer cannot consume another caller's completion"), Observer->PromotionCount, 0);
 	return true;
 }
+#endif // WITH_DEV_AUTOMATION_TESTS

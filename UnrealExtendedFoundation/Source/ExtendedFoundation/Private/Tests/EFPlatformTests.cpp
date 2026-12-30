@@ -563,9 +563,27 @@ bool FEFPlatformCancelCopiesTest::RunTest(const FString& Parameters)
 	auto* Eos = Test->Add(TEXT("EOS"), { EEFPlatformFeature::Stats }, false);
 	auto* Cancelled = UEFAsyncUpdateStat::UpdateStat(Test->Game.Get(), TEXT("XP"), 1, EEFStatUpdateMode::Increment);
 	Cancelled->Activate();
-	TestEqual(TEXT("both stores waiting"), Test->Get()->GetQueuedWriteCount(), 2);
+	// Before sign-in either store can serve the primary request. The queue also
+	// reserves each store's delivery if the other one becomes ready first.
+	TestEqual(TEXT("one unassigned primary and two store copies"), Test->Get()->GetQueuedWriteCount(), 3);
+	const auto HasWriteStatus = [](const TCHAR* Detail)
+	{
+		for (const FEFServiceStatus& Status : FEFServiceStatusRegistry::Collect())
+		{
+			const FString* Primary = Status.Details.Find(TEXT("Writes / Unassigned"));
+			const FString* Usual = Status.Details.Find(TEXT("Writes / Steam"));
+			const FString* Listed = Status.Details.Find(TEXT("Writes / EOS"));
+			if (Primary && Usual && Listed && Primary->Contains(Detail) && Usual->Contains(Detail) && Listed->Contains(Detail))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	TestTrue(TEXT("each destination has exactly one outstanding request"), HasWriteStatus(TEXT("pending 1,")));
 	Cancelled->Cancel();
-	TestEqual(TEXT("both copies removed"), Test->Get()->GetQueuedWriteCount(), 0);
+	TestEqual(TEXT("primary and both copies removed"), Test->Get()->GetQueuedWriteCount(), 0);
+	TestTrue(TEXT("all three entries cancelled before dispatch"), HasWriteStatus(TEXT("cancelled before dispatch 1,")));
 
 	Steam->bReady = true;
 	const auto Node = MakeShared<TStrongObjectPtr<UEFAsyncUpdateStat>>(

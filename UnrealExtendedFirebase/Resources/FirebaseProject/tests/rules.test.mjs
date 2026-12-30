@@ -66,6 +66,34 @@ describe("Firestore Security Rules", () => {
     await assertFails(getDoc(doc(anonDb, "stats/alice")));
   });
 
+  it("keeps callable stat receipts private even from the stats owner", async () => {
+    const path = "stats/alice/statOperations/0123456789abcdef0123456789abcdef";
+    const owner = testEnv.authenticatedContext("alice").firestore();
+    const receipt = doc(owner, path);
+    await assertFails(setDoc(receipt, { fingerprint: "forged" }));
+    await testEnv.withSecurityRulesDisabled(async (admin) => {
+      await setDoc(doc(admin.firestore(), path), { fingerprint: "fixture" });
+    });
+    await assertFails(getDoc(receipt));
+    await assertFails(updateDoc(receipt, { fingerprint: "changed" }));
+    await assertFails(deleteDoc(receipt));
+    await assertFails(getDoc(doc(testEnv.authenticatedContext("bob").firestore(), path)));
+  });
+
+  it("requires a strict improvement on ascending and descending leaderboards", async () => {
+    const db = testEnv.authenticatedContext("alice").firestore();
+    for (const [board, better, worse] of [["best_time_ms", 90, 110], ["high_scores", 110, 90]]) {
+      const entry = doc(db, `leaderboards/${board}/entries/alice`);
+      const submit = (score) => setDoc(entry, {
+        uid: "alice", displayName: "Alice", score, updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(submit(100));
+      await assertFails(submit(100));
+      await assertFails(submit(worse));
+      await assertSucceeds(submit(better));
+    }
+  });
+
   it("enforces monotonic achievements, server-stamped unlockedAt, and permanent unlocks", async () => {
     const aliceDb = testEnv.authenticatedContext("alice").firestore();
     const achRef = doc(aliceDb, "achievements/alice/items/first_win");
