@@ -39,6 +39,7 @@ struct FEDbgAttemptResult
 {
 	EEDbgOutcome Outcome = EEDbgOutcome::Running;
 	bool bCleaned = false;
+	FString FirstMismatch;
 	TArray<FEDbgBlockResult> Blocks;
 };
 

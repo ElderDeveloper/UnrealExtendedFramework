@@ -8,6 +8,7 @@
 #if EXTENDED_DEBUG_ENABLED
 
 class UEDbgSubsystem;
+class ULocalPlayer;
 class UWorld;
 struct FEDbgRun;
 struct FEDbgRunResult;
@@ -138,10 +139,15 @@ private:
 	void Deliver(const FEDbgInputSample& Sample);
 	void Record(const FEDbgInputSample& Sample);
 	bool ValidPlayer(int32 Player) const;
+	ULocalPlayer* LocalPlayerAt(int32 Index) const;
+	bool SamePlayer(int32 Index) const;
+	bool RunContextValid() const;
 	FString CurrentMap() const;
 
 	TWeakObjectPtr<UEDbgSubsystem> Debug;
 	TWeakObjectPtr<UObject> Owner;
+	// A split-screen player can leave and a different player can inherit that index.
+	TWeakObjectPtr<ULocalPlayer> ActivePlayer;
 	FEDbgTestBindings Bindings;
 	FEDbgScenarioPolicy Policy;
 	FEDbgScenario EditorDraft;

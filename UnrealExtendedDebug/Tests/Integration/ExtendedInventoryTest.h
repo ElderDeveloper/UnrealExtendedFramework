@@ -19,6 +19,8 @@
 namespace ExtendedInventoryTest
 {
 	using FBookmark = TFunction<void(const FString&)>;
+	// Optional host-owned capture. Start at preparation and stop exactly that recording at cleanup.
+	using FCaptureControl = TFunction<bool(const FEDbgActionContext&, bool)>;
 
 	struct FAttempt
 	{
@@ -26,11 +28,13 @@ namespace ExtendedInventoryTest
 		FTSTicker::FDelegateHandle Ticker;
 		FString Prefix;
 		FBookmark Mark;
+		FCaptureControl Capture;
+		bool bCapturing = false;
 		FName Harbor;
 		int64 Id = 0;
 		int32 Hold = 0;
 		double StartingTime = 0;
-		double ArrivedTime = 0;
+		bool bArrived = false;
 		bool bTravel = false;
 		bool bDispatched = false;
 		bool bHeldSample = false;
@@ -50,11 +54,12 @@ namespace ExtendedInventoryTest
 				|| Loading->HasLoadingScreenHolds() || Loading->IsLoadingScreenVisible() || Loading->GetActiveLoadingTransition().TransitionId) return false;
 			bTravel = bTravelToHarbor;
 			bDispatched = bHeldSample = bNamed = bTimedOut = bObserved = false;
-			ArrivedTime = 0;
-			StartingTime = FPlatformTime::Seconds();
+			bArrived = false;
 			Hold = Loading->RequestLoadingScreenHold(TEXT("InventorySync"));
-			Id = Loading->GetActiveLoadingTransition().TransitionId;
-			if (Hold <= 0 || Id <= 0 || !Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible()) return false;
+			const FEFLoadingTransition Started = Loading->GetActiveLoadingTransition();
+			Id = Started.TransitionId;
+			StartingTime = Started.ReadinessStartedAtSeconds;
+			if (Hold <= 0 || Id <= 0 || StartingTime <= 0 || !Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible()) return false;
 			Prefix = FString::Printf(TEXT("I%d_A%d_T%lld_"), Instance, Context.Attempt, Id);
 			Emit(TEXT("InventorySyncStart"));
 			if (bCheckMenu)
@@ -77,17 +82,20 @@ namespace ExtendedInventoryTest
 				return false;
 			}
 			const double Now = FPlatformTime::Seconds();
+			// Post-load listeners can be separated by several frames of synchronous work.
+			// Check the Framework deadline against its own clock, not our listener's callback time.
+			const double Start = Info.ReadinessStartedAtSeconds;
+			const bool bMeasuring = Start > 0 && (!bTravel || (bDispatched && bArrived && Start > StartingTime));
 			if (Info.Phase == EEFLoadingPhase::Finished)
 			{
-				const double Start = bTravel ? ArrivedTime : StartingTime;
-				bNamed = Info.Blockers.ContainsByPredicate([](const FString& Name) { return Name.Contains(TEXT("InventorySync")); });
+				bNamed = Info.Blockers.Contains(FString::Printf(TEXT("hold %d 'InventorySync'"), Hold));
 				bTimedOut = Info.Result.IsTimedOut();
 				bObserved = true;
 				if (bTimedOut) Emit(TEXT("FrameworkTimeout"));
 				Emit(TEXT("InventorySyncEnd"));
 				Emit(bTravel ? TEXT("HarborScreenHidden") : TEXT("InventoryScreenHidden"));
 				const double Elapsed = Info.FinishedAtSeconds - Start;
-				Ack(Start > 0 && bHeldSample && Elapsed >= 0.999 && Elapsed < 2.0);
+				Ack(bMeasuring && bHeldSample && Elapsed >= 1.0 && Elapsed < 2.0);
 				return false;
 			}
 			if (bTravel && !bDispatched && Now - StartingTime >= 0.4)
@@ -96,8 +104,7 @@ namespace ExtendedInventoryTest
 				Emit(TEXT("HarborTravelStart"));
 				UGameplayStatics::OpenLevel(Loading->GetGameInstance(), Harbor);
 			}
-			const double Start = bTravel ? ArrivedTime : StartingTime;
-			if (Start > 0 && Now - Start < 1.0)
+			if (bMeasuring && Now - Start < 1.0)
 			{
 				if (!Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible())
 				{
@@ -129,7 +136,7 @@ namespace ExtendedInventoryTest
 	};
 
 	/** HarborPackage must point to the project's approved cooked L_Harbor map. */
-	inline bool Install(UGameInstance* Game, FName HarborPackage, int32 Instance, FBookmark Mark = {})
+	inline bool Install(UGameInstance* Game, FName HarborPackage, int32 Instance, FBookmark Mark = {}, FCaptureControl Capture = {})
 	{
 		if (!Game || !Game->GetWorld() || Game->GetWorld()->GetNetMode() != NM_Standalone || Instance < 1
 			|| !HarborPackage.ToString().EndsWith(TEXT("/L_Harbor"))) return false;
@@ -141,22 +148,32 @@ namespace ExtendedInventoryTest
 		Attempt->Screen = Loading;
 		Attempt->Harbor = HarborPackage;
 		Attempt->Mark = MoveTemp(Mark);
+		Attempt->Capture = MoveTemp(Capture);
 		FEDbgTestBindings Bindings;
 		Bindings.Map = TEXT("L_Menu");
 		Bindings.Profile = TEXT("InventoryTemporary");
 		Bindings.ArrivalMaps.Add(TEXT("L_Harbor"));
-		Bindings.Prepare = [Attempt](const FEDbgActionContext&)
+		Bindings.Prepare = [Attempt](const FEDbgActionContext& Context)
 		{
 			const auto* Settings = GetDefault<UEFLoadingScreenSettings>();
 			const auto* Screen = Attempt->Screen.Get();
-			return Screen && !Screen->HasLoadingScreenHolds() && !Screen->IsLoadingScreenVisible()
+			const bool bReady = Screen && !Screen->HasLoadingScreenHolds() && !Screen->IsLoadingScreenVisible()
 				&& Settings->WorldReadinessMaxWaitTime == 1.f && Settings->WorldReadinessPollInterval == .1f
 				&& Settings->HideDelayAfterWorldReady == 0.f;
+			if (!bReady || !Attempt->Capture) return bReady;
+			Attempt->bCapturing = Attempt->Capture(Context, true);
+			return Attempt->bCapturing;
 		};
-		Bindings.Cleanup = [Attempt](const FEDbgActionContext&) { return Attempt->Cleanup(); };
+		Bindings.Cleanup = [Attempt](const FEDbgActionContext& Context)
+		{
+			const bool bCleaned = Attempt->Cleanup();
+			if (!Attempt->bCapturing) return bCleaned;
+			Attempt->bCapturing = false;
+			return Attempt->Capture(Context, false) && bCleaned;
+		};
 		Bindings.OnArrival = [Attempt](UWorld*, const FEDbgActionContext&)
 		{
-			Attempt->ArrivedTime = FPlatformTime::Seconds();
+			Attempt->bArrived = true;
 			Attempt->Emit(TEXT("HarborMapLoaded"));
 		};
 		auto Add = [&](const TCHAR* Name, bool bTravel, bool bMenu)

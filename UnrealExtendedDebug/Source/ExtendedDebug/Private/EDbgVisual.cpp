@@ -16,6 +16,7 @@
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformProperties.h"
 #include "HAL/PlatformTime.h"
+#include "HighResScreenshot.h"
 #include "ImageUtils.h"
 #include "Json/EFJsonTypes.h"
 #include "Misc/FileHelper.h"
@@ -37,14 +38,9 @@ bool FEDbgVisualScenario::IsValid() const
 	return true;
 }
 
-bool FEDbgImageComparison::Compare(const FEDbgVisualScenario& Scenario, TConstArrayView<FColor> Reference,
-	TConstArrayView<FColor> Current, FEDbgImageComparison& Out)
+static TBitArray<> ExcludedPixels(const FEDbgVisualScenario& Scenario)
 {
-	Out = FEDbgImageComparison();
-	if (!Scenario.IsValid() || Reference.Num() != Scenario.Size.X * Scenario.Size.Y || Current.Num() != Reference.Num())
-		return false;
-
-	TBitArray<> Excluded(false, Current.Num());
+	TBitArray<> Excluded(false, Scenario.Size.X * Scenario.Size.Y);
 	for (const FIntRect& Mask : Scenario.Masks)
 	{
 		for (int32 Y = Mask.Min.Y; Y < Mask.Max.Y; ++Y)
@@ -52,6 +48,17 @@ bool FEDbgImageComparison::Compare(const FEDbgVisualScenario& Scenario, TConstAr
 			Excluded.SetRange(Y * Scenario.Size.X + Mask.Min.X, Mask.Width(), true);
 		}
 	}
+	return Excluded;
+}
+
+bool FEDbgImageComparison::Compare(const FEDbgVisualScenario& Scenario, TConstArrayView<FColor> Reference,
+	TConstArrayView<FColor> Current, FEDbgImageComparison& Out)
+{
+	Out = FEDbgImageComparison();
+	if (!Scenario.IsValid() || Reference.Num() != Scenario.Size.X * Scenario.Size.Y || Current.Num() != Reference.Num())
+		return false;
+
+	const TBitArray<> Excluded = ExcludedPixels(Scenario);
 	Out.Difference.SetNumUninitialized(Current.Num());
 	for (int32 Index = 0; Index < Current.Num(); ++Index)
 	{
@@ -77,6 +84,10 @@ bool FEDbgInspect::ConfigureVisual(const FEDbgVisualScenario& Scenario, TArray<F
 {
 	if (bShutdown || bPending || !IsInGameThread() || !UEDbgSettings::Get()->bEnabled || !Scenario.IsValid() || !Check
 		|| (!Approved.IsEmpty() && Approved.Num() != Scenario.Size.X * Scenario.Size.Y)) return false;
+	// Check coverage even when creating the initial baseline. Overlapping masks can hide every pixel.
+	if (!Scenario.Masks.IsEmpty() && ExcludedPixels(Scenario).Find(false) == INDEX_NONE) return false;
+	// Back-buffer alpha can be zero. The RGB comparison and the exported evidence must agree.
+	for (FColor& Pixel : Approved) Pixel.A = 255;
 	Visual = Scenario;
 	Reference = MoveTemp(Approved);
 	Ready = MoveTemp(Check);
@@ -125,6 +136,7 @@ void FEDbgInspect::TickVisual(UEDbgSubsystem* Debug, double Now)
 	if (Owner.Get() != Debug || Debug->IsMenuOpen() || Debug->AreWatchesVisible() || !UEDbgSettings::Get()->bEnabled)
 	{
 		VisualStatus = TEXT("Capture cancelled.");
+		Candidate.Empty();
 		EndCapture();
 		return;
 	}
@@ -152,7 +164,16 @@ void FEDbgInspect::TickVisual(UEDbgSubsystem* Debug, double Now)
 		EndCapture();
 		return;
 	}
-	if (Screenshot.IsValid()) return;
+	if (Screenshot.IsValid())
+	{
+		// Do not leave the global screenshot delegate bound after another capture took the slot.
+		if (!FScreenshotRequest::IsScreenshotRequested() || FScreenshotRequest::GetFilename() != RequestPath)
+		{
+			VisualStatus = TEXT("Screenshot request interrupted.");
+			EndCapture();
+		}
+		return;
+	}
 	auto* Game = Debug->GetGameInstance();
 	auto* Viewport = Game ? Game->GetGameViewportClient() : nullptr;
 	auto Check = Ready;
@@ -185,7 +206,11 @@ void FEDbgInspect::TickVisual(UEDbgSubsystem* Debug, double Now)
 void FEDbgInspect::Captured(int32 Width, int32 Height, const TArray<FColor>& Pixels)
 {
 	if (!bPending || bReceived || FScreenshotRequest::GetFilename() != RequestPath) return;
-	if (Width == Visual.Size.X && Height == Visual.Size.Y && Pixels.Num() == Width * Height) Candidate = Pixels;
+	if (Width == Visual.Size.X && Height == Visual.Size.Y && Pixels.Num() == Width * Height)
+	{
+		Candidate = Pixels;
+		for (FColor& Pixel : Candidate) Pixel.A = 255;
+	}
 	bReceived = true;
 	UGameViewportClient::OnScreenshotCaptured().Remove(Screenshot);
 	Screenshot.Reset();

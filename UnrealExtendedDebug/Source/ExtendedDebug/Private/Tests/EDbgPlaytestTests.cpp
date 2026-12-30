@@ -95,6 +95,10 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 			&& EFJson::ParseObject(Report, Root))) return false;
 		TestEqual(TEXT("The report carries the run id"), Root->GetStringField(TEXT("run_id")), OriginalId);
 		TestEqual(TEXT("Attempt evidence"), Root->GetArrayField(TEXT("attempts")).Num(), 3);
+		const auto& Attempts = Root->GetArrayField(TEXT("attempts"));
+		if (Attempts.Num() != 3) return false;
+		TestEqual(TEXT("Only the affected attempt records its mismatch"), Attempts[1]->AsObject()->GetStringField(TEXT("first_mismatch")), Result.FirstMismatch);
+		TestTrue(TEXT("A subsequent clean attempt has no mismatch"), Attempts[2]->AsObject()->GetStringField(TEXT("first_mismatch")).IsEmpty());
 		TestTrue(TEXT("Complete"), Root->GetBoolField(TEXT("complete")));
 		TestFalse(TEXT("Never overwrite a run"), Session->Start(Draft, 0, Error, OriginalId));
 		TestFalse(TEXT("No path traversal"), Session->Start(Draft, 0, Error, TEXT("../wrong")));
@@ -204,6 +208,41 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 
 	Calls->bClean = true;
 	Plan.Repeats = 1;
+	// Simulate a probe that starts within budget but returns after it expires.
+	const TWeakPtr<FEDbgPlaytest> WeakSession = Session;
+	auto Overrun = Bindings;
+	Overrun.Probes.Add(TEXT("Door.Open"), FEDbgProbe{EEDbgObservationType::Boolean, [WeakSession](int32)
+	{
+		const auto Active = WeakSession.Pin();
+		if (Active && Active->Run) Active->Run->Deadline = FPlatformTime::Seconds() - 1.0;
+		return TOptional<FEDbgValue>(FEDbgValue::Boolean(true));
+	}});
+	if (!Session->Configure(Game.Get(), MoveTemp(Overrun)) || !Start()) return false;
+	Calls->Reply(true);
+	Tick();
+	if (!Done(EEDbgOutcome::Timeout)) return false;
+
+	// Keep a first mismatch for each failed attempt even when the global one already exists.
+	Plan.Repeats = 2;
+	Step.bWait = false;
+	Calls->bObserved = false;
+	if (!Session->Configure(Game.Get(), Bindings) || !Start()) return false;
+	Calls->Reply(true);
+	Tick();
+	Tick();
+	Tick();
+	Calls->Reply(true);
+	Tick();
+	if (!Done(EEDbgOutcome::Mismatch)) return false;
+	FString Report;
+	TSharedPtr<FJsonObject> Root;
+	if (!EDbgRun::Read(EDbgRun::EFile::Result, Session->Result.RunId, Report, Error) || !EFJson::ParseObject(Report, Root)) return false;
+	const auto& Attempts = Root->GetArrayField(TEXT("attempts"));
+	if (!TestEqual(TEXT("Both failed attempts recorded"), Attempts.Num(), 2)) return false;
+	TestTrue(TEXT("Run summary retains the first failure"), Session->Result.FirstMismatch.Contains(TEXT("Attempt 1,")));
+	TestTrue(TEXT("Later failure retains its own evidence"), Attempts[1]->AsObject()->GetStringField(TEXT("first_mismatch")).Contains(TEXT("Attempt 2,")));
+
+	Plan.Repeats = 1;
 	if (!Start()) return false;
 	Session->OnMapLoaded(Game.GetWorld());
 	Tick();
@@ -273,6 +312,28 @@ bool FEDbgRecordingTest::RunTest(const FString& Parameters)
 	Session->Tick(FPlatformTime::Seconds());
 	Session->Cancel();
 	TestTrue(TEXT("Cancellation releases controls"), Received->Last().Phase == Release);
+
+	const FString Duplicate = TEXT("Clip_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	const FString InvalidClip = TEXT("{\"version\":7,\"version\":1,\"map\":\"L_DepotTest\",\"profile\":\"DepotTemporary\",")
+		TEXT("\"mapping\":\"Controls_v1\",\"player\":0,\"events\":[[0,\"Interact\",0,1]]}");
+	if (!EDbgRun::Publish(EDbgRun::EFile::Recording, Duplicate, InvalidClip, Error)) return false;
+	Outputs.Clips.Add(Duplicate);
+	TestFalse(TEXT("Repeated recording keys cannot override a schema version"), Session->LoadRecording(Duplicate, Error));
+	TestEqual(TEXT("Bad recording preserves the active clip"), Session->GetRecording().Num(), 2);
+
+	const TWeakPtr<FEDbgPlaytest> WeakSession = Session;
+	Bindings.Inputs.Add(TEXT("Interact"), [Received, WeakSession](const FEDbgInputSample& Sample)
+	{
+		Received->Add(Sample);
+		if (const auto Active = WeakSession.Pin()) Active->TestFocus = false;
+	});
+	if (!Session->Configure(Game.Get(), Bindings) || !Session->LoadRecording(Id, Error)) return false;
+	Received->Reset();
+	Session->Samples[1] = Session->Samples[0];
+	if (!Session->Replay(0)) return false;
+	Session->Tick(FPlatformTime::Seconds());
+	TestTrue(TEXT("A callback losing focus stops same-frame playback and releases the first press"),
+		!Session->IsReplaying() && Received->Num() == 2 && Received->Last().Phase == Release);
 	Bindings.MappingId = TEXT("Controls_v2");
 	if (!Session->Configure(Game.Get(), MoveTemp(Bindings))) return false;
 	TestFalse(TEXT("Mapping revision must match"), Session->LoadRecording(Id, Error));

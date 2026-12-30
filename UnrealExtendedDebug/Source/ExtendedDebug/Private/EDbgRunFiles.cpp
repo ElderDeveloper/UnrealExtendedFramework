@@ -62,7 +62,7 @@ namespace EDbgRun
 		}
 		TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Source, FILEREAD_Silent));
 		if (!Reader || Reader->TotalSize() < 1 || Reader->TotalSize() > MaxBytes(File)
-			|| !FFileHelper::LoadFileToString(Json, *Reader) || Reader->IsError())
+			|| !FFileHelper::LoadFileToString(Json, *Reader, FFileHelper::EHashOptions::None) || Reader->IsError())
 		{
 			Error = TEXT("Missing, unreadable or oversized JSON document.");
 			return false;
@@ -118,6 +118,7 @@ namespace EDbgRun
 		TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
 		Object->SetNumberField(TEXT("attempt"), Number);
 		Object->SetStringField(TEXT("outcome"), OutcomeName(Attempt.Outcome));
+		Object->SetStringField(TEXT("first_mismatch"), Attempt.FirstMismatch);
 		Object->SetBoolField(TEXT("cleaned"), Attempt.bCleaned);
 		TArray<TSharedPtr<FJsonValue>> Blocks;
 		for (const FEDbgBlockResult& Block : Attempt.Blocks)

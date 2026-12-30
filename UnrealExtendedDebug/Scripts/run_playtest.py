@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -32,11 +33,19 @@ def unique_keys(pairs):
     return result
 
 
+def json_number(token):
+    # UE stores JSON numbers as doubles and can emit whole numbers as 1.0.
+    value = float(token)
+    require(math.isfinite(value), "Nonfinite JSON number")
+    return int(value) if value.is_integer() else value
+
+
 def read_json(path, limit):
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     require(0 < len(data) <= limit, "Empty or oversized JSON document")
-    value = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+    value = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_keys,
+                       parse_float=json_number, parse_constant=json_number)
     require(isinstance(value, dict), "Expected a JSON object")
     return value
 
@@ -49,52 +58,93 @@ def equivalent(left, right):
     if isinstance(left, list):
         return (isinstance(right, list) and len(left) == len(right)
                 and all(equivalent(a, b) for a, b in zip(left, right)))
-    return isinstance(left, bool) == isinstance(right, bool) and left == right
+    return type(left) is type(right) and left == right
 
 
 def verify(report, plan, run_id, exit_code, door_fault=False):
-    require(report.get("schema") == 1 and report.get("complete") is True
-            and report.get("run_id") == run_id, "Incomplete or stale result")
+    require(type(report.get("schema")) is int and report["schema"] == 1
+            and report.get("complete") is True and report.get("run_id") == run_id, "Incomplete or stale result")
     require(equivalent(report.get("scenario"), plan), "Wrong scenario in result")
+    require(all(isinstance(report.get(k), str) and report[k].strip() for k in ("platform", "build", "engine")),
+            "Missing build conditions")
     outcome = report.get("outcome")
-    if not door_fault and outcome in ("mismatch", "rejected", "timeout"):
-        require(exit_code == 1, "Game exit code disagrees with failure")
-        return 1
+    require(outcome in ("passed", "mismatch", "rejected", "timeout")
+            and exit_code == int(outcome != "passed"), "Unexpected execution or process outcome")
+    require(type(report.get("player")) is int and report["player"] == 0
+            and type(report.get("seed")) is int and -(2**31) <= report["seed"] < 2**31
+            and equivalent(report["seed"], plan.get("seed", report["seed"])), "Wrong run conditions")
     if door_fault:
         require(plan["id"] == "DepotDoor" and plan["repeats"] == 3 and len(plan["steps"]) == 2
                 and equivalent(plan["steps"][1]["expect"], {"KeyCount": 0, "Door.Open": True}),
                 "Unexpected fault injection plan")
-    expected_outcome = "mismatch" if door_fault else "passed"
-    require(outcome == expected_outcome and exit_code == int(door_fault), "Unexpected execution or process outcome")
-    attempts = report.get("attempts")
-    require(isinstance(attempts, list) and len(attempts) == plan["repeats"] and attempts,
-            "Missing attempts")
-    mismatch = "Attempt 2, block 2, Door.Open expected true, observed false" if door_fault else ""
-    require(report.get("first_mismatch") == mismatch and report.get("player") == 0
-            and isinstance(report.get("seed"), int) and not isinstance(report["seed"], bool)
-            and report["seed"] == plan.get("seed", report["seed"]), "Wrong run conditions")
+        require(report.get("first_mismatch") == "Attempt 2, block 2, Door.Open expected true, observed false",
+                "Missing injected door failure")
+    if outcome == "passed":
+        require(report.get("first_mismatch") == "", "Successful run reported a mismatch")
+
     timeline = report.get("timeline")
-    require(isinstance(timeline, list) and timeline and timeline[-1].get("event") == "finish"
-            and timeline[-1].get("field") == expected_outcome, "Missing terminal event")
+    dropped = report.get("dropped_events")
+    require(type(dropped) is int and dropped >= 0 and isinstance(timeline, list) and 0 < len(timeline) <= 2048
+            and (not dropped or len(timeline) == 2048), "Missing or truncated timeline")
+    for sequence, event in enumerate(timeline, dropped + 1):
+        require(isinstance(event, dict) and type(event.get("sequence")) is int and event["sequence"] == sequence,
+                "Out-of-order timeline")
+    require((dropped or timeline[0].get("event") == "start" and timeline[0].get("field") == plan["id"])
+            and timeline[-1].get("event") == "finish" and timeline[-1].get("field") == outcome,
+            "Missing start or terminal event")
+
+    attempts = report.get("attempts")
+    require(isinstance(attempts, list) and len(attempts) == plan["repeats"] and attempts, "Missing attempts")
+    first_failure = None
     for index, attempt in enumerate(attempts, 1):
-        faulty_attempt = door_fault and index == 2
-        require(attempt.get("attempt") == index and attempt.get("cleaned") is True
-                and attempt.get("outcome") == ("mismatch" if faulty_attempt else "passed"), "Attempt failed or did not clean up")
+        status = attempt.get("outcome")
+        require(type(attempt.get("attempt")) is int and attempt["attempt"] == index and attempt.get("cleaned") is True
+                and status in ("passed", "mismatch", "rejected", "timeout"), "Invalid or unclean attempt")
+        if status != "passed" and first_failure is None:
+            first_failure = status
+        if door_fault:
+            require(status == ("mismatch" if index == 2 else "passed"), "Wrong faulted attempt")
         steps = attempt.get("steps")
-        require(isinstance(steps, list) and len(steps) == len(plan["steps"]) and steps,
+        # Failed attempts stop immediately after the first failing block.
+        require(isinstance(steps, list) and 0 < len(steps) <= len(plan["steps"])
+                and (status != "passed" and not door_fault or len(steps) == len(plan["steps"])),
                 "Missing scenario steps")
         for number, (step, expected) in enumerate(zip(steps, plan["steps"]), 1):
-            faulty_step = faulty_attempt and number == 2
-            require(step.get("step") == number and step.get("outcome") == ("mismatch" if faulty_step else "passed"),
-                    "Failed or skipped block")
+            step_outcome = status if number == len(steps) else "passed"
+            require(type(step.get("step")) is int and step["step"] == number
+                    and step.get("outcome") == step_outcome, "Unexpected or skipped block")
             checks = step.get("checks")
-            require(isinstance(checks, dict) and checks.keys() == expected["expect"].keys()
-                    and checks, "Missing checks")
+            require(isinstance(checks, dict) and checks.keys() == expected["expect"].keys() and checks,
+                    "Missing checks")
+            different = False
             for key, value in expected["expect"].items():
-                observed = False if faulty_step and key == "Door.Open" else value
-                require(equivalent(checks[key].get("expected"), value)
-                        and equivalent(checks[key].get("observed"), observed), "Observation mismatch")
-    return int(door_fault)
+                check = checks[key]
+                require(isinstance(check, dict) and "observed" in check and equivalent(check.get("expected"), value),
+                        "Missing or changed expectation")
+                actual = check["observed"]
+                require(actual is None or type(actual) is type(value), "Unexpected observation type")
+                different |= not equivalent(actual, value)
+                if door_fault or step_outcome == "passed":
+                    injected = door_fault and index == 2 and number == 2 and key == "Door.Open"
+                    require(equivalent(actual, False if injected else value), "Observation mismatch")
+            if step_outcome == "mismatch":
+                require(different and report.get("first_mismatch"), "Failure lacks a mismatched observation")
+    require((first_failure or "passed") == outcome, "Run outcome disagrees with attempts")
+    return exit_code
+
+
+def verify_capture(saved, run_id, scenario):
+    # Check only the invocation's directory. Never follow an arbitrary metadata path to a trace.
+    folder = saved / "PerfSentinel" / run_id
+    metadata = list(folder.glob("*/*.metadata.json"))
+    require(len(metadata) == 1, "Missing or ambiguous PerfSentinel capture")
+    data = read_json(metadata[0], 4 * 1024 * 1024)
+    trace = metadata[0].with_name(metadata[0].name[:-len(".metadata.json")] + ".utrace")
+    require(data.get("run_id") == run_id and data.get("scenario") == scenario
+            and data.get("process_role") == "standalone" and data.get("session_id")
+            and data.get("duration_seconds", 0) > 0 and trace.is_file() and trace.stat().st_size > 0
+            and Path(data.get("trace_file", "")).resolve() == trace.resolve(), "Incomplete or unrelated trace")
+    print("PerfSentinel", metadata[0], flush=True)
 
 
 def launch(args):
@@ -106,13 +156,17 @@ def launch(args):
         require(args.scenario in ("InventorySameMap", "InventoryMenu", "InventoryHarbor") and args.map == "L_Menu",
                 "Unexpected inventory map or scenario")
     require(not args.inject_door_fault or args.depot_example, "Fault injection requires the demo")
+    require(not args.capture or args.inventory_example, "Capture requires the PlanTrial inventory example")
     if args.depot_example or args.inventory_example:
+        fixture = Path(__file__).resolve().parents[1] / "Tests" / "Fixtures" / scenario.name
         if not scenario.exists():
-            fixture = Path(__file__).resolve().parents[1] / "Tests" / "Fixtures" / scenario.name
             scenario.parent.mkdir(parents=True, exist_ok=True)
             with scenario.open("xb") as stream:
                 stream.write(fixture.read_bytes())
     plan = read_json(scenario, 16384)
+    if args.depot_example or args.inventory_example:
+        require(equivalent(plan, read_json(fixture, 16384)),
+                "Saved scenario differs from the selected example. Use a fresh Saved directory or a custom scenario.")
     require(plan["id"] == args.scenario and plan["map"] == args.map, "Wrong test map or scenario")
     # The runtime omits optional defaults when serializing the validated plan.
     for step in plan["steps"]:
@@ -133,6 +187,9 @@ def launch(args):
         command.append("-EDbgDepotExample")
     if args.inventory_example:
         command.append("-PlanInventory")
+    if args.capture:
+        require(not (root.parent / "PerfSentinel" / run_id).exists(), "Trace folder already exists")
+        command.extend(["-PlanInventoryCapture", "-PerfSentinelRunId=" + run_id, "-PerfSentinelRole=standalone"])
     if args.inject_door_fault:
         command.append("-EDbgDoorFault")
     print("Starting", run_id, flush=True)
@@ -140,6 +197,8 @@ def launch(args):
     report_path = folder / "result.json"
     report = read_json(report_path, 4 * 1024 * 1024)
     status = verify(report, plan, run_id, result.returncode, args.inject_door_fault)
+    if args.capture:
+        verify_capture(root.parent, run_id, args.scenario)
     print(report_path, report["outcome"])
     return status
 
@@ -155,6 +214,7 @@ def main(argv=None):
     example = parser.add_mutually_exclusive_group()
     example.add_argument("--depot-example", action="store_true")
     example.add_argument("--inventory-example", action="store_true", help="Enable the PlanTrial inventory adapter")
+    parser.add_argument("--capture", action="store_true", help="Require a matching PerfSentinel trace for PlanTrial inventory")
     parser.add_argument("--inject-door-fault", action="store_true")
     args = parser.parse_args(argv)
     if args.timeout <= 0:

@@ -61,7 +61,7 @@ void FEDbgInspect::ClearActor()
 bool FEDbgInspect::AddSaveSample(const FEDbgSaveSummary& Snapshot)
 {
 	if (bShutdown || !IsInGameThread() || !UEDbgSettings::Get()->bEnabled || Snapshot.SchemaVersion < 0
-		|| Snapshot.Sequence < 0 || !EDbgScenario::IsIdentifier(Snapshot.Map)) return false;
+		|| Snapshot.FileFormat < INDEX_NONE || Snapshot.Sequence < 0 || !EDbgScenario::IsIdentifier(Snapshot.Map)) return false;
 	if (Saves.Num() == 2) Saves.RemoveAt(0);
 	Saves.Add(Snapshot);
 	return true;
@@ -70,7 +70,7 @@ bool FEDbgInspect::AddSaveSample(const FEDbgSaveSummary& Snapshot)
 bool FEDbgInspect::ObserveRequest(const FGuid& OccurrenceId, EEDbgRequestStage Stage, double LocalSeconds)
 {
 	if (bShutdown || !IsInGameThread() || !UEDbgSettings::Get()->bEnabled || !OccurrenceId.IsValid()
-		|| !FMath::IsFinite(LocalSeconds) || LocalSeconds < 0) return false;
+		|| Stage > EEDbgRequestStage::Disconnected || !FMath::IsFinite(LocalSeconds) || LocalSeconds < 0) return false;
 	auto* Row = Requests.FindByPredicate([&](const FRequest& Item) { return Item.Id == OccurrenceId; });
 	if (!Row)
 	{
@@ -81,12 +81,14 @@ bool FEDbgInspect::ObserveRequest(const FGuid& OccurrenceId, EEDbgRequestStage S
 	switch (Stage)
 	{
 	case EEDbgRequestStage::Sent:
-		if (Row->Sent.IsSet() || (Row->Applied.IsSet() && LocalSeconds > Row->Applied.GetValue())) return false;
+		if (Row->Sent.IsSet() || (Row->Applied.IsSet() && LocalSeconds > Row->Applied.GetValue())
+			|| (Row->Disconnected.IsSet() && LocalSeconds > Row->Disconnected.GetValue())) return false;
 		Row->Sent = LocalSeconds;
 		return true;
 	case EEDbgRequestStage::Accepted:
 	case EEDbgRequestStage::Rejected:
-		if (Row->Decision.IsSet() || (Stage == EEDbgRequestStage::Rejected && Row->Applied.IsSet())) return false;
+		if (Row->Decision.IsSet() || (Stage == EEDbgRequestStage::Rejected
+			&& (Row->Applied.IsSet() || Row->Disconnected.IsSet()))) return false;
 		Row->Decision = LocalSeconds;
 		Row->bRejected = Stage == EEDbgRequestStage::Rejected;
 		return true;
@@ -95,7 +97,8 @@ bool FEDbgInspect::ObserveRequest(const FGuid& OccurrenceId, EEDbgRequestStage S
 		Row->Applied = LocalSeconds;
 		return true;
 	case EEDbgRequestStage::Disconnected:
-		if (Row->Disconnected.IsSet() || Row->Applied.IsSet() || Row->bRejected) return false;
+		if (Row->Disconnected.IsSet() || Row->Applied.IsSet() || Row->bRejected
+			|| (Row->Sent.IsSet() && LocalSeconds < Row->Sent.GetValue())) return false;
 		Row->Disconnected = LocalSeconds;
 		return true;
 	default: return false;
@@ -106,7 +109,7 @@ void FEDbgInspect::Tick(UEDbgSubsystem* Debug, double Now)
 {
 	if (bShutdown || !Debug) return;
 	if (bPending) TickVisual(Debug, Now);
-	if (Fields.IsEmpty() || Now < NextSample || !Actor.IsValid()) return;
+	if (Fields.IsEmpty() || Now < NextSample || !Actor.IsValid() || !UEDbgSettings::Get()->bEnabled) return;
 	NextSample = Now + 0.2;
 	if (Actor->GetWorld() != Debug->GetWorld())
 	{
@@ -146,12 +149,17 @@ FString FEDbgInspect::Describe() const
 	Text += TEXT("\nSAVE CHECKPOINTS   •   metadata only\n");
 	for (const auto& Row : Saves)
 	{
-		Text += FString::Printf(TEXT("Schema %d   |   %s   |   sequence %lld\n"), Row.SchemaVersion, *Row.Map, Row.Sequence);
+		const FString Format = Row.FileFormat == INDEX_NONE ? FString(TEXT("unknown")) : FString::FromInt(Row.FileFormat);
+		Text += FString::Printf(TEXT("Schema %d   |   format %s   |   %s   |   sequence %lld\n"),
+			Row.SchemaVersion, *Format, *Row.Map, Row.Sequence);
 	}
 	if (Saves.Num() == 2)
 	{
-		Text += FString::Printf(TEXT("Schema %s   |   map %s   |   sequence change %lld\n"),
+		const TCHAR* FormatChange = Saves[0].FileFormat == INDEX_NONE || Saves[1].FileFormat == INDEX_NONE
+			? TEXT("unknown") : (Saves[0].FileFormat == Saves[1].FileFormat ? TEXT("unchanged") : TEXT("changed"));
+		Text += FString::Printf(TEXT("Schema %s   |   format %s   |   map %s   |   sequence change %lld\n"),
 			Saves[0].SchemaVersion == Saves[1].SchemaVersion ? TEXT("unchanged") : TEXT("changed"),
+			FormatChange,
 			Saves[0].Map == Saves[1].Map ? TEXT("unchanged") : TEXT("changed"), Saves[1].Sequence - Saves[0].Sequence);
 	}
 	else Text += TEXT("Waiting for two project samples.\n");

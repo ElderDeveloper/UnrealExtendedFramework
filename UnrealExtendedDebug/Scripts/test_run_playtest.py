@@ -24,7 +24,9 @@ class PlaytestTests(unittest.TestCase):
         self.report = {
             "schema": 1, "run_id": "Run_Test", "scenario": copy.deepcopy(self.plan), "complete": True,
             "outcome": "passed", "player": 0, "seed": 42, "first_mismatch": "",
-            "timeline": [{"event": "finish", "field": "passed"}],
+            "platform": "Linux", "build": "Development", "engine": "5.6", "dropped_events": 0,
+            "timeline": [{"event": "start", "field": "DepotDoor", "sequence": 1},
+                         {"event": "finish", "field": "passed", "sequence": 2}],
             "attempts": [{"attempt": n, "outcome": "passed", "cleaned": True, "steps": copy.deepcopy(blocks)}
                          for n in range(1, 4)],
         }
@@ -33,7 +35,13 @@ class PlaytestTests(unittest.TestCase):
         self.assertEqual(cli.verify(self.report, self.plan, "Run_Test", 0), 0)
 
     def test_non_passing_process(self):
-        self.report["outcome"] = "mismatch"
+        self.report["outcome"] = self.report["timeline"][-1]["field"] = "mismatch"
+        with self.assertRaises(cli.InvalidReport):
+            cli.verify(self.report, self.plan, "Run_Test", 1)
+        self.report["first_mismatch"] = "Door.Open did not match"
+        attempt = self.report["attempts"][1]
+        attempt["outcome"] = attempt["steps"][1]["outcome"] = "mismatch"
+        attempt["steps"][1]["checks"]["Door.Open"]["observed"] = False
         self.assertEqual(cli.verify(self.report, self.plan, "Run_Test", 1), 1)
         for outcome in ("cancelled", "cleanup_error", "setup_error", "passed"):
             self.report["outcome"] = outcome
@@ -45,6 +53,12 @@ class PlaytestTests(unittest.TestCase):
             lambda r: r.update(run_id="Run_Old"),
             lambda r: r.update(complete=False),
             lambda r: r.update(seed=123),
+            lambda r: r.update(schema=True),
+            lambda r: r.update(player=False),
+            lambda r: r.update(platform=""),
+            lambda r: r["attempts"][0].update(attempt=True),
+            lambda r: r["timeline"][-1].update(sequence=3),
+            lambda r: r.update(dropped_events=1),
             lambda r: r["timeline"].clear(),
             lambda r: r["attempts"].pop(),
             lambda r: r["attempts"][1].update(cleaned=False),
@@ -72,6 +86,38 @@ class PlaytestTests(unittest.TestCase):
         with self.assertRaises(cli.InvalidReport):
             cli.verify(self.report, self.plan, "Run_Test", 1, True)
 
+    def test_refuse_modified_example_without_overwriting_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            saved = Path(folder) / "ExtendedDebug/Scenarios/DepotDoor.json"
+            saved.parent.mkdir(parents=True)
+            altered = json.dumps(self.plan | {"repeats": 1})
+            saved.write_text(altered)
+            with patch.object(cli.subprocess, "run") as process:
+                self.assertEqual(cli.main(["--executable", sys.executable, "--saved", folder,
+                                          "--scenario", "DepotDoor", "--map", "L_DepotTest", "--depot-example"]), 2)
+                process.assert_not_called()
+            self.assertEqual(saved.read_text(), altered)
+
+    def test_trace_must_match_run_and_scenario(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            capture = base / "PerfSentinel/Run_Test/Trial_001"
+            capture.mkdir(parents=True)
+            metadata = capture / "Trial_001.metadata.json"
+            trace = capture / "Trial_001.utrace"
+            record = {"scenario": "InventoryMenu", "run_id": "Run_Test", "session_id": "123",
+                      "process_role": "standalone", "trace_file": str(trace), "duration_seconds": 1.1}
+            metadata.write_text(json.dumps(record))
+            with self.assertRaises(cli.InvalidReport):
+                cli.verify_capture(base, "Run_Test", "InventoryMenu")
+            trace.write_bytes(b"fake")
+            cli.verify_capture(base, "Run_Test", "InventoryMenu")
+            for change in ({"scenario": "InventoryHarbor"}, {"run_id": "Old"}, {"trace_file": str(metadata)},
+                           {"duration_seconds": 0}, {"process_role": "server"}):
+                metadata.write_text(json.dumps(record | change))
+                with self.assertRaises(cli.InvalidReport):
+                    cli.verify_capture(base, "Run_Test", "InventoryMenu")
+
     def test_inventory_examples(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / "PlanTrial.uproject"
@@ -79,6 +125,8 @@ class PlaytestTests(unittest.TestCase):
             for name in ("InventorySameMap", "InventoryMenu", "InventoryHarbor"):
                 args = ["--executable", sys.executable, "--saved", folder, "--scenario", name,
                         "--map", "L_Menu", "--inventory-example", "--editor-project", str(project)]
+                if name == "InventoryHarbor":
+                    args.append("--capture")
 
                 def success(command, timeout, check):
                     self.assertEqual(command[1:4], [str(project.resolve()), "L_Menu", "-game"])
@@ -86,6 +134,20 @@ class PlaytestTests(unittest.TestCase):
                     self.assertNotIn("-EDbgDepotExample", command)
                     run_id = next(arg.split("=")[1] for arg in command if arg.startswith("-EDbgRunId="))
                     root = Path(folder) / "ExtendedDebug"
+                    if name == "InventoryHarbor":
+                        self.assertIn("-PlanInventoryCapture", command)
+                        self.assertIn("-PerfSentinelRunId=" + run_id, command)
+                        self.assertIn("-PerfSentinelRole=standalone", command)
+                        capture = root.parent / "PerfSentinel" / run_id / "Trial_001"
+                        capture.mkdir(parents=True)
+                        trace = capture / "Trial_001.utrace"
+                        trace.write_bytes(b"example")
+                        (capture / "Trial_001.metadata.json").write_text(json.dumps({
+                            "scenario": name, "run_id": run_id, "session_id": "123", "process_role": "standalone",
+                            "trace_file": str(trace), "duration_seconds": 1.5
+                        }))
+                    else:
+                        self.assertNotIn("-PlanInventoryCapture", command)
                     plan = cli.read_json(root / "Scenarios" / (name + ".json"), 16384)
                     self.assertEqual(plan["steps"][0].get("arrival_map"), "L_Harbor" if name == "InventoryHarbor" else None)
                     self.assertEqual(plan["repeats"], 1)
@@ -93,6 +155,7 @@ class PlaytestTests(unittest.TestCase):
                     report = self.report | {"run_id": run_id, "scenario": plan, "attempts": [{
                         "attempt": 1, "outcome": "passed", "cleaned": True,
                         "steps": [{"step": 1, "outcome": "passed", "checks": checks}]}]}
+                    report["timeline"][0]["field"] = name
                     out = root / "Runs" / run_id
                     out.mkdir(parents=True)
                     (out / "result.json").write_text(json.dumps(report), encoding="utf-8")

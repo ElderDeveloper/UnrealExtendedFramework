@@ -9,6 +9,7 @@
 #include "EDbgSubsystem.h"
 #include "ExtendedDebugModule.h"
 #include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
@@ -107,8 +108,26 @@ bool FEDbgPlaytest::IsConfigured() const
 bool FEDbgPlaytest::ValidPlayer(int32 Player) const
 {
 	const UGameInstance* GI = Debug.IsValid() ? Debug->GetGameInstance() : nullptr;
-	return GI && Player >= 0 && (GI->GetLocalPlayers().IsValidIndex(Player)
+	return GI && Player >= 0 && (IsValid(LocalPlayerAt(Player))
 		|| (GI->GetLocalPlayers().IsEmpty() && Player == 0));
+}
+
+ULocalPlayer* FEDbgPlaytest::LocalPlayerAt(int32 Index) const
+{
+	const UGameInstance* GI = Debug.IsValid() ? Debug->GetGameInstance() : nullptr;
+	if (!GI || !GI->GetLocalPlayers().IsValidIndex(Index)) return nullptr;
+	return GI->GetLocalPlayers()[Index];
+}
+
+bool FEDbgPlaytest::SamePlayer(int32 Index) const
+{
+	return ValidPlayer(Index) && !ActivePlayer.IsStale() && ActivePlayer.Get() == LocalPlayerAt(Index);
+}
+
+bool FEDbgPlaytest::RunContextValid() const
+{
+	return IsConfigured() && SamePlayer(Run->Context.Player) && !Run->bUnexpectedMap
+		&& Run->World.IsValid() && Run->World.Get() == Debug->GetGameInstance()->GetWorld();
 }
 
 FString FEDbgPlaytest::CurrentMap() const
@@ -174,6 +193,7 @@ bool FEDbgPlaytest::Start(const FEDbgScenario& Draft, int32 Player, FString& Err
 	Next->Start = FPlatformTime::Seconds();
 	Next->Context.RunId = Id;
 	Next->Context.Player = Player;
+	ActivePlayer = LocalPlayerAt(Player);
 	Next->Context.Seed = Draft.Seed.IsSet() ? Draft.Seed.GetValue() : int32(FGuid::NewGuid().A & 0x7fffffff);
 	Next->Events.Reserve(FEDbgRun::Capacity);
 	Result = FEDbgRunResult();
@@ -182,8 +202,13 @@ bool FEDbgPlaytest::Start(const FEDbgScenario& Draft, int32 Player, FString& Err
 	Run = Next;
 	TravelHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddSP(AsShared(), &FEDbgPlaytest::OnMapLoaded);
 	Debug->CloseMenu();
-	Debug->SelectLocalPlayer(Player);
 	Event(TEXT("start"), Next->Plan.Id);
+	if (bShutdown || Run->bCancel)
+	{
+		Finish(EEDbgOutcome::Cancelled);
+		return false;
+	}
+	Debug->SelectLocalPlayer(Player);
 	return true;
 }
 
@@ -206,7 +231,7 @@ void FEDbgPlaytest::CheckCommandLine()
 
 void FEDbgPlaytest::Tick(double Now)
 {
-	if (bAdvancing || bShutdown) return;
+	if (bAdvancing || bDelivering || bShutdown) return;
 	if (!bCommandLineChecked && IsConfigured() && (GIsEditor || CurrentMap().Equals(Policy.Map, ESearchCase::CaseSensitive))) CheckCommandLine();
 	if (bRecording || bReplay) TickInput(Now, HasInputFocus());
 	if (!Run) return;
@@ -222,8 +247,7 @@ void FEDbgPlaytest::Advance(double Now)
 		FinishAttempt(EEDbgOutcome::Cancelled);
 		return;
 	}
-	if (!IsConfigured() || !ValidPlayer(Run->Context.Player) || Run->bUnexpectedMap || !Run->World.IsValid()
-		|| Run->World.Get() != Debug->GetGameInstance()->GetWorld())
+	if (!RunContextValid())
 	{
 		FinishAttempt(EEDbgOutcome::SetupError);
 		return;
@@ -246,7 +270,7 @@ void FEDbgPlaytest::Advance(double Now)
 	if (Run->Ticket == 0)
 	{
 		BeginStep();
-		if (Run->bCancel || !IsConfigured() || Run->bUnexpectedMap) return;
+		if (Run->bCancel || !RunContextValid()) return;
 		Now = FPlatformTime::Seconds();
 	}
 	if (Now >= Run->Deadline)
@@ -266,9 +290,21 @@ void FEDbgPlaytest::Advance(double Now)
 	bool bMatches = true;
 	for (FEDbgCheck& Check : Block.Checks)
 	{
-		if (!IsConfigured() || Run->bCancel || Run->bUnexpectedMap) return;
+		if (Run->bCancel || !RunContextValid()) return;
 		const FEDbgProbe& Probe = Bindings.Probes.FindChecked(Check.Id);
 		const TOptional<FEDbgValue> Actual = Probe.Read(Run->Context.Player);
+		// A project probe can pump a frame, travel, or consume the remaining block budget.
+		if (Run->bCancel) return;
+		if (!RunContextValid())
+		{
+			FinishStep(EEDbgOutcome::SetupError);
+			return;
+		}
+		if (FPlatformTime::Seconds() >= Run->Deadline)
+		{
+			FinishStep(EEDbgOutcome::Timeout);
+			return;
+		}
 		if (Actual.IsSet() && (Actual.GetValue().Type != Probe.Type
 			|| (Probe.Type == EEDbgObservationType::Boolean && Actual.GetValue().Number != 0 && Actual.GetValue().Number != 1)))
 		{
@@ -283,9 +319,7 @@ void FEDbgPlaytest::Advance(double Now)
 		Check.Actual = Actual;
 		bMatches &= Actual.IsSet() && Actual.GetValue() == Check.Expected;
 	}
-	if (Run->bCancel) return;
-	if (!IsConfigured() || Run->bUnexpectedMap) FinishStep(EEDbgOutcome::SetupError);
-	else if (bMatches) FinishStep(EEDbgOutcome::Passed);
+	if (bMatches) FinishStep(EEDbgOutcome::Passed);
 	else if (Step.bWait) Run->NextPoll = Now + 0.2;
 	else FinishStep(EEDbgOutcome::Mismatch);
 }
@@ -332,8 +366,9 @@ void FEDbgPlaytest::OnMapLoaded(UWorld* World)
 	}
 	Run->World = World;
 	Run->bArrived = true;
+	if (Run->bCancel || bShutdown || Run->bUnexpectedMap || FPlatformTime::Seconds() >= Run->Deadline) return;
 	Event(TEXT("arrived"), Run->Step().ArrivalMap);
-	if (Bindings.OnArrival && IsConfigured())
+	if (Bindings.OnArrival && IsConfigured() && SamePlayer(Run->Context.Player))
 	{
 		const FEDbgActionContext Snapshot = Run->Context;
 		Bindings.OnArrival(World, Snapshot);
@@ -351,15 +386,16 @@ void FEDbgPlaytest::FinishStep(EEDbgOutcome Outcome)
 	FEDbgBlockResult& Block = Run->Attempts.Last().Blocks.Last();
 	Block.Outcome = Outcome;
 	Event(EDbgRun::OutcomeName(Outcome), Run->Step().Action);
-	if ((Outcome == EEDbgOutcome::Mismatch || (Outcome == EEDbgOutcome::Timeout && Run->NextPoll > 0.0))
-		&& Result.FirstMismatch.IsEmpty())
+	if (Outcome == EEDbgOutcome::Mismatch || (Outcome == EEDbgOutcome::Timeout && Run->NextPoll > 0.0))
 	{
+		FString& Mismatch = Run->Attempts.Last().FirstMismatch;
 		for (const FEDbgCheck& Check : Block.Checks)
 		{
 			if (Check.Actual.IsSet() && Check.Actual.GetValue() == Check.Expected) continue;
-			Result.FirstMismatch = FString::Printf(TEXT("Attempt %d, block %d, %s expected %s, observed %s"),
+			Mismatch = FString::Printf(TEXT("Attempt %d, block %d, %s expected %s, observed %s"),
 				Run->Context.Attempt, Block.Step, *Check.Id, *Check.Expected.ToString(),
 				Check.Actual.IsSet() ? *Check.Actual.GetValue().ToString() : TEXT("unavailable"));
+			if (Result.FirstMismatch.IsEmpty()) Result.FirstMismatch = Mismatch;
 			break;
 		}
 	}
@@ -383,7 +419,7 @@ void FEDbgPlaytest::FinishAttempt(EEDbgOutcome Outcome)
 	Attempt.bCleaned = Bindings.Cleanup(Run->Context);
 	if (!Attempt.bCleaned) Outcome = EEDbgOutcome::CleanupError;
 	else if (Run->bCancel || bShutdown) Outcome = EEDbgOutcome::Cancelled;
-	else if (Run->bUnexpectedMap || !IsConfigured()) Outcome = EEDbgOutcome::SetupError;
+	else if (!RunContextValid()) Outcome = EEDbgOutcome::SetupError;
 	Attempt.Outcome = Outcome;
 	Event(TEXT("cleanup"), EDbgRun::OutcomeName(Outcome));
 	if (Outcome != EEDbgOutcome::Passed)

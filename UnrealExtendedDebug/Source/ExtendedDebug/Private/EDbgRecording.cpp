@@ -8,6 +8,7 @@
 #include "EDbgSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformTime.h"
 #include "Json/EFJsonTypes.h"
@@ -33,6 +34,28 @@ namespace EDbgRecording
 		FString Value;
 		return Object.HasTypedField<EJson::String>(Key) && Object.TryGetStringField(Key, Value)
 			&& Value.Equals(Expected, ESearchCase::CaseSensitive);
+	}
+
+	bool HasRecordingKeys(const FString& Json, const FJsonObject& Root)
+	{
+		// This format is a flat object with only numeric and identifier values in its arrays.
+		// No accepted string can contain a colon. Count the original keys before trusting a
+		// parsed object in which duplicate keys have already been collapsed.
+		int32 Keys = 0;
+		for (const TCHAR Ch : Json)
+		{
+			if (!Ch) return false;
+			if (Ch == TEXT(':')) ++Keys;
+		}
+		if (Keys != 6 || Root.Values.Num() != 6) return false;
+		for (const auto& Pair : Root.Values)
+		{
+			const FString& Key = Pair.Key;
+			if (!Key.Equals(TEXT("version"), ESearchCase::CaseSensitive) && !Key.Equals(TEXT("map"), ESearchCase::CaseSensitive)
+				&& !Key.Equals(TEXT("profile"), ESearchCase::CaseSensitive) && !Key.Equals(TEXT("mapping"), ESearchCase::CaseSensitive)
+				&& !Key.Equals(TEXT("player"), ESearchCase::CaseSensitive) && !Key.Equals(TEXT("events"), ESearchCase::CaseSensitive)) return false;
+		}
+		return true;
 	}
 
 	bool ReadEvent(const TSharedPtr<FJsonValue>& Item, const FEDbgTestBindings& Bindings, FEDbgInputSample& Sample)
@@ -65,6 +88,7 @@ bool FEDbgPlaytest::HasInputFocus() const
 	if (!Client) return false;
 	const TSharedPtr<SViewport> Viewport = Client->GetGameViewportWidget();
 	const int32 User = Debug->GetSlateUserIndex(InputPlayer);
+	if (User == INDEX_NONE && Debug->GetGameInstance()->GetLocalPlayers().Num() > 1) return false;
 	auto& Slate = FSlateApplication::Get();
 	auto Focus = User != INDEX_NONE ? Slate.GetUserFocusedWidget(User) : Slate.GetKeyboardFocusedWidget();
 	for (auto At = Focus; At; At = At->GetParentWidget())
@@ -84,6 +108,7 @@ bool FEDbgPlaytest::BeginRecording(int32 Player)
 	InputStart = FPlatformTime::Seconds();
 	PauseTime = InputStart;
 	InputPlayer = Player;
+	ActivePlayer = LocalPlayerAt(Player);
 	bRecording = true;
 	InputStatus = TEXT("Recording armed. Focus the game viewport.");
 	Debug->CloseMenu();
@@ -98,6 +123,7 @@ bool FEDbgPlaytest::Replay(int32 Player)
 	InputStart = FPlatformTime::Seconds();
 	PauseTime = InputStart;
 	InputPlayer = Player;
+	ActivePlayer = LocalPlayerAt(Player);
 	Playhead = 0;
 	bReplay = true;
 	InputStatus = TEXT("Playback armed. Focus the game viewport.");
@@ -162,6 +188,8 @@ void FEDbgPlaytest::ReleaseHeld()
 	TMap<FString, FEDbgInputSample> Previous = MoveTemp(Held);
 	for (auto& Pair : Previous)
 	{
+		// A replacement local player must never receive its predecessor's releases.
+		if (!SamePlayer(InputPlayer)) break;
 		FEDbgInputSample& Sample = Pair.Value;
 		if (Sample.Phase == EEDbgInputPhase::Pressed) Sample.Phase = EEDbgInputPhase::Released;
 		Sample.Value = 0.f;
@@ -193,7 +221,7 @@ void FEDbgPlaytest::StopInput()
 
 void FEDbgPlaytest::TickInput(double Now, bool bFocused)
 {
-	if (!IsConfigured() || !ValidPlayer(InputPlayer) || !CurrentMap().Equals(Policy.Map, ESearchCase::CaseSensitive))
+	if (!IsConfigured() || !SamePlayer(InputPlayer) || !CurrentMap().Equals(Policy.Map, ESearchCase::CaseSensitive))
 	{
 		StopInput();
 		InputStatus = TEXT("Player, owner or map changed.");
@@ -232,6 +260,15 @@ void FEDbgPlaytest::TickInput(double Now, bool bFocused)
 		const FEDbgInputSample& Sample = Samples[Playhead++];
 		Record(Sample);
 		Deliver(Sample);
+		// A single game input may open a text field, transfer focus, or change worlds.
+		// Remaining events due in this frame must not be delivered to that new target.
+		if (bReplay && (!IsConfigured() || !SamePlayer(InputPlayer) || !HasInputFocus()
+			|| !CurrentMap().Equals(Policy.Map, ESearchCase::CaseSensitive)))
+		{
+			StopInput();
+			InputStatus = TEXT("Playback cancelled after a player, owner, map or focus change.");
+			return;
+		}
 	}
 	if (bReplay && Playhead >= Samples.Num())
 	{
@@ -291,7 +328,7 @@ bool FEDbgPlaytest::LoadRecording(const FString& Id, FString& Error)
 	int32 Version = 0;
 	int32 Player = 0;
 	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-	if (!EFJson::ParseObject(Json, Root) || Root->Values.Num() != 6
+	if (!EFJson::ParseObject(Json, Root) || !EDbgRecording::HasRecordingKeys(Json, *Root)
 		|| !EDbgRecording::Integer(Root->Values.FindRef(TEXT("version")), 1, Version) || Version != 1
 		|| !EDbgRecording::Matches(*Root, TEXT("map"), Policy.Map) || !EDbgRecording::Matches(*Root, TEXT("profile"), Policy.Profile)
 		|| !EDbgRecording::Matches(*Root, TEXT("mapping"), Bindings.MappingId)
