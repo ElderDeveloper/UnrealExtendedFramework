@@ -1,6 +1,6 @@
 # Unreal Extended Save development plan
 
-**Status, 29 December 2026.** Steps 0 and 1 are written and pass their tests against a stand-in for the
+**Status, 30 December 2026.** Steps 0 and 1 are on main and pass their tests against a stand-in for the
 engine. Neither has been built in Unreal yet. [Running the proof](#step-1-the-proof) on the three engines
 comes next: step 2 depends on its answers.
 
@@ -189,7 +189,7 @@ Every step ends with a check in Unreal itself, on 5.6, 5.8 and 5.9. The games ch
 
 | Step | What it adds | Done when |
 |:--|:--|:--|
-| 0. Format number | Goes into the 0.2 branch before the merge | 0.2 builds and passes its tests on all three engines. A file marked as newer is refused and stays untouched |
+| 0. Format number | Part of version 0.2, before the format changes | 0.2 builds and passes its tests on all three engines. A file marked as newer is refused and stays untouched |
 | 1. Proof | No feature, only answers | In the editor and in a packaged game, structs, maps, renamed variables and references come back right, and a save made in an older engine loads in a newer one. Size and save time are measured against text with 500 actors |
 | 2. Shared writer | Marked variables in the new format | Saves from 0.1 and 0.2 load with the same values, also through a migration |
 | 3. Save objects and profile | The `USaveGame` way, complete | One slot holds both kinds, and loading an old slot leaves the profile alone |
@@ -270,7 +270,7 @@ plugin.
 |:--|:--|
 | A profile beside the slots | Yes. Stonehollow, Odysseus and Quarry all keep data that belongs to the player |
 | Structs without marked fields | Saved whole, as today |
-| When to merge the 0.2 branch | Before the new work, with the format number. It already fixes lost and overwritten saves |
+| Where the work goes | Straight to main, step by step |
 | First game to move | Stonehollow. It already uses the plugin |
 | Quarry's photos | Later. They work today and need files of their own |
 | The text experiment and deprecated code | Removed when the plan is done, in step 8 |
