@@ -137,7 +137,7 @@ for the rules.
 | `Settings/EFDeveloperSettings.h` | Base for Project Settings pages; `EFSecret` warnings |
 | `Credentials/EFCredentialStore.h` | Per-user secrets (DPAPI / Keychain) |
 | `Subsystems/EFSubsystems.h` | Subsystem lookup from any world context |
-| `Assets/EFAssetLoading.h` | Preloading soft references; resolving them without hitches |
+| `Assets/EFAssetLoading.h` | Preload soft references, resolve loaded assets and report synchronous fallback. [Asset management proposal (Turkish)](Docs/AssetManagementPlan.md) |
 | `Status/EFServiceStatus.h` | Reporting to the `Extended.Status` console command |
 | `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` | Message bus, Broadcast Message, Listen For Message |
 | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` | Analytics events, consent, `IEFAnalyticsSink` |
