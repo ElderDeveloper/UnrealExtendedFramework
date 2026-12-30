@@ -23,6 +23,7 @@ namespace EFAssetLoadPrivate
 	{
 		TWeakObjectPtr<UObject> Object;
 		TWeakObjectPtr<UWorld> World;
+		TWeakObjectPtr<UGameInstance> Instance;
 		FEFAssetRequestOptions Options;
 		double Started = 0;
 #if !UE_BUILD_SHIPPING
@@ -36,10 +37,15 @@ namespace EFAssetLoadPrivate
 
 		bool CanDeliver() const
 		{
-			if (!Object.IsValid()) return false;
+			UObject* Context = Object.Get();
+			if (!Context || !Instance.IsValid()) return false;
+			auto* Game = EF::GetGameInstance(Context);
+			if (!Game) Game = Context->GetTypedOuter<UGameInstance>();
+			if (Game != Instance.Get()) return false;
 			if (Options.Scope == EEFAssetLoadScope::GameInstance) return true;
-			UWorld* Current = World.Get();
-			return Current && !Current->bIsTearingDown;
+			UWorld* Current = EF::GetWorld(Context);
+			if (!Current) Current = Game->GetWorld();
+			return Current && Current == World.Get() && !Current->bIsTearingDown;
 		}
 	};
 
@@ -224,6 +230,7 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 	Ticket.Id = ++NextId;
 	auto Work = MakeShared<FEFAssetWork>();
 	Work->Owner.Object = Owner;
+	Work->Owner.Instance = Game;
 	Work->Owner.World = World;
 	Work->Owner.Options = Options;
 	Work->Owner.Started = Now();
@@ -422,8 +429,8 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 			Row.Result = FEFResult::InvalidArgument(Source, TEXT("Expected a top-level object or class path."));
 		else
 		{
-			const auto* Hit = Work->Resident.Find(Item.Path);
-			UObject* Object = Hit ? Hit->Get() : Item.Path.ResolveObject();
+			// A resident reference protects against GC, not a rename or replacement.
+			UObject* Object = Item.Path.ResolveObject();
 			const UClass* Expected = Item.ExpectedClass.Get();
 			const UClass* Class = Item.bClassReference ? Cast<UClass>(Object) : nullptr;
 			if (!IsValid(Object))

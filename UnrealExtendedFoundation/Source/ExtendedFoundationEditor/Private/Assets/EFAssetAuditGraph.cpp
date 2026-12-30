@@ -25,7 +25,12 @@ namespace EFAssetAudit
 		}
 		FString& Origin = Roots.FindOrAdd(Package);
 		if (Origin.IsEmpty()) Origin = Source;
-		else if (Origin != Source && Origin.Len() < 512) Origin += TEXT(", ") + Source;
+		else if (Origin != Source && Origin.Len() < 512)
+		{
+			TArray<FString> Labels;
+			Origin.ParseIntoArray(Labels, TEXT(", "), true);
+			if (!Labels.Contains(Source)) Origin += TEXT(", ") + Source;
+		}
 	}
 
 	struct FVisit

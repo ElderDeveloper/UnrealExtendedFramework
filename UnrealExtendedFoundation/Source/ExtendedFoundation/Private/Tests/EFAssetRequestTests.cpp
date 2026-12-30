@@ -119,6 +119,19 @@ bool FEFAssetBatchTest::RunTest(const FString&)
 	F.Tick();
 	TestTrue(TEXT("A subobject is rejected before starting the loader"), Results.Num() == 4 &&
 		Results[3].Result.HasCode(EFResultCodes::InvalidArgument) && F.Starts.IsEmpty());
+
+	// A resident guard keeps the object alive, but its original path may stop resolving before delivery.
+	const auto Original = F.PendingObject();
+	UObject* Resident = NewObject<UObject>(GetTransientPackage(), FName(*Original.Path.GetAssetName()), RF_Transient);
+	const auto Ticket = Loader->RequestAssets(F.Game.Get(), { Original }, {}, Collect);
+	if (!TestTrue(TEXT("Resident hit waits for delivery"), Ticket.IsValid() && Results.Num() == 4 && F.Starts.IsEmpty())) return false;
+	const FString NewName = Original.Path.GetAssetName() + TEXT("_Moved");
+	if (!TestTrue(TEXT("Rename removes the requested path"), Resident->Rename(*NewName, GetTransientPackage(),
+		REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty) && !Original.Path.ResolveObject())) return false;
+	F.Tick();
+	TestTrue(TEXT("A renamed cache hit cannot grant a lease under the old path"), Results.Num() == 5 &&
+		Results[4].RequestId == Ticket && Results[4].Result.HasCode(TEXT("NotFound")) && !Results[4].Lease.IsValid() &&
+		Results[4].Items.Num() == 1 && !Results[4].Items[0].Object.IsValid() && Loader->GetAssetSnapshot().HeldPaths == 0);
 	return true;
 }
 
