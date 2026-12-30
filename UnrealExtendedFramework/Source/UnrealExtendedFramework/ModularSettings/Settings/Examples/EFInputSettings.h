@@ -447,6 +447,7 @@ class UNREALEXTENDEDFRAMEWORK_API UEFControllerCurveSetting : public UEFModularS
 	GENERATED_BODY()
 public:
 	UEFControllerCurveSetting();
+	virtual void OnRegistered() override;
 	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Controls") TObjectPtr<UCurveFloat> CustomCurve;
 };

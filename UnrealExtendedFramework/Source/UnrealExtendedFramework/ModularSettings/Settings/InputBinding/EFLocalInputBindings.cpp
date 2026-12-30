@@ -238,6 +238,7 @@ bool UEFLocalInputBindings::CreateKeyProfile(const FString& ProfileId, const FTe
     if (bWriting || !User || ProfileId.IsEmpty() || IsEditingBindings() || User->GetKeyProfileWithId(ProfileId)) return false;
     TGuardValue<bool> Guard(bWriting, true);
     FPlayerMappableKeyProfileCreationArgs Args;
+    if (const auto* Active = User->GetActiveKeyProfile()) Args.ProfileType = Active->GetClass();
     Args.ProfileStringIdentifier = ProfileId;
     Args.DisplayName = DisplayName;
     Args.UserId = GetLocalPlayer()->GetPlatformUserId();

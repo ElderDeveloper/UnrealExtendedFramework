@@ -5,6 +5,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Curves/CurveFloat.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Systems/Audio/EFAccessibilitySubmix.h"
 #include "Systems/Input/EFInputPreferencesSubsystem.h"
 
 /** Run each real modifier with a deterministic settings snapshot, without requiring a physical device. */
@@ -134,6 +136,63 @@ bool FEFInputModifierTimeTest::RunTest(const FString&)
 	TestTrue(TEXT("Toggle persists once per press"), Active(true, true) && Active(true, true) && Active(false, true));
 	TestTrue(TEXT("Next press turns off"), !Active(true, true) && !Active(false, true));
 	TestTrue(TEXT("Switching to hold drops latch"), Active(true, true) && !Active(false, false) && !Active(false, true));
+	return true;
+}
+
+// Opt-in target budgets. Do not use a wall-clock threshold shared by unrelated development machines.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFControlsPerfTest, "UnrealExtendedFramework.Input.ControlsPerformance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFControlsPerfTest::RunTest(const FString&)
+{
+	auto* DeadZone = NewObject<UEFInputModifierDeadZone>();
+	auto* Curve = NewObject<UEFInputModifierResponseCurve>();
+	auto* Scale = NewObject<UEFInputModifierSensitivity>();
+	Scale->Source = EEFInputSensitivitySource::Controller;
+	FEFInputPreferences P;
+	P.ControllerDeadzone = .1f;
+	P.ControllerCurve = EEFInputResponseCurve::Exponential;
+	P.ControllerExponent = 1.4f;
+	FEFAccessibilityDSP DSP;
+	DSP.Init(48000.f);
+	FEFAccessibilitySubmixSettings Preset;
+	Preset.DynamicRange = TEXT("Night");
+	DSP.SetControls(Preset);
+	float Signal[512], Processed[512];
+	for (int32 I = 0; I < 512; ++I) Signal[I] = FMath::Sin(float(I) * .1f);
+	TArray<double> InputTimes, AudioTimes;
+	double Checksum = 0.;
+	for (int32 Pass = -3; Pass < 31; ++Pass)
+	{
+		const double Begin = FPlatformTime::Seconds();
+		for (int32 I = 0; I < 1024; ++I)
+		{
+			FInputActionValue V(FVector2D(Signal[I % 512], .5));
+			V = FEFInputModifierTestAccess::Apply(DeadZone, P, V);
+			V = FEFInputModifierTestAccess::Apply(Curve, P, V);
+			Checksum += FEFInputModifierTestAccess::Apply(Scale, P, V).Get<FVector2D>().Y;
+		}
+		const double Mid = FPlatformTime::Seconds();
+		for (int32 I = 0; I < 32; ++I)
+		{
+			DSP.Process(Signal, 512, 2, Processed, 512, 2);
+			Checksum += Processed[I];
+		}
+		const double End = FPlatformTime::Seconds();
+		if (Pass < 0) continue;
+		InputTimes.Add(1.e6 * (Mid - Begin) / 1024.);
+		AudioTimes.Add(1.e6 * (End - Mid) / 32.);
+	}
+	InputTimes.Sort();
+	AudioTimes.Sort();
+	TestTrue(TEXT("Workload completed"), FMath::IsFinite(Checksum) && Checksum > 1.);
+	AddInfo(FString::Printf(TEXT("Batch mean p50/p95 in us: 3 modifiers %.3f/%.3f, stereo 256 frames %.3f/%.3f"),
+		InputTimes[15], InputTimes[29], AudioTimes[15], AudioTimes[29]));
+	float Limit = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("EFInputBudgetUs="), Limit))
+		TestTrue(TEXT("Input p95 within budget"), Limit > 0.f && InputTimes[29] <= Limit);
+	if (FParse::Value(FCommandLine::Get(), TEXT("EFAudioBudgetUs="), Limit))
+		TestTrue(TEXT("Audio p95 within budget"), Limit > 0.f && AudioTimes[29] <= Limit);
 	return true;
 }
 #endif

@@ -95,6 +95,7 @@ bool UEFInputBindingSubsystem::CreateKeyProfile(const FString& ProfileId, const 
     }
 
     FPlayerMappableKeyProfileCreationArgs Args;
+    if (const auto* Active = UserSettings->GetActiveKeyProfile()) Args.ProfileType = Active->GetClass();
     Args.ProfileStringIdentifier = ProfileId;
     Args.DisplayName = DisplayName;
     Args.UserId = LocalPlayer->GetPlatformUserId();

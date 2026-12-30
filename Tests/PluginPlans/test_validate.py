@@ -24,6 +24,15 @@ if "--scenario" in args:
 elif "-run=PlanTrialAssets" in args:
     if mode != "no-assets":
         print("PlanTrialAssets complete. Created 4, preserved 0.")
+elif "-run=EFValidateControls" in args:
+    if mode != "no-controls":
+        print("Checked 2 rows, 1 contexts, 3 modifier uses, 1 audio profiles, 0 errors.")
+elif "BuildCookRun" in args:
+    folder = pathlib.Path(next(a.split("=", 1)[1] for a in args if a.startswith("-archivedirectory=")))
+    folder.mkdir()
+    (folder / "PlanTrial.exe").write_bytes(b"synthetic")
+    if mode != "no-content":
+        (folder / "staged.pak").write_bytes(b"synthetic")
 elif "-run=EFValidateTransitions" in args:
     if mode != "no-commandlet":
         print("LogEFValidateTransitions: Display: Checked 1 loading profiles, 0 errors.")
@@ -196,6 +205,27 @@ class DriverTest(unittest.TestCase):
         report, _ = self.invoke("door-crash", "--playtests", failed=True)
         self.assertEqual(report["steps"][6]["exit_code"], 1)
         self.assertEqual(report["steps"][6]["status"], "failed")
+
+    def test_controls_require_evidence(self):
+        report, _ = self.invoke("success", "--require-controls", "--input-budget-us", "5", "--audio-budget-us", "100")
+        self.assertEqual(report["steps"][-1]["checked"]["modifiers"], 3)
+        cmd = report["steps"][3]["command"]
+        self.assertIn("-EFInputBudgetUs=5", cmd)
+        self.assertIn("-EFAudioBudgetUs=100", cmd)
+        self.assertNotIn("UnrealExtendedFramework.AudioDevices.OutputRecovers", " ".join(cmd))
+        self.invoke("no-controls", "--controls", failed=True)
+
+    def test_controls_archive_both(self):
+        self.use_trial()
+        report, _ = self.invoke("success", "--package-controls")
+        self.assertEqual([s["name"] for s in report["steps"][-2:]], ["package-Development", "package-Shipping"])
+        self.assertTrue(all(s.get("archive_bytes", 0) for s in report["steps"][-2:]))
+
+    def test_controls_archive_rejects_missing_content(self):
+        self.use_trial()
+        report, _ = self.invoke("no-content", "--package-controls", failed=True)
+        self.assertIn("Missing packaged content", report["steps"][-2]["reason"])
+        self.assertEqual(report["steps"][-1]["status"], "skipped")
 
     def test_suite_floor_matches_declared_automation(self):
         root = Path(__file__).resolve().parents[2]

@@ -17,6 +17,7 @@
 #include "HAL/PlatformTime.h"
 #include "UnrealExtendedFramework.h"
 #include "Voice.h"
+#include "Modules/ModuleManager.h"
 #include "Status/EFServiceStatus.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -1436,8 +1437,7 @@ bool UEFAudioDeviceSubsystem::EnsureInputLevelCapture()
 	if (InputLevelCapture.IsValid()) return true;
 	// Retry only while the authorized UI polls. No timer survives closing, travel or permission loss.
 	const double Now = FPlatformTime::Seconds();
-	if (Now < NextCaptureAttempt || InputLevelCaptureRetryAttempts >= InputLevelCaptureMaxRetryAttempts ||
-		!FVoiceModule::IsAvailable()) return false;
+	if (Now < NextCaptureAttempt || InputLevelCaptureRetryAttempts >= InputLevelCaptureMaxRetryAttempts) return false;
 	NextCaptureAttempt = Now + InputLevelCaptureRetryIntervalSeconds;
 	++InputLevelCaptureRetryAttempts;
 
@@ -1449,7 +1449,10 @@ bool UEFAudioDeviceSubsystem::EnsureInputLevelCapture()
 		{
 			return Device.DeviceID != Active.DeviceID && Device.DeviceName == Active.DeviceName;
 		}))) return false;
-	InputLevelCapture = FVoiceModule::Get().CreateVoiceCapture(CaptureName, MonitorSampleRate, 1);
+	// Minimal hosts may not load Voice until a user explicitly opts in.
+	auto* Voice = FModuleManager::LoadModulePtr<FVoiceModule>(TEXT("Voice"));
+	if (!Voice) return false;
+	InputLevelCapture = Voice->CreateVoiceCapture(CaptureName, MonitorSampleRate, 1);
 	if (InputLevelCapture.IsValid() && !InputLevelCapture->Start()) InputLevelCapture.Reset();
 	return InputLevelCapture.IsValid();
 }

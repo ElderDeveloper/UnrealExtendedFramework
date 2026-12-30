@@ -17,6 +17,11 @@ SUITES = {
     "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates",
     "ExtendedFoundation.Platform": "QueuedWrites QueuedWriteAccounts",
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
+    "UnrealExtendedFramework.Input": (
+        "Defaults BindingIdentity BindingConflicts BindingChords ModifierAxes ModifierShape ModifierTime "
+        "Preferences Calibration Devices DeviceProfileSave ControlsPerformance"
+    ),
+    "UnrealExtendedFramework.AudioMix": "Profile Focus",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),
@@ -29,7 +34,15 @@ SUITES = {
     ),
 }
 EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
+# Do not select the whole AudioDevices prefix. OutputRecovers intentionally disconnects an active mixer.
+DEVICE_TESTS = tuple("UnrealExtendedFramework." + name for name in (
+    "Audio.AccessibilitySubmix", "AudioDevices.MeterDemand", "AudioDevices.Options",
+    "AudioDevices.OutputRoute", "AudioDevices.VoiceRoute", "AudioDevices.LocalTests",
+))
+EXPECTED.update(DEVICE_TESTS)
 MANUAL = [
+    "Two local players, profile changes during edits, chord conflict cancellation, gamepad disconnect and reconnect",
+    "Check hardware, voice session recovery, permission revocation, stereo submix and handheld performance separately",
     "In a host with Gameplay and SQL, run UnrealExtendedGameplay.Placement.TrackedPreview, UnrealExtendedSQL.Assets, UnrealExtendedSQL.Stress.Assets and UnrealExtendedSQL.Editor.CookPackages",
     "Single and multi-client PIE, seamless and server travel, streaming and World Partition",
     "MoviePlayer, viewport, split-screen focus, audio and real RHI screenshot comparisons",
@@ -166,7 +179,7 @@ def execute(step, folder, timeout):
     try:
         with log.open("wb") as stream:
             command = step["command"]
-            if os.name == "nt" and step["name"] in ("assets", "automation", "profiles"):
+            if os.name == "nt" and step["name"] in ("assets", "automation", "profiles", "controls"):
                 command = windows_editor_command(command)
             child = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT,
                                      start_new_session=os.name != "nt")
@@ -202,6 +215,21 @@ def execute(step, folder, timeout):
             step["passed_tests"] = check_report(folder / "automation" / "index.json", step.get("extra_tests", ()))
             if "chest_trace" in step:
                 step["chest_chain"] = check_chest_trace(Path(step["chest_trace"]))
+        if step["name"] == "controls":
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                checked = next((m.groups() for line in stream if (m := re.search(
+                    r"Checked (\d+) rows, (\d+) contexts, (\d+) modifier uses, (\d+) audio profiles, 0 errors\.", line))), None)
+            if not checked or ("-RequireInput" in step["command"] and (int(checked[2]) == 0 or int(checked[3]) == 0)):
+                raise ValueError("Missing successful EFValidateControls evidence")
+            step["checked"] = dict(zip(("rows", "contexts", "modifiers", "profiles"), map(int, checked)))
+        if step.get("archive"):
+            archive = Path(step["archive"])
+            files = [f for f in archive.rglob("*") if f.is_file() and f.stat().st_size > 0]
+            if not any(f.suffix.lower() in (".pak", ".ucas") for f in files):
+                raise ValueError("Missing packaged content")
+            if not any(f.stem.startswith("PlanTrial") and f.suffix.lower() in ("", ".exe") for f in files):
+                raise ValueError("Missing packaged game executable")
+            step["archive_bytes"] = sum(f.stat().st_size for f in files)
         if step["name"] == "profiles":
             with log.open(encoding="utf-8", errors="replace") as stream:
                 count = next((m[1] for line in stream
@@ -238,6 +266,11 @@ def main(argv=None):
     parser.add_argument("--editor-timeout", type=positive, default=1200)
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--controls", action="store_true", help="Audit configured input and audio assets")
+    parser.add_argument("--require-controls", action="store_true", help="Require an active audio profile and input modifiers")
+    parser.add_argument("--package-controls", action="store_true", help="Cook and archive both configurations in an isolated trial")
+    parser.add_argument("--input-budget-us", type=positive, help="p95 batch mean per modifier chain")
+    parser.add_argument("--audio-budget-us", type=positive, help="p95 batch mean per stereo block")
     parser.add_argument("--require-profiles", action="store_true")
     parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
     parser.add_argument("--asset-trace", action="store_true", help="Record instance-scoped asset activity for each standalone playtest")
@@ -246,6 +279,8 @@ def main(argv=None):
     parser.add_argument("--chest", action="store_true", help="Add Win64 two-player Quest, SQL reward, Save and local cloud automation")
     parser.add_argument("--game-timeout", type=positive, default=180)
     args = parser.parse_args(argv)
+    if args.package_controls and not args.trial_dir:
+        parser.error("--package-controls requires a fresh --trial-dir")
     if args.asset_trace and not args.playtests:
         parser.error("--asset-trace requires --playtests")
     if args.chest and not args.trial_dir:
@@ -305,12 +340,30 @@ def main(argv=None):
         if args.chest:
             steps[-2]["extra_tests"] = extra
             steps[-2]["chest_trace"] = str(project.parent / "Saved" / "ChestTrial.json")
-        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join((*SUITES, *extra)),
+        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join((*SUITES, *DEVICE_TESTS, *extra)),
                                      "-TestExit=Automation Test Queue Empty",
                                      f"-ReportExportPath={folder / 'automation'}"]
+        if args.input_budget_us:
+            steps[-2]["command"].append(f"-EFInputBudgetUs={args.input_budget_us}")
+        if args.audio_budget_us:
+            steps[-2]["command"].append(f"-EFAudioBudgetUs={args.audio_budget_us}")
         steps[-1]["command"] = base + ["-run=EFValidateTransitions"]
         if args.require_profiles:
             steps[-1]["command"].append("-RequireProfiles")
+        if args.controls or args.require_controls or args.package_controls:
+            command = base + ["-run=EFValidateControls"]
+            if args.require_controls:
+                command += ["-RequireInput", "-RequireAudio"]
+            steps.append(dict(name="controls", status="skipped", reason="earlier interruption", command=command))
+        if args.package_controls:
+            uat = engine / "Build/BatchFiles" / ("RunUAT.bat" if host == "Win64" else "RunUAT.sh")
+            for config in ("Development", "Shipping"):
+                archive = folder / config
+                command = [str(uat), "BuildCookRun", f"-project={project}", "-unattended", "-nop4",
+                           f"-platform={host}", f"-clientconfig={config}", "-build", "-cook", "-stage", "-pak",
+                           "-package", "-archive", f"-archivedirectory={archive}"]
+                steps.append(dict(name="package-" + config, archive=str(archive), status="skipped",
+                                  reason="earlier interruption", command=command))
         if args.playtests:
             report["rendering"] = "NullRHI automation and standalone game viewport"
             for name, command in trial_games(project, engine, host, args.game_timeout, args.capture_inventory):
@@ -325,6 +378,8 @@ def main(argv=None):
                 step["reason"] = "--skip-build"
             elif index >= 3 and steps[0]["status"] == "failed":
                 step["reason"] = "Editor build failed"
+            elif step.get("archive") and any(s["status"] == "failed" for s in steps[:index]):
+                step["reason"] = "Pre-package validation failed"
             elif step.get("game") and steps[3]["status"] == "failed":
                 step["reason"] = "Trial asset generation failed"
             else:
@@ -333,7 +388,7 @@ def main(argv=None):
                     step["status"] = "planned"
                     print(json.dumps(step["command"]))
                 else:
-                    timeout = args.build_timeout if index < 3 else args.editor_timeout
+                    timeout = args.build_timeout if index < 3 or step.get("archive") else args.editor_timeout
                     execute(step, folder, args.game_timeout + 30 if step.get("game") else timeout)
             print(step["name"], step["status"], step.get("reason", ""), flush=True)
         if not any(step["status"] == "failed" for step in steps):

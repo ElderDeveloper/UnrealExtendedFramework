@@ -108,6 +108,19 @@ UEFControllerCurveSetting::UEFControllerCurveSetting()
 	SelectedIndex = 0;
 }
 
+void UEFControllerCurveSetting::OnRegistered()
+{
+	Super::OnRegistered();
+	if (CustomCurve) return;
+	const FString Selected = GetValueAsString();
+	const int32 Index = Values.Find(TEXT("Custom"));
+	if (Index == INDEX_NONE) return;
+	Values.RemoveAt(Index);
+	if (DisplayNames.IsValidIndex(Index)) DisplayNames.RemoveAt(Index);
+	if (!Values.Contains(DefaultValue)) DefaultValue = Values.IsEmpty() ? FString() : Values[0];
+	SelectedIndex = Values.Find(Values.Contains(Selected) ? Selected : DefaultValue);
+}
+
 bool FEFInputPreferences::Set(const UEFModularSettingsBase& Row, bool bSaved)
 {
 	if (!Row.IsA<UEFModularSettingsFloat>() && !Row.IsA<UEFModularSettingsBool>() && !Row.IsA<UEFControllerCurveSetting>()) return false;
