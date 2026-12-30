@@ -66,6 +66,12 @@ UEFModularSettingsBase* UEFWorldSettingsComponent::AddSettingFromTemplate_Local(
 	return NewSetting;
 }
 
+void UEFWorldSettingsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	EFSettingsList::EndPlay(EFSettingsList::GetAll(Settings, LocalSettings), EndPlayReason);
+	Super::EndPlay(EndPlayReason);
+}
+
 void UEFWorldSettingsComponent::BeginPlay()
 {
 	Super::BeginPlay();

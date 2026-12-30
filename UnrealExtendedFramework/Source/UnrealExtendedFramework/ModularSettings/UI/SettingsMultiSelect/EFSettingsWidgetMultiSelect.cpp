@@ -3,6 +3,7 @@
 
 #include "EFSettingsWidgetMultiSelect.h"
 #include "Components/ComboBoxString.h"
+#include "Internationalization/TextLocalizationManager.h"
 #include "UnrealExtendedFramework/ModularSettings/EFModularSettingsLibrary.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 
@@ -14,6 +15,19 @@ void UEFSettingsWidgetMultiSelect::NativeConstruct()
 	{
 		ComboBox->OnSelectionChanged.AddUniqueDynamic(this, &UEFSettingsWidgetMultiSelect::OnSelectionChanged);
 	}
+
+	// The box keeps plain strings, which do not follow a change of the language.
+	if (!TextRevisionHandle.IsValid())
+	{
+		TextRevisionHandle = FTextLocalizationManager::Get().OnTextRevisionChangedEvent.AddUObject(this, &UEFSettingsWidgetMultiSelect::RefreshOptions);
+	}
+}
+
+void UEFSettingsWidgetMultiSelect::NativeDestruct()
+{
+	FTextLocalizationManager::Get().OnTextRevisionChangedEvent.Remove(TextRevisionHandle);
+	TextRevisionHandle.Reset();
+	Super::NativeDestruct();
 }
 
 void UEFSettingsWidgetMultiSelect::RefreshOptions()

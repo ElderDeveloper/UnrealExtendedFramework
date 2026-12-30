@@ -77,6 +77,17 @@ bool EFSettingsList::TakeDefinitionState(UEFModularSettingsBase& Setting, const 
 	return bChanged;
 }
 
+void EFSettingsList::EndPlay(const TArray<UEFModularSettingsBase*>& Settings, const EEndPlayReason::Type Reason)
+{
+	if (Reason != EEndPlayReason::LevelTransition)
+	{
+		for (UEFModularSettingsBase* Setting : Settings)
+		{
+			Setting->OnUnregistered();
+		}
+	}
+}
+
 bool FEFPendingSettingChanges::Request(UEFModularSettingsBase& Setting, FString NewValue)
 {
 	// By value: the caller may hand over an entry of the option list, which CanChangeTo can rebuild.

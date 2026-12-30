@@ -223,6 +223,7 @@ void UEFPlayerSettingsComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
     World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
   }
 
+  EFSettingsList::EndPlay(GetAllSettings(), EndPlayReason);
   Super::EndPlay(EndPlayReason);
 }
 

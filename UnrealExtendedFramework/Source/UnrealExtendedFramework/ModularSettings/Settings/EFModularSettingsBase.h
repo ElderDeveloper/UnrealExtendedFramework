@@ -266,6 +266,11 @@ public:
 	// Called when setting is registered with subsystem
 	virtual void OnRegistered() {}
 
+	// Called when the game that registered the setting ends, and when the player or the world
+	// it belongs to goes. For what the whole process shares, such as the size of the UI: the
+	// editor would keep it after a play-in-editor game.
+	virtual void OnUnregistered() {}
+
 	// Reference to the subsystem managing this setting
 	UPROPERTY(Transient,BlueprintReadOnly)
 	TObjectPtr<UEFModularSettingsSubsystem> ModularSettingsSubsystem;

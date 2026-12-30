@@ -20,6 +20,7 @@ public:
 	class UComboBoxString* ComboBox;
 
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	virtual void OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting) override;
 
 protected:
@@ -28,6 +29,8 @@ protected:
 
 	// Stable option values for the displayed rows, independent of hidden and reordered entries.
 	TArray<FString> VisibleValues;
+
+	FDelegateHandle TextRevisionHandle;
 
 	UFUNCTION()
 	void OnSelectionChanged(FString SelectedItem, ESelectInfo::Type SelectionType);

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
 #include "GameplayTagContainer.h"
 
 class UEFModularSettingsBase;
@@ -35,6 +36,12 @@ namespace EFSettingsList
 	 * nothing about it. Returns whether the value changed.
 	 */
 	bool TakeDefinitionState(UEFModularSettingsBase& Setting, const FString& CurrentValue, const TArray<FString>& LockedOptions);
+
+	/**
+	 * Tells the settings that they go (OnUnregistered). Not on the way to another map, where the next component brings the
+	 * same values and the screen would show the change in between.
+	 */
+	void EndPlay(const TArray<UEFModularSettingsBase*>& Settings, EEndPlayReason::Type Reason);
 }
 
 /**

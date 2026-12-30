@@ -52,6 +52,9 @@ struct FEFSettingsTestAccess
 		Subsystem.ApplyAllSettingsInOrder();
 	}
 
+	/** What the settings change in the game's views. */
+	static const FEFViewAdjustments& GetViewAdjustments(const UEFModularSettingsSubsystem& Subsystem) { return Subsystem.ViewAdjustments; }
+
 	/** What the save that follows a setting applied at once writes. */
 	static const UEFSettingsSaveGame* BuildConfirmedSave(UEFModularSettingsSubsystem& Subsystem) { return Subsystem.BuildSaveGame(/*bConfirmedOnly*/ true); }
 

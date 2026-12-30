@@ -312,6 +312,14 @@ void UEFModularSettingsSubsystem::Deinitialize()
 
 	ViewExtension.Reset();
 
+	for (const auto& SettingPair : Settings)
+	{
+		if (SettingPair.Value)
+		{
+			SettingPair.Value->OnUnregistered();
+		}
+	}
+
 	UnregisterConsoleCommands();
 	Super::Deinitialize();
 }

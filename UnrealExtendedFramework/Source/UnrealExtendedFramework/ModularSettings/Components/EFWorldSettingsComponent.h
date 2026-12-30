@@ -52,6 +52,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	UEFModularSettingsBase* AddSettingFromTemplate_Local(UEFModularSettingsBase* Template);
 
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Modular Settings")
