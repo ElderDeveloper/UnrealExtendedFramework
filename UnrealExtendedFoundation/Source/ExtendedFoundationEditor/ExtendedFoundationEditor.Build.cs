@@ -8,6 +8,6 @@ public class ExtendedFoundationEditor : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Slate", "SlateCore", "ToolMenus" });
-		PrivateDependencyModuleNames.AddRange(new[] { "ExtendedFoundation", "UnrealEd", "DesktopPlatform", "ApplicationCore", "InputCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "ExtendedFoundation", "UnrealEd", "AssetRegistry", "Json", "DesktopPlatform", "ApplicationCore", "InputCore" });
 	}
 }

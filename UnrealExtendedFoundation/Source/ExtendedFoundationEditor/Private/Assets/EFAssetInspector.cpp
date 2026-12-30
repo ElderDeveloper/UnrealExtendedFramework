@@ -374,6 +374,7 @@ namespace EFAssetInspector
 		FText Status() const
 		{
 			if (!Notice.IsEmpty()) return Notice;
+			if (Page == EPage::Dependencies) return LOCTEXT("Audit", "Scan results cover the selected sources. A missing reference is not proof that a package is unused.");
 			if (!Handle.IsValid()) return LOCTEXT("Frozen", "Capture paused. The live snapshot is frozen.");
 			if (History.Dropped() || bGap) return LOCTEXT("Partial", "Partial history. Events were evicted or capture was paused.");
 			if (Page == EPage::Sync) return LOCTEXT("Scope", "Synchronous loads are process-wide. Each fallback is recorded, including repeats.");

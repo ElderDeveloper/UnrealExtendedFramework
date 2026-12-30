@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFEditorMenu.h"
+#include "Assets/EFAssetAuditPage.h"
 #include "Assets/EFAssetInspector.h"
 #include "EFGameplayInspector.h"
 
@@ -32,7 +33,7 @@ public:
 		if (!GIsEditor || IsRunningCommandlet()) return;
 		EFGameplayInspector::RegisterTab();
 #if !UE_BUILD_SHIPPING
-		EFAssetInspector::RegisterTab();
+		EFAssetInspector::RegisterTab(&EFAssetAudit::MakePage);
 #endif
 		Plugins.Add(TEXT("Foundation"), FSubMenu{this, LOCTEXT("Foundation", "Foundation"),
 			LOCTEXT("FoundationHint", "Inspect gameplay messages and asset loads."),
