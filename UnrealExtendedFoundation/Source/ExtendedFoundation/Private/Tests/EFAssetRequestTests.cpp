@@ -430,4 +430,153 @@ bool FEFAssetDiagnosticsTest::RunTest(const FString&)
 }
 #endif
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetSchedulingTest, "ExtendedFoundation.Assets.Scheduling",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetSchedulingTest::RunTest(const FString&)
+{
+	TArray<FEFAssetBatchResult> Results;
+	FEFAssetLoadTestAccess F;
+	auto* Loader = F.Loader;
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+	FEFAssetLoadLimits Limits;
+	Limits.MaxConcurrent = 3;
+	Limits.ReservedCritical = Limits.ReservedNormal = 1;
+	Limits.AgeSeconds = 1.f;
+	if (!TestTrue(TEXT("Enable reservations"), Loader->ConfigureLoadLimits(Limits))) return false;
+	auto Submit = [&](const FEFAssetItem& Item, EEFAssetLoadLane Lane, int32 Priority = 0, float Timeout = 0.f)
+	{
+		FEFAssetRequestOptions Options;
+		Options.Lane = Lane;
+		Options.Priority = Priority;
+		Options.TimeoutSeconds = Timeout;
+		return Loader->RequestAssets(F.Game.Get(), { Item }, Options, [&Results](const auto& Batch){ Results.Add(Batch); });
+	};
+	auto Started = [&](int32 Index, const FEFAssetItem& Item)
+	{
+		return F.Starts.IsValidIndex(Index) && F.Starts[Index].Num() == 1 && F.Starts[Index][0] == Item.Path;
+	};
+	using ELane = EEFAssetLoadLane;
+	const auto Background = F.PendingObject(), Normal = F.PendingObject(), Critical = F.PendingObject();
+	Submit(Background, ELane::Background);
+	const auto Cancelled = Submit(F.PendingObject(), ELane::Background);
+	Submit(Normal, ELane::Normal);
+	const auto Expired = Submit(F.PendingObject(), ELane::Normal, 0, .25f);
+	Submit(Critical, ELane::Critical);
+	if (!TestTrue(TEXT("Lower lanes leave room for normal and critical work"), F.Replies.Num() == 3 &&
+		Started(0, Background) && Started(1, Normal) && Started(2, Critical) && Loader->GetAssetSnapshot().QueuedRequests == 2)) return false;
+	TestFalse(TEXT("No live reconfiguration"), Loader->ConfigureLoadLimits({}));
+	TestTrue(TEXT("Cancel waiting request"), Loader->CancelRequest(Cancelled));
+	F.Now += .5;
+	F.Tick();
+	TestTrue(TEXT("Deadline includes time in the queue"), Results.Num() == 2 &&
+		Results.ContainsByPredicate([&](const auto& R){ return R.RequestId == Cancelled && R.Result.IsCancelled(); }) &&
+		Results.ContainsByPredicate([&](const auto& R){ return R.RequestId == Expired && R.Result.IsTimedOut(); }));
+	for (int32 I = 0; I < 3; ++I) F.Replies[I](false);
+	F.Tick();
+	TestTrue(TEXT("Neither queued failure reached transport"), F.Starts.Num() == 3 && Loader->GetAssetSnapshot().PendingRequests == 0);
+
+	F.Starts.Reset();
+	F.Replies.Reset();
+	Submit(Critical, ELane::Critical);
+	Submit(Normal, ELane::Normal);
+	Submit(Background, ELane::Background);
+	if (!TestTrue(TEXT("Occupied reservations leave the shared slot available"), F.Replies.Num() == 3 &&
+		Started(0, Critical) && Started(1, Normal) && Started(2, Background) && Loader->GetAssetSnapshot().QueuedRequests == 0)) return false;
+	for (int32 I = 0; I < 3; ++I) F.Replies[I](false);
+	F.Tick();
+
+	Limits.MaxConcurrent = 1;
+	Limits.ReservedCritical = Limits.ReservedNormal = 0;
+	if (!TestTrue(TEXT("Single-slot policy"), Loader->ConfigureLoadLimits(Limits))) return false;
+	Submit(F.PendingObject(), ELane::Critical);
+	const auto Old = F.PendingObject(), High = F.PendingObject(), Equal = F.PendingObject();
+	Submit(Old, ELane::Background);
+	F.Now += .01;
+	Submit(F.PendingObject(), ELane::Normal, 1);
+	Submit(High, ELane::Normal, 10);
+	Submit(Equal, ELane::Normal, 10);
+	auto Advance = [&](int32 Index, const FEFAssetItem& Expected)
+	{
+		if (!F.Replies.IsValidIndex(Index)) return false;
+		F.Replies[Index](false);
+		F.Tick();
+		F.Tick();
+		return Started(Index + 1, Expected);
+	};
+	if (!TestTrue(TEXT("Higher priority first within a lane"), Advance(3, High))) return false;
+	if (!TestTrue(TEXT("Equal priority preserves arrival order"), Advance(4, Equal))) return false;
+	F.Now += 3.1;
+	Submit(F.PendingObject(), ELane::Critical, 100);
+	TestTrue(TEXT("Age protects the oldest request from starvation"), Advance(5, Old));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetEstimatesTest, "ExtendedFoundation.Assets.Estimates",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetEstimatesTest::RunTest(const FString&)
+{
+	TArray<FEFAssetLease> Leases;
+	FEFAssetLoadTestAccess F;
+	auto* Loader = F.Loader;
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+	FEFAssetLoadLimits Limits;
+	Limits.BudgetBytes = 100;
+	Limits.AgeSeconds = 1.f;
+	if (!TestTrue(TEXT("Enable estimate budget independently of concurrency"), Loader->ConfigureLoadLimits(Limits))) return false;
+	auto Collect = [&Leases](const FEFAssetBatchResult& Batch){ if (Batch.Lease.IsValid()) Leases.Add(Batch.Lease); };
+	auto Actor = F.ResidentClass();
+	Actor.EstimatedBytes = 80;
+	FEFAssetItem Texture;
+	Texture.Path = FSoftObjectPath(UTexture2D::StaticClass());
+	Texture.bClassReference = true;
+	Loader->RequestAssets(F.Game.Get(), { Actor, Actor, Texture }, {}, Collect);
+	F.Tick();
+	auto Snapshot = Loader->GetAssetSnapshot();
+	TestTrue(TEXT("Duplicate estimates count once, unknown sizes stay separate"), Snapshot.KnownBytes == 80 &&
+		Snapshot.UnknownSizePaths == 1 && !Snapshot.bOverBudget);
+	F.Now += 2.0;
+	Actor.EstimatedBytes = 100;
+#if !UE_BUILD_SHIPPING
+	AddExpectedMessage(TEXT("Foundation asset estimates reached"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+#endif
+	Loader->RequestAssets(F.Game.Get(), { Actor }, {}, Collect);
+	F.Tick();
+	Snapshot = Loader->GetAssetSnapshot();
+	if (!TestTrue(TEXT("Largest active estimate wins without evicting another lease"), Leases.Num() == 2 &&
+		Snapshot.HeldPaths == 2 && Snapshot.KnownBytes == 100 && Snapshot.UnknownSizePaths == 1 &&
+		Snapshot.bOverBudget && Snapshot.OldestLeaseSeconds >= 2.0)) return false;
+
+	auto Optional = F.PendingObject();
+	Optional.bRequired = false;
+	const auto Required = F.PendingObject();
+	Loader->RequestAssets(F.Game.Get(), { Optional }, {}, Collect);
+	Loader->RequestAssets(F.Game.Get(), { Required }, {}, Collect);
+	Actor.bRequired = false;
+	Actor.EstimatedBytes = 80;
+	Loader->RequestAssets(F.Game.Get(), { Actor }, {}, Collect);
+	F.Tick();
+	if (!TestTrue(TEXT("Only optional missing work waits at the budget"), Leases.Num() == 3 &&
+		F.Starts.Num() == 1 && F.Starts[0].Contains(Required.Path) && Loader->GetAssetSnapshot().QueuedRequests == 1)) return false;
+	F.Now += 1.1;
+	F.Tick();
+	TestTrue(TEXT("Budget deferral expires"), F.Starts.Num() == 2 && F.Starts[1].Contains(Optional.Path));
+	Loader->RequestAssets(F.Game.Get(), { Optional }, {}, Collect);
+	TestEqual(TEXT("Fresh optional group deferred"), Loader->GetAssetSnapshot().QueuedRequests, 1);
+	TestTrue(TEXT("Release largest estimate"), Loader->ReleaseLease(Leases[1]));
+	F.Tick();
+	Snapshot = Loader->GetAssetSnapshot();
+	TestTrue(TEXT("Remaining estimate restored and work admitted"), Snapshot.KnownBytes == 80 && !Snapshot.bOverBudget &&
+		Snapshot.QueuedRequests == 0 && F.Starts.Num() == 3);
+	for (auto& Reply : F.Replies) Reply(false);
+	F.Tick();
+	Loader->ReleaseLease(Leases[0]);
+	Loader->ReleaseLease(Leases[2]);
+	Snapshot = Loader->GetAssetSnapshot();
+	TestTrue(TEXT("All estimates retired"), Snapshot.KnownBytes == 0 && Snapshot.UnknownSizePaths == 0 &&
+		Snapshot.ActiveLeases == 0 && Snapshot.PendingRequests == 0);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

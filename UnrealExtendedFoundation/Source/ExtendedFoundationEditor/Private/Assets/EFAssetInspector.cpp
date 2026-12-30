@@ -72,7 +72,7 @@ namespace EFAssetInspector
 			else if (Column == TEXT("Id")) Value = E.RequestId ? LexToString(E.RequestId) : TEXT("—");
 			else if (Column == TEXT("Owner")) Value = E.Owner.IsEmpty() ? TEXT("Unknown") : E.Owner;
 			else if (Column == TEXT("Group")) Value = E.Group.IsEmpty() && !E.Items.IsEmpty() ? E.Items[0].Path : E.Group;
-			else if (Column == TEXT("State")) Value = E.Stage == TEXT("Completed") || E.Stage == TEXT("Sync") ? E.Code : E.Stage;
+			else if (Column == TEXT("State")) Value = E.Stage == TEXT("Completed") || E.Stage == TEXT("Sync") || E.Stage == TEXT("Pending") ? E.Code : E.Stage;
 			else if (Column == TEXT("Paths")) Value = LexToString(E.TotalItems);
 			else if (Column == TEXT("Duration")) Value = FString::Printf(TEXT("%.2f ms"), E.DurationMs);
 			else if (Column == TEXT("World")) Value = E.Session.IsValid() ? E.World : TEXT("Process");

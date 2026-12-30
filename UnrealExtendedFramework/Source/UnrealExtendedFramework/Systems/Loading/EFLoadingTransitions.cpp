@@ -345,6 +345,7 @@ void UEFLoadingScreenSubsystem::StartTrackedGroup(int64 Id, const TArray<FSoftOb
 	FEFAssetRequestOptions Options;
 	Options.Group = bRequired ? TEXT("Loading.Required") : TEXT("Loading.Visuals");
 	Options.Scope = EEFAssetLoadScope::GameInstance;
+	Options.Lane = bRequired ? EEFAssetLoadLane::Critical : EEFAssetLoadLane::Background;
 	Options.TransitionId = Id;
 	const TWeakObjectPtr<UEFLoadingScreenSubsystem> WeakThis(this);
 	const TWeakObjectPtr<UEFAssetLoadSubsystem> WeakLoader(Assets);

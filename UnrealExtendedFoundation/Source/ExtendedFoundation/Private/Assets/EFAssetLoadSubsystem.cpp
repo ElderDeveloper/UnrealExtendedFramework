@@ -5,6 +5,7 @@
 #include "Assets/EFAssetDiagnosticsInternal.h"
 #if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
+#include "ExtendedFoundationModule.h"
 #include "Status/EFServiceStatus.h"
 #include "UObject/UObjectIterator.h"
 #endif
@@ -65,6 +66,11 @@ struct FEFAssetWork
 	TSharedPtr<FStreamableHandle> Handle;
 	UEFAssetLoadSubsystem::FCompletion Complete;
 	TFunction<void()> Abandoned;
+	TArray<FSoftObjectPath> Missing;
+	bool bQueued = false;
+	int32 SubmittedLane = INDEX_NONE;
+	bool bOptional = true;
+	double QueueMs = -1;
 	bool bStarting = true;
 	bool bReady = false;
 	bool bCancelled = false;
@@ -75,7 +81,7 @@ struct FEFAssetRetention
 {
 	EFAssetLoadPrivate::FOwner Owner;
 	double Acquired = 0;
-	TSet<FSoftObjectPath> Paths;
+	TMap<FSoftObjectPath, int64> Costs;
 	TMap<UObject*, TStrongObjectPtr<UObject>> Objects;
 };
 
@@ -114,8 +120,9 @@ namespace EFAssetLoadPrivate
 		E.Stage = Batch ? TEXT("Completed") : TEXT("Pending");
 		E.DurationMs = (Current - Work.Owner.Started) * 1000.0;
 		E.Time = FDateTime::UtcNow().ToIso8601();
+		E.QueueMs = Work.bQueued ? E.DurationMs : Work.QueueMs;
 		E.Code = Batch ? (Batch->Result.IsSuccess() ? FString(TEXT("Ready")) : Batch->Result.Code) :
-			FString(Work.bCancelled ? TEXT("Cancelling") : TEXT("Pending"));
+			FString(Work.bCancelled ? TEXT("Cancelling") : Work.bQueued ? TEXT("Queued") : TEXT("Pending"));
 		E.TotalItems = Work.Items.Num();
 		if (Batch) E.LeaseId = Batch->Lease.Id;
 		for (int32 I = 0; I < FMath::Min(E.TotalItems, E.MaxRows); ++I)
@@ -147,11 +154,12 @@ namespace EFAssetLoadPrivate
 		E.Time = FDateTime::UtcNow().ToIso8601();
 		E.Stage = TEXT("LiveLease");
 		E.Code = TEXT("Retained");
-		E.TotalItems = Held.Paths.Num();
+		E.TotalItems = Held.Costs.Num();
 		if (!E.Items.IsEmpty()) return E;
 		// Inspector opened after acquisition. Resolve only objects already in memory.
-		for (const auto& Path : Held.Paths)
+		for (const auto& Cost : Held.Costs)
 		{
+			const auto& Path = Cost.Key;
 			if (E.Items.Num() == E.MaxRows) break;
 			auto& Row = E.Items.AddDefaulted_GetRef();
 			Row.Path = Path.ToString().Left(1024);
@@ -196,6 +204,10 @@ void UEFAssetLoadSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			S.Summary = FString::Printf(TEXT("%s [%s]  %d pending, %d leases, %d unique paths, oldest wait %.3fs, %d timeouts"),
 				*GetNameSafe(Service->GetWorld()), *Service->Session.ToString().Left(8), Snapshot.PendingRequests,
 				Snapshot.ActiveLeases, Snapshot.HeldPaths, Snapshot.OldestWaitSeconds, Snapshot.Timeouts);
+			S.Details.Add(TEXT("Queue"), FString::FromInt(Snapshot.QueuedRequests));
+			S.Details.Add(TEXT("Retention"), FString::Printf(TEXT("%lld estimated bytes, %d unknown paths, oldest lease %.3fs"),
+				Snapshot.KnownBytes, Snapshot.UnknownSizePaths, Snapshot.OldestLeaseSeconds));
+			if (Snapshot.bOverBudget) S.State = EEFServiceState::Degraded;
 		}
 		return S;
 	});
@@ -215,7 +227,7 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 	const FEFAssetRequestOptions& Options, FCompletion OnComplete, TFunction<void()> OnAbandoned)
 {
 	if (!IsInGameThread() || bClosing || !IsValid(Owner) || !OnComplete ||
-		!FMath::IsFinite(Options.TimeoutSeconds) || Options.TimeoutSeconds < 0.f ||
+		Options.Lane > EEFAssetLoadLane::Critical || !FMath::IsFinite(Options.TimeoutSeconds) || Options.TimeoutSeconds < 0.f ||
 		(Options.Scope != EEFAssetLoadScope::World && Options.Scope != EEFAssetLoadScope::GameInstance)) return {};
 
 	UGameInstance* Game = EF::GetGameInstance(Owner);
@@ -254,44 +266,157 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 	// Preserve row order, but submit each missing path only once. Already resolved assets must
 	// survive a GC between submission and delivery, even when nothing else needs loading.
 	TSet<FSoftObjectPath> Seen;
-	TArray<FSoftObjectPath> Missing;
 	for (const FEFAssetItem& Item : Items)
 	{
+		Work->bOptional &= !Item.bRequired;
 		if (UClass* Expected = Item.ExpectedClass.Get()) Work->Expected.Emplace(Expected);
 		if (!EFAssetLoadPrivate::ValidPath(Item.Path) || Seen.Contains(Item.Path)) continue;
 		Seen.Add(Item.Path);
 		UObject* Loaded = Item.Path.ResolveObject();
 		if (IsValid(Loaded)) Work->Resident.FindOrAdd(Item.Path).Reset(Loaded);
-		else Missing.Add(Item.Path);
+		else Work->Missing.Add(Item.Path);
 	}
 
-	if (Missing.IsEmpty()) Work->bReady = true;
-	else
+	if (Work->Missing.IsEmpty()) Work->bReady = true;
+	else if (Limits.Enabled())
 	{
-		const auto Notify = [Weak = TWeakObjectPtr<UEFAssetLoadSubsystem>(this), Id = Ticket.Id](bool bCancelled)
-		{
-			if (auto* Self = Weak.Get()) Self->Signal(Id, bCancelled);
-		};
-#if WITH_DEV_AUTOMATION_TESTS
-		if (TestStart) Work->bNoHandle = !TestStart(Missing, Notify);
-		else
-#endif
-		{
-			Work->Handle = EFAssetLoadingPrivate::Submit(MoveTemp(Missing), [Notify]() { Notify(false); }, Options.Priority);
-			Work->bNoHandle = !Work->Handle;
-			if (Work->Handle)
-			{
-				if (Work->Handle->WasCanceled()) Work->bCancelled = true;
-				else if (Work->Handle->IsLoadingInProgress())
-					Work->Handle->BindCancelDelegate(FStreamableDelegate::CreateLambda([Notify]() { Notify(true); }));
-				else Work->bReady = true;
-			}
-		}
+		Work->bQueued = true;
+		DrainQueue();
 	}
+	else StartIO(Ticket.Id, Work);
 	Work->bStarting = false;
 	if (!Pending.Contains(Ticket.Id) || bClosing) return {};
 	StartTicker();
 	return Ticket;
+}
+
+bool UEFAssetLoadSubsystem::ConfigureLoadLimits(const FEFAssetLoadLimits& NewLimits)
+{
+	const int64 Reserved = int64(NewLimits.ReservedNormal) + NewLimits.ReservedCritical;
+	if (!IsInGameThread() || bClosing || !Pending.IsEmpty() || NewLimits.MaxConcurrent < 0 ||
+		NewLimits.ReservedCritical < 0 || NewLimits.ReservedNormal < 0 ||
+		(Reserved && Reserved >= NewLimits.MaxConcurrent) || NewLimits.BudgetBytes < 0 ||
+		!FMath::IsFinite(NewLimits.AgeSeconds) || NewLimits.AgeSeconds < 0 ||
+		(NewLimits.Enabled() && NewLimits.AgeSeconds == 0)) return false;
+	Limits = NewLimits;
+	CheckBudget();
+	return true;
+}
+
+void UEFAssetLoadSubsystem::CheckBudget()
+{
+	const bool bReached = Limits.BudgetBytes > 0 && GetAssetSnapshot().bOverBudget;
+#if !UE_BUILD_SHIPPING
+	if (bReached && !bOverBudget)
+	{
+		UE_LOG(LogExtendedFoundation, Warning, TEXT("Foundation asset estimates reached the %lld byte budget. Deferring optional preloads."),
+			Limits.BudgetBytes);
+	}
+#endif
+	bOverBudget = bReached;
+}
+
+void UEFAssetLoadSubsystem::DrainQueue()
+{
+	if (!Limits.Enabled() || bDraining || bClosing) return;
+	TGuardValue<bool> Guard(bDraining, true);
+	struct FCandidate
+	{
+		int64 Id;
+		int32 Lane, Priority;
+	};
+	TArray<FCandidate> Ready;
+	const double Current = Now();
+	int32 Active = 0, NonCritical = 0, Background = 0;
+	auto Occupy = [&](int32 Lane)
+	{
+		++Active;
+		if (Lane < 2) ++NonCritical;
+		if (Lane < 1) ++Background;
+	};
+	for (const auto& Pair : Pending)
+	{
+		const auto& Work = *Pair.Value;
+		if (Work.bCancelled || Work.bReady || Work.bNoHandle) continue;
+		if (Work.SubmittedLane != INDEX_NONE)
+		{
+			Occupy(Work.SubmittedLane);
+			continue;
+		}
+		if (!Work.bQueued) continue;
+		const auto& Options = Work.Owner.Options;
+		const double Age = (Current - Work.Owner.Started) / Limits.AgeSeconds;
+		if (bOverBudget && Work.bOptional && Age < 1) continue;
+		// Promotion eventually beats even a continuous stream of high-priority requests.
+		const int32 Promoted = Age >= 3 ? 3 : FMath::Min(2, int32(Options.Lane) + int32(Age));
+		Ready.Add(FCandidate{Pair.Key, Promoted, Promoted == 3 ? 0 : Options.Priority});
+	}
+	Ready.Sort([](const FCandidate& A, const FCandidate& B)
+	{
+		if (A.Lane != B.Lane) return A.Lane > B.Lane;
+		if (A.Priority != B.Priority) return A.Priority > B.Priority;
+		return A.Id < B.Id;
+	});
+	for (const auto& Choice : Ready)
+	{
+		if (bClosing || (Limits.MaxConcurrent && Active >= Limits.MaxConcurrent)) break;
+		if (Limits.MaxConcurrent)
+		{
+			const int32 Shared = Limits.MaxConcurrent - Limits.ReservedCritical;
+			if (Choice.Lane < 2 && NonCritical >= Shared) continue;
+			if (Choice.Lane < 1 && Background >= Shared - Limits.ReservedNormal) continue;
+		}
+		const auto Work = Pending.FindRef(Choice.Id);
+		if (!Work || !Work->bQueued || Work->bCancelled || !Work->Owner.CanDeliver()) continue;
+		const float Timeout = Work->Owner.Options.TimeoutSeconds;
+		if (Timeout > 0 && Now() - Work->Owner.Started >= Timeout) continue;
+		Work->SubmittedLane = Choice.Lane;
+		StartIO(Choice.Id, Work);
+		if (!Work->bReady && !Work->bNoHandle && !Work->bCancelled) Occupy(Choice.Lane);
+	}
+}
+
+void UEFAssetLoadSubsystem::StartIO(int64 Id, TSharedPtr<FEFAssetWork> Work)
+{
+	TGuardValue<bool> Guard(Work->bStarting, true);
+	if (Work->bQueued)
+	{
+		Work->bQueued = false;
+		Work->QueueMs = (Now() - Work->Owner.Started) * 1000.0;
+		// Another request could have satisfied this one while it was waiting.
+		Work->Missing.RemoveAll([&](const FSoftObjectPath& Path)
+		{
+			UObject* Object = Path.ResolveObject();
+			if (!IsValid(Object)) return false;
+			Work->Resident.FindOrAdd(Path).Reset(Object);
+			return true;
+		});
+		if (Work->Missing.IsEmpty())
+		{
+			Work->bReady = true;
+			return;
+		}
+	}
+	const auto Notify = [Weak = TWeakObjectPtr<UEFAssetLoadSubsystem>(this), Id](bool bCancelled)
+	{
+		if (auto* Self = Weak.Get()) Self->Signal(Id, bCancelled);
+	};
+#if WITH_DEV_AUTOMATION_TESTS
+	if (TestStart)
+	{
+		Work->bNoHandle = !TestStart(Work->Missing, Notify);
+		return;
+	}
+#endif
+	Work->Handle = EFAssetLoadingPrivate::Submit(MoveTemp(Work->Missing), [Notify]() { Notify(false); }, Work->Owner.Options.Priority);
+	Work->bNoHandle = !Work->Handle;
+	if (Work->Handle)
+	{
+		if (Work->Handle->WasCanceled()) Work->bCancelled = true;
+		else if (Work->Handle->IsLoadingInProgress())
+			Work->Handle->BindCancelDelegate(FStreamableDelegate::CreateLambda([Notify]() { Notify(true); }));
+		else Work->bReady = true;
+	}
 }
 
 void UEFAssetLoadSubsystem::Signal(int64 Id, bool bCancelled)
@@ -325,6 +450,7 @@ void UEFAssetLoadSubsystem::DropLease(int64 Id, const TCHAR* Reason)
 {
 	TSharedPtr<FEFAssetRetention> Held;
 	if (!Leases.RemoveAndCopyValue(Id, Held)) return;
+	CheckBudget();
 #if !UE_BUILD_SHIPPING
 	if (EFAssetLoadingPrivate::Observed())
 	{
@@ -371,6 +497,7 @@ bool UEFAssetLoadSubsystem::TickAssets(float)
 		if (bAbandon || Work->bReady || Work->bCancelled || Work->bNoHandle ||
 			(Limit > 0 && Now() - Work->Owner.Started >= Limit)) Finish(Id, bAbandon);
 	}
+	DrainQueue();
 	return !bClosing && (!Pending.IsEmpty() || !Leases.IsEmpty());
 }
 
@@ -446,7 +573,8 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 			else
 			{
 				Row.Object = Object;
-				Retained->Paths.Add(Item.Path);
+				int64& Cost = Retained->Costs.FindOrAdd(Item.Path, int64(-1));
+				Cost = FMath::Max(Cost, Item.EstimatedBytes);
 				Retained->Objects.FindOrAdd(Object).Reset(Object);
 			}
 		}
@@ -461,6 +589,7 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 		Batch.Lease.Id = Id;
 		Retained->Acquired = Now();
 		Leases.Add(Id, Retained);
+		CheckBudget();
 	}
 	// Even if a callback immediately releases the lease, local strong references protect
 	// other rows throughout delivery. No streamable handle escapes the subsystem.
@@ -524,9 +653,26 @@ FEFAssetSnapshot UEFAssetLoadSubsystem::GetAssetSnapshot() const
 	Snapshot.ActiveLeases = Leases.Num();
 	const double Current = Now();
 	for (const auto& Pair : Pending)
+	{
+		if (Pair.Value->bQueued && !Pair.Value->bCancelled) ++Snapshot.QueuedRequests;
 		Snapshot.OldestWaitSeconds = FMath::Max(Snapshot.OldestWaitSeconds, Current - Pair.Value->Owner.Started);
-	TSet<FSoftObjectPath> Paths;
-	for (const auto& Pair : Leases) Paths.Append(Pair.Value->Paths);
-	Snapshot.HeldPaths = Paths.Num();
+	}
+	TMap<FSoftObjectPath, int64> Costs;
+	for (const auto& Pair : Leases)
+	{
+		Snapshot.OldestLeaseSeconds = FMath::Max(Snapshot.OldestLeaseSeconds, Current - Pair.Value->Acquired);
+		for (const auto& Entry : Pair.Value->Costs)
+		{
+			int64& Bytes = Costs.FindOrAdd(Entry.Key, int64(-1));
+			Bytes = FMath::Max(Bytes, Entry.Value);
+		}
+	}
+	Snapshot.HeldPaths = Costs.Num();
+	for (const auto& Entry : Costs)
+	{
+		if (Entry.Value < 0) ++Snapshot.UnknownSizePaths;
+		else Snapshot.KnownBytes += FMath::Min(MAX_int64 - Snapshot.KnownBytes, Entry.Value);
+	}
+	Snapshot.bOverBudget = Limits.BudgetBytes > 0 && Snapshot.KnownBytes >= Limits.BudgetBytes;
 	return Snapshot;
 }

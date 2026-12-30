@@ -14,7 +14,7 @@ import time
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit",
+    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates",
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Json History",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"

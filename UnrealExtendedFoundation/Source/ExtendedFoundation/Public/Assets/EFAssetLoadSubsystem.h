@@ -38,6 +38,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Assets")
 	FEFAssetSnapshot GetAssetSnapshot() const;
 
+	/** Change limits only while there are no pending requests. Existing leases remain valid. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Framework|Assets")
+	bool ConfigureLoadLimits(const FEFAssetLoadLimits& NewLimits);
+
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
@@ -49,6 +53,12 @@ private:
 	void OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources);
 	double Now() const;
 	void StartTicker();
+	void StartIO(int64 Id, TSharedPtr<FEFAssetWork> Work);
+	void DrainQueue();
+	void CheckBudget();
+	FEFAssetLoadLimits Limits;
+	bool bDraining = false;
+	bool bOverBudget = false;
 	bool TickAssets(float DeltaSeconds);
 	void Signal(int64 Id, bool bCancelled);
 	void Finish(int64 Id, bool bAbandon);

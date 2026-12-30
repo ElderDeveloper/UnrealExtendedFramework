@@ -58,6 +58,36 @@ struct EXTENDEDFOUNDATION_API FEFAssetItem
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets")
 	bool bRequired = true;
+
+	/** Caller estimate for this path. Negative means unknown. No disk size or GPU inference. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets", meta = (ClampMin = "-1"))
+	int64 EstimatedBytes = -1;
+};
+
+UENUM(BlueprintType)
+enum class EEFAssetLoadLane : uint8
+{
+	Background,
+	Normal,
+	Critical
+};
+
+/** Per-game experiment. Zero capacity and zero budget use native scheduling only. */
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFAssetLoadLimits
+{
+	GENERATED_BODY()
+
+	/** Submitted groups with outstanding I/O. Zero disables the concurrency cap. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 MaxConcurrent = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 ReservedCritical = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 ReservedNormal = 0;
+	/** Positive promotion interval required when enabling either limit. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") float AgeSeconds = 0.f;
+	/** Soft limit for known bytes currently retained. Does not evict active leases. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int64 BudgetBytes = 0;
+
+	bool Enabled() const { return MaxConcurrent > 0 || BudgetBytes > 0; }
 };
 
 USTRUCT(BlueprintType)
@@ -71,6 +101,10 @@ struct EXTENDEDFOUNDATION_API FEFAssetRequestOptions
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets")
 	int32 Priority = 0;
+
+	/** Used only with ConfigureLoadLimits. Priority is still forwarded to the streamable manager. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets")
+	EEFAssetLoadLane Lane = EEFAssetLoadLane::Normal;
 
 	/** Real time from acceptance to delivery. Zero disables the deadline. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets", meta = (ClampMin = "0"))
@@ -135,4 +169,9 @@ struct EXTENDEDFOUNDATION_API FEFAssetSnapshot
 	UPROPERTY(BlueprintReadOnly, Category = "Assets") int32 HeldPaths = 0;
 	UPROPERTY(BlueprintReadOnly, Category = "Assets") int32 Timeouts = 0;
 	UPROPERTY(BlueprintReadOnly, Category = "Assets") double OldestWaitSeconds = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Assets") int32 QueuedRequests = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Assets") double OldestLeaseSeconds = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Assets") int64 KnownBytes = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Assets") int32 UnknownSizePaths = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Assets") bool bOverBudget = false;
 };

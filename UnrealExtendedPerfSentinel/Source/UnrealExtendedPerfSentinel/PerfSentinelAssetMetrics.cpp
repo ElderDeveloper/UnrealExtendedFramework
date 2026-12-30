@@ -58,6 +58,10 @@ namespace PerfSentinelAssetMetrics
 
 		if (Snapshot)
 		{
+			Report(TEXT("QueuedRequests"), Snapshot->QueuedRequests, TEXT("count"), TEXT("gauge"));
+			Report(TEXT("EstimatedHeldBytes"), double(Snapshot->KnownBytes), TEXT("bytes"), TEXT("gauge"));
+			Report(TEXT("UnknownSizePaths"), Snapshot->UnknownSizePaths, TEXT("count"), TEXT("gauge"));
+			Report(TEXT("OldestLeaseMs"), Snapshot->OldestLeaseSeconds * 1000.0, TEXT("ms"), TEXT("gauge"));
 			Report(TEXT("PendingRequests"), Snapshot->PendingRequests, TEXT("count"), TEXT("gauge"));
 			Report(TEXT("ActiveLeases"), Snapshot->ActiveLeases, TEXT("count"), TEXT("gauge"));
 			Report(TEXT("HeldPaths"), Snapshot->HeldPaths, TEXT("count"), TEXT("gauge"));
@@ -122,13 +126,14 @@ bool FPerfSentinelFoundationAssetsTest::RunTest(const FString& Parameters)
 	auto Capture = [this, &Values](FName Name, double Value, FName Unit, FName Aggregation)
 	{
 		TestFalse(TEXT("No dynamic metric names"), Name.ToString().Contains(TEXT("Private")));
-		TestTrue(TEXT("Known unit"), Unit == TEXT("count") || Unit == TEXT("ms"));
+		TestTrue(TEXT("Known unit"), Unit == TEXT("count") || Unit == TEXT("ms") || Unit == TEXT("bytes"));
 		if (Aggregation == TEXT("counter")) Values.FindOrAdd(Name) += Value;
 		else Values.Add(Name, Value);
 	};
 	FEFAssetSnapshot Snapshot;
 	Snapshot.ActiveLeases = 2;
 	Snapshot.HeldPaths = 1;
+	Snapshot.KnownBytes = 4096;
 	Snapshot.OldestWaitSeconds = 0.25;
 	PerfSentinelAssetMetrics::Measure(Event, &Snapshot, Capture);
 	Event.Code = TEXT("Ready");
@@ -146,6 +151,7 @@ bool FPerfSentinelFoundationAssetsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Request duration"), Values.FindRef(TEXT("RequestMs")), 4.5);
 	TestEqual(TEXT("Lease count"), Values.FindRef(TEXT("ActiveLeases")), 2.0);
 	TestEqual(TEXT("Unique paths"), Values.FindRef(TEXT("HeldPaths")), 1.0);
+	TestEqual(TEXT("Caller estimate"), Values.FindRef(TEXT("EstimatedHeldBytes")), 4096.0);
 	TestEqual(TEXT("Gauge converted to ms"), Values.FindRef(TEXT("OldestWaitMs")), 250.0);
 	Event.QueueMs = 0.0;
 	Event.Code = Event.Owner;
