@@ -17,7 +17,15 @@ Editor derlemesinden sonra [PlanTrialAssets](Trial/Source/PlanTrialEditor/PlanTr
 
 ### Gerçek viewport ile oyun denemeleri
 
-Bu adımlar otomatik NullRHI kontrollerinin dışındadır. Başarılı derlemeden sonra aynı sürümün editörünü `-game` ile ayrı süreçte kullan. Grafik aygıtı ve kullanılabilir masaüstü gerekir. Aşağıdaki örneği PowerShell'de depo kökünden çalıştır.
+Grafik aygıtı ve kullanılabilir masaüstü varsa yeni bir deneme dizininde derleme, harita üretimi ve NullRHI kontrollerine oyun denemelerini de ekleyebilirsin.
+
+```sh
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/Viewport58" --playtests --capture-inventory
+```
+
+`--playtests` beş ayrı oyun süreci açar. İlkinde kasıtlı kapı hatası, ikincisinde üç temiz deneme, kalanlarda üç envanter senaryosu doğrulanır. `--game-timeout` her süreç için saniye cinsinden sınırdır. Varsayılan değer 180'dir. İsteğe bağlı `--capture-inventory` altıncı süreçte `InventoryHarbor` senaryosunu PerfSentinel ile yeniden çalıştırır. İlk beş süreçte performans kaydı başlatılmaz. İz ve üst veri, oyunla aynı çalıştırma kimliğini taşımalıdır. Araç iz dosyasının boş olmadığını ve üst verinin eşleştiğini kontrol eder. İşaretlerin ve karelerin içeriğini aynı sürümün PerfSentinel editöründe analiz et.
+
+Mevcut bir PlanTrial derlemesinde oyun denemelerini tek tek çalıştırmak için aşağıdaki PowerShell örneğini depo kökünden kullan.
 
 ```powershell
 $game = @("--executable", "D:/UE_5.6/Engine/Binaries/Win64/UnrealEditor.exe",
@@ -35,7 +43,7 @@ foreach ($scenario in "InventorySameMap", "InventoryMenu", "InventoryHarbor") {
 
 Aynı akışı 5.8 yollarıyla yinele. Paketli Development testi için üç haritayı cook listesine ekle, `--editor-project` seçeneğini kaldır ve oyunun çalıştırılabilir dosyasıyla gerçek Saved dizinini ver. [Kapı örneği](../../UnrealExtendedDebug/Docs/Playtests.md) bellekteki durumu kullanır. Hata eklenince ikinci denemede anahtar tükenir ama kapı açılmaz. CI aracı bu sapmayı, diğer denemeleri ve temizliği doğrular. Her sonuç `Saved/ExtendedDebug/Runs/<RunId>/result.json` altında saklanır.
 
-[Envanter bağlayıcısı](Trial/Source/PlanTrial/PlanTrial.cpp) yalnızca Development veya Debug oyununda `-PlanInventory` seçeneğiyle devreye girer. İlk yükleme tamamlanınca çalışır. [Üç senaryo](../../UnrealExtendedDebug/Docs/Inspection.md#inventorysync-entegrasyonu) için oyun ayrı ayrı başlatılır. Etkin PerfSentinel kaydı varsa bekleme ve harita işaretlerini yazar. Gerçek bir iz için `L_Menu -game -PlanInventory` ile açılan oyunda `PerfSentinel.StartCapture InventoryHarbor`, `Extended.Debug.Run InventoryHarbor` ve sonuçtan sonra `PerfSentinel.StopCapture` komutlarını çalıştır. Senaryo dosyalarını yukarıdaki denemelerin ilk çalıştırması yerleştirir. Örnek haritalarda gerçek oyun yükü, ağ trafiği veya World Partition hücresi yoktur.
+[Envanter bağlayıcısı](Trial/Source/PlanTrial/PlanTrial.cpp) yalnızca Development veya Debug oyununda `-PlanInventory` seçeneğiyle devreye girer. İlk yükleme tamamlanınca çalışır. [Üç senaryo](../../UnrealExtendedDebug/Docs/Inspection.md#inventorysync-entegrasyonu) için oyun ayrı ayrı başlatılır. Etkin PerfSentinel kaydı varsa bekleme ve harita işaretlerini yazar. Tek bir çalıştırmayı kaydetmek için `python $runner @game --inventory-example --map L_Menu --scenario InventoryHarbor --capture` komutunu kullan. İz ve üst veri `Saved/PerfSentinel/<RunId>/` altında yer alır. Elle kayıt için önce `PerfSentinel.SetRunContext HarborRun041 standalone` komutunu ver. Ardından `PerfSentinel.StartCapture InventoryHarbor`, `Extended.Debug.Run InventoryHarbor HarborRun041` ve sonuçtan sonra `PerfSentinel.StopCapture` komutlarını çalıştır. Her yeni denemede farklı bir kimlik kullan. Senaryo dosyalarını yukarıdaki denemelerin ilk çalıştırması yerleştirir. Örnek haritalarda gerçek oyun yükü, ağ trafiği veya World Partition hücresi yoktur.
 
 ## Mevcut projede doğrulama
 

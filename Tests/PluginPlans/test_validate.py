@@ -16,7 +16,12 @@ TOOL = """
 import json, pathlib, sys, time
 mode = pathlib.Path(__file__).with_name("mode").read_text()
 args = sys.argv[1:]
-if "-run=PlanTrialAssets" in args:
+if "--scenario" in args:
+    fault = "--inject-door-fault" in args
+    if not fault or mode != "door-crash":
+        print("Saved/ExtendedDebug/Runs/Run_Test/result.json", "mismatch" if fault else "passed")
+    sys.exit(int(fault))
+elif "-run=PlanTrialAssets" in args:
     if mode != "no-assets":
         print("PlanTrialAssets complete. Created 4, preserved 0.")
 elif "-run=EFValidateTransitions" in args:
@@ -32,6 +37,8 @@ elif any(a.startswith("-ReportExportPath=") for a in args):
     tests = [{"fullTestPath": name, "state": "Success", "errors": 0} for name in NAMES]
     if mode == "partial":
         tests.pop()
+    if mode == "duplicate":
+        tests.append(tests[0])
     if mode == "skipped":
         tests[-1]["state"] = "Skipped"
     if mode == "errors":
@@ -119,8 +126,28 @@ class DriverTest(unittest.TestCase):
         trial = self.use_trial()
         self.invoke("success", "--dry-run")
         self.assertFalse(trial.exists())
-        report, _ = self.invoke("no-assets", failed=True)
+        report, count = self.invoke("no-assets", "--playtests", failed=True)
+        self.assertEqual(count, 6)
+        self.assertEqual(report["steps"][-1]["status"], "skipped")
         self.assertEqual(report["steps"][3]["status"], "failed")
+
+    def test_trial_games_with_separate_capture(self):
+        self.use_trial()
+        report, count = self.invoke("success", "--playtests", "--capture-inventory")
+        self.assertEqual(count, 12)
+        games = report["steps"][6:]
+        self.assertEqual([s["name"] for s in games], ["door-fault", "door", "InventorySameMap", "InventoryMenu",
+                                                    "InventoryHarbor", "InventoryHarbor-trace"])
+        self.assertEqual(games[0]["exit_code"], 1)
+        self.assertIn("mismatch", games[0]["result"])
+        self.assertTrue(all("-NullRHI" not in s["command"] for s in games))
+        self.assertEqual([s["name"] for s in games if "--capture" in s["command"]], ["InventoryHarbor-trace"])
+
+    def test_door_crash_cannot_impersonate_the_expected_mismatch(self):
+        self.use_trial()
+        report, _ = self.invoke("door-crash", "--playtests", failed=True)
+        self.assertEqual(report["steps"][6]["exit_code"], 1)
+        self.assertEqual(report["steps"][6]["status"], "failed")
 
     def test_suite_floor_matches_declared_automation(self):
         root = Path(__file__).resolve().parents[2]
@@ -174,7 +201,7 @@ class DriverTest(unittest.TestCase):
 
     def test_zero_exit_does_not_hide_missing_evidence(self):
         self.invoke("success", "--skip-build")
-        for mode in ("no-report", "partial", "broken", "skipped", "errors", "failed", "mismatch", "no-commandlet"):
+        for mode in ("no-report", "partial", "duplicate", "broken", "skipped", "errors", "failed", "mismatch", "no-commandlet"):
             with self.subTest(mode=mode):
                 report, _ = self.invoke(mode, "--skip-build", failed=True)
                 step = report["steps"][4 if mode == "no-commandlet" else 3]

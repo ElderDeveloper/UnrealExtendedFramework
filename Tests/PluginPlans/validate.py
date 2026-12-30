@@ -15,7 +15,7 @@ import time
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
     "UnrealExtendedFramework.LoadingScreen": (
-        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation"
+        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput"
     ),
     "UnrealExtendedDebug": (
         "Disabled Cheats Watches Input Scenario Runner Recording Inspection VisualComparison"
@@ -59,6 +59,8 @@ def check_report(path):
         if not isinstance(row, dict) or not isinstance(row.get("fullTestPath"), str):
             raise ValueError("Automation report has an invalid test record")
         name = row["fullTestPath"]
+        if not name.strip() or name in passed:
+            raise ValueError(f"Empty or duplicate test name {name!r}")
         if row.get("state") not in ("Success", "SuccessWithWarnings") or row.get("errors", 0) != 0:
             raise ValueError(f"{name} did not pass ({row.get('state')}, {row.get('errors', 0)} errors)")
         passed.add(name)
@@ -97,6 +99,23 @@ def windows_editor_command(command):
     return " ".join(tokens)
 
 
+def trial_games(project, engine, host, timeout, capture):
+    # Standalone game processes need a real RHI. Keep them separate from NullRHI automation.
+    binary = {"Win64": "UnrealEditor.exe", "Linux": "UnrealEditor",
+              "Mac": "UnrealEditor.app/Contents/MacOS/UnrealEditor"}[host]
+    runner = project.parent / "Plugins/UnrealExtendedDebug/Scripts/run_playtest.py"
+    base = [sys.executable, "-B", str(runner), "--executable", str(engine / "Binaries" / host / binary),
+            "--editor-project", str(project), "--saved", str(project.parent / "Saved"), "--timeout", str(timeout)]
+    depot = base + ["--map", "L_DepotTest", "--scenario", "DepotDoor", "--depot-example"]
+    inventory = base + ["--map", "L_Menu", "--inventory-example", "--scenario"]
+    yield ("door-fault", depot + ["--inject-door-fault"])
+    yield ("door", depot)
+    for scenario in ("InventorySameMap", "InventoryMenu", "InventoryHarbor"):
+        yield (scenario, inventory + [scenario])
+    if capture:
+        yield ("InventoryHarbor-trace", inventory + ["InventoryHarbor", "--capture"])
+
+
 def execute(step, folder, timeout):
     log = folder / (step["name"] + ".log")
     step.update(status="running", log=str(log), timeout_seconds=timeout)
@@ -122,8 +141,16 @@ def execute(step, folder, timeout):
                         child.kill()
                     child.wait(timeout=10)
                 raise
-        if step["exit_code"]:
+        if step["exit_code"] != step.get("expected_exit", 0):
             raise ValueError(f"Exit code {step['exit_code']}")
+        if step.get("game"):
+            # In particular, a Python crash also exits with code 1. Require verified result evidence.
+            outcome = "mismatch" if step["expected_exit"] else "passed"
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                found = [line.strip() for line in stream if line.rstrip().endswith("result.json " + outcome)]
+            if len(found) != 1:
+                raise ValueError("Missing verified game result")
+            step["result"] = found[0]
         if step["name"] == "assets":
             with log.open(encoding="utf-8", errors="replace") as stream:
                 if not any("PlanTrialAssets complete. Created 4, preserved 0." in line for line in stream):
@@ -167,7 +194,14 @@ def main(argv=None):
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--require-profiles", action="store_true")
+    parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
+    parser.add_argument("--capture-inventory", action="store_true", help="Add a separate PerfSentinel capture to --playtests")
+    parser.add_argument("--game-timeout", type=positive, default=180)
     args = parser.parse_args(argv)
+    if args.capture_inventory and not args.playtests:
+        parser.error("--capture-inventory requires --playtests")
+    if args.playtests and not args.trial_dir:
+        parser.error("--playtests needs an isolated --trial-dir")
     if args.trial_dir:
         if args.skip_build or args.editor_target or args.game_target:
             parser.error("--trial-dir creates a new project with fixed targets and needs a build")
@@ -217,18 +251,26 @@ def main(argv=None):
         steps[-1]["command"] = base + ["-run=EFValidateTransitions"]
         if args.require_profiles:
             steps[-1]["command"].append("-RequireProfiles")
+        if args.playtests:
+            report["rendering"] = "NullRHI automation and standalone game viewport"
+            for name, command in trial_games(project, engine, host, args.game_timeout, args.capture_inventory):
+                steps.append(dict(name=name, status="skipped", reason="earlier interruption", command=command,
+                                  game=True, expected_exit=int(name == "door-fault")))
         for index, step in enumerate(steps):
             if index < 3 and args.skip_build:
                 step["reason"] = "--skip-build"
             elif index >= 3 and steps[0]["status"] == "failed":
                 step["reason"] = "Editor build failed"
+            elif step.get("game") and steps[3]["status"] == "failed":
+                step["reason"] = "Trial asset generation failed"
             else:
                 del step["reason"]
                 if args.dry_run:
                     step["status"] = "planned"
                     print(json.dumps(step["command"]))
                 else:
-                    execute(step, folder, args.build_timeout if index < 3 else args.editor_timeout)
+                    timeout = args.build_timeout if index < 3 else args.editor_timeout
+                    execute(step, folder, args.game_timeout + 30 if step.get("game") else timeout)
             print(step["name"], step["status"], step.get("reason", ""), flush=True)
         if not any(step["status"] == "failed" for step in steps):
             report["status"] = "planned" if args.dry_run else "passed"
