@@ -460,7 +460,7 @@ bool UEFInputBindingSubsystem::SwapKeyBindings(UInputAction* ActionA, UInputActi
     B.Slot = MappingGroupToSlot(MappingGroupB);
     if (!Local || !Local->ResolveTarget(ActionA, nullptr, A) || !Local->ResolveTarget(ActionB, nullptr, B)) return false;
     FEFInputRebindConflict Conflict;
-    if (!Local->PrepareConflict(A, Local->GetBinding(B), Conflict)) return false;
+    if (!Local->PrepareChordConflict(A, Local->GetBindingChord(B), Conflict)) return false;
     if (!(Conflict.Existing == B))
     {
         Local->CancelConflict(Conflict);

@@ -11,7 +11,36 @@ namespace EFInputBinding
         FEFInputBindingTarget Target;
         FKey Key;
         UInputAction* Action = nullptr;
+        uint8 Modifiers = 0;
+        bool bChordAware = false;
     };
+
+    inline uint8 Mask(const FInputChord& Chord)
+    {
+        return (Chord.bShift ? 1 : 0) | (Chord.bCtrl ? 2 : 0) | (Chord.bAlt ? 4 : 0) | (Chord.bCmd ? 8 : 0);
+    }
+
+    inline FInputChord Chord(const FRow& Row)
+    {
+        FInputChord Result;
+        Result.Key = Row.Key;
+        Result.bShift = (Row.Modifiers & 1) != 0;
+        Result.bCtrl = (Row.Modifiers & 2) != 0;
+        Result.bAlt = (Row.Modifiers & 4) != 0;
+        Result.bCmd = (Row.Modifiers & 8) != 0;
+        return Result;
+    }
+
+    inline bool SameSnapshot(const TArray<FRow>& A, const TArray<FRow>& B)
+    {
+        if (A.Num() != B.Num()) return false;
+        for (int32 I = 0; I < A.Num(); ++I)
+        {
+            if (!(A[I].Target == B[I].Target) || A[I].Key != B[I].Key || A[I].Modifiers != B[I].Modifiers ||
+                A[I].Action != B[I].Action || A[I].bChordAware != B[I].bChordAware) return false;
+        }
+        return true;
+    }
 
     /** A missing device is a wildcard only if it identifies a single slot. */
     inline int32 Find(const TArray<FRow>& Rows, const FEFInputBindingTarget& Target, UInputAction* Action = nullptr)
@@ -30,7 +59,7 @@ namespace EFInputBinding
         return Match;
     }
 
-    inline TArray<int32> Conflicts(const TArray<FRow>& Rows, int32 Target, FKey Key)
+    inline TArray<int32> Conflicts(const TArray<FRow>& Rows, int32 Target, FKey Key, uint8 Requested = 0)
     {
         TArray<int32> Result;
         const auto& Id = Rows[Target].Target;
@@ -38,13 +67,14 @@ namespace EFInputBinding
         {
             const auto& Other = Rows[I].Target;
             if (I == Target || Rows[I].Key != Key || Id.ProfileId != Other.ProfileId) continue;
+            if (Rows[Target].bChordAware && Rows[I].bChordAware && Requested != Rows[I].Modifiers) continue;
             if (Id.HardwareDeviceId.IsNone() || Other.HardwareDeviceId.IsNone() ||
                 Id.HardwareDeviceId == Other.HardwareDeviceId) Result.Add(I);
         }
         return Result;
     }
 
-    /** Validate both snapshots before touching anything, then restore the first edit if the second fails. */
+    /** Validate both snapshots before changing either row. */
     inline bool Resolve(TArray<FRow>& Rows, const FEFInputRebindConflict& Pending, bool bSwap)
     {
         const int32 A = Find(Rows, Pending.Target);
@@ -52,9 +82,14 @@ namespace EFInputBinding
         if (A == INDEX_NONE || B == INDEX_NONE || A == B || Rows[A].Key != Pending.OriginalKey ||
             Rows[B].Key != Pending.RequestedKey || !Rows[B].Key.IsValid() ||
             Rows[A].Target.ProfileId != Rows[B].Target.ProfileId || (bSwap && !Rows[A].Key.IsValid())) return false;
-        const auto Found = Conflicts(Rows, A, Rows[B].Key);
+        if (Mask(Pending.OriginalChord) != Rows[A].Modifiers || Mask(Pending.RequestedChord) != Rows[B].Modifiers ||
+            (Rows[B].Modifiers && !Rows[A].bChordAware) || (bSwap && Rows[A].Modifiers && !Rows[B].bChordAware)) return false;
+        const auto Found = Conflicts(Rows, A, Rows[B].Key, Rows[B].Modifiers);
         if (Found.Num() != 1 || Found[0] != B) return false;
-        if (bSwap && !Conflicts(Rows, A, Rows[A].Key).IsEmpty()) return false;
+        if (bSwap && !Conflicts(Rows, A, Rows[A].Key, Rows[A].Modifiers).IsEmpty()) return false;
+        const auto Requested = Rows[B].Modifiers;
+        Rows[B].Modifiers = bSwap ? Rows[A].Modifiers : 0;
+        Rows[A].Modifiers = Requested;
         Rows[B].Key = bSwap ? Rows[A].Key : FKey();
         Rows[A].Key = Pending.RequestedKey;
         return true;

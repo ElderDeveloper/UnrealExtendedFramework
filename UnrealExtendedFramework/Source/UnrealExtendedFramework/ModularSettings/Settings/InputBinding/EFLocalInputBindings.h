@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/Commands/InputChord.h"
+#include "EFInputBindingSubsystem.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
 #include "EFLocalInputBindings.generated.h"
@@ -39,9 +41,12 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFInputRebindConflict
     UPROPERTY(BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> ExistingAction;
     UPROPERTY(BlueprintReadOnly, Category = "Input") FKey OriginalKey;
     UPROPERTY(BlueprintReadOnly, Category = "Input") FKey RequestedKey;
+    UPROPERTY(BlueprintReadOnly, Category = "Input") FInputChord OriginalChord;
+    UPROPERTY(BlueprintReadOnly, Category = "Input") FInputChord RequestedChord;
     UPROPERTY(Transient) FGuid Id;
 };
 
+struct FEFLocalBindingState;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEFLocalBindingsChanged);
 
 /** Player-scoped Enhanced Input access. Widget owners never fall back to player zero. */
@@ -51,11 +56,62 @@ class UNREALEXTENDEDFRAMEWORK_API UEFLocalInputBindings : public ULocalPlayerSub
     GENERATED_BODY()
 
 public:
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
+    virtual void PlayerControllerChanged(APlayerController* NewPlayerController) override;
+
     UPROPERTY(BlueprintAssignable, Category = "Input")
     FEFLocalBindingsChanged OnBindingsChanged;
 
     UFUNCTION(BlueprintPure, Category = "Input")
     FString GetActiveKeyProfileId() const;
+
+    UFUNCTION(BlueprintPure, Category = "Input|Profiles")
+    TArray<FEFInputKeyProfileInfo> GetAvailableKeyProfiles() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Profiles")
+    bool CreateKeyProfile(const FString& ProfileId, const FText& DisplayName, bool bSetAsActive = true, bool bSaveImmediately = true);
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Profiles")
+    bool SetActiveKeyProfile(const FString& ProfileId, bool bSaveImmediately = true);
+
+    /** While editing, only this service sees staged changes. A different active profile invalidates Apply. */
+    UFUNCTION(BlueprintCallable, Category = "Input|Editing")
+    bool BeginBindingEdit();
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Editing")
+    bool ApplyBindingEdit(bool bSaveImmediately = true);
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Editing")
+    void DiscardBindingEdit();
+
+    UFUNCTION(BlueprintPure, Category = "Input|Editing")
+    bool IsEditingBindings() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Editing")
+    bool SaveBindings();
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Editing")
+    void SetReservedKeys(const TArray<FKey>& Keys);
+
+    UFUNCTION(BlueprintPure, Category = "Input|Editing")
+    bool IsReservedKey(FKey Key) const { return ReservedKeys.Contains(Key); }
+
+    /** Verify that the mapping has an implicit Extended Binding Chord trigger without modifying shared contexts. */
+    UFUNCTION(BlueprintCallable, Category = "Input|Chords")
+    bool RegisterChordContext(UInputMappingContext* Context);
+
+    UFUNCTION(BlueprintPure, Category = "Input|Chords")
+    FInputChord GetBindingChord(const FEFInputBindingTarget& Target) const;
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Chords")
+    bool SetBindingChord(const FEFInputBindingTarget& Target, const FInputChord& Chord, bool bSaveImmediately = true);
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Chords")
+    bool PrepareChordConflict(const FEFInputBindingTarget& Target, const FInputChord& Chord, FEFInputRebindConflict& Conflict);
+
+    /** Runtime ignores pending edits until Apply. */
+    uint8 GetAppliedModifiers(const FEFInputBindingTarget& Target) const;
 
     /** Fill in the unique profile, mapping name and device. Ambiguous rows must be specified explicitly. */
     UFUNCTION(BlueprintCallable, Category = "Input")
@@ -83,6 +139,12 @@ public:
 
 private:
     UEnhancedInputUserSettings* Settings() const;
+    friend struct FEFLocalBindingState;
+    bool FinishChanges(bool bSave);
+    TSharedPtr<FEFLocalBindingState> State;
+    UPROPERTY(Transient) TSet<FKey> ReservedKeys;
     bool bWriting = false;
+    FString PendingProfile;
+    int32 PendingUserId = INDEX_NONE;
     UPROPERTY(Transient) FEFInputRebindConflict Pending;
 };

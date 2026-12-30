@@ -211,6 +211,18 @@ void UEFInputPreferencesSubsystem::PlayerControllerChanged(APlayerController* Ne
 	Super::PlayerControllerChanged(NewPlayerController);
 	Calibration.bRecording = false;
 	ApplyHardware(NewPlayerController);
+	// The shared settings subsystem may have loaded before the first local player existed.
+	ULocalPlayer* Player = GetLocalPlayer();
+	auto* Game = Player->GetGameInstance();
+	if (!NewPlayerController || !Game || Game->GetFirstGamePlayer() != Player) return;
+	if (auto* Settings = Game->GetSubsystem<UEFModularSettingsSubsystem>())
+	{
+		for (const auto& Pair : Settings->Settings)
+		{
+			if (auto* Row = Cast<UEFModularSettingsInput>(Pair.Value.Get()))
+				Row->ApplyToPlayer(Player, Row->IsDirty() ? FKey(FName(*Row->GetSavedValueAsString())) : Row->CurrentKey);
+		}
+	}
 }
 
 void UEFInputPreferencesSubsystem::ApplySetting(const UEFModularSettingsBase& Row)

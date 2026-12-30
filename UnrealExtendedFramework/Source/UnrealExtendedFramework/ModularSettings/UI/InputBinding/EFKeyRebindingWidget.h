@@ -40,6 +40,16 @@ public:
     UFUNCTION(BlueprintPure, Category = "Input")
     FEFInputRebindConflict GetPendingConflict() const { return PendingConflict; }
 
+    /** Capture Ctrl/Alt/Shift/Cmd with the next key. Requires a registered chord-aware mapping. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+    bool bCaptureChords = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+    FKey CancelKey = EKeys::Escape;
+
+    UFUNCTION(BlueprintPure, Category = "Input")
+    FInputChord GetSelectedChord() const { return SelectedChord; }
+
     // Start listening for key presses
     UFUNCTION(BlueprintCallable, Category = "Input")
     virtual void StartRebinding();
@@ -78,6 +88,8 @@ protected:
     // Override mouse input to capture mouse button presses
     virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
+    virtual FReply NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+
     // Protected so visual subclasses can add cancel/timeout behavior without
     // reimplementing the framework's conflict and persistence logic.
     bool bIsListeningForInput = false;
@@ -89,12 +101,14 @@ private:
     
     UPROPERTY(Transient) FEFInputBindingTarget Target;
     
-    // The newly selected key
-    FKey NewKey;
+    UPROPERTY(Transient) FEFInputBindingTarget CapturedTarget;
+    UPROPERTY(Transient) FInputChord SelectedChord;
+    TWeakObjectPtr<UEFLocalInputBindings> CaptureOwner;
+    FString CaptureProfile;
     
     UEFLocalInputBindings* Bindings() const;
     UPROPERTY(Transient) FEFInputRebindConflict PendingConflict;
     
     // Handle a new key selection
-    void HandleKeySelected(const FKey& SelectedKey);
+    void HandleKeySelected(const FKey& SelectedKey, const FInputEvent& Event);
 };

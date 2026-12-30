@@ -18,6 +18,7 @@
 #include "PlayerMappableKeySettings.h"
 #include "Internationalization/StringTableRegistry.h"
 #include "Systems/Input/EFInputPreferencesSubsystem.h"
+#include "ModularSettings/Settings/InputBinding/EFLocalInputBindings.h"
 #include "EFInputSettings.generated.h"
 
 
@@ -104,44 +105,14 @@ public:
 		return true;
 	}
 
-	virtual void Apply_Implementation() override 
-	{
-		if (!InputAction || !CurrentKey.IsValid()) return;
-		
-		if (UEnhancedInputLocalPlayerSubsystem* EIS = EFInputSettingsHelper::GetEnhancedInputSubsystem(this))
-		{
-			if (UEnhancedInputUserSettings* UserSettings = EIS->GetUserSettings())
-			{
-				// Get the mapping name from the input action's player mappable key settings
-				FName MappingName = NAME_None;
-				if (const UPlayerMappableKeySettings* KeySettings = InputAction->GetPlayerMappableKeySettings())
-				{
-					MappingName = KeySettings->GetMappingName();
-				}
-				else
-				{
-					// Fallback to the input action's FName
-					MappingName = InputAction->GetFName();
-				}
+	/** Leave MappingName empty to resolve it from the context. Ambiguous rows are rejected. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	FEFInputBindingTarget BindingTarget;
 
-				FMapPlayerKeyArgs Args;
-				Args.MappingName = MappingName;
-				Args.NewKey = CurrentKey;
-				Args.Slot = EPlayerMappableKeySlot::First;
+	/** Legacy single-key rows persist via Modular Settings. Profile editors use UEFLocalInputBindings directly. */
+	virtual void Apply_Implementation() override;
+	bool ApplyToPlayer(ULocalPlayer* Player, const FKey& Key);
 
-				FGameplayTagContainer FailureReason;
-				UserSettings->MapPlayerKey(Args, FailureReason);
-				
-				EIS->RequestRebuildControlMappings(FModifyContextOptions());
-				
-				if (!FailureReason.IsEmpty())
-				{
-					UE_LOG(LogTemp, Warning, TEXT("[UEFModularSettingsInput] MapPlayerKey failed: %s"), *FailureReason.ToString());
-				}
-			}
-		}
-	}
-	
 	virtual FString GetValueAsString() const override
 	{
 		return CurrentKey.ToString();

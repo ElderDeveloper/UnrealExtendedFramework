@@ -32,7 +32,7 @@ void UEFKeyRebindingWidget::InitializeForTarget(UInputAction* ActionToRebind, co
     PendingConflict = {};
     TargetInputAction = ActionToRebind;
     Target = Binding;
-    NewKey = {};
+    SelectedChord = FInputChord();
     bIsListeningForInput = false;
 }
 
@@ -41,14 +41,17 @@ void UEFKeyRebindingWidget::StartRebinding()
     auto* Local = Bindings();
     if (Local) Local->CancelConflict(PendingConflict);
     PendingConflict = {};
-    NewKey = {};
-    bIsListeningForInput = Local && Local->ResolveTarget(TargetInputAction, nullptr, Target);
+    SelectedChord = FInputChord();
+    CaptureOwner = Local;
+    CapturedTarget = Target;
+    CaptureProfile = Local ? Local->GetActiveKeyProfileId() : FString();
+    bIsListeningForInput = Local && Local->ResolveTarget(TargetInputAction, nullptr, CapturedTarget);
     if (bIsListeningForInput)
     {
         SetIsFocusable(true);
         SetFocus();
     }
-    else OnRebindingComplete.Broadcast(TargetInputAction, NewKey, false);
+    else OnRebindingComplete.Broadcast(TargetInputAction, SelectedChord.Key, false);
 }
 
 void UEFKeyRebindingWidget::CancelRebinding()
@@ -56,16 +59,17 @@ void UEFKeyRebindingWidget::CancelRebinding()
     if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
     PendingConflict = {};
     bIsListeningForInput = false;
-    NewKey = {};
-    OnRebindingComplete.Broadcast(TargetInputAction, NewKey, false);
+    SelectedChord = FInputChord();
+    OnRebindingComplete.Broadcast(TargetInputAction, SelectedChord.Key, false);
 }
 
 void UEFKeyRebindingWidget::ConfirmRebinding()
 {
     bIsListeningForInput = false;
     auto* Local = Bindings();
-    const bool bSuccess = Local && NewKey.IsValid() && Local->SetBinding(Target, NewKey);
-    OnRebindingComplete.Broadcast(TargetInputAction, NewKey, bSuccess);
+    const bool bSuccess = Local && Local == CaptureOwner.Get() && Local->GetActiveKeyProfileId() == CaptureProfile &&
+        SelectedChord.Key.IsValid() && Local->SetBindingChord(CapturedTarget, SelectedChord);
+    OnRebindingComplete.Broadcast(TargetInputAction, SelectedChord.Key, bSuccess);
 }
 
 FText UEFKeyRebindingWidget::GetCurrentKeyBindingText() const
@@ -74,8 +78,8 @@ FText UEFKeyRebindingWidget::GetCurrentKeyBindingText() const
     auto Query = Target;
     if (Local && Local->ResolveTarget(TargetInputAction, nullptr, Query))
     {
-        const FKey Key = Local->GetBinding(Query);
-        if (Key.IsValid()) return Key.GetDisplayName();
+        const auto Chord = Local->GetBindingChord(Query);
+        if (Chord.Key.IsValid()) return Chord.GetInputText();
     }
     return NSLOCTEXT("ExtendedInput", "NotBound", "Not Bound");
 }
@@ -98,7 +102,7 @@ FReply UEFKeyRebindingWidget::NativeOnKeyDown(const FGeometry& InGeometry, const
         FKey PressedKey = InKeyEvent.GetKey();
         
         // Handle the key selection
-        HandleKeySelected(PressedKey);
+        if (!InKeyEvent.IsRepeat()) HandleKeySelected(PressedKey, InKeyEvent);
         
         // Consume the input
         return FReply::Handled();
@@ -115,7 +119,7 @@ FReply UEFKeyRebindingWidget::NativeOnMouseButtonDown(const FGeometry& InGeometr
         FKey PressedKey = InMouseEvent.GetEffectingButton();
         
         // Handle the key selection
-        HandleKeySelected(PressedKey);
+        HandleKeySelected(PressedKey, InMouseEvent);
         
         // Consume the input
         return FReply::Handled();
@@ -124,15 +128,36 @@ FReply UEFKeyRebindingWidget::NativeOnMouseButtonDown(const FGeometry& InGeometr
     return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
-void UEFKeyRebindingWidget::HandleKeySelected(const FKey& SelectedKey)
+FReply UEFKeyRebindingWidget::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+    if (!bIsListeningForInput || FMath::IsNearlyZero(InMouseEvent.GetWheelDelta()))
+        return Super::NativeOnMouseWheel(InGeometry, InMouseEvent);
+    HandleKeySelected(InMouseEvent.GetWheelDelta() > 0 ? EKeys::MouseScrollUp : EKeys::MouseScrollDown, InMouseEvent);
+    return FReply::Handled();
+}
+
+void UEFKeyRebindingWidget::HandleKeySelected(const FKey& SelectedKey, const FInputEvent& Event)
 {
     if (!SelectedKey.IsValid()) return;
-    bIsListeningForInput = false;
-    NewKey = SelectedKey;
     auto* Local = Bindings();
-    if (Local && Local->PrepareConflict(Target, NewKey, PendingConflict))
+    if (!Local || Local != CaptureOwner.Get() || Local->GetActiveKeyProfileId() != CaptureProfile || SelectedKey == CancelKey)
     {
-        OnKeyConflictDetected.Broadcast(TargetInputAction, PendingConflict.ExistingAction, NewKey);
+        CancelRebinding();
+        return;
+    }
+    if (bCaptureChords && SelectedKey.IsModifierKey()) return;
+    bIsListeningForInput = false;
+    SelectedChord.Key = SelectedKey;
+    if (bCaptureChords && !SelectedKey.IsGamepadKey())
+    {
+        SelectedChord.bShift = Event.IsShiftDown();
+        SelectedChord.bCtrl = Event.IsControlDown();
+        SelectedChord.bAlt = Event.IsAltDown();
+        SelectedChord.bCmd = Event.IsCommandDown();
+    }
+    if (Local->PrepareChordConflict(CapturedTarget, SelectedChord, PendingConflict))
+    {
+        OnKeyConflictDetected.Broadcast(TargetInputAction, PendingConflict.ExistingAction, SelectedKey);
         return;
     }
     ConfirmRebinding();

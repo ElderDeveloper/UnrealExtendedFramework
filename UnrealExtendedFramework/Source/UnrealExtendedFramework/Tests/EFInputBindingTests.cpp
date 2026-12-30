@@ -82,4 +82,40 @@ bool FEFInputBindingConflictTest::RunTest(const FString&)
     TestTrue(TEXT("Partial write restored"), Calls == 3 && Live[1].Key == EKeys::J && Live[3].Key == EKeys::K);
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFInputBindingChordTest, "UnrealExtendedFramework.Input.BindingChords",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFInputBindingChordTest::RunTest(const FString&)
+{
+    using namespace EFInputBindingTests;
+    using ESlot = EPlayerMappableKeySlot;
+    auto Plain = Make(TEXT("Use"), ESlot::First, EKeys::K);
+    auto Shifted = Make(TEXT("Jump"), ESlot::Second, EKeys::K);
+    Plain.bChordAware = Shifted.bChordAware = true;
+    Shifted.Modifiers = 1;
+    const TArray<EFInputBinding::FRow> Before{Plain, Shifted};
+    auto Draft = Before;
+    for (uint8 Mask = 0; Mask < 16; ++Mask)
+    {
+        auto Test = Plain;
+        Test.Modifiers = Mask;
+        TestTrue(TEXT("Modifier flags survive capture"), EFInputBinding::Mask(EFInputBinding::Chord(Test)) == Mask);
+    }
+    TestTrue(TEXT("Distinct chords can share a base key"), EFInputBinding::Conflicts(Draft, 0, EKeys::K).IsEmpty());
+    TestTrue(TEXT("Same chord conflicts"), EFInputBinding::Conflicts(Draft, 0, EKeys::K, 1).Contains(1));
+    Draft[0].bChordAware = false;
+    TestTrue(TEXT("Ungated mapping cannot share a base key"), EFInputBinding::Conflicts(Draft, 0, EKeys::K).Contains(1));
+    Draft = Before;
+    Draft[0].Modifiers = 2;
+    TestFalse(TEXT("Staged edit differs from runtime"), EFInputBinding::SameSnapshot(Before, Draft));
+    TestTrue(TEXT("Discard preserves the original"), Before[0].Modifiers == 0);
+    Draft = Before;
+    Draft[1].Key = EKeys::X;
+    TestFalse(TEXT("External rebinding invalidates snapshot"), EFInputBinding::SameSnapshot(Before, Draft));
+    Draft = Before;
+    Draft[1].Target.ProfileId = TEXT("PlayerB");
+    TestFalse(TEXT("Profile edits do not cross users"), EFInputBinding::SameSnapshot(Before, Draft));
+    return true;
+}
 #endif

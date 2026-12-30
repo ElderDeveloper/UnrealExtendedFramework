@@ -85,7 +85,7 @@ FText UEFKeyConflictWidget::GetConflictingKeyText() const
 {
     if (ConflictingKey.IsValid())
     {
-        return ConflictingKey.GetDisplayName();
+        return PendingConflict.RequestedChord.GetInputText();
     }
     
     return FText::FromString(TEXT("None"));

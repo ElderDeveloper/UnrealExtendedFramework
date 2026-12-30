@@ -4,41 +4,134 @@
 
 #include "EFInputBindingModel.h"
 #include "EFInputBindingSubsystem.h"
+#include "EFInputTriggerBindingChord.h"
+#include "Kismet/GameplayStatics.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedActionKeyMapping.h"
 
 namespace EFInputBinding
 {
-    static TArray<FRow> Read(UEnhancedInputUserSettings* User, const FString& ProfileId)
+    static bool SupportsChord(const TArray<TWeakObjectPtr<UInputMappingContext>>& Contexts, const FRow& Row, FKey DefaultKey)
+    {
+        for (const auto& Weak : Contexts)
+        {
+            const auto* Context = Weak.Get();
+            if (!Context) continue;
+            for (const auto& Mapping : Context->GetMappings())
+            {
+                if (Mapping.Action != Row.Action || Mapping.Key != DefaultKey || Mapping.GetMappingName() != Row.Target.MappingName) continue;
+                for (const auto& Trigger : Mapping.Triggers)
+                {
+                    if (const auto* Gate = Cast<UEFInputTriggerBindingChord>(Trigger.Get()))
+                    {
+                        const auto& Id = Gate->Target;
+                        if (Id.MappingName == Row.Target.MappingName && Id.Slot == Row.Target.Slot &&
+                            Id.HardwareDeviceId == Row.Target.HardwareDeviceId && Id.ProfileId.IsEmpty()) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+}
+
+struct FEFLocalBindingState
+{
+    using FRow = EFInputBinding::FRow;
+    TArray<TWeakObjectPtr<UInputMappingContext>> Contexts;
+    TArray<FEFStoredInputChord> Chords;
+    TArray<FRow> Original, Draft;
+    FString EditingProfile;
+    int32 UserId = INDEX_NONE;
+    bool bChordsDirty = false;
+
+    FString Slot() const { return FString::Printf(TEXT("EFInputChords_%d"), UserId); }
+
+    void LoadPlayer(const ULocalPlayer* Player)
+    {
+        const auto Id = Player->GetPlatformUserId();
+        const int32 Next = Id.IsValid() ? Id.GetInternalId() : INDEX_NONE;
+        if (Next == UserId) return;
+        Discard();
+        Chords.Reset();
+        bChordsDirty = false;
+        UserId = Next;
+        if (UserId == INDEX_NONE || !UGameplayStatics::DoesSaveGameExist(Slot(), UserId)) return;
+        if (const auto* Save = Cast<UEFInputChordSave>(UGameplayStatics::LoadGameFromSlot(Slot(), UserId)))
+            Chords = Save->Entries;
+    }
+
+    bool Save()
+    {
+        if (!bChordsDirty) return true;
+        if (UserId == INDEX_NONE) return false;
+        auto* Data = NewObject<UEFInputChordSave>();
+        Data->Entries = Chords;
+        if (!UGameplayStatics::SaveGameToSlot(Data, Slot(), UserId)) return false;
+        bChordsDirty = false;
+        return true;
+    }
+
+    void Discard()
+    {
+        Original.Reset();
+        Draft.Reset();
+        EditingProfile.Reset();
+    }
+
+    uint8 Modifiers(const FEFInputBindingTarget& Target, const FKey& Key) const
+    {
+        for (const auto& Entry : Chords)
+            if (Entry.Target == Target && Entry.Key == Key && Entry.Modifiers < 16) return Entry.Modifiers;
+        return 0;
+    }
+
+    TArray<FRow> Read(UEnhancedInputUserSettings* User, const FString& ProfileId, bool bLive = false) const
     {
         TArray<FRow> Rows;
         if (!User) return Rows;
         const FString Profile = ProfileId.IsEmpty() ? User->GetActiveKeyProfileId() : ProfileId;
+        if (!bLive && !EditingProfile.IsEmpty())
+        {
+            if (EditingProfile == Profile && Profile == User->GetActiveKeyProfileId()) return Draft;
+            return Rows;
+        }
         const auto* Keys = User->GetKeyProfileWithId(Profile);
         if (!Keys) return Rows;
         for (const auto& Pair : Keys->GetPlayerMappingRows())
         {
             for (const auto& Mapping : Pair.Value.Mappings)
             {
-                // Unbound slots still participate in the row and can receive a new binding.
                 auto& Row = Rows.AddDefaulted_GetRef();
                 Row.Target.MappingName = Pair.Key;
                 Row.Target.ProfileId = Profile;
                 Row.Target.Slot = Mapping.GetSlot();
-                Row.Target.HardwareDeviceId = DeviceId(Mapping);
+                Row.Target.HardwareDeviceId = EFInputBinding::DeviceId(Mapping);
                 Row.Key = Mapping.GetCurrentKey();
                 Row.Action = const_cast<UInputAction*>(Mapping.GetAssociatedInputAction());
+                Row.bChordAware = EFInputBinding::SupportsChord(Contexts, Row, Mapping.GetDefaultKey());
+                Row.Modifiers = Modifiers(Row.Target, Row.Key);
             }
         }
         return Rows;
     }
 
-    static bool Commit(UEFLocalInputBindings& Owner, UEnhancedInputUserSettings* User, const TArray<FRow>& Before,
-        const TArray<FRow>& After, bool bSave)
+    bool Commit(UEFLocalInputBindings& Owner, UEnhancedInputUserSettings* User, const TArray<FRow>& Before,
+        const TArray<FRow>& After, bool bSave, bool bApply = false)
     {
-        auto* Input = Owner.GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
-        if (!Input || !User || Input->GetUserSettings() != User) return false;
+        if (!User || Before.Num() != After.Num()) return false;
+        for (int32 I = 0; I < Before.Num(); ++I)
+        {
+            if (Before[I].Key == After[I].Key && Before[I].Modifiers == After[I].Modifiers) continue;
+            if (Owner.IsReservedKey(Before[I].Key) || Owner.IsReservedKey(After[I].Key)) return false;
+            if (After[I].Modifiers && (!After[I].bChordAware || UserId == INDEX_NONE)) return false;
+        }
+        if (!bApply && !EditingProfile.IsEmpty())
+        {
+            Draft = After;
+            return true;
+        }
         auto Store = [User](const FRow& Row)
         {
             FMapPlayerKeyArgs Args;
@@ -54,24 +147,187 @@ namespace EFInputBinding
             else User->UnMapPlayerKey(Args, Failure);
             return Failure.IsEmpty();
         };
-        if (!Write(Before, After, Store)) return false;
-        User->ApplySettings();
-        FModifyContextOptions Options;
-        Options.bForceImmediately = true;
-        Options.bIgnoreAllPressedKeysUntilRelease = true;
-        Input->RequestRebuildControlMappings(Options, EInputMappingRebuildType::RebuildWithFlush);
-        if (bSave) User->SaveSettings();
-        Owner.NotifyBindingsChanged();
-        if (auto* Game = Owner.GetLocalPlayer()->GetGameInstance(); Game && Game->GetFirstGamePlayer() == Owner.GetLocalPlayer())
+        if (!EFInputBinding::Write(Before, After, Store)) return false;
+        for (int32 I = 0; I < After.Num(); ++I)
         {
-            if (auto* Facade = Game->GetSubsystem<UEFInputBindingSubsystem>()) Facade->OnInputBindingsChanged.Broadcast();
+            const auto& Row = After[I];
+            if (Before[I].Key == Row.Key && Before[I].Modifiers == Row.Modifiers) continue;
+            const int32 Removed = Chords.RemoveAll([&](const auto& Entry) { return Row.Target == Entry.Target; });
+            bChordsDirty |= Removed > 0 || Row.Modifiers != 0;
+            if (Row.Modifiers)
+            {
+                auto& Entry = Chords.AddDefaulted_GetRef();
+                Entry.Target = Row.Target;
+                Entry.Key = Row.Key;
+                Entry.Modifiers = Row.Modifiers;
+            }
         }
-        return true;
+        if (bApply) Discard();
+        return Owner.FinishChanges(bSave);
     }
+};
+
+void UEFLocalInputBindings::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    State = MakeShared<FEFLocalBindingState>();
+    State->LoadPlayer(GetLocalPlayer());
+}
+
+void UEFLocalInputBindings::PlayerControllerChanged(APlayerController* NewPlayerController)
+{
+    Super::PlayerControllerChanged(NewPlayerController);
+    if (State) State->LoadPlayer(GetLocalPlayer());
+}
+
+void UEFLocalInputBindings::Deinitialize()
+{
+    Pending = {};
+    OnBindingsChanged.Clear();
+    State.Reset();
+    Super::Deinitialize();
+}
+
+bool UEFLocalInputBindings::FinishChanges(bool bSave)
+{
+    auto* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
+    auto* User = Input ? Input->GetUserSettings() : nullptr;
+    if (!User) return false;
+    User->ApplySettings();
+    FModifyContextOptions Options;
+    Options.bForceImmediately = true;
+    Options.bIgnoreAllPressedKeysUntilRelease = true;
+    Input->RequestRebuildControlMappings(Options, EInputMappingRebuildType::RebuildWithFlush);
+    const bool bSaved = !bSave || SaveBindings();
+    NotifyBindingsChanged();
+    if (auto* Game = GetLocalPlayer()->GetGameInstance(); Game && Game->GetFirstGamePlayer() == GetLocalPlayer())
+    {
+        if (auto* Facade = Game->GetSubsystem<UEFInputBindingSubsystem>()) Facade->OnInputBindingsChanged.Broadcast();
+    }
+    return bSaved;
+}
+
+bool UEFLocalInputBindings::SaveBindings()
+{
+    auto* User = Settings();
+    if (!User || IsEditingBindings()) return false;
+    User->SaveSettings();
+    return State->Save();
+}
+
+TArray<FEFInputKeyProfileInfo> UEFLocalInputBindings::GetAvailableKeyProfiles() const
+{
+    TArray<FEFInputKeyProfileInfo> Profiles;
+    const auto* User = Settings();
+    if (!User) return Profiles;
+    const auto Active = User->GetActiveKeyProfileId();
+    for (const auto& Pair : User->GetAllAvailableKeyProfiles())
+    {
+        if (!Pair.Value) continue;
+        auto& Info = Profiles.AddDefaulted_GetRef();
+        Info.ProfileId = Pair.Key;
+        Info.DisplayName = Pair.Value->GetProfileDisplayName();
+        Info.bIsActive = Pair.Key == Active;
+    }
+    return Profiles;
+}
+
+bool UEFLocalInputBindings::CreateKeyProfile(const FString& ProfileId, const FText& DisplayName, bool bSetAsActive, bool bSaveImmediately)
+{
+    auto* User = Settings();
+    if (bWriting || !User || ProfileId.IsEmpty() || IsEditingBindings() || User->GetKeyProfileWithId(ProfileId)) return false;
+    TGuardValue<bool> Guard(bWriting, true);
+    FPlayerMappableKeyProfileCreationArgs Args;
+    Args.ProfileStringIdentifier = ProfileId;
+    Args.DisplayName = DisplayName;
+    Args.UserId = GetLocalPlayer()->GetPlatformUserId();
+    Args.bSetAsCurrentProfile = bSetAsActive;
+    return User->CreateNewKeyProfile(Args) && FinishChanges(bSaveImmediately);
+}
+
+bool UEFLocalInputBindings::SetActiveKeyProfile(const FString& ProfileId, bool bSaveImmediately)
+{
+    auto* User = Settings();
+    if (bWriting || !User || IsEditingBindings() || ProfileId.IsEmpty()) return false;
+    TGuardValue<bool> Guard(bWriting, true);
+    return User->SetActiveKeyProfile(ProfileId) && FinishChanges(bSaveImmediately);
+}
+
+bool UEFLocalInputBindings::BeginBindingEdit()
+{
+    auto* User = Settings();
+    if (bWriting || !User || IsEditingBindings()) return false;
+    const FString Profile = User->GetActiveKeyProfileId();
+    if (Profile.IsEmpty()) return false;
+    State->Original = State->Read(User, Profile);
+    State->Draft = State->Original;
+    State->EditingProfile = Profile;
+    Pending = {};
+    return true;
+}
+
+bool UEFLocalInputBindings::IsEditingBindings() const
+{
+    return State && !State->EditingProfile.IsEmpty();
+}
+
+void UEFLocalInputBindings::DiscardBindingEdit()
+{
+    if (bWriting || !State) return;
+    State->Discard();
+    Pending = {};
+}
+
+bool UEFLocalInputBindings::ApplyBindingEdit(bool bSaveImmediately)
+{
+    auto* User = Settings();
+    if (bWriting || !User || !IsEditingBindings() || State->EditingProfile != User->GetActiveKeyProfileId()) return false;
+    const auto Live = State->Read(User, State->EditingProfile, true);
+    if (!EFInputBinding::SameSnapshot(Live, State->Original)) return false;
+    TGuardValue<bool> Guard(bWriting, true);
+    return State->Commit(*this, User, Live, State->Draft, bSaveImmediately, true);
+}
+
+void UEFLocalInputBindings::SetReservedKeys(const TArray<FKey>& Keys)
+{
+    ReservedKeys.Reset();
+    for (const FKey& Key : Keys) if (Key.IsValid()) ReservedKeys.Add(Key);
+}
+
+bool UEFLocalInputBindings::RegisterChordContext(UInputMappingContext* Context)
+{
+    auto* User = Settings();
+    if (!User || !Context || bWriting || IsEditingBindings()) return false;
+    if (!User->IsMappingContextRegistered(Context) && !User->RegisterInputMappingContext(Context)) return false;
+    State->Contexts.AddUnique(Context);
+    return true;
+}
+
+uint8 UEFLocalInputBindings::GetAppliedModifiers(const FEFInputBindingTarget& Target) const
+{
+    // Evaluated by the input trigger. Never touch disk or a different user's data here.
+    if (!State || State->Chords.IsEmpty()) return 0;
+    const auto Id = GetLocalPlayer()->GetPlatformUserId();
+    if (!Id.IsValid() || Id.GetInternalId() != State->UserId) return 0;
+    auto* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
+    auto* User = Input ? Input->GetUserSettings() : nullptr;
+    const auto* Profile = User ? User->GetActiveKeyProfile() : nullptr;
+    const auto* Row = Profile ? Profile->FindKeyMappingRow(Target.MappingName) : nullptr;
+    if (!Row) return 0;
+    for (const auto& Mapping : Row->Mappings)
+    {
+        if (Mapping.GetSlot() != Target.Slot || EFInputBinding::DeviceId(Mapping) != Target.HardwareDeviceId) continue;
+        FEFInputBindingTarget Active = Target;
+        Active.ProfileId = User->GetActiveKeyProfileId();
+        return State->Modifiers(Active, Mapping.GetCurrentKey());
+    }
+    return 0;
 }
 
 UEnhancedInputUserSettings* UEFLocalInputBindings::Settings() const
 {
+    if (!State) return nullptr;
+    State->LoadPlayer(GetLocalPlayer());
     auto* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
     return Input ? Input->GetUserSettings() : nullptr;
 }
@@ -84,7 +340,7 @@ FString UEFLocalInputBindings::GetActiveKeyProfileId() const
 
 bool UEFLocalInputBindings::ResolveTarget(UInputAction* Action, UInputMappingContext* Context, FEFInputBindingTarget& Target) const
 {
-    if (!Action || Target.Slot == EPlayerMappableKeySlot::Unspecified) return false;
+    if (!State || !Action || Target.Slot == EPlayerMappableKeySlot::Unspecified) return false;
     FEFInputBindingTarget Query = Target;
     if (Context)
     {
@@ -100,7 +356,7 @@ bool UEFLocalInputBindings::ResolveTarget(UInputAction* Action, UInputMappingCon
         if (Name.IsNone()) return false;
         Query.MappingName = Name;
     }
-    const auto Rows = EFInputBinding::Read(Settings(), Query.ProfileId);
+    const auto Rows = State->Read(Settings(), Query.ProfileId);
     const int32 Index = EFInputBinding::Find(Rows, Query, Action);
     if (Index == INDEX_NONE) return false;
     Target = Rows[Index].Target;
@@ -109,39 +365,68 @@ bool UEFLocalInputBindings::ResolveTarget(UInputAction* Action, UInputMappingCon
 
 FKey UEFLocalInputBindings::GetBinding(const FEFInputBindingTarget& Target) const
 {
-    if (Target.MappingName.IsNone()) return {};
-    const auto Rows = EFInputBinding::Read(Settings(), Target.ProfileId);
+    return GetBindingChord(Target).Key;
+}
+
+FInputChord UEFLocalInputBindings::GetBindingChord(const FEFInputBindingTarget& Target) const
+{
+    if (!State || Target.MappingName.IsNone()) return {};
+    const auto Rows = State->Read(Settings(), Target.ProfileId);
     const int32 Index = EFInputBinding::Find(Rows, Target);
-    return Index != INDEX_NONE ? Rows[Index].Key : FKey();
+    return Index != INDEX_NONE ? EFInputBinding::Chord(Rows[Index]) : FInputChord();
 }
 
 bool UEFLocalInputBindings::SetBinding(const FEFInputBindingTarget& Target, FKey Key, bool bSaveImmediately)
 {
-    if (bWriting || Target.MappingName.IsNone()) return false;
+    FInputChord Plain;
+    Plain.Key = Key;
+    return SetBindingChord(Target, Plain, bSaveImmediately);
+}
+
+bool UEFLocalInputBindings::SetBindingChord(const FEFInputBindingTarget& Target, const FInputChord& Chord, bool bSaveImmediately)
+{
+    const FKey Key = Chord.Key;
+    const uint8 Modifiers = EFInputBinding::Mask(Chord);
+    if (bWriting || !State || Target.MappingName.IsNone() || IsReservedKey(Key) ||
+        (Modifiers && (!Key.IsValid() || Key.IsGamepadKey() || Key.IsModifierKey()))) return false;
     auto* User = Settings();
-    const auto Rows = EFInputBinding::Read(User, Target.ProfileId);
+    const auto Rows = State->Read(User, Target.ProfileId);
     const int32 Index = EFInputBinding::Find(Rows, Target);
     if (Index == INDEX_NONE) return false;
-    if (Rows[Index].Key == Key) return true;
-    if (Key.IsValid() && !EFInputBinding::Conflicts(Rows, Index, Key).IsEmpty()) return false;
+    if (Rows[Index].Key == Key && Rows[Index].Modifiers == Modifiers) return true;
+    if (Key.IsValid() && !EFInputBinding::Conflicts(Rows, Index, Key, Modifiers).IsEmpty()) return false;
     TGuardValue<bool> Guard(bWriting, true);
     auto Updated = Rows;
     Updated[Index].Key = Key;
-    return EFInputBinding::Commit(*this, User, Rows, Updated, bSaveImmediately);
+    Updated[Index].Modifiers = Modifiers;
+    return State->Commit(*this, User, Rows, Updated, bSaveImmediately);
 }
 
 bool UEFLocalInputBindings::PrepareConflict(const FEFInputBindingTarget& Target, FKey Key, FEFInputRebindConflict& Conflict)
 {
+    FInputChord Plain;
+    Plain.Key = Key;
+    return PrepareChordConflict(Target, Plain, Conflict);
+}
+
+bool UEFLocalInputBindings::PrepareChordConflict(const FEFInputBindingTarget& Target, const FInputChord& Chord, FEFInputRebindConflict& Conflict)
+{
+    const FKey Key = Chord.Key;
     Conflict = {};
     Pending = {};
-    if (Target.MappingName.IsNone() || !Key.IsValid()) return false;
-    const auto Rows = EFInputBinding::Read(Settings(), Target.ProfileId);
+    if (!State || Target.MappingName.IsNone() || !Key.IsValid() || IsReservedKey(Key)) return false;
+    const auto Rows = State->Read(Settings(), Target.ProfileId);
     const int32 Index = EFInputBinding::Find(Rows, Target);
     if (Index == INDEX_NONE) return false;
-    const auto Matches = EFInputBinding::Conflicts(Rows, Index, Key);
+    const auto Matches = EFInputBinding::Conflicts(Rows, Index, Key, EFInputBinding::Mask(Chord));
     if (Matches.Num() != 1) return false;
     const auto& Other = Rows[Matches[0]];
+    if (Other.Modifiers != EFInputBinding::Mask(Chord)) return false;
+    PendingProfile = GetActiveKeyProfileId();
+    PendingUserId = State->UserId;
     Pending.Id = FGuid::NewGuid();
+    Pending.OriginalChord = EFInputBinding::Chord(Rows[Index]);
+    Pending.RequestedChord = Chord;
     Pending.Target = Rows[Index].Target;
     Pending.OriginalKey = Rows[Index].Key;
     Pending.TargetAction = Rows[Index].Action;
@@ -158,11 +443,12 @@ bool UEFLocalInputBindings::ResolveConflict(const FEFInputRebindConflict& Confli
     const auto Expected = Pending;
     Pending = {};
     auto* User = Settings();
-    const auto Rows = EFInputBinding::Read(User, Expected.Target.ProfileId);
+    if (!User || PendingUserId != State->UserId || PendingProfile != User->GetActiveKeyProfileId()) return false;
+    const auto Rows = State->Read(User, Expected.Target.ProfileId);
     auto Updated = Rows;
     if (!EFInputBinding::Resolve(Updated, Expected, bSwap)) return false;
     TGuardValue<bool> Guard(bWriting, true);
-    return EFInputBinding::Commit(*this, User, Rows, Updated, bSaveImmediately);
+    return State->Commit(*this, User, Rows, Updated, bSaveImmediately);
 }
 
 void UEFLocalInputBindings::CancelConflict(const FEFInputRebindConflict& Conflict)
