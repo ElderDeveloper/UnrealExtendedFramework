@@ -42,6 +42,9 @@ public class UnrealExtendedFrameworkEditor : ModuleRules
 				"EditorStyle",
 				"KismetCompiler",
 				"KismetWidgets",
+				"EnhancedInput",
+				"GameplayTags",
+				"AudioMixer",
 				"Projects",
 
 				// Shared editor feature infrastructure

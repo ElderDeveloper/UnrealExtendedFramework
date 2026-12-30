@@ -16,6 +16,10 @@
 #include "Localization/EELocalizationWorkbenchFeature.h"
 #include "LogViewer/EELogViewerFeature.h"
 #include "EFEditorMenu.h"
+#include "Input/SEFInputInspector.h"
+#include "Audio/SEFAudioInspector.h"
+#include "Framework/Docking/TabManager.h"
+#include "Widgets/Docking/SDockTab.h"
 #include "ToolMenu.h"
 #endif
 
@@ -102,6 +106,29 @@ void FUnrealExtendedFrameworkEditorModule::ShutdownModule()
 
 
 #if WITH_EDITOR
+namespace EFSettingsInspectors
+{
+    static const FName Input(TEXT("EF.InputInspector"));
+    static const FName Audio(TEXT("EF.AudioInspector"));
+
+    static void Register(FName Name, const FText& Title, const FText& Tip, TSharedRef<SWidget> (*Create)())
+    {
+        FGlobalTabmanager::Get()->RegisterNomadTabSpawner(Name, FOnSpawnTab::CreateLambda(
+            [Create](const FSpawnTabArgs&) -> TSharedRef<SDockTab>
+            {
+                return SNew(SDockTab).TabRole(ETabRole::NomadTab)[Create()];
+            }))
+            .SetDisplayName(Title).SetTooltipText(Tip).SetMenuType(ETabSpawnerMenuType::Hidden);
+    }
+
+    static void Unregister(FName Name)
+    {
+        if (const auto Tab = FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId(Name)))
+            Tab->RequestCloseTab();
+        FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(Name);
+    }
+}
+
 void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
 {
     // Tabs require a live Slate application; commandlets and headless runs skip registration.
@@ -116,13 +143,22 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
     LogViewerFeature = MakeUnique<FEELogViewerFeature>();
     LogViewerFeature->Register();
 
+    EFSettingsInspectors::Register(EFSettingsInspectors::Input,
+        LOCTEXT("InputTitle", "Input Inspector"), LOCTEXT("InputTip", "Inspect local players, contexts, bindings and modifier samples in PIE."),
+        []() -> TSharedRef<SWidget> { return SNew(SEFInputInspector); });
+    EFSettingsInspectors::Register(EFSettingsInspectors::Audio,
+        LOCTEXT("AudioTitle", "Audio Inspector"), LOCTEXT("AudioTip", "Inspect live routing, mix controls, ducking and levels in PIE."),
+        []() -> TSharedRef<SWidget> { return SNew(SEFAudioInspector); });
+
     FEFEditorMenu::Register(this, TEXT("Framework"), LOCTEXT("Framework", "Framework"),
-        LOCTEXT("FrameworkTip", "Open localization and logging tools."),
+        LOCTEXT("FrameworkTip", "Open localization, logging, input and audio tools."),
         FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
         {
             FToolMenuSection& Tools = Menu->AddSection(TEXT("Tools"));
             FEFEditorMenu::AddTab(Tools, FEELocalizationWorkbenchFeature::TabId);
             FEFEditorMenu::AddTab(Tools, FEELogViewerFeature::TabId);
+            FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Input);
+            FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Audio);
         }));
 }
 
@@ -130,6 +166,14 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
 void FUnrealExtendedFrameworkEditorModule::UnregisterEditorFeatures()
 {
     FEFEditorMenu::Unregister(this);
+    if (FSlateApplication::IsInitialized() && LogViewerFeature)
+    {
+        EFSettingsInspectors::Unregister(EFSettingsInspectors::Input);
+        EFSettingsInspectors::Unregister(EFSettingsInspectors::Audio);
+    }
+    if (FSlateApplication::IsInitialized() && InputProcessor)
+        FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor.ToSharedRef());
+    InputProcessor.Reset();
 
     if (LocalizationWorkbenchFeature)
     {

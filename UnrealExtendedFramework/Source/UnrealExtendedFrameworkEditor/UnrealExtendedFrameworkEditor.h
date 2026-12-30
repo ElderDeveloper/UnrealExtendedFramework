@@ -48,7 +48,7 @@ public:
 
 private:
 #if WITH_EDITOR
-	/** Registers the Localization Workbench and Extended Log tabs. */
+	/** Registers the Framework tools and PIE inspectors. */
 	void RegisterEditorFeatures();
 	void UnregisterEditorFeatures();
 
