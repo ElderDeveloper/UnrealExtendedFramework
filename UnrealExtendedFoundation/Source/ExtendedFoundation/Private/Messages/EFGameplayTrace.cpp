@@ -30,7 +30,18 @@ namespace EFGameplayTrace
 		};
 		TMap<TWeakObjectPtr<const UGameInstance>, FRun> Runs;
 		uint64 LastId = 0;
-		uint64 ActiveId = 0;
+		FContinuation Active;
+
+		const UGameInstance* OwnerOf(const UObject* Context)
+		{
+			if (!IsValid(Context)) return nullptr;
+			if (const auto* Game = Cast<UGameInstance>(Context)) return Game;
+			if (const UWorld* World = Context->GetWorld())
+			{
+				if (const auto* Game = World->GetGameInstance()) return Game;
+			}
+			return Context->GetTypedOuter<UGameInstance>();
+		}
 		bool bEmitting = false;
 
 		const TCHAR* Mode(const UWorld* World)
@@ -65,7 +76,56 @@ namespace EFGameplayTrace
 
 	uint64 CurrentId()
 	{
-		return IsEnabled() ? Private::ActiveId : 0;
+		return IsEnabled() ? Private::Active.Id : 0;
+	}
+
+	static FContinuation OriginOf(const UGameInstance* Owner, uint64 Id)
+	{
+		FContinuation Result;
+		Result.Game = Owner;
+		Result.Id = Id;
+		if (Owner)
+		{
+			if (const Private::FRun* Run = Private::Runs.Find(Owner))
+			{
+				Result.Playtest = Run->Name;
+				Result.Attempt = Run->Attempt;
+				Result.Step = Run->Step;
+			}
+		}
+		return Result;
+	}
+
+	FContinuation Capture(const UObject* Context, uint64 ExplicitId)
+	{
+		if (!IsEnabled()) return {};
+		const UGameInstance* Owner = Context ? Private::OwnerOf(Context) : Private::Active.Game.Get();
+		if (!IsValid(Owner)) return {};
+		const bool bInherit = Private::Active.Id && Private::Active.Game.Get() == Owner &&
+			(!ExplicitId || ExplicitId == Private::Active.Id);
+		FContinuation Result = bInherit ? Private::Active : OriginOf(Owner, ExplicitId ? ExplicitId : NewId());
+		Result.Operation = NewId();
+		Result.Started = FPlatformTime::Seconds();
+		return Result;
+	}
+
+	FScope::FScope(const FContinuation& Origin)
+	{
+		check(IsInGameThread());
+		Previous = MoveTemp(Private::Active);
+		Private::Active = Origin.Game.IsValid() ? Origin : FContinuation{};
+	}
+
+	FScope::~FScope()
+	{
+		Private::Active = MoveTemp(Previous);
+	}
+
+	void FContinuation::Emit(const TCHAR* Stage, EEFTraceOutcome Outcome, const FString& Detail, const UObject* Source) const
+	{
+		if (!Id || !IsEnabled() || !Game.IsValid()) return;
+		FScope Scope(*this);
+		Record(Game.Get(), Id, Stage, Outcome, Detail, Source);
 	}
 
 	void SetPlaytest(const UGameInstance* Owner, const FString& RunId, int32 Attempt, int32 Step)
@@ -102,13 +162,8 @@ namespace EFGameplayTrace
 		if (!TraceId || !IsEnabled() || !Stage) return;
 		TGuardValue<bool> Guard(Private::bEmitting, true);
 		const UWorld* World = IsValid(Context) ? Context->GetWorld() : nullptr;
-		const UGameInstance* Owner = World ? World->GetGameInstance() : nullptr;
-		if (!Owner && IsValid(Context))
-		{
-			Owner = Cast<UGameInstance>(Context);
-			if (!Owner) Owner = Context->GetTypedOuter<UGameInstance>();
-			if (!World && Owner) World = Owner->GetWorld();
-		}
+		const UGameInstance* Owner = Private::OwnerOf(Context);
+		if (!World && Owner) World = Owner->GetWorld();
 		FEFGameplayTraceEntry E;
 		E.Id = TraceId;
 		E.Time = FDateTime::UtcNow().ToString(TEXT("%H:%M:%S.%s"));
@@ -131,7 +186,16 @@ namespace EFGameplayTrace
 			while (Class && !Class->HasAnyClassFlags(CLASS_Native)) Class = Class->GetSuperClass();
 			if (Class) E.NativeClass = Class->GetPathName();
 		}
-		if (Owner)
+		const FContinuation& Active = Private::Active;
+		if (Owner && Active.Id == TraceId && Active.Game.Get() == Owner)
+		{
+			E.Playtest = Active.Playtest;
+			E.Attempt = Active.Attempt;
+			E.Step = Active.Step;
+			E.Operation = Active.Operation;
+			if (E.Operation) E.ElapsedMs = FMath::Max(0., (FPlatformTime::Seconds() - Active.Started) * 1000.);
+		}
+		else if (Owner)
 		{
 			if (const Private::FRun* Run = Private::Runs.Find(Owner))
 			{
@@ -159,15 +223,15 @@ namespace EFGameplayTrace
 
 	FDispatch::FDispatch(const UObject* Context, const FEFGameplayAction* Action, const UObject* Source)
 	{
-		Parent = Private::ActiveId;
+		Parent = MoveTemp(Private::Active);
 		Id = Action ? NewId() : 0;
-		Private::ActiveId = Id;
+		Private::Active = Id ? OriginOf(Private::OwnerOf(Context), Id) : FContinuation{};
 		if (Id) Describe(Context, Id, *Action, Source, EEFTraceOutcome::Info, TEXT("Dispatch"));
 	}
 
 	FDispatch::~FDispatch()
 	{
-		Private::ActiveId = Parent;
+		Private::Active = MoveTemp(Parent);
 	}
 
 	FString ToJson(const TArray<FEFGameplayTraceEntry>& Entries, int32 Dropped)
@@ -183,6 +247,11 @@ namespace EFGameplayTrace
 			Writer->WriteObjectStart();
 			// JSON number consumers may only keep 53 bits.
 			Writer->WriteValue(TEXT("id"), LexToString(E.Id));
+			if (E.Operation)
+			{
+				Writer->WriteValue(TEXT("operation"), LexToString(E.Operation));
+				Writer->WriteValue(TEXT("elapsedMs"), E.ElapsedMs);
+			}
 			Writer->WriteValue(TEXT("time"), E.Time);
 			Writer->WriteValue(TEXT("world"), E.World);
 			Writer->WriteValue(TEXT("netMode"), E.NetMode);
@@ -245,6 +314,14 @@ namespace EFGameplayTrace
 				!Read(TEXT("nativeClass"), E.NativeClass) || !Read(TEXT("asset"), E.Asset) ||
 				!Read(TEXT("playtest"), E.Playtest, 256) || !ReadInt(*Obj, TEXT("attempt"), E.Attempt) ||
 				!ReadInt(*Obj, TEXT("step"), E.Step)) return false;
+			if (Obj->HasField(TEXT("operation")) || Obj->HasField(TEXT("elapsedMs")))
+			{
+				FString Operation;
+				if (!Read(TEXT("operation"), Operation, 20) || !LexTryParseString(E.Operation, *Operation) ||
+					!E.Operation || LexToString(E.Operation) != Operation ||
+					!Obj->HasTypedField<EJson::Number>(TEXT("elapsedMs")) || !Obj->TryGetNumberField(TEXT("elapsedMs"), E.ElapsedMs) ||
+					!FMath::IsFinite(E.ElapsedMs) || E.ElapsedMs < 0.) return false;
+			}
 			bool bKnown = false;
 			for (EEFTraceOutcome Kind : {EEFTraceOutcome::Info, EEFTraceOutcome::Accepted, EEFTraceOutcome::Changed,
 				EEFTraceOutcome::Skipped, EEFTraceOutcome::Duplicate, EEFTraceOutcome::Rejected})

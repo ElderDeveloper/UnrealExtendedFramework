@@ -1,5 +1,6 @@
 // Copyright Csaba Molnar, Daniel Butum. All Rights Reserved.
 #include "EGQuestJsonParser.h"
+#include "IEGQuestWriter.h"
 
 
 #include "Logging/LogMacros.h"
@@ -18,6 +19,7 @@
 #include "Misc/FeedbackContext.h"
 
 #include "UnrealExtendedQuest/NYReflectionHelper.h"
+#include "UnrealExtendedQuest/Nodes/EGQuestNode.h"
 
 
 DEFINE_LOG_CATEGORY(LogQuestJsonParser);
@@ -79,8 +81,6 @@ void FEGQuestJsonParser::InitializeParser(const FString& FilePath)
 		UE_LOG(LogQuestJsonParser, Error, TEXT("Failed to load config file %s"), *FilePath);
 		bIsValidFile = false;
 	}
-
-	// TODO check here if the JSON file is valid.
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -94,14 +94,18 @@ void FEGQuestJsonParser::InitializeParserFromString(const FString& Text)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void FEGQuestJsonParser::ReadAllProperty( const UStruct* ReferenceClass, void* TargetObject, UObject* InDefaultObjectOuter)
 {
+	ReadProperties.Reset();
 	if (!IsValidFile())
 	{
 		return;
 	}
 
-	// TODO use DefaultObjectOuter;
 	DefaultObjectOuter = InDefaultObjectOuter;
 	bIsValidFile = JsonObjectStringToUStruct(ReferenceClass, TargetObject);
+	if (!bIsValidFile)
+	{
+		ReadProperties.Reset();
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -118,6 +122,31 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 		return true;
 	}
 
+	// Do not let the JSON accessors coerce malformed input to zero. In a quest,
+	// zero is also the first valid edge destination.
+	const auto ReadInteger = [&JsonValue](int64& Out)
+	{
+		if (JsonValue->Type == EJson::String)
+		{
+			// Map keys are always strings. Preserve their full integer precision.
+			const FString Text = JsonValue->AsString();
+			TCHAR* End = nullptr;
+			Out = FCString::Strtoi64(*Text, &End, 10);
+			return End && End != *Text && *End == 0;
+		}
+		if (JsonValue->Type != EJson::Number)
+		{
+			return false;
+		}
+		const double Number = JsonValue->AsNumber();
+		if (!FMath::IsFinite(Number) || Number < static_cast<double>(MIN_int64) || Number >= -static_cast<double>(MIN_int64))
+		{
+			return false;
+		}
+		Out = static_cast<int64>(Number);
+		return static_cast<double>(Out) == Number;
+	};
+
 	// Enum
 	if (auto* EnumProperty = FNYReflectionHelper::CastProperty<FEnumProperty>(Property))
 	{
@@ -127,6 +156,10 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			const UEnum* Enum = EnumProperty->GetEnum();
 			check(Enum);
 			const FString StrValue = JsonValue->AsString();
+			if (StrValue.Len() >= NAME_SIZE)
+			{
+				return false;
+			}
 			const int64 IntValue = Enum->GetValueByName(FName(*StrValue));
 			if (IntValue == INDEX_NONE)
 			{
@@ -140,9 +173,12 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 		}
 		else
 		{
-			// Numeric enum
-			// AsNumber will log an error for completely inappropriate types (then give us a default)
-			EnumProperty->GetUnderlyingProperty()->SetIntPropertyValue(ValuePtr, static_cast<int64>(JsonValue->AsNumber()));
+			int64 Number;
+			if (!ReadInteger(Number) || !EnumProperty->GetEnum()->IsValidEnumValue(Number))
+			{
+				return false;
+			}
+			EnumProperty->GetUnderlyingProperty()->SetIntPropertyValue(ValuePtr, Number);
 		}
 
 		return true;
@@ -157,6 +193,10 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			const UEnum* Enum = NumericProperty->GetIntPropertyEnum();
 			check(Enum); // should be assured by IsEnum()
 			const FString StrValue = JsonValue->AsString();
+			if (StrValue.Len() >= NAME_SIZE)
+			{
+				return false;
+			}
 			const int64 IntValue = Enum->GetValueByName(FName(*StrValue));
 			if (IntValue == INDEX_NONE)
 			{
@@ -172,20 +212,19 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 		}
 		else if (NumericProperty->IsInteger())
 		{
-			if (JsonValue->Type == EJson::String)
+			int64 Number;
+			if (!ReadInteger(Number) || (Property->IsA<FIntProperty>() && (Number < MIN_int32 || Number > MAX_int32)))
 			{
-				// parse string -> int64 ourselves so we don't lose any precision going through AsNumber (aka double)
-				NumericProperty->SetIntPropertyValue(ValuePtr, FCString::Atoi64(*JsonValue->AsString()));
+				return false;
 			}
-			else
-			{
-				// AsNumber will log an error for completely inappropriate types (then give us a default)
-				NumericProperty->SetIntPropertyValue(ValuePtr, static_cast<int64>(JsonValue->AsNumber()));
-			}
+			NumericProperty->SetIntPropertyValue(ValuePtr, Number);
 		}
 		else if (NumericProperty->IsFloatingPoint())
 		{
-			// AsNumber will log an error for completely inappropriate types (then give us a default)
+			if (JsonValue->Type != EJson::Number || !FMath::IsFinite(JsonValue->AsNumber()))
+			{
+				return false;
+			}
 			NumericProperty->SetFloatingPointPropertyValue(ValuePtr, JsonValue->AsNumber());
 		}
 		else
@@ -205,7 +244,10 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 	// Bool
 	if (auto* BoolProperty = FNYReflectionHelper::CastProperty<FBoolProperty>(Property))
 	{
-		// AsBool will log an error for completely inappropriate types (then give us a default)
+		if (JsonValue->Type != EJson::Boolean)
+		{
+			return false;
+		}
 		BoolProperty->SetPropertyValue(ValuePtr, JsonValue->AsBool());
 		return true;
 	}
@@ -213,7 +255,10 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 	// FString
 	if (auto* StringProperty = FNYReflectionHelper::CastProperty<FStrProperty>(Property))
 	{
-		// Seems unsafe: AsString will log an error for completely inappropriate types (then give us a default)
+		if (JsonValue->Type != EJson::String)
+		{
+			return false;
+		}
 		FString String = JsonValue->AsString();
 		StringProperty->SetPropertyValue(ValuePtr, String);
 		return true;
@@ -222,7 +267,10 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 	// FName
 	if (auto* NameProperty = FNYReflectionHelper::CastProperty<FNameProperty>(Property))
 	{
-		FString String;
+		if (JsonValue->Type != EJson::String || JsonValue->AsString().Len() >= NAME_SIZE)
+		{
+			return false;
+		}
 		const FName StringFName = FName(*JsonValue->AsString());
 		NameProperty->SetPropertyValue(ValuePtr, StringFName);
 		return true;
@@ -369,7 +417,6 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			Helper.EmptyValues();
 
 			// set the property values
-			bool bReturnStatus = true;
 			for (const auto& Entry : ObjectValue->Values)
 			{
 				if (Entry.Value.IsValid())
@@ -379,7 +426,7 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 					// NOTE if key is a FStructProperty no need to Import the text item here as it will do that below in UStruct
 					// Add key
 					// UE 5.8: map keys are UE::FSharedString; FJsonValueString wants an FString.
-					const TSharedPtr<FJsonValueString> KeyAsString = MakeShared<FJsonValueString>(FString(Entry.Key.ToView()));
+					const TSharedPtr<FJsonValueString> KeyAsString = MakeShared<FJsonValueString>(FString(Entry.Key.Len(), *Entry.Key));
 					const bool bKeySuccess = JsonValueToProperty(KeyAsString, Helper.GetKeyProperty(), ContainerPtr, Helper.GetKeyPtr(NewIndex));
 
 					// Add value
@@ -387,20 +434,21 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 
 					if (!bKeySuccess || !bValueSuccess)
 					{
-						Helper.RemoveAt(NewIndex);
-						bReturnStatus = false;
+						// Entries are not hashed yet. Discard the incomplete map as a unit.
+						Helper.EmptyValues();
 						UE_LOG(
 							LogQuestJsonParser,
 							Error,
 							TEXT("ConvertScalarJsonValueToProperty - Unable to deserialize map element [key: %s] for property %s"),
 							*Entry.Key, *Property->GetNameCPP()
 						);
+						return false;
 					}
 				}
 			}
 
 			Helper.Rehash();
-			return bReturnStatus;
+			return true;
 		}
 
 		UE_LOG(LogQuestJsonParser,
@@ -498,8 +546,7 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			if (!TheCppStructOps->ImportTextItem(ImportTextPtr, ValuePtr, PPF_None, nullptr, static_cast<FOutputDevice*>(GWarn)))
 			{
 				// Fall back to trying the tagged property approach if custom ImportTextItem couldn't get it done
-				Property->ImportText_Direct(ImportTextPtr, ValuePtr, nullptr, PPF_None);
-
+				return Property->ImportText_Direct(ImportTextPtr, ValuePtr, nullptr, PPF_None) != nullptr;
 			}
 		}
 		else if (JsonValue->Type == EJson::String)
@@ -508,7 +555,7 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			// UTextBuffer* ImportErrors = NewObject<UTextBuffer>();
 			const FString ImportTextString = JsonValue->AsString();
 			const TCHAR* ImportTextPtr = *ImportTextString;
-			Property->ImportText_Direct(ImportTextPtr, ValuePtr, nullptr, PPF_None);
+			return Property->ImportText_Direct(ImportTextPtr, ValuePtr, nullptr, PPF_None) != nullptr;
 		}
 		else
 		{
@@ -547,7 +594,7 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 		{
 			return true;
 		}
-		const UClass* ObjectClass = ObjectProperty->PropertyClass;
+		UClass* ObjectClass = ObjectProperty->PropertyClass;
 
 		// Special case, load by reference, See CanSaveAsReference
 		// Handle some objects that are exported to string in a special way. Similar to the UStruct above.
@@ -556,14 +603,34 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			const FString Path = JsonValue->AsString();
 			if (!Path.TrimStartAndEnd().IsEmpty()) // null reference?
 			{
-				ObjectProperty->SetObjectPropertyValue(ValuePtr, StaticLoadObject(UObject::StaticClass(), DefaultObjectOuter, *Path));
+				if (ObjectClass->IsChildOf(UEGQuestNode::StaticClass()))
+				{
+					return false;
+				}
+				UObject* Referenced = StaticLoadObject(ObjectClass, nullptr, *Path);
+				if (!IsValid(Referenced) || !Referenced->IsA(ObjectClass))
+				{
+					return false;
+				}
+				if (const auto* ClassProperty = CastField<FClassProperty>(Property))
+				{
+					const UClass* Class = Cast<UClass>(Referenced);
+					if (!Class || !Class->IsChildOf(ClassProperty->MetaClass))
+					{
+						return false;
+					}
+				}
+				ObjectProperty->SetObjectPropertyValue(ValuePtr, Referenced);
 			}
 			return true;
 		}
 
 		// Load the Normal JSON object
 		// Must have the type inside the Json Object
-		check(JsonValue->Type == EJson::Object);
+		if (JsonValue->Type != EJson::Object)
+		{
+			return false;
+		}
 		const TSharedPtr<FJsonObject> JsonObject = JsonValue->AsObject();
 		check(JsonObject.IsValid()); // should not fail if Type == EJson::Object
 
@@ -594,7 +661,8 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 		}
 
 		const UClass* ChildClass = GetChildClassFromName(ObjectClass, JsonObjectType);
-		if (ChildClass == nullptr)
+		if (ChildClass == nullptr || Property->IsA<FClassProperty>() ||
+			(ChildClass->ClassWithin != UObject::StaticClass() && (!DefaultObjectOuter || !DefaultObjectOuter->IsA(ChildClass->ClassWithin))))
 		{
 			UE_LOG(
 				LogQuestJsonParser,
@@ -619,7 +687,8 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 			return false;
 		}
 
-		// Write the json object
+		// Nested instances are owned by their containing object, such as an objective's tracker.
+		const TGuardValue<UObject*> OuterGuard(DefaultObjectOuter, NewObjectValue);
 		if (!JsonObjectToUStruct(JsonObject.ToSharedRef(), ObjectClass, NewObjectValue))
 		{
 			UE_LOG(
@@ -635,7 +704,10 @@ bool FEGQuestJsonParser::ConvertScalarJsonValueToProperty(const TSharedPtr<FJson
 	}
 
 	// Default to expect a string for everything else
-	check(JsonValue->Type != EJson::Object);
+	if (JsonValue->Type != EJson::String)
+	{
+		return false;
+	}
 	const FString Buffer = JsonValue->AsString();
 
 	if (Property->ImportText_Direct(*Buffer, ValuePtr, nullptr, PPF_None) == nullptr)
@@ -708,6 +780,11 @@ bool FEGQuestJsonParser::JsonValueToProperty(const TSharedPtr<FJsonValue>& JsonV
 		return ConvertScalarJsonValueToProperty(JsonValue, Property, ContainerPtr, ValuePtr);
 	}
 
+	if (Property->ArrayDim == 1)
+	{
+		return false;
+	}
+
 	// Array
 	// We're deserializing a JSON array
 	const auto& ArrayValue = JsonValue->AsArray();
@@ -732,7 +809,7 @@ bool FEGQuestJsonParser::JsonValueToProperty(const TSharedPtr<FJsonValue>& JsonV
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool FEGQuestJsonParser::JsonAttributesToUStruct(const TMap<FString, TSharedPtr<FJsonValue>>& JsonAttributes,
-											const UStruct* StructDefinition, void* ContainerPtr)
+											const UStruct* StructDefinition, void* ContainerPtr, TArray<FProperty*>* OutProperties)
 {
 	check(StructDefinition);
 	check(ContainerPtr);
@@ -797,7 +874,10 @@ bool FEGQuestJsonParser::JsonAttributesToUStruct(const TMap<FString, TSharedPtr<
 		{
 			continue;
 		}
-		// TODO skip property
+		if (IEGQuestWriter::CanSkipProperty(Property))
+		{
+			continue;
+		}
 
 		// Find a JSON value matching this property name
 		TSharedPtr<FJsonValue> JsonValue;
@@ -807,8 +887,11 @@ bool FEGQuestJsonParser::JsonAttributesToUStruct(const TMap<FString, TSharedPtr<
 			// TODO does this break on struct/classes with properties of similar name?
 			if (PropertyName.Equals(Elem.Key, ESearchCase::IgnoreCase))
 			{
+				if (JsonValue.IsValid())
+				{
+					return false; // Ambiguous spelling of one reflected property.
+				}
 				JsonValue = Elem.Value;
-				break;
 			}
 		}
 		if (!JsonValue.IsValid())
@@ -830,7 +913,11 @@ bool FEGQuestJsonParser::JsonAttributesToUStruct(const TMap<FString, TSharedPtr<
 				TEXT("JsonObjectToUStruct - Unable to parse %s.%s from JSON"),
 				*StructDefinition->GetName(), *PropertyName
 			);
-			continue;
+			return false;
+		}
+		if (OutProperties)
+		{
+			OutProperties->Add(Property);
 		}
 	}
 
@@ -844,12 +931,12 @@ bool FEGQuestJsonParser::JsonObjectStringToUStruct(const UStruct* StructDefiniti
 	TSharedRef<TJsonReader<>> JsonReader = TJsonReaderFactory<>::Create(JsonString);
 	if (!FJsonSerializer::Deserialize(JsonReader, JsonObject) || !JsonObject.IsValid())
 	{
-		UE_LOG(LogQuestJsonParser, Error, TEXT("JsonObjectStringToUStruct - Unable to parse json=[%s]"), *JsonString);
+		UE_LOG(LogQuestJsonParser, Error, TEXT("Unable to parse JSON for %s"), *StructDefinition->GetName());
 		return false;
 	}
-	if (!JsonObjectToUStruct(JsonObject.ToSharedRef(), StructDefinition, ContainerPtr))
+	if (!JsonObjectToUStruct(JsonObject.ToSharedRef(), StructDefinition, ContainerPtr, &ReadProperties))
 	{
-		UE_LOG(LogQuestJsonParser, Error, TEXT("JsonObjectStringToUStruct - Unable to deserialize. json=[%s]"), *JsonString);
+		UE_LOG(LogQuestJsonParser, Error, TEXT("Unable to deserialize JSON for %s"), *StructDefinition->GetName());
 		return false;
 	}
 	return true;

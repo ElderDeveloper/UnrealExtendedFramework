@@ -6,6 +6,8 @@ The native investigation skill is discoverable through Unreal's `AgentSkillTools
 
 ## Engine versions
 
+The editor requires UnrealExtendedFoundation 1.8.0 or later in the 1.x series. In [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md), select a recorded playtest to open its analyzed performance report. The report viewer searches the configured report directory for an exact, case-sensitive run ID across all catalog pages. A missing report, multiple matching captures or a truncated catalog leaves the dashboard empty. Analyze the corresponding trace and refresh, or select a session manually. The viewer rechecks the run ID and analysis generation before displaying a match.
+
 The plugin targets UE 5.6 and 5.8. Some pieces need 5.8: the agent toolset and skill (Unreal's ToolsetRegistry), the `raw_ping_ms` network field, and the analyzer's object snapshots and stack samples (TraceServices' object provider and stack frames). On older engines those are left out: the agent toolset is not built, and the report marks `objects` and `stack_samples` coverage `not_applicable` rather than empty.
 
 ## Capture a useful play session

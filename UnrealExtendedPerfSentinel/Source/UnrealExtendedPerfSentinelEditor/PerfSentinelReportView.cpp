@@ -51,6 +51,13 @@ bool IsPinnedPage(const FString& Expected, const FString& Returned)
 	return !Returned.IsEmpty() && (Expected.IsEmpty() || Expected == Returned);
 }
 
+bool MatchesPlaytest(const TSharedPtr<FJsonObject>& Data, const FString& Requested)
+{
+	FString Id;
+	return !Requested.IsEmpty() && Data && Data->HasTypedField<EJson::String>(TEXT("run_id"))
+		&& Data->TryGetStringField(TEXT("run_id"), Id) && Id.Equals(Requested, ESearchCase::CaseSensitive);
+}
+
 bool IsProjectAsset(const FString& AssetPath)
 {
 	return AssetPath.StartsWith(TEXT("/Game/")) && !AssetPath.Contains(TEXT(":"))
@@ -294,11 +301,23 @@ FReply SPerfSentinelReportView::HandleHome()
 	return FReply::Handled();
 }
 
+bool SPerfSentinelReportView::OpenPlaytest(const FString& RunId)
+{
+	if (RunId.IsEmpty() || RunId.Len() > 64) return false;
+	RequestedPlaytest = RunId;
+	Session.Reset();
+	// A freshly spawned tab already has its first catalog page in flight.
+	if (Sessions.IsEmpty() && ListingId.IsEmpty() && !RequestId.IsEmpty()) return true;
+	RefreshReport();
+	return !RequestId.IsEmpty();
+}
+
 void SPerfSentinelReportView::RefreshReport()
 {
 	ResetReport();
 	TGuardValue<bool> Guard(bChangingOptions, true);
 	Sessions.Reset();
+	PlaytestMatches.Reset();
 	SessionPicker->ClearSelection();
 	SessionPicker->RefreshOptions();
 	ListingId.Reset();
@@ -320,6 +339,7 @@ void SPerfSentinelReportView::SessionSelected(FChoice Item, ESelectInfo::Type Se
 {
 	if (Item && !bChangingOptions)
 	{
+		RequestedPlaytest.Reset();
 		Session = *Item;
 		ReadSession();
 	}
@@ -429,12 +449,18 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 			{
 				const FObject Row = Value->AsObject();
 				const FString Id = ReadString(Row, TEXT("session_id"), TEXT(""));
-				if (!IsReportSessionKey(Id) || SessionGenerations.Contains(Id))
+				if (!IsReportSessionKey(Id))
 				{
 					continue;
 				}
+				const FChoice Candidate = MakeShared<FString>(Id);
+				if (MatchesPlaytest(Row, RequestedPlaytest))
+				{
+					PlaytestMatches.Add(Candidate);
+				}
+				if (SessionGenerations.Contains(Id)) continue;
 				SessionGenerations.Add(Id, ReadString(Row, TEXT("report_generation_id"), TEXT("")));
-				Sessions.Add(MakeShared<FString>(Id));
+				Sessions.Add(Candidate);
 			}
 		}
 		const int32 Next = static_cast<int32>(ReadNumber(Data, TEXT("next_offset"), INDEX_NONE));
@@ -445,6 +471,33 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 		}
 		TGuardValue<bool> Guard(bChangingOptions, true);
 		SessionPicker->RefreshOptions();
+		if (!RequestedPlaytest.IsEmpty())
+		{
+			// Only the directory key returned by the bounded catalog can select a session.
+			// A partial listing cannot establish that a run uniquely identifies a report.
+			bool bTruncated = false;
+			Data->TryGetBoolField(TEXT("directory_scan_truncated"), bTruncated);
+			if (bTruncated || Next > 0 || PlaytestMatches.Num() != 1)
+			{
+				Session.Reset();
+				SessionPicker->ClearSelection();
+				StatusText->SetText(bTruncated || Next > 0
+					? LOCTEXT("PlaytestTruncated", "The report catalog is incomplete. Select a session manually.")
+					: PlaytestMatches.IsEmpty()
+						? LOCTEXT("PlaytestMissing", "No report matches this playtest. Analyze its trace and refresh.")
+						: LOCTEXT("PlaytestAmbiguous", "Multiple reports match this playtest. Select a session manually."));
+				return;
+			}
+			if (SessionGenerations.FindRef(*PlaytestMatches[0]).IsEmpty())
+			{
+				StatusText->SetText(LOCTEXT("PlaytestNoGeneration", "The matching report has no analysis generation. Reanalyze its trace and refresh."));
+				return;
+			}
+			Session = *PlaytestMatches[0];
+			SessionPicker->SetSelectedItem(PlaytestMatches[0]);
+			ReadSession();
+			return;
+		}
 		if (Sessions.IsEmpty())
 		{
 			Session.Reset();
@@ -466,7 +519,9 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 	if (Operation == TEXT("dashboard"))
 	{
 		const FString Incoming = ReadString(Data, TEXT("report_generation_id"), TEXT(""));
-		if (ReadString(Data, TEXT("session_id"), TEXT("")) != Session || (!Generation.IsEmpty() && !IsPinnedPage(Generation, Incoming)))
+		if (!ReadString(Data, TEXT("session_id"), TEXT("")).Equals(Session, ESearchCase::CaseSensitive)
+			|| (!Generation.IsEmpty() && !IsPinnedPage(Generation, Incoming))
+			|| (!RequestedPlaytest.IsEmpty() && !MatchesPlaytest(Data, RequestedPlaytest)))
 		{
 			ResetReport();
 			StatusText->SetText(LOCTEXT("RefreshDashboard", "The selected report changed. Refresh before continuing."));
@@ -1136,6 +1191,17 @@ bool FPerfSentinelDashboardNavigationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Page from pinned generation"), IsPinnedPage(TEXT("abc"), TEXT("abc")));
 	TestFalse(TEXT("Reject missing generation"), IsPinnedPage(TEXT("abc"), TEXT("")));
 	TestFalse(TEXT("Reject stale cursor"), IsPinnedPage(TEXT("abc"), TEXT("def")));
+	const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+	Row->SetStringField(TEXT("session_id"), TEXT("Run_Test"));
+	TestFalse(TEXT("Session name is not a playtest ID"), MatchesPlaytest(Row, TEXT("Run_Test")));
+	Row->SetStringField(TEXT("run_id"), TEXT("Run_Test"));
+	TestTrue(TEXT("Exact run matches"), MatchesPlaytest(Row, TEXT("Run_Test")));
+	TestFalse(TEXT("Run ID is case-sensitive"), MatchesPlaytest(Row, TEXT("run_test")));
+	TestFalse(TEXT("Run prefix is not a match"), MatchesPlaytest(Row, TEXT("Run")));
+	Row->SetNumberField(TEXT("run_id"), 42);
+	TestFalse(TEXT("Run ID must be a string"), MatchesPlaytest(Row, TEXT("42")));
+	Row->SetStringField(TEXT("run_id"), TEXT(""));
+	TestFalse(TEXT("A missing playtest cannot match legacy reports"), MatchesPlaytest(Row, TEXT("")));
 	TestTrue(TEXT("Project asset"), IsProjectAsset(TEXT("/Game/Maps/BP_Harbor.BP_Harbor")));
 	TestFalse(TEXT("World subobject"), IsProjectAsset(TEXT("/Game/Harbor.Harbor:PersistentLevel.Actor")));
 	TestFalse(TEXT("Class name alone"), IsProjectAsset(TEXT("BP_Harbor_C")));

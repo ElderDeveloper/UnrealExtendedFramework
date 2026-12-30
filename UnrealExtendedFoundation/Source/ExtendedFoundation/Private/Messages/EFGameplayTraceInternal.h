@@ -16,7 +16,7 @@ namespace EFGameplayTrace
 		~FDispatch();
 		uint64 Id = 0;
 	private:
-		uint64 Parent = 0;
+		FContinuation Parent;
 	};
 
 	void Describe(const UObject* Context, uint64 Id, const FEFGameplayAction& Action, const UObject* Source,

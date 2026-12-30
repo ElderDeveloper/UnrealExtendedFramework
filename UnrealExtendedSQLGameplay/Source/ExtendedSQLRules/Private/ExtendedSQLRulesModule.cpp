@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGAlarm.h"
+#include "EFFoundationVersion.h"
 #include "ESGContent.h"
 #include "ESGContext.h"
 #include "ESGRetention.h"
@@ -8,6 +9,7 @@
 #include "Modules/ModuleManager.h"
 #include "Misc/ConfigCacheIni.h"
 
+EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedSQLGameplay");
 DEFINE_LOG_CATEGORY(LogExtendedSQLGameplay);
 
 namespace ESG::Scheduler { int64 NextWake(const FJsonObject& Root, int64 Now); }

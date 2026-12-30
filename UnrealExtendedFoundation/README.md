@@ -66,7 +66,7 @@ Message** async node (read the payload with **Get Instanced Struct Value**).
 `Extended.Messages.Log 1` logs every message, and the debug plugin shows the latest ones.
 Messages stay inside the game instance. For confirmed gameplay actions, open
 **Extended Framework → Foundation → [Gameplay Event Inspector](Docs/GameplayEventInspector.md)**
-before PIE to inspect producers, listeners and Quest decisions.
+before PIE to inspect producers, listeners and Quest decisions. With SQL Gameplay and Save enabled, follow the same action through reward and inventory events, local writes and cloud sync.
 
 ## Analytics
 
@@ -97,7 +97,7 @@ per-user cloud files, and presence. Settings are under **Project Settings → Ex
 Extended Platform**.
 
 **Providers:**
-- Steam, EOS and PlayFab come from their plugins.
+- Steam, EOS, PlayFab and Firebase come from their plugins.
 - **Local** is built in. It keeps everything in `Saved/ExtendedPlatform`, for the editor, for
   builds sold without a store, and for offline tests.
 
@@ -110,8 +110,12 @@ Extended Platform**.
 
 **Ids:** a **Platform Catalog** data asset maps the game's ids (`FirstBlood`) to each store's ids.
 
-**Writes while no store is ready:** achievement, stat and score writes made before a store can
-take them (before sign-in) are queued. They are sent once a provider can take them.
+**Queued writes.** Achievement, stat and score writes wait when no store is ready. Before sign-in
+they go to the first available provider under the usual routing rules. Foundation 1.8 binds a
+queued write to a signed-in account only on a store that supports the feature. The feature
+override has priority, followed by provider order. A bound write waits for that store and cancels
+if the account changes. On sign-out call `DiscardQueuedWritesForProvider(ProviderName, UserId)`.
+The older `DiscardQueuedWritesForUser(UserId)` matches that id across all providers.
 
 **Async nodes:** Unlock Achievement, Set Achievement Progress, Update Stat, Submit Score, Query
 Achievements / Stats / Leaderboard, and Read / Write / Delete / List Cloud File. Every call answers

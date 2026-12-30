@@ -264,8 +264,11 @@ bool FEGQuestActionTraceTest::RunTest(const FString& Parameters)
 	const FGuid RunId = Host->StartPrivateQuest(MakeActionTestGraph()).RunId;
 	if (!TestTrue(TEXT("Trace quest started"), RunId.IsValid())) return false;
 	UEGQuestTestReentrySink* Sink = NewObject<UEGQuestTestReentrySink>();
-	Sink->PublishOnce = [Action]() mutable
+	uint64 FirstCallback = 0, QueuedCallback = 0;
+	Sink->PublishOnce = [Action, Sink, &FirstCallback, &QueuedCallback]() mutable
 	{
+		FirstCallback = EFGameplayTrace::Capture().Id;
+		Sink->PublishOnce = [&QueuedCallback]() { QueuedCallback = EFGameplayTrace::Capture().Id; };
 		Action.Sequence = 2;
 		Action.Publish();
 	};
@@ -277,6 +280,9 @@ bool FEGQuestActionTraceTest::RunTest(const FString& Parameters)
 	const uint64 First = FindId(TEXT("Quest.Event"), EEFTraceOutcome::Info, TEXT("Sequence=1"));
 	const uint64 Second = FindId(TEXT("Quest.Queue"), EEFTraceOutcome::Info, TEXT("Sequence=2"));
 	TestTrue(TEXT("Nested publish has a distinct queue ID"), First && Second && First != Second);
+	TestEqual(TEXT("Post-commit work inherits the first action"), FirstCallback, First);
+	TestEqual(TEXT("Queued post-commit work inherits the nested action"), QueuedCallback, Second);
+	TestEqual(TEXT("Dispatch context restored after draining"), EFGameplayTrace::CurrentId(), uint64(0));
 	TestEqual(TEXT("Specific row wins"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Info, TEXT("Routes[0]")), First);
 	TestEqual(TEXT("Competing row explained"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Info, TEXT("shadowed Routes[1]")), First);
 	TestTrue(TEXT("Wrong owner cannot count"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Rejected, TEXT("WrongPlayer")) != 0);
@@ -291,7 +297,13 @@ bool FEGQuestActionTraceTest::RunTest(const FString& Parameters)
 	Entries.Reset();
 	FEGQuestGameplayEvent Unrelated;
 	Unrelated.EventTag = TAG_EGQuestActionRare;
+	uint64 DirectCallback = 0;
+	Sink->PublishOnce = [&DirectCallback]() { DirectCallback = EFGameplayTrace::Capture().Id; };
+	Host->OnGameplayEventAccepted.AddDynamic(Sink, &UEGQuestTestReentrySink::HandleAcceptedEvent);
 	Host->NotifyGameplayEvent(Unrelated);
+	Host->OnGameplayEventAccepted.RemoveDynamic(Sink, &UEGQuestTestReentrySink::HandleAcceptedEvent);
+	TestTrue(TEXT("Direct post-commit work inherits its explicit event ID"), DirectCallback &&
+		DirectCallback == FindId(TEXT("Quest.Event"), EEFTraceOutcome::Info, TEXT("Evaluate")));
 	TestTrue(TEXT("Direct event has its own no-op trace"), FindId(TEXT("Quest.Run"), EEFTraceOutcome::Skipped, TEXT("NoMatchingObjective")) != 0);
 
 	Entries.Reset();

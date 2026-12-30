@@ -14,7 +14,8 @@ import time
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Json History",
+    "ExtendedFoundation.Platform": "QueuedWrites QueuedWriteAccounts",
+    "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput"
     ),
@@ -35,8 +36,13 @@ MANUAL = [
 ]
 
 
-def prepare_trial(root, directory):
-    """Copy the host and four plugins into a fresh directory. Never build inside the source tree."""
+CHEST_PLUGINS = ("UnrealExtendedQuest", "UnrealExtendedSQL", "UnrealExtendedSQLGameplay", "UnrealExtendedSave")
+CHEST_TESTS = ("PlanTrial.Chest.SingleReward", "UnrealExtendedSave.GameplayTrace", "UnrealExtendedSQLGameplay.Rules.Inspector",
+               "QuestPlugin.Actions.Trace", "QuestPlugin.IO.AtomicGraphImport", "QuestPlugin.IO.RejectMalformedEdge")
+
+
+def prepare_trial(root, directory, chest=False):
+    """Copy the host and selected plugins into a fresh directory. Never build inside the source tree."""
     template = root / "Tests" / "PluginPlans" / "Trial"
     plugins = ("UnrealExtendedFoundation", "UnrealExtendedFramework", "UnrealExtendedDebug", "UnrealExtendedPerfSentinel")
     if directory == root or root in directory.parents:
@@ -47,11 +53,44 @@ def prepare_trial(root, directory):
         shutil.copytree(template / name, directory / name, ignore=ignore)
     shutil.copy2(template / "PlanTrial.uproject", directory)
     (directory / "Content").mkdir()
+    if chest:
+        plugins += CHEST_PLUGINS
+        project = directory / "PlanTrial.uproject"
+        descriptor = json.loads(project.read_text(encoding="utf-8"))
+        descriptor["Plugins"].extend({"Name": name, "Enabled": True} for name in CHEST_PLUGINS)
+        project.write_text(json.dumps(descriptor, indent=2) + "\n", encoding="utf-8")
+        shutil.copy2(template.parent / "Chest" / "PlanTrialChest.cpp", directory / "Source" / "PlanTrialEditor")
+        with (directory / "Config" / "DefaultGame.ini").open("a", encoding="utf-8") as settings:
+            settings.write("\n[ExtendedSQLGameplay]\n+Features=items\n+Features=loot\n"
+                           "\n[/Script/ExtendedFoundation.EFPlatformSettings]\nbLocalProviderCloudStorage=True\n")
     for plugin in plugins:
         shutil.copytree(root / plugin, directory / "Plugins" / plugin, ignore=ignore)
 
 
-def check_report(path):
+def check_chest_trace(path):
+    """Require one complete winning action in the exported trace, even if the editor reported success."""
+    if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("Missing or oversized ChestTrial.json")
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if (not isinstance(data, dict) or data.get("version") != 1 or data.get("dropped") != 0 or
+            not isinstance(data.get("events"), list) or not all(isinstance(e, dict) for e in data["events"])):
+        raise ValueError("Invalid or truncated chest trace")
+    events = data["events"]
+    winners = [e.get("id") for e in events if e.get("stage") == "SQL.Reward" and e.get("outcome") == "Changed"]
+    if len(winners) != 1 or not isinstance(winners[0], str) or not re.fullmatch("[1-9][0-9]{0,19}", winners[0]):
+        raise ValueError("Expected one committed chest reward")
+    chain = [e for e in events if e.get("id") == winners[0]]
+    if any((e.get("playtest"), e.get("attempt"), e.get("step")) != ("ChestTrial", 1, 2) for e in chain):
+        raise ValueError("Chest callbacks lost their originating step")
+    for stage, outcome in (("Quest.Objective", "Changed"), ("SQL.Result", "Changed"), ("SQL.Result", "Duplicate"),
+                           ("SQL.Inventory", "Changed"), ("Save.Local", "Changed"), ("Cloud.Result", "Changed")):
+        matches = [e for e in chain if e.get("stage") == stage and e.get("outcome") == outcome]
+        if not matches or (stage != "SQL.Inventory" and len(matches) != 1):
+            raise ValueError(f"Unexpected chest trace count for {stage} {outcome}")
+    return winners[0]
+
+
+def check_report(path, extra=()):
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or not isinstance(data.get("tests"), list) or not data["tests"]:
         raise ValueError("Automation report has no test records")
@@ -71,8 +110,9 @@ def check_report(path):
         counts = (data["succeeded"], data.get("succeededWithWarnings", 0))
         if any(type(c) is not int or c < 0 for c in counts) or sum(counts) != len(data["tests"]):
             raise ValueError("Automation totals do not match the successful records")
-    if EXPECTED - passed:
-        raise ValueError("Missing required tests: " + ", ".join(sorted(EXPECTED - passed)))
+    missing = (EXPECTED | set(extra)) - passed
+    if missing:
+        raise ValueError("Missing required tests: " + ", ".join(sorted(missing)))
     return sorted(passed)
 
 
@@ -157,7 +197,9 @@ def execute(step, folder, timeout):
                 if not any("PlanTrialAssets complete. Created 4, preserved 0." in line for line in stream):
                     raise ValueError("Missing fresh PlanTrial maps or transition profile")
         if step["name"] == "automation":
-            step["passed_tests"] = check_report(folder / "automation" / "index.json")
+            step["passed_tests"] = check_report(folder / "automation" / "index.json", step.get("extra_tests", ()))
+            if "chest_trace" in step:
+                step["chest_chain"] = check_chest_trace(Path(step["chest_trace"]))
         if step["name"] == "profiles":
             with log.open(encoding="utf-8", errors="replace") as stream:
                 count = next((m[1] for line in stream
@@ -198,8 +240,11 @@ def main(argv=None):
     parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
     parser.add_argument("--gameplay-trace", action="store_true", help="Save local Gameplay Event Inspector traces for each standalone playtest")
     parser.add_argument("--capture-inventory", action="store_true", help="Add a separate PerfSentinel capture to --playtests")
+    parser.add_argument("--chest", action="store_true", help="Add Win64 two-player Quest, SQL reward, Save and local cloud automation")
     parser.add_argument("--game-timeout", type=positive, default=180)
     args = parser.parse_args(argv)
+    if args.chest and not args.trial_dir:
+        parser.error("--chest needs a fresh --trial-dir")
     if args.gameplay_trace and not args.playtests:
         parser.error("--gameplay-trace requires --playtests")
     if args.capture_inventory and not args.playtests:
@@ -237,6 +282,8 @@ def main(argv=None):
             raise ValueError("Use target names only, without extensions or build arguments")
         host, build, editor = host_tools(engine)
         report["host"] = host
+        if args.chest and host != "Win64":
+            raise ValueError("--chest requires Win64 for SQL Gameplay")
         if host == "Win64" and re.search(r'[&|<>^%!"]', str(build) + str(project)):
             raise ValueError("Windows batch build paths cannot contain shell metacharacters")
         for step in steps[:3]:
@@ -247,9 +294,13 @@ def main(argv=None):
                 "-NoSaveConfig", "-stdout", "-FullStdOutLogOutput"]
         if args.trial_dir:
             if not args.dry_run:
-                prepare_trial(Path(__file__).resolve().parents[2], project.parent)
+                prepare_trial(Path(__file__).resolve().parents[2], project.parent, args.chest)
             steps[3]["command"] = base + ["-run=PlanTrialAssets"]
-        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join(SUITES),
+        extra = CHEST_TESTS if args.chest else ()
+        if args.chest:
+            steps[-2]["extra_tests"] = extra
+            steps[-2]["chest_trace"] = str(project.parent / "Saved" / "ChestTrial.json")
+        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join((*SUITES, *extra)),
                                      "-TestExit=Automation Test Queue Empty",
                                      f"-ReportExportPath={folder / 'automation'}"]
         steps[-1]["command"] = base + ["-run=EFValidateTransitions"]

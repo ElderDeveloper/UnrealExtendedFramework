@@ -40,6 +40,38 @@ bool FEFGameplayInspectorHistoryTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A rejecting peer cannot hide real progress"), Matches[0]->Highlight->Outcome == EEFTraceOutcome::Changed);
 	TestTrue(TEXT("Unrelated peers stay separate"), History.Filter(TEXT("Chest"), TEXT("Client"), TEXT("")).IsEmpty());
 	TestEqual(TEXT("IDs are searchable"), History.Filter(TEXT("12"), TEXT(""), TEXT("")).Num(), 1);
+	E.Stage = TEXT("Cloud.Result");
+	E.Outcome = EEFTraceOutcome::Rejected;
+	E.Operation = 42;
+	E.Playtest = TEXT("Depot");
+	E.Attempt = 1;
+	E.Step = 3;
+	E.Detail = TEXT("Conflict");
+	History.Append(E);
+	auto Recent = History.Filter(TEXT(""), TEXT(""), TEXT(""));
+	TestTrue(TEXT("Follow includes late completions"), Recent.Num() == 2 && Recent.Last()->Steps[0]->Id == 11);
+	auto Failed = History.Filter(TEXT("op:42 step:1.3 Chest"), TEXT(""), TEXT("Rejected"), TEXT("Cloud."));
+	TestTrue(TEXT("Keep failed delivery visible beside quest progress"), Failed.Num() == 1 &&
+		Failed[0]->bDownstreamFailure && Failed[0]->Steps.Num() == 4);
+	TestTrue(TEXT("Stage filter excludes unrelated steps"), History.Filter(TEXT(""), TEXT(""), TEXT(""), TEXT("SQL.")).IsEmpty());
+	TestEqual(TEXT("Find step matches the exact playtest"), History.Filter(TEXT("playtest:Depot step:1.3"), TEXT(""), TEXT("")).Num(), 1);
+	TestTrue(TEXT("Distinct playtests at the same step"), History.Filter(TEXT("playtest:depot step:1.3"), TEXT(""), TEXT("")).IsEmpty());
+	E.Id = 13;
+	E.Stage = TEXT("SQL.Request");
+	E.Operation = 55;
+	E.Outcome = EEFTraceOutcome::Info;
+	History.Append(E);
+	E.Operation = 56;
+	E.Stage = TEXT("SQL.Result");
+	E.Outcome = EEFTraceOutcome::Changed;
+	History.Append(E);
+	auto Pending = History.Filter(TEXT("op:55"), TEXT(""), TEXT(""));
+	TestTrue(TEXT("A sibling result cannot settle an open request"), Pending.Num() == 1 &&
+		Pending[0]->bAwaitingResult && !Pending[0]->bDownstreamFailure);
+	E.Operation = 55;
+	History.Append(E);
+	Pending = History.Filter(TEXT("op:55"), TEXT(""), TEXT(""));
+	TestTrue(TEXT("Matching result closes the operation"), Pending.Num() == 1 && !Pending[0]->bAwaitingResult);
 	History.Reset(2);
 	for (int32 Index = 1; Index <= EFGameplayTrace::MaxRows + 3; ++Index)
 	{

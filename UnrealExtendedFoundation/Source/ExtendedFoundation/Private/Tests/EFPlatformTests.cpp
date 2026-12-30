@@ -14,6 +14,7 @@
 #include "Platform/EFPlatformSettings.h"
 #include "Platform/EFPlatformSubsystem.h"
 #include "Testing/EFTestHelpers.h"
+#include "EFTestPlatformProvider.h"
 
 namespace EFPlatformTestPrivate
 {
@@ -267,6 +268,91 @@ bool FEFPlatformQueueTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("the queue is empty"), State->Game->GetSubsystem<UEFPlatformSubsystem>()->GetQueuedWriteCount(), 0);
 		State->Game.Reset();
 		State->Settings.Reset();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformQueueOwnerTest, "ExtendedFoundation.Platform.QueuedWriteAccounts",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformQueueOwnerTest::RunTest(const FString& Parameters)
+{
+	EFPlatformTestPrivate::FScopedPlatformTestSettings TestSettings;
+	UEFPlatformSettings* Settings = GetMutableDefault<UEFPlatformSettings>();
+	TGuardValue<bool> DisableLocalFallback(Settings->bLocalFallbackInEditor, false);
+	TGuardValue<TArray<FName>> UseRegistrationOrder(Settings->ProviderOrder, TArray<FName>());
+	EFTest::FScopedGameInstance Game;
+	UEFPlatformSubsystem* Platform = Game.GetSubsystem<UEFPlatformSubsystem>();
+	if (!TestNotNull(TEXT("the platform subsystem exists"), Platform))
+	{
+		return false;
+	}
+	EFPlatformTestPrivate::IsolateLocalProvider(Platform, Game.Get());
+	TStrongObjectPtr<UEFTestPlatformProvider> First(NewObject<UEFTestPlatformProvider>(Game.Get()));
+	TStrongObjectPtr<UEFTestPlatformProvider> Second(NewObject<UEFTestPlatformProvider>(Game.Get()));
+	First->Store = TEXT("OtherStore");
+	First->Account = TEXT("playfab-account");
+	First->bHandlesAchievements = false;
+	Second->Store = TEXT("AchievementStore");
+	Platform->RegisterProvider(First.Get());
+	Platform->RegisterProvider(Second.Get());
+	Platform->SetCatalogOverride(NewObject<UEFPlatformCatalog>());
+
+	// A login on a service without achievements must not cancel a future EOS unlock.
+	const TSharedRef<TArray<FEFResult>> Results = MakeShared<TArray<FEFResult>>();
+	const auto Collect = [Results](const FEFResult& Result) { Results->Add(Result); };
+	Platform->UnlockAchievement(TEXT("BeforeLogin"), Collect);
+	TestEqual(TEXT("the achievement waits for sign-in"), Platform->GetQueuedWriteCount(), 1);
+	TestEqual(TEXT("unrelated sign-out leaves it queued"), Platform->DiscardQueuedWritesForUser(First->Account), 0);
+	Second->Account = TEXT("eos-account");
+	Second->bReady = true;
+	Platform->FlushQueuedWrites();
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("delivered once to the achievement provider"), Second->Unlocks.Num(), 1);
+
+	// Even matching account strings from two different stores are distinct.
+	Second->bReady = false;
+	First->bHandlesAchievements = true;
+	First->Account = Second->Account;
+	Settings->FeatureProviders.Add(EEFPlatformFeature::Achievements, Second->Store);
+	Platform->UnlockAchievement(TEXT("Preferred"), Collect);
+	TestEqual(TEXT("sign-out is provider-scoped"), Platform->DiscardQueuedWritesForProvider(First->Store, First->Account), 0);
+	First->bReady = true;
+	Platform->UnregisterProvider(Second.Get());
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("no cross-store fallback for a bound write"), First->Unlocks.Num(), 0);
+	Platform->RegisterProvider(Second.Get());
+	Second->bReady = true;
+	Second->Account.Reset();
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("a bound write requires a verifiable identity"), Platform->GetQueuedWriteCount(), 1);
+	Second->Account = First->Account;
+	Platform->FlushQueuedWrites();
+	TestTrue(TEXT("the same account receives the preferred-store unlock"),
+		Second->Unlocks.Num() == 2 && Second->Unlocks[1] == TEXT("Preferred"));
+
+	First->bReady = Second->bReady = false;
+	Platform->UnlockAchievement(TEXT("OldAccount"), Collect);
+	Second->Account = TEXT("EOS-account"); // A different account even if FString operators would ignore case.
+	Second->bReady = true;
+	AddExpectedMessage(TEXT("because the active user changed"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("a real account switch cancels the write"), Platform->GetQueuedWriteCount(), 0);
+	TestEqual(TEXT("the new user receives no unlock"), Second->Unlocks.Num(), 2);
+
+	Second->bReady = false;
+	Platform->UnlockAchievement(TEXT("SignedOut"), Collect);
+	TestEqual(TEXT("a case-distinct id cannot discard the write"),
+		Platform->DiscardQueuedWritesForProvider(Second->Store, First->Account), 0);
+	TestEqual(TEXT("explicit sign-out cancels that account's write"),
+		Platform->DiscardQueuedWritesForProvider(Second->Store, Second->Account), 1);
+	TestEqual(TEXT("all callbacks are deferred"), Results->Num(), 0);
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("four queue callbacks"), [Results]() { return Results->Num() >= 4; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Results]()
+	{
+		TestEqual(TEXT("each write answered once"), Results->Num(), 4);
+		TestEqual(TEXT("two sent"), Results->FilterByPredicate([](const FEFResult& R) { return R.IsSuccess(); }).Num(), 2);
+		TestEqual(TEXT("two cancelled"), Results->FilterByPredicate([](const FEFResult& R) { return R.IsCancelled(); }).Num(), 2);
 	}));
 	return true;
 }

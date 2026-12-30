@@ -122,6 +122,39 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(count, 0)
         self.assertEqual((trial / "Config/DefaultGame.ini").read_text(), "preserve")
 
+    def test_chest_adds_isolated_host_and_requires_real_results(self):
+        trial = self.use_trial()
+        with patch.object(validate, "host_tools", return_value=("Win64", Path("Build.bat"), Path("UnrealEditor-Cmd.exe"))):
+            report, _ = self.invoke("success", "--chest", failed=True)
+        self.assertIn("PlanTrial.Chest.SingleReward", report["steps"][4]["reason"])
+        self.assertIn("UnrealExtendedSQLGameplay.Rules.Inspector", report["steps"][4]["reason"])
+        descriptor = json.loads((trial / "PlanTrial.uproject").read_text())
+        names = {plugin["Name"] for plugin in descriptor["Plugins"] if plugin["Enabled"]}
+        self.assertTrue(set(validate.CHEST_PLUGINS) <= names)
+        self.assertTrue((trial / "Source/PlanTrialEditor/PlanTrialChest.cpp").is_file())
+        self.assertIn("bLocalProviderCloudStorage=True", (trial / "Config/DefaultGame.ini").read_text())
+        self.assertFalse({"UnrealExtendedSteam", "UnrealExtendedEOS", "UnrealExtendedFirebase"} & names)
+
+    def test_chest_proof_rejects_split_chains_and_repeated_payout(self):
+        path = self.base / "ChestTrial.json"
+        with self.assertRaises(ValueError):
+            validate.check_chest_trace(path)
+        rows = [dict(id="9007199254740993", stage=stage, playtest="ChestTrial", attempt=1, step=2, outcome="Changed")
+                for stage in ("Quest.Objective", "SQL.Result", "SQL.Reward", "SQL.Inventory", "Save.Local", "Cloud.Result")]
+        rows.append(dict(rows[1], outcome="Duplicate"))
+
+        def check(events, dropped=0):
+            path.write_text(json.dumps(dict(version=1, dropped=dropped, events=events)))
+            return validate.check_chest_trace(path)
+
+        self.assertEqual(check(rows), "9007199254740993")
+        for broken in (rows[:-1], rows + [rows[2]], rows[:-1] + [dict(rows[-1], id="3")],
+                       rows[:-1] + [dict(rows[-1], step=3)]):
+            with self.assertRaises(ValueError):
+                check(broken)
+        with self.assertRaises(ValueError):
+            check(rows, dropped=1)
+
     def test_trial_requires_generated_maps(self):
         trial = self.use_trial()
         self.invoke("success", "--dry-run")

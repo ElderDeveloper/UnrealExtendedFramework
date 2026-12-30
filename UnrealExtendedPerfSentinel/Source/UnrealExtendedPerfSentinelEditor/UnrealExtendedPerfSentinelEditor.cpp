@@ -11,6 +11,8 @@
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelTraceController.h"
 #include "Editor.h"
+#include "EFFoundationVersion.h"
+#include "EFGameplayReportLink.h"
 #include "Editor/EditorPerformanceSettings.h"
 #if PERFSENTINEL_WITH_TOOLSET_REGISTRY
 #include "PerfSentinelAgentToolset.h"
@@ -20,6 +22,8 @@
 #include "Widgets/Docking/SDockTab.h"
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedPerfSentinelEditorModule"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedPerfSentinelEditor");
 
 void FUnrealExtendedPerfSentinelEditorModule::StartupModule()
 {
@@ -40,6 +44,7 @@ void FUnrealExtendedPerfSentinelEditorModule::StartupModule()
 		FOnSpawnTab::CreateRaw(this, &FUnrealExtendedPerfSentinelEditorModule::SpawnReportTab))
 		.SetDisplayName(LOCTEXT("ReportTabName", "PerfSentinel Report"))
 		.SetMenuType(ETabSpawnerMenuType::Hidden);
+	EFGameplayReportLink::OnOpen().BindRaw(this, &FUnrealExtendedPerfSentinelEditorModule::OpenPlaytestReport);
 
 	if (const TSharedPtr<FPerfSentinelAnalysisManager> Manager = FUnrealExtendedPerfSentinelModule::GetAnalysisManager())
 	{
@@ -65,6 +70,10 @@ void FUnrealExtendedPerfSentinelEditorModule::ShutdownModule()
 #if PERFSENTINEL_WITH_TOOLSET_REGISTRY
 	PerfSentinelAgentToolset::Unregister();
 #endif
+	if (EFGameplayReportLink::OnOpen().IsBoundToObject(this))
+	{
+		EFGameplayReportLink::OnOpen().Unbind();
+	}
 	FPerfSentinelAgentService::Shutdown();
 
 	if (const TSharedPtr<FPerfSentinelAnalysisManager> Manager = FUnrealExtendedPerfSentinelModule::GetAnalysisManager())
@@ -103,6 +112,22 @@ TSharedRef<SDockTab> FUnrealExtendedPerfSentinelEditorModule::SpawnReportTab(con
 		[
 			View
 		];
+}
+
+bool FUnrealExtendedPerfSentinelEditorModule::OpenPlaytestReport(const FString& RunId)
+{
+	if (!IsInGameThread() || RunId.IsEmpty() || RunId.Len() > 64 || IsEngineExitRequested())
+	{
+		return false;
+	}
+	if (FGlobalTabmanager::Get()->TryInvokeTab(PerfSentinelReportTabName).IsValid())
+	{
+		if (const TSharedPtr<SPerfSentinelReportView> View = ReportView.Pin())
+		{
+			return View->OpenPlaytest(RunId);
+		}
+	}
+	return false;
 }
 
 void FUnrealExtendedPerfSentinelEditorModule::HandleAnalysisCompleted(bool bSucceeded, const FPerfSentinelProcessResult& Result, const FString& Error)

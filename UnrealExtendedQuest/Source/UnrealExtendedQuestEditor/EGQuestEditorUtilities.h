@@ -90,10 +90,11 @@ public:
 	/**
 	 * Tries to create the default graph for the Quest if the number of nodes differ from the quest data and the graph data
 	 *
+	 * Returns false when a requested import failed. Do not compile stale pins over runtime data.
 	 * @param Quest		The Quest we want to create the default graph for.
 	 * @param bPrompt		Indicates if we should prompt the user for a response.
 	 */
-	static void TryToCreateDefaultGraph(UEGQuestGraph* Quest, bool bPrompt = true);
+	static bool TryToCreateDefaultGraph(UEGQuestGraph* Quest, bool bPrompt = true);
 
 	/** Tells us if the number of quest nodes matches with the number of graph nodes (corresponding to quests). */
 	static bool AreQuestNodesInSyncWithGraphNodes(const UEGQuestGraph* Quest);

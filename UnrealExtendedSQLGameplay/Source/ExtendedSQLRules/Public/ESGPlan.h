@@ -32,6 +32,10 @@ struct EXTENDEDSQLRULES_API FESGRequest
 	 * (ESG::PlanSteps), like one for a guest, and plan_too_large asks for a smaller part. Any other plan of the host may
 	 * take all that the session allows. */
 	bool bDivisible = false;
+#if !UE_BUILD_SHIPPING
+	/** Optional owner for local inspection outside a gameplay action. Never part of the SQL input or receipt. */
+	TWeakObjectPtr<const UObject> TraceContext;
+#endif
 };
 
 struct EXTENDEDSQLRULES_API FESGCost

@@ -43,6 +43,8 @@ public:
 	bool IsValidFile() const override { return bIsValidFile; }
 	void ReadAllProperty(const UStruct* ReferenceClass, void* TargetObject, UObject* DefaultObjectOuter = nullptr) override;
 
+	/** Root fields actually present in the last read, for committing a validated import. */
+	const TArray<FProperty*>& GetReadProperties() const { return ReadProperties; }
 
 private: // JSON -> UStruct
 
@@ -73,7 +75,7 @@ private: // JSON -> UStruct
 	 * @return False if any properties matched but failed to deserialize
 	 */
 	bool JsonAttributesToUStruct(const TMap<FString, TSharedPtr<FJsonValue>>& JsonAttributes,
-								const UStruct* StructDefinition, void* ContainerPtr);
+								const UStruct* StructDefinition, void* ContainerPtr, TArray<FProperty*>* OutProperties);
 
 	/**
 	 * Converts from a Json Object to a UStruct, using importText
@@ -84,16 +86,17 @@ private: // JSON -> UStruct
 	 *
 	 * @return False if any properties matched but failed to deserialize
 	 */
-	bool JsonObjectToUStruct(const TSharedRef<const FJsonObject>& JsonObject, const UStruct* StructDefinition, void* ContainerPtr)
+	bool JsonObjectToUStruct(const TSharedRef<const FJsonObject>& JsonObject, const UStruct* StructDefinition, void* ContainerPtr,
+		TArray<FProperty*>* OutProperties = nullptr)
 	{
 		// UE 5.8: FJsonObject::Values keys are UE::FSharedString; convert per entry.
 		TMap<FString, TSharedPtr<FJsonValue>> JsonAttributes;
 		JsonAttributes.Reserve(JsonObject->Values.Num());
 		for (const auto& Pair : JsonObject->Values)
 		{
-			JsonAttributes.Add(FString(Pair.Key.ToView()), Pair.Value);
+			JsonAttributes.Add(FString(Pair.Key.Len(), *Pair.Key), Pair.Value);
 		}
-		return JsonAttributesToUStruct(JsonAttributes, StructDefinition, ContainerPtr);
+		return JsonAttributesToUStruct(JsonAttributes, StructDefinition, ContainerPtr, OutProperties);
 	}
 
 	/**
@@ -107,6 +110,7 @@ private: // JSON -> UStruct
 	bool JsonObjectStringToUStruct(const UStruct* StructDefinition, void* ContainerPtr);
 
 private:
+	TArray<FProperty*> ReadProperties;
 	FString JsonString;
 	FString FileName;
 	bool bIsValidFile = false;

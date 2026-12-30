@@ -4,7 +4,7 @@ Save games that work the same in every project: named slots with metadata for me
 survive a crash mid-write, versioned migrations for old saves, saveable actors and objects,
 autosave, Steam Cloud saves as an option, and cloud sync through the foundation's platform layer.
 
-Depends only on **Unreal Extended Foundation**. [Steam saves](#steam) also need **Unreal Extended
+Requires **Unreal Extended Foundation 1.8** or a later 1.x version. [Steam saves](#steam) also need **Unreal Extended
 Steam**. Without it everything else works the same, and slots stay on the player's machine.
 
 Full support for a game's own `USaveGame` classes and a player profile are next: see the
@@ -15,6 +15,20 @@ Full support for a game's own `USaveGame` classes and a player profile are next:
 1. Enable **Unreal Extended Save** (it enables the foundation).
 2. Open **Project Settings → Extended Framework → Extended Save** if you want autosave, Steam
    saves, cloud upload or a different backup policy. The defaults work as they are.
+
+## Inspect a save
+
+Open **Extended Framework → Foundation → [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md)**
+before playing. Look for `Save.Request`, an optional `Save.Queued`, `Save.Local` and `Save.Result`.
+A successful save answers for the local copy. Inspect `Cloud.Compare` and `Cloud.Result` separately
+for the actual transfer, including conflicts and failures. `Cloud.Deferred` means cloud storage is
+disabled or unavailable. A later periodic retry starts its own chain. A Steam pass has an overall
+result and individual slot results, including conflicts waiting for the player.
+
+The trace records fixed action and result categories and elapsed times. Save adds no slot names,
+paths, player ids, file contents or provider messages. It has no observer in Shipping.
+Run `Automation RunTests UnrealExtendedSave.GameplayTrace` in a Development Editor for an offline
+check with the Local provider.
 
 ## Making things saveable
 

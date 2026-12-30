@@ -244,7 +244,10 @@ void UEGQuestNode::RebuildTextArguments(bool bUpdateGraphNode)
 void UEGQuestNode::UpdateGraphNode()
 {
 #if WITH_EDITOR
-	UEGQuestGraph::GetQuestEditorAccess()->UpdateGraphNodeEdges(GraphNode);
+	if (GraphNode && UEGQuestGraph::GetQuestEditorAccess().IsValid())
+	{
+		UEGQuestGraph::GetQuestEditorAccess()->UpdateGraphNodeEdges(GraphNode);
+	}
 #endif // WITH_EDITOR
 }
 

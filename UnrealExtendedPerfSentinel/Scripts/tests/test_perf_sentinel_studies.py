@@ -309,6 +309,29 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaises(QUERY.PublicationChanged):
             self.query("list_sessions", expected_listing_id=sessions["listing_id"], offset=1)
 
+    def test_inspector_run_identity_survives_paging_and_dashboard_lookup(self):
+        self.analyze("capture")
+        self.analyze("peer", role="server")
+        # Even a directory named exactly after the run is not evidence of a match.
+        legacy = self.root / "Route42"
+        legacy.mkdir()
+        (legacy / "findings.json").write_text(json.dumps({"summary": {}}))
+        matches = []
+        page = self.query("list_sessions", limit=1)
+        while True:
+            for row in page["rows"]:
+                if row["run_id"] == "Route42":
+                    matches.append(row["session_id"])
+                    dashboard = self.query("dashboard", session_id=row["session_id"],
+                                           expected_generation_id=row["report_generation_id"])
+                    self.assertEqual(dashboard["run_id"], "Route42")
+                    self.assertEqual(dashboard["session_id"], row["session_id"])
+            if not page["has_more"]:
+                break
+            page = self.query("list_sessions", limit=1, offset=page["next_offset"],
+                              expected_listing_id=page["listing_id"])
+        self.assertCountEqual(matches, ["capture", "peer"])
+
     def test_timeline_cursor_and_origin_survive_only_unchanged_inputs(self):
         events = [{"event_type": "gameplay_operation", "operation": "Door", "process_id": 7,
                    "occurrence_id": "door", "platform_seconds": n, "stage": f"stage{n}"} for n in range(8)]

@@ -28,6 +28,9 @@ struct FEFGameplayTraceEntry
 	FString Playtest;
 	int32 Attempt = 0;
 	int32 Step = 0;
+	/** Optional asynchronous operation within a chain. Time measured on the submitting process. */
+	uint64 Operation = 0;
+	double ElapsedMs = -1.;
 };
 
 /** Game-thread only. Observe locally, never send messages or issue game commands from a listener. */
@@ -38,10 +41,39 @@ namespace EFGameplayTrace
 	EXTENDEDFOUNDATION_API bool IsEnabled();
 	/** A new observation independent of the current dispatch, or zero without observers. */
 	EXTENDEDFOUNDATION_API uint64 NewId();
-	/** Only valid during synchronous gameplay action delivery. Capture by value for deferred work. */
+	/** Active dispatch or scoped continuation on this thread. Never an RPC or request key. */
 	EXTENDEDFOUNDATION_API uint64 CurrentId();
 	EXTENDEDFOUNDATION_API void Record(const UObject* Context, uint64 TraceId, const TCHAR* Stage,
 		EEFTraceOutcome Outcome, const FString& Detail, const UObject* Source = nullptr, const UObject* Asset = nullptr);
+	/** Capture at submission. Copy into the callback, never retain actors or the game instance. */
+	struct EXTENDEDFOUNDATION_API FContinuation
+	{
+		uint64 Id = 0;
+		uint64 Operation = 0;
+		double Started = 0.;
+		TWeakObjectPtr<const UGameInstance> Game;
+		FString Playtest;
+		int32 Attempt = 0;
+		int32 Step = 0;
+
+		void Emit(const TCHAR* Stage, EEFTraceOutcome Outcome, const FString& Detail, const UObject* Source = nullptr) const;
+	};
+
+	/** Inherit only within the same game. A native caller without context must already be in a dispatch. */
+	EXTENDEDFOUNDATION_API FContinuation Capture(const UObject* Context = nullptr, uint64 ExplicitId = 0);
+
+	/** Restore the submitting chain for downstream work started by an asynchronous completion. */
+	class EXTENDEDFOUNDATION_API FScope
+	{
+	public:
+		explicit FScope(const FContinuation& Origin);
+		~FScope();
+		FScope(const FScope&) = delete;
+		FScope& operator=(const FScope&) = delete;
+	private:
+		FContinuation Previous;
+	};
+
 	EXTENDEDFOUNDATION_API void SetPlaytest(const UGameInstance* Owner, const FString& RunId, int32 Attempt, int32 Step);
 	EXTENDEDFOUNDATION_API void ClearPlaytest(const UGameInstance* Owner);
 	EXTENDEDFOUNDATION_API const TCHAR* Label(EEFTraceOutcome Outcome);

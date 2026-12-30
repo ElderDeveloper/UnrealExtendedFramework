@@ -6,7 +6,7 @@
 #include "Modules/ModuleManager.h"
 #include "Native/EFBAppRegistry.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 4, "UnrealExtendedFirebase");
+EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedFirebase");
 
 void FExtendedFirebaseModule::StartupModule()
 {

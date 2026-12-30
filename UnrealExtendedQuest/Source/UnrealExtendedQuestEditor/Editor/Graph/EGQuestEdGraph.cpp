@@ -94,10 +94,10 @@ void UEGQuestEdGraph::CreateGraphNodesFromQuest()
 	// Step 1: Create the root (start) nodes
 	{
 		TArray<UEGQuestNode*> StartNodes = Quest->GetMutableStartNodes();
-		FGraphNodeCreator<UEGQuestGraphNode_Root> NodeCreator(*this);
 		check(StartNodes.Num() > 0);
 		for (int32 i = 0; i < StartNodes.Num(); ++i)
 		{
+			FGraphNodeCreator<UEGQuestGraphNode_Root> NodeCreator(*this);
 			UEGQuestGraphNode_Root* StartGraphNode = NodeCreator.CreateNode();
 
 			// Create two way direction for both Quest Node and Graph Node.

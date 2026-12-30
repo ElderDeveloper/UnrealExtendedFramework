@@ -429,7 +429,7 @@ bool FEGQuestJsonWriter::UStructToJsonAttributes(const UStruct* StructDefinition
 			OutJsonAttributes.Empty(ProxyObject->JsonObject->Values.Num());
 			for (const auto& Pair : ProxyObject->JsonObject->Values)
 			{
-				OutJsonAttributes.Add(FString(Pair.Key.ToView()), Pair.Value);
+				OutJsonAttributes.Add(FString(Pair.Key.Len(), *Pair.Key), Pair.Value);
 			}
 		}
 

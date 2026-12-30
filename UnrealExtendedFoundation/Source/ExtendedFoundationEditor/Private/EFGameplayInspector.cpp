@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFGameplayInspector.h"
+#include "EFGameplayReportLink.h"
 
 #include "DesktopPlatformModule.h"
 #include "IDesktopPlatform.h"
@@ -59,6 +60,8 @@ namespace EFGameplayInspector
 		FString Text = E.NetMode + TEXT("  ·  ") + E.World;
 		if (!E.Playtest.IsEmpty())
 			Text += FString::Printf(TEXT("  ·  %s  /  %d.%d"), *E.Playtest, E.Attempt, E.Step);
+		if (E.Operation)
+			Text += FString::Printf(TEXT("  ·  op:%s  +%.2f ms"), *LexToString(E.Operation), E.ElapsedMs);
 		return Text;
 	}
 
@@ -121,9 +124,10 @@ namespace EFGameplayInspector
 					+ SHorizontalBox::Slot().FillWidth(1)
 					[
 						SAssignNew(Search, SSearchBox)
-						.HintText(LOCTEXT("Search", "Search chains by tag, actor, objective, run ID or reason…"))
+						.HintText(LOCTEXT("Search", "Tag, actor, run, reason, op:42 or step:1.3…"))
 						.OnTextChanged_Lambda([this](const FText& Text){ Query = Text.ToString(); Refresh(); })
 					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(5, 0)[ StageButton() ]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(5, 0)[ FilterButton(true) ]
 					+ SHorizontalBox::Slot().AutoWidth()[ FilterButton(false) ]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(5, 0)
@@ -178,7 +182,7 @@ namespace EFGameplayInspector
 	private:
 		FHistory Live, File;
 		FDelegateHandle Handle;
-		FString Query, Mode, Outcome, FileName;
+		FString Query, Mode, Outcome, Stage, FileName;
 		FText Notice;
 		bool bFollow = true;
 		bool bFile = false;
@@ -218,7 +222,7 @@ namespace EFGameplayInspector
 		{
 			if (!Feed || !Timeline) return;
 			const uint64 Previous = Selected;
-			Chains = History().Filter(Query, Mode, Outcome);
+			Chains = History().Filter(Query, Mode, Outcome, Stage);
 			Feed->RequestListRefresh();
 			FItem Active;
 			if (!bFollow)
@@ -256,6 +260,7 @@ namespace EFGameplayInspector
 		{
 			Mode.Empty();
 			Outcome.Empty();
+			Stage.Empty();
 			Query.Empty();
 			Search->SetText(FText::GetEmpty());
 			Refresh();
@@ -292,6 +297,36 @@ namespace EFGameplayInspector
 			if (!Chains.Num()) return LOCTEXT("NoMatches", "No chains match. Reset the filters to see all captured steps.");
 			if (History().Dropped()) return LOCTEXT("Dropped", "The recording is partial. Some actions may be missing steps.");
 			return LOCTEXT("Footer", "Filters match any step. The event badge highlights one observation. Check each host in the timeline. Client receipts are separate events.");
+		}
+
+		TSharedRef<SWidget> StageButton()
+		{
+			return SNew(SComboButton)
+				.OnGetMenuContent_Lambda([this]()
+				{
+					FMenuBuilder Menu(true, nullptr);
+					for (const TCHAR* Prefix : {TEXT(""), TEXT("Quest."), TEXT("SQL."), TEXT("SQL.Reward"),
+						TEXT("SQL.Inventory"), TEXT("Save."), TEXT("Cloud."), TEXT("Playtest.")})
+					{
+						const FString Value(Prefix);
+						Menu.AddMenuEntry(Value.IsEmpty() ? LOCTEXT("AllStages", "All stages") :
+							FText::FromString(Value.EndsWith(TEXT(".")) ? Value.LeftChop(1) : Value), FText::GetEmpty(), FSlateIcon(),
+							FUIAction(FExecuteAction::CreateSPLambda(this, [this, Value]()
+							{
+								Stage = Value;
+								Refresh();
+							})));
+					}
+					return Menu.MakeWidget();
+				})
+				.ButtonContent()
+				[
+					SNew(STextBlock).Text_Lambda([this]()
+					{
+						return Stage.IsEmpty() ? LOCTEXT("AllStages", "All stages") :
+							FText::FromString(Stage.EndsWith(TEXT(".")) ? Stage.LeftChop(1) : Stage);
+					})
+				];
 		}
 
 		TSharedRef<SWidget> FilterButton(bool bMode)
@@ -337,7 +372,10 @@ namespace EFGameplayInspector
 		TSharedRef<ITableRow> EventRow(FItem Chain, const TSharedRef<STableViewBase>& Table)
 		{
 			const FEFGameplayTraceEntry& E = *Chain->Steps[0];
-			const EEFTraceOutcome Badge = Chain->Highlight->Outcome;
+			const EEFTraceOutcome Badge = Chain->bDownstreamFailure ? EEFTraceOutcome::Rejected :
+				Chain->bAwaitingResult ? EEFTraceOutcome::Skipped : Chain->Highlight->Outcome;
+			const FText BadgeText = Chain->bDownstreamFailure ? LOCTEXT("DeliveryFailed", "Downstream rejection") :
+				Chain->bAwaitingResult ? LOCTEXT("NoResult", "Awaiting result") : FText::FromString(EFGameplayTrace::Label(Badge));
 			FString Headline = E.Stage + TEXT("    ") + E.Detail;
 			if (E.Stage == TEXT("Action"))
 			{
@@ -354,12 +392,12 @@ namespace EFGameplayInspector
 						+ SHorizontalBox::Slot().FillWidth(1)
 						[ SNew(STextBlock).Text(FText::FromString(E.Time + TEXT("    #") + LexToString(E.Id))).ColorAndOpacity(FSlateColor::UseSubduedForeground()) ]
 						+ SHorizontalBox::Slot().AutoWidth()
-						[ SNew(STextBlock).Text(FText::FromString(EFGameplayTrace::Label(Badge))).ColorAndOpacity(Tint(Badge)) ]
+						[ SNew(STextBlock).Text(BadgeText).ColorAndOpacity(Tint(Badge)) ]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
 					[ SNew(STextBlock).Text(FText::FromString(Headline)).OverflowPolicy(ETextOverflowPolicy::Ellipsis).Font(FAppStyle::GetFontStyle("NormalFontBold")) ]
 					+ SVerticalBox::Slot().AutoHeight()
-					[ SNew(STextBlock).Text(FText::FromString(Location(E))).OverflowPolicy(ETextOverflowPolicy::Ellipsis).ColorAndOpacity(FSlateColor::UseSubduedForeground()) ]
+					[ SNew(STextBlock).Text(FText::FromString(Location(E) + TEXT("  ·  ") + Chain->Steps.Last()->Stage)).OverflowPolicy(ETextOverflowPolicy::Ellipsis).ColorAndOpacity(FSlateColor::UseSubduedForeground()) ]
 				];
 		}
 
@@ -404,21 +442,47 @@ namespace EFGameplayInspector
 						+ SHorizontalBox::Slot().AutoWidth()[ Link(LOCTEXT("CPP", "C++ class"), Row->NativeClass, true) ]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
+							SNew(SButton).Text(LOCTEXT("FindStep", "Find step"))
+							.Visibility(Row->Playtest.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							.ToolTipText(LOCTEXT("FindStepHint", "Show all captured events for this playtest, attempt and step."))
+							.OnClicked(this, &SInspector::FindEvents, FString::Printf(TEXT("playtest:%s step:%d.%d"), *Row->Playtest, Row->Attempt, Row->Step))
+						]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SButton).Text(LOCTEXT("OpenPerformance", "PerfSentinel"))
+							.Visibility(Row->Playtest.IsEmpty() || !EFGameplayReportLink::OnOpen().IsBound()
+								? EVisibility::Collapsed : EVisibility::Visible)
+							.ToolTipText(LOCTEXT("PerfHint", "Open the analyzed report that matches this playtest run."))
+							.OnClicked(this, &SInspector::OpenReport, Row->Playtest)
+						]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
 							SNew(SButton).Text(LOCTEXT("FindRun", "Find quest run"))
 							.Visibility(Run.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
 							.ToolTipText(LOCTEXT("FindRunHint", "Show this run across all captured peers and revisions."))
-							.OnClicked_Lambda([this, Run]()
-							{
-								Mode.Empty();
-								Outcome.Empty();
-								Query = Run;
-								Search->SetText(FText::FromString(Query));
-								Refresh();
-								return FReply::Handled();
-							})
+							.OnClicked(this, &SInspector::FindEvents, Run)
 						]
 					]
 				];
+		}
+
+		FReply FindEvents(FString Terms)
+		{
+			Mode.Empty();
+			Outcome.Empty();
+			Stage.Empty();
+			Query = MoveTemp(Terms);
+			Search->SetText(FText::FromString(Query));
+			Refresh();
+			return FReply::Handled();
+		}
+
+		FReply OpenReport(FString RunId)
+		{
+			auto& Open = EFGameplayReportLink::OnOpen();
+			Notice = Open.IsBound() && Open.Execute(RunId)
+				? FText::GetEmpty() : LOCTEXT("NoReport", "No unique analyzed PerfSentinel report for this run. Check the enabled plugins and local reports.");
+			return FReply::Handled();
 		}
 
 		FReply Navigate(FString Path, bool bNative)

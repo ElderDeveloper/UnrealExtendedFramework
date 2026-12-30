@@ -302,13 +302,16 @@ void FEGQuestEditor::InitQuestEditor(
 	// close all other editors editing this asset
 	FEGQuestEditorUtilities::CloseOtherEditors(InitQuest, this);
 	QuestBeingEdited = InitQuest;
-	FEGQuestEditorUtilities::TryToCreateDefaultGraph(QuestBeingEdited);
+	const bool bCanCompile = FEGQuestEditorUtilities::TryToCreateDefaultGraph(QuestBeingEdited);
 
 	// Bind Undo/Redo methods
 	QuestBeingEdited->SetFlags(RF_Transactional);
 
 	// Sync the runtime data with the graph so warnings are visible from the first frame.
-	QuestBeingEdited->InitialCompileQuestNodesFromGraphNodes();
+	if (bCanCompile)
+	{
+		QuestBeingEdited->InitialCompileQuestNodesFromGraphNodes();
+	}
 
 	// Bind commands
 	FGraphEditorCommands::Register();

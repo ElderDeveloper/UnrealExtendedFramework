@@ -19,6 +19,7 @@ public:
 	virtual ~SPerfSentinelReportView() override;
 	void Construct(const FArguments& InArgs);
 	void RefreshReport();
+	bool OpenPlaytest(const FString& RunId);
 
 private:
 	using FChoice = TSharedPtr<FString>;
@@ -59,6 +60,8 @@ private:
 	FString PageOperation;
 	FString ReportPath;
 	FString Session;
+	FString RequestedPlaytest;
+	TArray<FChoice> PlaytestMatches;
 	FString ListingId;
 	FString Table;
 	FString Generation;
