@@ -3,6 +3,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Analytics/EFAnalyticsTypes.h"
+#include "Analytics/EFAnalyticsSettings.h"
+#include "EAStudioSettings.h"
 #include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 #include "Model/EASessionImport.h"
@@ -16,6 +18,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioBridgeTest, "UnrealExtendedAnalytics.E
 
 bool FEAStudioBridgeTest::RunTest(const FString&)
 {
+    TestTrue(TEXT("Separate project settings pages"), GetDefault<UEAStudioSettings>()->GetSectionName() !=
+        GetDefault<UEFAnalyticsSettings>()->GetSectionName());
     // Use the exact serializer and writer policy of FEFAnalyticsFileSink.
     FEFAnalyticsEvent Event;
     Event.Name = TEXT("level_started");
@@ -56,7 +60,8 @@ bool FEAStudioLoaderTest::RunTest(const FString&)
     {
         ExtendedAnalytics::FLoadResult Result;
         if (!Reader->Poll(Result)) return false;
-        const auto& Data = Result.Data;
+        if (!TestTrue(TEXT("Report ready"), Result.View != nullptr)) return true;
+        const auto& Data = Result.View->Input->Snapshot;
         TestTrue(TEXT("Complete sample"), Result.Error.IsEmpty() && !Result.bCancelled &&
             Data.Accepted == 11 && Data.Rejected == 0 && Data.Duplicates == 0 && Data.IgnoredFields == 8);
         if (TestTrue(TEXT("Two timelines"), Data.Windows.size() == 2))

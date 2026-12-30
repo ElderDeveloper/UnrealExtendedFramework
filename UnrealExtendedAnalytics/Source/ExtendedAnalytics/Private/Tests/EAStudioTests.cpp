@@ -4,6 +4,10 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
+#include "EAStudioSettings.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -24,11 +28,12 @@ namespace EAStudioTests
         TGuardValue<TArray<FGameplayTag>> Channels{Settings->ForwardedMessageChannels, TArray<FGameplayTag>()};
     };
 
-    static UEFAnalyticsSubsystem* Isolate(const EFTest::FScopedGameInstance& Game)
+    static UEFAnalyticsSubsystem* Isolate(const EFTest::FScopedGameInstance& Game, bool bKeepLocal = false)
     {
         auto* Stream = Game.GetSubsystem<UEFAnalyticsSubsystem>();
         if (Stream)
-            for (const auto& Sink : Stream->GetSinks()) Stream->RemoveSink(Sink->GetSinkName());
+            for (const auto& Sink : Stream->GetSinks())
+                if (!bKeepLocal || Sink->GetSinkName() != TEXT("LocalAnalytics")) Stream->RemoveSink(Sink->GetSinkName());
         return Stream;
     }
 }
@@ -141,4 +146,270 @@ bool FEAStudioPermissionTest::RunTest(const FString&)
     TestEqual(TEXT("Only accepted starts reached Foundation"), A->GetRecentEvents().Num() - Start, 5);
     return true;
 }
+
+
+#if PLATFORM_WINDOWS || PLATFORM_LINUX || PLATFORM_MAC
+namespace EAStudioTests
+{
+    class FCollision final : public IEFAnalyticsSink
+    {
+    public:
+        FName GetSinkName() const override { return TEXT("LocalAnalytics"); }
+        void SendEvents(const TArray<FEFAnalyticsEvent>&) override {}
+    };
+
+    class FReentrant final : public IEFAnalyticsSink
+    {
+    public:
+        FName GetSinkName() const override { return TEXT("SyntheticStudioSink"); }
+        void SendEvents(const TArray<FEFAnalyticsEvent>&) override {}
+        void Flush(bool) override
+        {
+            if (Host.IsValid()) Grant = Host->StartLocalRecording(TEXT("synthetic-upper"));
+        }
+        void DiscardPending() override
+        {
+            bDiscarded = true;
+            if (Host.IsValid()) Denied = Host->StartLocalRecording(TEXT("synthetic-upper"));
+        }
+        TWeakObjectPtr<UEAStudioSubsystem> Host;
+        FGuid Grant, Denied;
+        bool bDiscarded = false;
+    };
+
+    struct FRecordingFixture
+    {
+        FIsolatedSettings Foundation;
+        UEAStudioSettings* Config = GetMutableDefault<UEAStudioSettings>();
+        const FString Project = TEXT("automation-") + FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
+        TGuardValue<bool> Enable{Config->bEnableLocalRecording, true};
+        TGuardValue<FString> ProjectId{Config->ProjectId, Project};
+        TGuardValue<FString> Build{Config->BuildLabel, TEXT("test")};
+        TGuardValue<FString> Environment{Config->EnvironmentLabel, TEXT("test")};
+        TGuardValue<TArray<FString>> Names{Config->ExtraRecordedEventNames, TArray<FString>()};
+        TGuardValue<int32> History{Config->MaxHistoryMiB, 8};
+        TGuardValue<int32> Days{Config->RetentionDays, 1};
+        TGuardValue<int32> EventBytes{Config->MaxEventBytes, 4096};
+        TGuardValue<int32> Queue{Config->MaxQueuedEvents, 32};
+        TGuardValue<int32> QueueSize{Config->MaxQueueKiB, 128};
+        TGuardValue<int32> Segment{Config->SegmentKiB, 1024};
+        TGuardValue<int32> Batch{Foundation.Settings->MaxBatchSize, 50};
+        TGuardValue<int32> Waiting{Foundation.Settings->MaxEventsAwaitingConsent, 8};
+        TGuardValue<TArray<FName>> Disabled{Foundation.Settings->DisabledSinks, TArray<FName>()};
+        EFTest::FScopedGameInstance Game;
+        UEFAnalyticsSubsystem* Stream = Isolate(Game, true);
+        UEAStudioSubsystem* Studio = Game.GetSubsystem<UEAStudioSubsystem>();
+        FGuid Id, Revoked;
+    };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioRecordingTest, "UnrealExtendedAnalytics.Runtime.Recording",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEAStudioRecordingTest::RunTest(const FString&)
+{
+    using namespace EAStudioTests;
+    auto State = MakeShared<FRecordingFixture>();
+    auto* A = State->Stream;
+    auto* Studio = State->Studio;
+    if (!TestNotNull(TEXT("Analytics"), A) || !TestNotNull(TEXT("Studio"), Studio)) return false;
+    auto* Settings = State->Foundation.Settings;
+    const auto Sinks = A->GetSinks();
+    if (!TestTrue(TEXT("Exactly one ready local sink while closed"), Sinks.Num() == 1 && Sinks[0]->IsReady()))
+        return false;
+    const auto Local = Sinks[0];
+    Settings->bEnabled = true;
+    const FString Account = TEXT("synthetic-upper");
+    A->SetUserId(Account);
+    A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("early")}});
+    TestEqual(TEXT("Foundation holds the unconsented row"), A->GetPendingEventCount(), 1);
+    TestFalse(TEXT("Unknown consent"), Studio->StartLocalRecording(Account).IsValid());
+    Settings->bRequireConsent = false;
+    TestFalse(TEXT("Optional Foundation consent cannot open the local gate"),
+        Studio->StartLocalRecording(Account).IsValid());
+    Settings->bRequireConsent = true;
+    A->SetConsent(EEFAnalyticsConsent::Granted);
+    TestEqual(TEXT("Grant delivered the held batch"), A->GetPendingEventCount(), 0);
+    TestFalse(TEXT("Grant notification cannot replay held events"), Studio->GetRecordingStatus().CaptureId.IsValid());
+    Settings->bEnabled = false;
+    TestFalse(TEXT("Disabled collection"), Studio->StartLocalRecording(Account).IsValid());
+    Settings->bEnabled = true;
+    State->Config->bEnableLocalRecording = false;
+    TestFalse(TEXT("Project closed"), Studio->StartLocalRecording(Account).IsValid());
+    State->Config->bEnableLocalRecording = true;
+    Settings->DisabledSinks.Add(TEXT("LocalAnalytics"));
+    TestFalse(TEXT("Disabled sink"), Studio->StartLocalRecording(Account).IsValid());
+    {
+        TGuardValue<bool> DisableForInit(Settings->bEnabled, false);
+        EFTest::FScopedGameInstance DisabledGame;
+        auto* DisabledStream = Isolate(DisabledGame, true);
+        TestTrue(TEXT("Disabled at initial registration"), DisabledStream && DisabledStream->GetSinks().IsEmpty());
+    }
+    Settings->DisabledSinks.Reset();
+    const auto Probe = MakeShared<FReentrant>();
+    Probe->Host = Studio;
+    A->AddSink(Probe);
+    A->Flush();
+    TestTrue(TEXT("Reentrant grant without list mutation"), Probe->Grant.IsValid() && A->GetSinks().Num() == 2);
+    A->SetConsent(EEFAnalyticsConsent::Denied);
+    TestTrue(TEXT("Cannot open inside DiscardPending"), Probe->bDiscarded && !Probe->Denied.IsValid());
+    A->RemoveSink(Probe->GetSinkName());
+    A->SetConsent(EEFAnalyticsConsent::Granted);
+    {
+        // Foundation initializes first. Its optional start marker always predates the host grant.
+        Settings->bEnabled = false;
+        Settings->bRecordSessionEvents = true;
+        EFTest::FScopedGameInstance Second;
+        auto* B = Isolate(Second, true);
+        auto* OtherStudio = Second.GetSubsystem<UEAStudioSubsystem>();
+        if (!B || !OtherStudio) return false;
+        bool bHasStart = false;
+        for (const auto& Event : B->GetRecentEvents()) bHasStart |= Event.Name == TEXT("session_start");
+        TestTrue(TEXT("Optional start marker in debug history"), bHasStart);
+        Settings->bEnabled = true;
+        B->SetConsent(EEFAnalyticsConsent::Granted);
+        TestTrue(TEXT("Separate second world"), OtherStudio->StartLocalRecording(FString()).IsValid());
+        TestFalse(TEXT("No implicit first grant"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));
+        // Exercise the Foundation-first callback path. Teardown remains owned by the fixture.
+        for (const auto& Sink : B->GetSinks()) Sink->Flush(true);
+        TestFalse(TEXT("Shutdown flush closes admission"), OtherStudio->GetRecordingStatus().Phase == TEXT("Recording"));
+        TestEqual(TEXT("No pre-grant marker replay"), OtherStudio->GetRecordingStatus().Recorded, int64(0));
+        OtherStudio->StopLocalRecording();
+    }
+    Settings->bRecordSessionEvents = false;
+    TestTrue(TEXT("Separate worlds leave the first sink intact"), A->GetSinks().Num() == 1 &&
+        &A->GetSinks()[0].Get() == &Local.Get());
+
+    // Normal batching. Stopping must never force a shared Foundation flush.
+    TestTrue(TEXT("Open without an automatic flush"), Studio->StartLocalRecording(Account).IsValid());
+    A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("waiting")}});
+    TestEqual(TEXT("One shared row pending"), A->GetPendingEventCount(), 1);
+    Studio->StopLocalRecording();
+    TestEqual(TEXT("Stop preserved the shared queue"), A->GetPendingEventCount(), 1);
+    Local->Flush(true); // Opposite callback order must be idempotent.
+    A->Flush();
+    TestEqual(TEXT("Late batch inert after stop"), Studio->GetRecordingStatus().Recorded, int64(0));
+
+    for (bool bDisableStream : {true, false})
+    {
+        TestTrue(TEXT("Start before settings change"), Studio->StartLocalRecording(Account).IsValid());
+        A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("disabled")}});
+        if (bDisableStream) Settings->bEnabled = false;
+        else Settings->DisabledSinks.Add(TEXT("LocalAnalytics"));
+        A->Flush();
+        Settings->bEnabled = true;
+        Settings->DisabledSinks.Reset();
+        TestFalse(TEXT("Lost permission closes an attached sink"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));
+        TestEqual(TEXT("Ineligible delivery was not written"), Studio->GetRecordingStatus().Recorded, int64(0));
+    }
+
+    TestTrue(TEXT("First grant"), Studio->StartLocalRecording(Account).IsValid());
+    A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("first")}});
+    A->SetUserId(TEXT("synthetic-UPPER"));
+    A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("foreign")}});
+    A->Flush();
+    TestFalse(TEXT("Mixed-account batch closes without accepting either row"),
+        Studio->GetRecordingStatus().Phase == TEXT("Recording"));
+    TestEqual(TEXT("No row persisted"), Studio->GetRecordingStatus().Recorded, int64(0));
+    A->SetUserId(Account);
+    TestTrue(TEXT("Fresh grant"), Studio->StartLocalRecording(Account).IsValid());
+    A->SetConsent(EEFAnalyticsConsent::Unknown);
+    A->SetConsent(EEFAnalyticsConsent::Granted);
+    TestFalse(TEXT("No implicit regrant"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));
+
+    // Revoke from the notification while a previously delivered batch may still be on the writer.
+    State->Revoked = Studio->StartLocalRecording(Account);
+    if (!TestTrue(TEXT("Grant before reentrant cancellation"), State->Revoked.IsValid())) return false;
+    A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("pending_revoke")}});
+    A->Flush();
+    const auto Cancel = A->OnEventRecorded.AddLambda([Studio](const FEFAnalyticsEvent&)
+    {
+        Studio->RevokeLocalRecording();
+    });
+    A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("revoked")}});
+    A->OnEventRecorded.Remove(Cancel);
+    TestEqual(TEXT("Revoke left Foundation's shared queue untouched"), A->GetPendingEventCount(), 1);
+    TestFalse(TEXT("Closed before the callback returned"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));
+
+    // Grant while N is in debug history but before it joins the batch. N+1 is eligible immediately.
+    const auto Grant = A->OnEventRecorded.AddLambda([A, State, Account](const FEFAnalyticsEvent& Event)
+    {
+        if (Event.Name != TEXT("level_started")) return;
+        State->Id = State->Studio->StartLocalRecording(Account);
+        A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("after_grant")}});
+    });
+    A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("before_grant")}});
+    A->OnEventRecorded.Remove(Grant);
+    if (!TestTrue(TEXT("Grant inside notification"), State->Id.IsValid())) return false;
+    TestEqual(TEXT("Three rows in one normal Foundation batch"), A->GetPendingEventCount(), 3);
+    A->Flush();
+    A->SetGlobalAttribute(TEXT("token"), TEXT("SENSITIVE"));
+    Settings->MaxBatchSize = 1;
+    const auto Nested = A->OnEventRecorded.AddLambda([A](const FEFAnalyticsEvent& Event)
+    {
+        if (Event.Name == TEXT("level_started"))
+            A->RecordEvent(TEXT("level_completed"), {{TEXT("level"), TEXT("test")}, {TEXT("attempt_id"), TEXT("a")}});
+    });
+    A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("test")}, {TEXT("attempt_id"), TEXT("a")}});
+    A->OnEventRecorded.Remove(Nested);
+    Studio->StopLocalRecording();
+    ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("journal seal"), [State]()
+    {
+        const auto Status = State->Studio->GetRecordingStatus();
+        return Status.Phase != TEXT("Stopping") && !Status.PendingErasures;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+    {
+        const auto Result = State->Studio->GetRecordingStatus();
+        TestEqual(TEXT("Clean seal"), Result.Phase, FString(TEXT("Sealed")));
+        TestEqual(TEXT("Normal delivery plus both out-of-order sequences"), Result.Recorded, int64(3));
+        TestEqual(TEXT("Late writer cleanup succeeded"), Result.FailedErasures.Num(), 0);
+        const auto RevokedFolder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealExtendedAnalytics"),
+            State->Project, TEXT("Sessions"), State->Revoked.ToString(EGuidFormats::DigitsWithHyphensLower));
+        TestFalse(TEXT("No late completion can resurrect a revoked capture"),
+            IFileManager::Get().DirectoryExists(*RevokedFolder));
+        const FString SegmentPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealExtendedAnalytics"),
+            State->Project, TEXT("Sessions"), State->Id.ToString(EGuidFormats::DigitsWithHyphensLower), TEXT("000001.jsonl"));
+        FString Data;
+        TestTrue(TEXT("Readable journal"), FFileHelper::LoadFileToString(Data, *SegmentPath));
+        TestTrue(TEXT("No account, secret or pre-grant fields"), !Data.Contains(TEXT("synthetic")) &&
+            !Data.Contains(TEXT("SENSITIVE")) && !Data.Contains(TEXT("before_grant")) &&
+            !Data.Contains(TEXT("revoked")) && !Data.Contains(TEXT("pending_revoke")) &&
+            !Data.Contains(TEXT("session_start")) && !Data.Contains(TEXT("session_end")) &&
+            Data.Contains(TEXT("after_grant")) && Data.Contains(TEXT("level_started")) &&
+            Data.Contains(TEXT("level_completed")));
+        TestTrue(TEXT("Queue erasure"), State->Studio->EraseLocalCapture(State->Id));
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("erase fence"), [State]()
+    {
+        return !State->Studio->GetRecordingStatus().PendingErasures;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+    {
+        TestEqual(TEXT("Deletion complete"), State->Studio->GetRecordingStatus().Phase, FString(TEXT("Erased")));
+        TestTrue(TEXT("Explicit regrant"), State->Studio->StartLocalRecording(TEXT("synthetic-upper")).IsValid());
+        const auto Other = MakeShared<FCollision>();
+        State->Stream->AddSink(Other);
+        State->Studio->StopLocalRecording();
+        TestFalse(TEXT("No takeover"), State->Studio->StartLocalRecording(TEXT("synthetic-upper")).IsValid());
+        TestTrue(TEXT("Replacement kept"), State->Stream->GetSinks().Num() == 1 &&
+            &State->Stream->GetSinks()[0].Get() == &Other.Get());
+        const auto Folder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealExtendedAnalytics"), State->Project);
+        const auto Capture = State->Id.ToString(EGuidFormats::DigitsWithHyphensLower);
+        auto& Files = IFileManager::Get();
+        TestFalse(TEXT("No journal"), Files.DirectoryExists(*FPaths::Combine(Folder, TEXT("Sessions"), Capture)));
+        const auto Marker = FPaths::Combine(Folder, TEXT("Erased"), Capture + TEXT(".erased"));
+        TestTrue(TEXT("Suppression marker"), Files.FileExists(*Marker));
+        // Delete only synthetic test markers and the newly generated directories if empty.
+        Files.Delete(*Marker);
+        const auto RevokedMarker = FPaths::Combine(Folder, TEXT("Erased"),
+            State->Revoked.ToString(EGuidFormats::DigitsWithHyphensLower) + TEXT(".erased"));
+        if (Files.FileExists(*RevokedMarker)) Files.Delete(*RevokedMarker);
+        Files.DeleteDirectory(*FPaths::Combine(Folder, TEXT("Sessions")), false, false);
+        Files.DeleteDirectory(*FPaths::Combine(Folder, TEXT("Erased")), false, false);
+        Files.DeleteDirectory(*Folder, false, false);
+    }));
+    return true;
+}
+#endif
 #endif

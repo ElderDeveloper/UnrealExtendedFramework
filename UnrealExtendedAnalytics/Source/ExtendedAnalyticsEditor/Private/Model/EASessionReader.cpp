@@ -155,14 +155,28 @@ namespace ExtendedAnalytics::ReaderPrivate
              Name == "resource_sink" || Name == "design_event" || Policy.ExtraEventNames.contains(Name));
     }
 
+    // The project may opt into known gameplay aliases only. In particular a profile
+    // cannot reclassify a user ID, arbitrary text or an SDK token as an approved field.
+    static bool SupportedAlias(FTextView From, FTextView To)
+    {
+        return ((From == "level_id" || From == "stage" || From == "stage_id") && To == "level") ||
+               ((From == "attempt" || From == "run_key") && To == "attempt_id") ||
+               ((From == "failure_code" || From == "reason_code") && To == "reason") ||
+               (From == "elapsed_ms" && To == "duration_ms") ||
+               (From == "points" && To == "score") ||
+               (From == "currency_code" && To == "currency") ||
+               (From == "quantity" && To == "amount") ||
+               (From == "map_id" && To == "map");
+    }
+
     // This grammar admits exactly one root object and one flat string map. Tokens are checked
     // before conversion so neither duplicate keys nor ambiguous legacy numbers pass through a DOM.
     class FLineReader
     {
     public:
-        explicit FLineReader(FTextView Line) : Rest(Line) {}
+        FLineReader(FTextView Line, const FPolicy& Input) : Rest(Line), Policy(Input) {}
 
-        EError Parse(const FPolicy& Policy)
+        EError Parse()
         {
             Space();
             const EError Result = Object(false);
@@ -170,6 +184,21 @@ namespace ExtendedAnalytics::ReaderPrivate
             Space();
             if (!Rest.empty()) return EError::InvalidJson;
             if (!bAttributesSeen) return EError::InvalidField;
+            if (!bVersionSeen)
+            {
+                if (auto Role = Policy.EventRoles.find(Event.Name); Role != Policy.EventRoles.end())
+                {
+                    if (!Identifier(Event.Name, 128) || ApprovedEvent(Event.Name, {}) ||
+                        !ApprovedEvent(Role->second, {})) return EError::BlockedEvent;
+                    Event.Name = Role->second;
+                }
+                for (auto& Alias : Aliases)
+                {
+                    const auto Error = StoreField(Alias.first, std::move(Alias.second));
+                    if (Error != EError::None) return Error;
+                    --Ignored;
+                }
+            }
             if (!ApprovedEvent(Event.Name, Policy)) return EError::BlockedEvent;
             if (!Uuid(Event.SessionId)) return EError::InvalidSession;
             if (!UtcTime(Event.Timestamp)) return EError::InvalidTime;
@@ -218,6 +247,8 @@ namespace ExtendedAnalytics::ReaderPrivate
 
     private:
         FTextView Rest;
+        const FPolicy& Policy;
+        std::vector<std::pair<std::string, std::string>> Aliases;
         bool bVersionSeen = false, bAttributesSeen = false, bTextSequence = false, bVersionedField = false;
         std::string LegacyProject, LegacyBuild, LegacyPlatform;
 
@@ -372,27 +403,47 @@ namespace ExtendedAnalytics::ReaderPrivate
                 auto& Label = Key == "project" ? LegacyProject : Key == "build" ? LegacyBuild : LegacyPlatform;
                 return String(&Label) ? EError::None : EError::InvalidJson;
             }
-            const bool bTag = Key == "level" || Key == "map" || Key == "attempt_id" || Key == "reason" ||
-                Key == "currency" || Key == "item_type" || Key == "item_id" || Key == "category" ||
-                Key == "action" || Key == "unit";
-            const bool bInteger = Key == "duration_ms" || Key == "durationSeconds" || Key == "score" ||
-                Key == "amount" || Key == "scale";
-            if (!bTag && !bInteger && Key != "value")
+            if (auto It = Policy.FieldAliases.find(Key); It != Policy.FieldAliases.end())
+            {
+                if (!SupportedAlias(Key, It->second)) return EError::InvalidField;
+                ++Ignored;
+                Aliases.emplace_back(It->second, std::string{});
+                return String(&Aliases.back().second) ? EError::None : EError::InvalidJson;
+            }
+            if (!ApprovedKey(Key))
             {
                 ++Ignored;
                 return String(nullptr) ? EError::None : EError::InvalidJson;
             }
             std::string Value;
             if (!String(&Value)) return EError::InvalidJson;
-            if (bInteger)
+            return StoreField(Key, std::move(Value));
+        }
+
+        static bool IsTag(FTextView Key)
+        {
+            return Key == "level" || Key == "map" || Key == "attempt_id" || Key == "reason" ||
+                Key == "currency" || Key == "item_type" || Key == "item_id" || Key == "category" ||
+                Key == "action" || Key == "unit";
+        }
+
+        static bool ApprovedKey(FTextView Key)
+        {
+            return IsTag(Key) || Key == "value" || Key == "duration_ms" || Key == "durationSeconds" || Key == "score" ||
+                Key == "amount" || Key == "scale";
+        }
+
+        EError StoreField(const std::string& Key, std::string Value)
+        {
+            if (!IsTag(Key) && Key != "value")
             {
                 std::int64_t Number = 0;
                 if (!Integer(Value, Number) || (Key != "score" && Number < 0) ||
                     (Key == "amount" && Number == 0) || (Key == "scale" && Number > 18))
                     return EError::InvalidField;
             }
-            else if (bTag ? !Identifier(Value) : !Measurement(Value)) return EError::InvalidField;
-            Event.Attributes.emplace(Key, std::move(Value));
+            else if (IsTag(Key) ? !Identifier(Value) : !Measurement(Value)) return EError::InvalidField;
+            if (!Event.Attributes.emplace(Key, std::move(Value)).second) return EError::DuplicateKey;
             return EError::None;
         }
     };
@@ -400,14 +451,28 @@ namespace ExtendedAnalytics::ReaderPrivate
 
 namespace ExtendedAnalytics
 {
+    bool ValidMapping(const FPolicy& Policy)
+    {
+        if (Policy.EventRoles.size() > 128 || Policy.ExtraEventNames.size() > 128 ||
+            Policy.FieldAliases.size() > 16) return false;
+        for (const auto& Entry : Policy.EventRoles)
+            if (!ReaderPrivate::Identifier(Entry.first, 128) || ReaderPrivate::ApprovedEvent(Entry.first, {}) ||
+                !ReaderPrivate::ApprovedEvent(Entry.second, {})) return false;
+        for (const auto& Entry : Policy.FieldAliases)
+            if (!ReaderPrivate::SupportedAlias(Entry.first, Entry.second)) return false;
+        for (const auto& Name : Policy.ExtraEventNames)
+            if (!ReaderPrivate::Identifier(Name, 128)) return false;
+        return true;
+    }
+
     EReadError ReadEvent(std::string_view Line, const FPolicy& Policy, FEvent& Out, std::size_t& IgnoredFields)
     {
         Out = {};
         IgnoredFields = 0;
         if (Line.size() > MaxLineBytes) return EReadError::TooLong;
         if (!ReaderPrivate::ValidUtf8(Line)) return EReadError::InvalidUtf8;
-        ReaderPrivate::FLineReader Reader(Line);
-        const EReadError Result = Reader.Parse(Policy);
+        ReaderPrivate::FLineReader Reader(Line, Policy);
+        const EReadError Result = Reader.Parse();
         if (Result == EReadError::None)
         {
             Out = std::move(Reader.Event);

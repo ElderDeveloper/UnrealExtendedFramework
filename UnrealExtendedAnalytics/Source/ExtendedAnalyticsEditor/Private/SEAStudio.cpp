@@ -2,6 +2,10 @@
 #include "SEAStudio.h"
 
 #include "EAStudioSettings.h"
+#include "EAStudioSubsystem.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Analytics/EFAnalyticsSettings.h"
 #include "DesktopPlatformModule.h"
 #include "IDesktopPlatform.h"
@@ -9,6 +13,9 @@
 #include "HAL/FileManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
+#include "Misc/MessageDialog.h"
+#include "Json/EFJsonTypes.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -70,6 +77,8 @@ namespace ExtendedAnalytics
     {
         Loader = InLoader;
         GConfig->GetBool(Preferences, TEXT("FailuresOnly"), bFailures, GEditorPerProjectIni);
+        GConfig->GetBool(Preferences, TEXT("RememberSelection"), bRemember, GEditorPerProjectIni);
+        if (bRemember) GConfig->GetArray(Preferences, TEXT("RecentFiles"), RecentFiles, GEditorPerProjectIni);
         Source = LOCTEXT("Start", "Open a Foundation .jsonl recording or explore the two-session sample.");
         Details = LOCTEXT("Hint", "Select an event to inspect its approved fields.");
         ChildSlot
@@ -102,8 +111,27 @@ namespace ExtendedAnalytics
                     ]
                 ]
             ]
+            + SVerticalBox::Slot().AutoHeight().Padding(10, 4)[ Navigation() ]
+            + SVerticalBox::Slot().AutoHeight().Padding(10, 2)
+            [
+                SNew(SBox)
+                .Visibility_Lambda([this]() { return bShowFilters ? EVisibility::Visible : EVisibility::Collapsed; })
+                [ FilterBar() ]
+            ]
+            + SVerticalBox::Slot().AutoHeight().Padding(12, 4)
+            [
+                SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Accent).Text_Lambda([this]() { return Scope; })
+            ]
             + SVerticalBox::Slot().FillHeight(1).Padding(6)
             [
+                SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]() { return Panel == EPanel::Sessions ? 1 : 0; })
+                + SWidgetSwitcher::Slot()[ BrowseReports() ]
+                + SWidgetSwitcher::Slot()
+                [
+                SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight().Padding(6)[ SessionBar() ]
+                + SVerticalBox::Slot().FillHeight(1)
+                [
                 SNew(SSplitter)
                 + SSplitter::Slot().Value(.23f)
                 [
@@ -121,8 +149,48 @@ namespace ExtendedAnalytics
                 ]
                 + SSplitter::Slot().Value(.51f)[ Timeline() ]
                 + SSplitter::Slot().Value(.26f)[ Inspector() ]
+                ]
+                ]
+            ]
+            + SVerticalBox::Slot().AutoHeight().Padding(12, 4)
+            [
+                SNew(STextBlock).AutoWrapText(true)
+                .Text_Lambda([this]() { return Recording; })
+                .ToolTipText_Lambda([this]() { return Heading(Destinations); })
             ]
         ];
+        UpdateReport();
+        RefreshRecording(0, 0);
+        RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAnalyticsStudio::RefreshRecording));
+    }
+
+    EActiveTimerReturnType SAnalyticsStudio::RefreshRecording(double, float)
+    {
+        if (bClosed) return EActiveTimerReturnType::Stop;
+        TArray<FString> Lines, Outputs;
+        TSet<UGameInstance*> Seen;
+        if (GEngine)
+        {
+            for (const FWorldContext& Context : GEngine->GetWorldContexts())
+            {
+                auto* World = Context.World();
+                if (!World || !World->IsGameWorld()) continue;
+                auto* Game = World->GetGameInstance();
+                if (!Game || Seen.Contains(Game)) continue;
+                Seen.Add(Game);
+                const auto* Studio = Game->GetSubsystem<UEAStudioSubsystem>();
+                if (!Studio) continue;
+                const auto Status = Studio->GetRecordingStatus();
+                Lines.Add(FString::Printf(TEXT("Instance %d   ·   %s   ·   %lld recorded   ·   %d queued   ·   %lld dropped   ·   %d erasing   ·   %d erase errors   %s"),
+                    Seen.Num(), *Status.Phase, Status.Recorded, Status.Queued, Status.Dropped,
+                    Status.PendingErasures, Status.FailedErasures.Num(), *Status.Error));
+                Outputs.Add(Studio->GetDestinationSummary());
+            }
+        }
+        Destinations = FString::Join(Outputs, TEXT("\n"));
+        Recording = Lines.IsEmpty() ? LOCTEXT("NoRuntime", "No active game instances   ·   Library reads sealed recordings on refresh")
+            : Heading(FString::Join(Lines, TEXT("\n")));
+        return EActiveTimerReturnType::Continue;
     }
 
     TSharedRef<SWidget> SAnalyticsStudio::Toolbar()
@@ -137,8 +205,36 @@ namespace ExtendedAnalytics
             ]
             + SWrapBox::Slot()
             [
+                SNew(SButton).Text(LOCTEXT("OpenFolder", "Folder…")).IsEnabled_Lambda(Idle)
+                .OnClicked(this, &SAnalyticsStudio::PickFolder)
+                .ToolTipText(LOCTEXT("FolderInfo", "Preview up to 16 JSONL files in one folder. No subfolders."))
+            ]
+            + SWrapBox::Slot()
+            [
                 SNew(SButton).Text(LOCTEXT("Example", "Open sample")).IsEnabled_Lambda(Idle)
                 .OnClicked_Lambda([this]() { return Open({ FStudioLoader::SamplePath() }, true); })
+            ]
+            + SWrapBox::Slot()
+            [
+                SNew(SButton).Text(LOCTEXT("TryReports", "Report sample")).IsEnabled_Lambda(Idle)
+                .OnClicked_Lambda([this]() { return Open({ FStudioLoader::SamplePath(true) }, true); })
+            ]
+            + SWrapBox::Slot()
+            [
+                SNew(SButton).Text(LOCTEXT("OpenLibrary", "Library")).IsEnabled_Lambda(Idle)
+                .OnClicked_Lambda([this]() { return Library(EStudioAction::Library); })
+                .ToolTipText_Lambda([]() { return Heading(FStudioLoader::LibraryPath()); })
+            ]
+            + SWrapBox::Slot()
+            [
+                SNew(SButton).Text(LOCTEXT("Rebuild", "Rebuild index")).IsEnabled_Lambda(Idle)
+                .OnClicked_Lambda([this]() { return Library(EStudioAction::Rebuild); })
+            ]
+            + SWrapBox::Slot()
+            [
+                SNew(SButton).Text(LOCTEXT("Accept", "Add to library…"))
+                .IsEnabled_Lambda([this, Idle]() { return Idle() && View && !View->Input->bLibrary && !View->Input->bLive && Data().Accepted > 0; })
+                .OnClicked_Lambda([this]() { return Library(EStudioAction::Accept); })
             ]
             + SWrapBox::Slot()
             [
@@ -149,7 +245,7 @@ namespace ExtendedAnalytics
             + SWrapBox::Slot()
             [
                 SNew(SButton).Text(LOCTEXT("Cancel", "Cancel"))
-                .Visibility_Lambda([this]() { return Loader->IsBusy() ? EVisibility::Visible : EVisibility::Collapsed; })
+                .Visibility_Lambda([this]() { return Loader->CanCancel() ? EVisibility::Visible : EVisibility::Collapsed; })
                 .OnClicked_Lambda([this]() { Loader->Cancel(); return FReply::Handled(); })
             ]
             + SWrapBox::Slot()
@@ -171,11 +267,35 @@ namespace ExtendedAnalytics
             ]
             + SWrapBox::Slot()
             [
+                SNew(SCheckBox).IsEnabled_Lambda(Idle)
+                .IsChecked_Lambda([this]() { return bRemember ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+                .ToolTipText(LOCTEXT("RememberPaths", "Store paths of the last external selection in local editor preferences. Uncheck to forget them."))
+                .OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+                {
+                    bRemember = State == ECheckBoxState::Checked;
+                    GConfig->SetBool(Preferences, TEXT("RememberSelection"), bRemember, GEditorPerProjectIni);
+                    if (!bRemember)
+                    {
+                        RecentFiles.Reset();
+                        GConfig->RemoveKey(Preferences, TEXT("RecentFiles"), GEditorPerProjectIni);
+                    }
+                })
+                [ SNew(STextBlock).Text(LOCTEXT("Remember", "Remember files")) ]
+            ]
+            + SWrapBox::Slot()
+            [
+                SNew(SButton).Text(LOCTEXT("Recent", "Reopen last"))
+                .IsEnabled_Lambda([this, Idle]() { return Idle() && !RecentFiles.IsEmpty(); })
+                .ToolTipText_Lambda([this]() { return Heading(FString::Join(RecentFiles, TEXT("\n"))); })
+                .OnClicked_Lambda([this]() { return Open(RecentFiles, !bLive); })
+            ]
+            + SWrapBox::Slot()
+            [
                 SNew(SButton).Text(LOCTEXT("Clear", "Clear preview")).IsEnabled_Lambda(Idle)
                 .OnClicked_Lambda([this]()
                 {
                     Files.Reset();
-                    Install(FSnapshot{});
+                    Install({});
                     Notice = FText::GetEmpty();
                     Source = LOCTEXT("ClearState", "Preview cleared. Source files are unchanged.");
                     return FReply::Handled();
@@ -244,6 +364,33 @@ namespace ExtendedAnalytics
             SNew(SScrollBox)
             + SScrollBox::Slot().Padding(0, 0, 0, 10)
             [
+                SNew(SButton).Text_Lambda([this]()
+                {
+                    return ActiveAttempt.empty() ? LOCTEXT("AttemptOnly", "Isolate attempt") : LOCTEXT("AllAttempts", "Clear attempt filter");
+                })
+                .IsEnabled_Lambda([this]() { return !ActiveAttempt.empty() || !SelectedAttempt.empty(); })
+                .OnClicked_Lambda([this]()
+                {
+                    if (ActiveAttempt.empty())
+                    {
+                        ActiveLevel = SelectedLevel;
+                        ActiveAttempt = SelectedAttempt;
+                        bFullWindow = true;
+                        bFailures = false;
+                        SearchTerm.Reset();
+                        Search->SetText(FText::GetEmpty());
+                    }
+                    else
+                    {
+                        ActiveLevel.clear();
+                        ActiveAttempt.clear();
+                    }
+                    Filter();
+                    return FReply::Handled();
+                })
+            ]
+            + SScrollBox::Slot().Padding(0, 0, 0, 10)
+            [
                 SNew(STextBlock).ColorAndOpacity(Accent).Text(LOCTEXT("Inspector", "EVENT DETAILS"))
             ]
             + SScrollBox::Slot()
@@ -277,17 +424,81 @@ namespace ExtendedAnalytics
         return FReply::Handled();
     }
 
+    FReply SAnalyticsStudio::PickFolder()
+    {
+        auto* Desktop = FDesktopPlatformModule::Get();
+        FString Root;
+        if (!Desktop || !Desktop->OpenDirectoryDialog(FSlateApplication::Get().FindBestParentWindowHandleForDialogs(AsShared()),
+            TEXT("Preview JSONL folder"), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()), Root)) return FReply::Handled();
+        Root = FPaths::ConvertRelativePathToFull(Root);
+        if (!EFJson::IsFileAccessAllowed(Root, false, TEXT("AnalyticsStudio")))
+        {
+            Notice = LOCTEXT("DeniedFolder", "The project denied access to this folder.");
+            return FReply::Handled();
+        }
+        TArray<FString> Paths;
+        int32 Seen = 0;
+        const bool bListed = IFileManager::Get().IterateDirectory(*Root, [&Paths, &Seen](const TCHAR* Name, bool bDirectory)
+        {
+            if (!bDirectory && FPaths::GetExtension(Name).Equals(TEXT("jsonl"), ESearchCase::IgnoreCase)) Paths.Add(Name);
+            return ++Seen <= 1024 && Paths.Num() <= FStudioLoader::MaxFiles;
+        });
+        if (!bListed || Seen > 1024 || Paths.IsEmpty() || Paths.Num() > FStudioLoader::MaxFiles)
+        {
+            Notice = LOCTEXT("FolderLimit", "Choose a readable folder with 1 to 16 JSONL files and at most 1,024 entries.");
+            return FReply::Handled();
+        }
+        Paths.Sort();
+        return Open(MoveTemp(Paths), !bLive);
+    }
+
     FReply SAnalyticsStudio::Open(TArray<FString> Paths, bool bSealed)
     {
+        FStudioRequest Request;
+        Request.Paths = MoveTemp(Paths);
+        Request.bSealed = bSealed;
+        if (View && Files == Request.Paths) Request.Filters = View->Filters;
+        return Run(MoveTemp(Request));
+    }
+
+    FReply SAnalyticsStudio::Run(FStudioRequest Request)
+    {
         if (bClosed || Loader->IsBusy()) return FReply::Handled();
-        const FString Fallback = Project->GetText().ToString().TrimStartAndEnd();
-        if (Loader->Start(Paths, Fallback, bSealed, Notice))
+        Request.LegacyProject = Project->GetText().ToString().TrimStartAndEnd();
+        Request.View = View;
+        PendingFiles = Request.Paths;
+        if (Loader->Submit(MoveTemp(Request), Notice))
         {
-            PendingFiles = MoveTemp(Paths);
-            Notice = LOCTEXT("Reading", "Reading recordings locally…");
+            Notice = LOCTEXT("Reading", "Processing locally…");
             RegisterActiveTimer(.05f, FWidgetActiveTimerDelegate::CreateSP(this, &SAnalyticsStudio::Poll));
         }
+        else PendingFiles.Reset();
         return FReply::Handled();
+    }
+
+    FReply SAnalyticsStudio::Library(EStudioAction Action)
+    {
+        FStudioRequest Request;
+        Request.Action = Action;
+        if (Action == EStudioAction::Accept && View)
+        {
+            const auto Message = PreviewSummary().ToString() +
+                TEXT("\n\nStore all approved events in this preview? Current dashboard filters do not limit the import. Original files will stay in place.");
+            if (FMessageDialog::Open(EAppMsgType::YesNo, Heading(Message)) != EAppReturnType::Yes) return FReply::Handled();
+        }
+        if (Action == EStudioAction::Erase)
+        {
+            const auto* W = Current();
+            if (!W || !View->Input->bLibrary) return FReply::Handled();
+            Request.EraseProject = W->ProjectId;
+            Request.EraseSession = W->SessionId;
+            const auto Message = TEXT("Permanently erase all managed windows of this session?\n\n") +
+                Label(W->ProjectId) + TEXT("  /  ") + Label(W->SessionId) +
+                TEXT("\n\nA deletion record will prevent reimport. External originals, exports and other providers are unaffected.");
+            if (FMessageDialog::Open(EAppMsgType::YesNo, Heading(Message)) != EAppReturnType::Yes) return FReply::Handled();
+        }
+        if (View && View->Input->bLibrary) Request.Filters = View->Filters;
+        return Run(MoveTemp(Request));
     }
 
     void SAnalyticsStudio::Close()
@@ -302,56 +513,90 @@ namespace ExtendedAnalytics
         if (bClosed || !Loader->IsBusy()) return EActiveTimerReturnType::Stop;
         FLoadResult Result;
         if (!Loader->Poll(Result)) return EActiveTimerReturnType::Continue;
-        if (Result.bCancelled)
-            Notice = LOCTEXT("Cancelled", "Import cancelled. The preview is unchanged.");
-        else if (!Result.Error.IsEmpty())
-            Notice = Result.Error;
-        else
+        if (Result.bInvalidate) Install({});
+        if (Result.bCancelled) Notice = LOCTEXT("Cancelled", "Request cancelled.");
+        else if (!Result.Error.IsEmpty()) Notice = Result.Error;
+        else if (Result.Export)
         {
             Notice = FText::GetEmpty();
-            Files = MoveTemp(PendingFiles);
-            if (Files.Num() && Files[0] != FStudioLoader::SamplePath())
-                GConfig->SetString(Preferences, TEXT("LastFolder"), *FPaths::GetPath(Files[0]), GEditorPerProjectIni);
-            Install(MoveTemp(Result.Data));
+            ConfirmExport(Result);
+        }
+        else if (Result.bSaved) Notice = LOCTEXT("Saved", "Export saved locally.");
+        else if (Result.View)
+        {
+            Notice = FText::GetEmpty();
+            if (Result.Action != EStudioAction::Analyze)
+            {
+                Files = MoveTemp(PendingFiles);
+                if (Files.Num() && Files[0] != FStudioLoader::SamplePath() && Files[0] != FStudioLoader::SamplePath(true))
+                {
+                    GConfig->SetString(Preferences, TEXT("LastFolder"), *FPaths::GetPath(Files[0]), GEditorPerProjectIni);
+                    if (bRemember)
+                    {
+                        RecentFiles = Files;
+                        GConfig->SetArray(Preferences, TEXT("RecentFiles"), RecentFiles, GEditorPerProjectIni);
+                    }
+                }
+                if (Result.Action == EStudioAction::Open)
+                    Panel = Files.Num() && Files[0] == FStudioLoader::SamplePath() ? EPanel::Sessions : EPanel::Overview;
+            }
+            Install(MoveTemp(Result.View));
         }
         PendingFiles.Reset();
         return EActiveTimerReturnType::Stop;
     }
 
-    void SAnalyticsStudio::Install(FSnapshot&& Data)
+    void SAnalyticsStudio::Install(std::shared_ptr<const FDashboard> Next)
     {
         WindowList->ClearSelection();
         SelectedWindow = INDEX_NONE;
-        WindowRows.Reset();
-        Preview = MoveTemp(Data);
-        TArray<FString> Names;
-        for (const auto& Path : Files) Names.Add(FPaths::GetCleanFilename(Path));
-        Source = Heading(FString::Join(Names, TEXT("   ·   ")));
-        Counts = Heading(FString::Printf(TEXT("%d accepted    ·    %d rejected    ·    %d duplicates    ·    %d omitted fields    ·    %d windows"),
-            int32(Preview.Accepted), int32(Preview.Rejected), int32(Preview.Duplicates),
-            int32(Preview.IgnoredFields), int32(Preview.Windows.size())));
-        Warnings = Heading(ErrorSummary(Preview));
-        for (int32 Index = 0; Index < int32(Preview.Windows.size()); ++Index)
-            WindowRows.Add(MakeShared<int32>(Index));
-        WindowList->RequestListRefresh();
-        if (WindowRows.IsEmpty()) SelectWindow(nullptr, ESelectInfo::Direct);
+        DrillIndex = INDEX_NONE;
+        ActiveLevel.clear();
+        ActiveAttempt.clear();
+        bFullWindow = false;
+        TablePage = 0;
+        bScanning = false;
+        Scan = {};
+        View = std::move(Next);
+        Source = Counts = Scope = Warnings = DrillDescription = FText::GetEmpty();
+        if (View)
+        {
+            TArray<FString> Names;
+            for (const auto& Path : Files) Names.Add(FPaths::GetCleanFilename(Path));
+            const auto& Input = *View->Input;
+            const auto& Snapshot = Data();
+            const auto Name = Input.bLibrary ? TEXT("Library   /   ") + FStudioLoader::LibraryPath() : FString::Join(Names, TEXT("   ·   "));
+            Source = Heading(Name + TEXT("    ·    ") + Label(Input.ReadUtc));
+            Counts = Heading(FString::Printf(TEXT("%d sources    ·    %d accepted    ·    %d rejected    ·    %d duplicates    ·    %d superseded    ·    %d omitted fields    ·    %d windows"),
+                int32(Input.Sources), int32(Snapshot.Accepted), int32(Snapshot.Rejected), int32(Snapshot.Duplicates),
+                int32(Input.Superseded), int32(Snapshot.IgnoredFields), int32(Snapshot.Windows.size())));
+            Warnings = Heading((ErrorSummary(Snapshot) + TEXT("   ") + UTF8_TO_TCHAR(View->Warning.c_str())).TrimStartAndEnd());
+            Scope = Heading(Label(View->Scope));
+            for (std::size_t I = 0; I < View->Filters.size(); ++I)
+                FilterInputs[I]->SetText(Heading(UTF8_TO_TCHAR(View->Filters[I].c_str())));
+        }
+        if (Panel == EPanel::Sessions) ListWindows();
         else
         {
-            WindowList->SetSelection(WindowRows[0]);
-            WindowList->RequestScrollIntoView(WindowRows[0]);
+            WindowRows.Reset();
+            WindowList->RequestListRefresh();
+            Matches.Reset();
+            SetPage(0);
         }
+        UpdateReport();
     }
 
     const FWindow* SAnalyticsStudio::Current() const
     {
-        return WindowRows.IsValidIndex(SelectedWindow) ? &Preview.Windows[SelectedWindow] : nullptr;
+        return View && SelectedWindow >= 0 && SelectedWindow < int32(Data().Windows.size()) ?
+            &Data().Windows[SelectedWindow] : nullptr;
     }
 
     TSharedRef<ITableRow> SAnalyticsStudio::WindowRow(FIndex Index, const TSharedRef<STableViewBase>& Owner)
     {
-        if (!Index || !WindowRows.IsValidIndex(*Index) || WindowRows[*Index] != Index)
+        if (!Index || !View || !WindowRows.Contains(Index))
             return SNew(STableRow<FIndex>, Owner)[ SNew(STextBlock) ];
-        const FWindow& W = Preview.Windows[*Index];
+        const FWindow& W = Data().Windows[*Index];
         const auto& First = W.Events.front();
         const FString WindowName = W.bLegacy ? TEXT("Legacy") : Label(W.CaptureId).Left(8);
         const FString WindowInfo = FString::Printf(TEXT("%s    ·    %s    ·    %d events"),
@@ -365,7 +610,7 @@ namespace ExtendedAnalytics
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(0, 3)
             [
-                SNew(STextBlock).AutoWrapText(true).Text(Heading(WindowInfo))
+                SNew(STextBlock).AutoWrapText(true).Text(Heading(WindowInfo + TEXT("   ·   ") + Label(First.Build)))
             ]
             + SVerticalBox::Slot().AutoHeight()
             [
@@ -409,10 +654,12 @@ namespace ExtendedAnalytics
 
     void SAnalyticsStudio::SelectWindow(FIndex Index, ESelectInfo::Type)
     {
-        SelectedWindow = Index && WindowRows.IsValidIndex(*Index) && WindowRows[*Index] == Index ? *Index : INDEX_NONE;
+        ActiveLevel.clear();
+        ActiveAttempt.clear();
+        SelectedWindow = Index && WindowRows.Contains(Index) ? *Index : INDEX_NONE;
         if (const FWindow* W = Current())
         {
-            FString Info = FString::Printf(TEXT("Attempts   %d started    ·    %d won    ·    %d failed    ·    %d unfinished"),
+            FString Info = FString::Printf(TEXT("Whole window   /   %d started    ·    %d won    ·    %d failed    ·    %d unfinished"),
                 int32(W->Started), int32(W->Completed), int32(W->Failed), int32(W->Unfinished));
             if (W->Completed + W->Failed)
                 Info += FString::Printf(TEXT("    ·    %.1f%% win rate (resolved)"), 100. * W->Completed / (W->Completed + W->Failed));
@@ -423,6 +670,12 @@ namespace ExtendedAnalytics
             if (W->Gaps) Info += FString::Printf(TEXT("    ·    %d sequence gaps"), int32(W->Gaps));
             if (W->Unmatched) Info += FString::Printf(TEXT("    ·    %d unmatched"), int32(W->Unmatched));
             if (W->bLegacy) Info += TEXT("    ·    Legacy window, account boundaries unknown");
+            if (View)
+            {
+                const auto It = View->Input->Coverage.find(W->CaptureId);
+                if (It != View->Input->Coverage.end())
+                    Info += FString::Printf(TEXT("   ·   Capture %.1f s   ·   %d drops"), double(It->second.ElapsedMs) / 1000., int32(It->second.Dropped));
+            }
             Summary = Heading(Info);
         }
         else Summary = LOCTEXT("Empty", "No accepted events to display.");
@@ -433,27 +686,42 @@ namespace ExtendedAnalytics
     {
         if (!EventList) return;
         Matches.Reset();
-        if (const FWindow* W = Current())
-        {
-            const std::string Term(TCHAR_TO_UTF8(*SearchTerm));
-            for (int32 Index = 0; Index < int32(W->Events.size()); ++Index)
-            {
-                const FEvent& Event = W->Events[Index];
-                if (bFailures && Event.Name != "level_failed") continue;
-                bool bMatch = Term.empty() || Event.Name.find(Term) != std::string::npos;
-                if (!bMatch)
-                {
-                    for (const auto& Pair : Event.Attributes)
-                    {
-                        if (Pair.second.find(Term) == std::string::npos) continue;
-                        bMatch = true;
-                        break;
-                    }
-                }
-                if (bMatch) Matches.Add(Index);
-            }
-        }
+        Scan = {};
+        Scan.Term = TCHAR_TO_UTF8(*SearchTerm);
+        Scan.Level = ActiveLevel;
+        Scan.Attempt = ActiveAttempt;
+        Scan.bFullWindow = bFullWindow;
+        Scan.bFailuresOnly = bFailures;
+        bScanning = Current() != nullptr;
+        if (!bScanning) { SetPage(0); return; }
+        if (AdvanceScan()) return;
+
+        // Keep a single active timer. A new search simply replaces the outstanding cursor.
         SetPage(0);
+        Range = LOCTEXT("Scanning", "Searching timeline…");
+        if (!bScanTimer)
+        {
+            bScanTimer = true;
+            RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAnalyticsStudio::ScanTick));
+        }
+    }
+
+    bool SAnalyticsStudio::AdvanceScan()
+    {
+        if (!Scan.Advance(*View, std::size_t(SelectedWindow), Drill(), 4096)) return false;
+        bScanning = false;
+        if (!Scan.Matches.empty()) Matches.Append(Scan.Matches.data(), int32(Scan.Matches.size()));
+        Scan = {};
+        SetPage(0);
+        return true;
+    }
+
+    EActiveTimerReturnType SAnalyticsStudio::ScanTick(double, float)
+    {
+        if (!bClosed && bScanning && Panel == EPanel::Sessions && Current() && !AdvanceScan())
+            return EActiveTimerReturnType::Continue;
+        bScanTimer = false;
+        return EActiveTimerReturnType::Stop;
     }
 
     void SAnalyticsStudio::SetPage(int32 Number)
@@ -477,6 +745,8 @@ namespace ExtendedAnalytics
 
     void SAnalyticsStudio::SelectEvent(FIndex Index, ESelectInfo::Type)
     {
+        SelectedAttempt.clear();
+        SelectedLevel.clear();
         const FWindow* W = Current();
         if (!W || !Index || *Index < 0 || *Index >= int32(W->Events.size()) || !PageRows.Contains(Index))
         {
@@ -484,10 +754,21 @@ namespace ExtendedAnalytics
             return;
         }
         const FEvent& Event = W->Events[*Index];
+        const auto Attempt = Event.Attributes.find("attempt_id");
+        const auto Level = Event.Attributes.find("level");
+        if (Attempt != Event.Attributes.end() && Level != Event.Attributes.end())
+        {
+            SelectedAttempt = Attempt->second;
+            SelectedLevel = Level->second;
+        }
         FString Info = FString::Printf(TEXT("%s\n#%lld    ·    %s\n\nProject\n%s\n\nSession\n%s\n\nCapture\n%s\n\nBuild / Platform / Environment\n%s   ·   %s   ·   %s\n\nAPPROVED FIELDS\n"),
             *Label(Event.Name), static_cast<long long>(Event.Sequence), *Label(Event.Timestamp),
             *Label(Event.ProjectId), *Label(Event.SessionId), *Label(Event.CaptureId),
             *Label(Event.Build), *Label(Event.Platform), *Label(Event.Environment));
+        FDateTime First, Now;
+        if (FDateTime::ParseIso8601(*Label(W->Events.front().Timestamp), First) &&
+            FDateTime::ParseIso8601(*Label(Event.Timestamp), Now))
+            Info = FString::Printf(TEXT("From first event    %+.3f s\n"), (Now - First).GetTotalSeconds()) + Info;
         for (const auto& Pair : Event.Attributes)
             Info += TEXT("\n") + Label(Pair.first) + TEXT("     ") + Label(Pair.second);
         if (Event.Attributes.empty()) Info += TEXT("\n—");

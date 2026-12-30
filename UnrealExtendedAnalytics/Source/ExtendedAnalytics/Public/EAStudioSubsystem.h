@@ -4,9 +4,36 @@
 #include "CoreMinimal.h"
 #include "Analytics/EFAnalyticsTypes.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Containers/Ticker.h"
 #include "EAStudioSubsystem.generated.h"
 
 class UEFAnalyticsSubsystem;
+class FEALocalSink;
+
+USTRUCT(BlueprintType)
+struct EXTENDEDANALYTICS_API FEARecordingStatus
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    FGuid CaptureId;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    FString Phase = TEXT("Inactive");
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    FString Error;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    int64 Recorded = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    int64 Dropped = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    int32 Queued = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    int64 LastFlushUnix = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    int32 PendingErasures = 0;
+    UPROPERTY(BlueprintReadOnly, Category="Recording")
+    TArray<FGuid> FailedErasures;
+};
 
 /** Opaque, local handle. Copies refer to the same attempt. */
 USTRUCT(BlueprintType)
@@ -34,6 +61,29 @@ class EXTENDEDANALYTICS_API UEAStudioSubsystem : public UGameInstanceSubsystem
 public:
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
+
+    /** Explicit host grant for the current account. Empty matches anonymous events only. Invalid GUID on refusal. */
+    UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
+    FGuid StartLocalRecording(const FString& ExpectedUserId);
+
+    /** Asynchronously seal events already delivered by Foundation. Never flushes other sinks. */
+    UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
+    void StopLocalRecording();
+
+    /** Invalidate permission now and request deletion of active or still-closing journals. */
+    UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
+    void RevokeLocalRecording();
+
+    /** Request managed journal deletion in this project. Refresh Studio to reconcile derived data. */
+    UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
+    bool EraseLocalCapture(FGuid CaptureId);
+
+    UFUNCTION(BlueprintPure, Category="Extended Framework|Analytics Studio")
+    FEARecordingStatus GetRecordingStatus() const;
+
+    /** Review before authorizing. SDK state outside Foundation is unknown. */
+    UFUNCTION(BlueprintPure, Category="Extended Framework|Analytics Studio")
+    FString GetDestinationSummary() const;
 
     /** Start a fresh scope after the host approves this account. Requires granted Foundation consent. */
     bool BeginInstrumentation();
@@ -64,6 +114,15 @@ private:
     bool Finish(const FEAStudioAttempt& Attempt, int32 Score, const FString* FailureReason);
     bool Resource(const TCHAR* Name, const FString& Currency, int64 Amount, const FString& Reason);
     void Submit(const TCHAR* Name, const TMap<FString, FString>& Fields);
+
+    void InitializeRecording();
+    void DeinitializeRecording();
+    bool TickRecording(float DeltaSeconds);
+    TSharedPtr<FEALocalSink> LocalSink;
+    FTSTicker::FDelegateHandle RecordingTicker;
+    FDelegateHandle BackgroundHandle;
+    FDelegateHandle ForegroundHandle;
+    int32 RecordingStatusHandle = 0;
 
     TWeakObjectPtr<UEFAnalyticsSubsystem> Stream;
     TMap<FGuid, FOpenAttempt> Attempts;

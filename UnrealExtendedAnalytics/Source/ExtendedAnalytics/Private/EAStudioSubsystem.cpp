@@ -28,11 +28,14 @@ void UEAStudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     Collection.InitializeDependency<UEFAnalyticsSubsystem>();
     Stream = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
     if (Stream.IsValid()) Stream->OnConsentChanged.AddDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
+    InitializeRecording();
 }
 
 void UEAStudioSubsystem::Deinitialize()
 {
-    EndInstrumentation();
+    Scope.Invalidate();
+    Attempts.Reset();
+    DeinitializeRecording();
     if (Stream.IsValid()) Stream->OnConsentChanged.RemoveDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
     Stream.Reset();
     Super::Deinitialize();
@@ -51,7 +54,8 @@ bool UEAStudioSubsystem::CanSubmit() const
 bool UEAStudioSubsystem::BeginInstrumentation()
 {
     if (!IsInGameThread() || bForwarding) return false;
-    EndInstrumentation();
+    Scope.Invalidate();
+    Attempts.Reset();
     if (!CanSubmit()) return false;
     Scope = FGuid::NewGuid();
     return Scope.IsValid();
@@ -62,6 +66,7 @@ void UEAStudioSubsystem::EndInstrumentation()
     if (!IsInGameThread()) return;
     Scope.Invalidate();
     Attempts.Reset();
+    RevokeLocalRecording();
 }
 
 bool UEAStudioSubsystem::RequireScope()

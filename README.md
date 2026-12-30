@@ -65,7 +65,7 @@ The **18 plugins** in this repository declare **70 modules**. Start with the fea
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
-| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Inspect Foundation sessions, failures and retries in Analytics Studio. Optional Blueprint and C++ gameplay helpers. [Status](ANALYTICS_PLAN.md) | `0.1.0` experimental |
+| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, compare builds and export filtered reports. [Status](ANALYTICS_PLAN.md) | `0.9.0` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
@@ -256,7 +256,9 @@ Save games for any genre, standalone on the foundation. Steam is optional:
 
 ### 📊 Extended Analytics
 
-Open **Extended Framework → Analytics → Analytics Studio → Open sample** to follow a failed attempt through a successful retry. The preview orders approved events by sequence and flags missing markers, gaps and conflicting duplicates. [Try a local PIE recording](UnrealExtendedAnalytics/README.md#record-a-local-pie-session) with the Foundation File sink. The optional helpers send events to all configured Foundation destinations.
+Open **Extended Framework → Analytics → Analytics Studio → Report sample**. Select **Failure rate** to inspect the two failed attempts, then compare builds A and B. You can also [generate the interactive report offline](UnrealExtendedAnalytics/README.md#run-without-unreal) without starting Unreal.
+
+[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
 
 ### 🛠️ Extended Debug
 
@@ -401,7 +403,7 @@ PerfSentinel.AnalysisStatus
 
 | Plugin | Documented test environment | Setup |
 |:--|:--|:--|
-| [Analytics](UnrealExtendedAnalytics/README.md) | Portable C++20 checks on Linux. UE 5.8 host pending. | Use Foundation 1.10.0 and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
+| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). UE 5.8 host pending. | Use Foundation 1.10.0 and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
 | [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
 | [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [authoring tools](UnrealExtendedSQL/Tools/README.md) use Python 3.11+ with SQLite 3.37+. |
 | [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |
@@ -492,7 +494,7 @@ These are the plugin dependencies in the `.uplugin` files. The middle column omi
 | UnrealExtendedSave | Foundation. Steam is needed only for Steam saves. | — |
 | UnrealExtendedSQL | Foundation | SQLiteCore |
 | UnrealExtendedSQLGameplay | Foundation, SQL | SQLiteCore |
-| UnrealExtendedAnalytics | Foundation | — |
+| UnrealExtendedAnalytics | Foundation | SQLiteCore (Editor targets only) |
 | UnrealExtendedDebug | Foundation | — |
 | UnrealExtendedPlayFab | Foundation | — |
 | UnrealExtendedEOS | Foundation | OnlineSubsystem, OnlineSubsystemUtils, OnlineSubsystemEOS, EOSShared, EOSVoiceChat, AudioCapture, EnhancedInput |
@@ -630,6 +632,7 @@ Find the following settings under **Project Settings → Extended Framework**.
 | File access | Extended Framework → Extended File Access | `UEFFileAccessSettings` |
 | Platform layer (provider order, catalog, Local provider) | Extended Framework → Extended Platform | `UEFPlatformSettings` |
 | Analytics (consent, sinks, forwarded channels) | Extended Framework → Extended Analytics | `UEFAnalyticsSettings` |
+| Local recording, imports and mappings | Extended Framework → Analytics Studio | `UEAStudioSettings` |
 | Save games | Extended Framework → Extended Save | `UESaveSettings` |
 | Debug tools | Extended Framework → Extended Debug | `UEDbgSettings` |
 | Object pool | Extended Framework → Extended Object Pool | `UEFObjectPoolSettings` |
@@ -645,8 +648,8 @@ The 18 descriptors list 70 modules across all targets. Add the module that owns 
 | Foundation: HTTP, JSON, results, async, settings, credentials, status, messages, analytics, platform layer, test helpers | `ExtendedFoundation` |
 | Foundation: `EF_LOG` logging | `UnrealExtendedFrameworkLog` |
 | Shared Level Editor menu | `ExtendedFoundationEditor` |
-| Gameplay analytics helpers | `ExtendedAnalytics` |
-| Session playback and Analytics Studio | `ExtendedAnalyticsEditor` |
+| Gameplay analytics helpers and opt-in desktop recording | `ExtendedAnalytics` |
+| Analytics Studio, session playback, SQLite library and reports | `ExtendedAnalyticsEditor` |
 | Core runtime | `UnrealExtendedFramework` |
 | Core editor tools (UncookedOnly) | `UnrealExtendedFrameworkEditor` |
 | Desktop profile selection (RuntimeNoCommandlet) | `ExtendedDeviceProfileSelector` |
@@ -700,7 +703,7 @@ Keep `Editor` and `UncookedOnly` modules out of shipping targets. All SQL Gamepl
 
 ## 🧪 Testing and Validation
 
-[Analytics verification](UnrealExtendedAnalytics/README.md#verification) includes a C++20 reader check that runs without Unreal, plus four tests for a host editor.
+[Analytics verification](UnrealExtendedAnalytics/Docs/Verification.md) covers the journal, import, SQLite index, reports and exports on Linux. The [Win64 trial](UnrealExtendedAnalytics/Docs/Host.md) prepares enabled and disabled projects and six tests for an Unreal host.
 
 [Meta verification](UnrealExtendedMeta/README.md#automation) separates offline checks, host automation and signed device tests. Keep the plugin disabled unless the consuming target is configured. The mobile and Quest SDKs have separate distribution terms.
 
@@ -755,7 +758,7 @@ ExtendedFramework/
 ├── UnrealExtendedSave/            # Save games: slots, backups, migrations, saveables, cloud sync
 ├── UnrealExtendedSQL/             # SQLite catalogs, transactional worlds, networking and tools
 ├── UnrealExtendedSQLGameplay/     # Rules, optional gameplay features and database editor
-├── UnrealExtendedAnalytics/       # Foundation session playback and gameplay helpers
+├── UnrealExtendedAnalytics/       # Local recording and the Analytics Studio dashboard
 ├── UnrealExtendedDebug/           # Cheats, debug menu, watches for development builds
 ├── UnrealExtendedPlayFab/         # PlayFab services + async Blueprint nodes
 ├── UnrealExtendedEOS/             # EOS services + Blueprint layer

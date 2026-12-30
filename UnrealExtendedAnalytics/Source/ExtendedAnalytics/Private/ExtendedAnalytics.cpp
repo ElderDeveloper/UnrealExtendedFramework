@@ -3,4 +3,12 @@
 #include "Modules/ModuleManager.h"
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 10, "UnrealExtendedAnalytics");
-IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedAnalytics)
+namespace EAStudio { void ShutdownRecording(); }
+
+class FExtendedAnalyticsModule final : public IModuleInterface
+{
+public:
+    virtual void ShutdownModule() override { EAStudio::ShutdownRecording(); }
+};
+
+IMPLEMENT_MODULE(FExtendedAnalyticsModule, ExtendedAnalytics)

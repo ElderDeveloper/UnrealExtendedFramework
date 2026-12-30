@@ -17,7 +17,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
 | SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
 | EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
-| Analytics | Foundation | Explicit gameplay instrumentation and a read-only editor for local playtest recordings |
+| Analytics | Foundation | Explicit gameplay instrumentation, an opt-in desktop journal and an indexed editor dashboard |
 | Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
 
 Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
@@ -233,17 +233,27 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
 
 ### Analytics Studio
 
-[UnrealExtendedAnalytics](UnrealExtendedAnalytics/README.md) adds two modules. `ExtendedAnalytics`
-provides game-instance attempt handles, project settings and a Blueprint library. An explicit
-host scope and granted Foundation consent gate helper calls. End the scope before switching
-accounts. Events enter Foundation once and can reach any of its enabled sinks. For local PIE
-use File alone and avoid overlapping gameplay-tag forwarding or provider calls.
+[UnrealExtendedAnalytics](UnrealExtendedAnalytics/README.md) has two modules. `ExtendedAnalytics`
+provides project policy, a game-instance subsystem and C++ and Blueprint gameplay helpers.
+Each helper submits once to Foundation. Its other sinks, forwarded messages, debug history
+and vendor integrations remain independent. Assign one owner to each gameplay action.
 
-`ExtendedAnalyticsEditor` registers the **Analytics** submenu and a hidden Nomad tab outside
-commandlets. It checks the project's file policy before opening a selection, reads on a worker
-and gives Slate an in-memory [filtered snapshot](UnrealExtendedAnalytics/Docs/EventFormat.md).
-The module cancels discarded reads and joins outstanding work at shutdown. No persistent index,
-private recorder, vendor provider or network client is added in this first milestone.
+The [LocalAnalytics sink](UnrealExtendedAnalytics/Docs/Recording.md) requires project enablement,
+Foundation collection with granted consent and an explicit host grant per account and instance.
+It accepts only subsequent eligible deliveries, filters merged fields and enqueues owned rows
+for a bounded desktop writer. The host must end instrumentation before account changes.
+Stopping seals delivered rows. Revocation closes admission and requests cleanup of pending data.
+
+`ExtendedAnalyticsEditor` adds a dockable **Analytics Studio** tab and settings under **Analytics**.
+A worker reads external files into an in-memory [preview](UnrealExtendedAnalytics/Docs/EventFormat.md).
+Sealed windows and explicitly accepted copies back the [local library](UnrealExtendedAnalytics/Docs/Index.md).
+The editor alone depends on SQLiteCore. Each database operation runs on one worker thread.
+The index is disposable. Deletion records survive rebuilds. Refresh the library after runtime erasure.
+
+[Reports](UnrealExtendedAnalytics/Docs/Reporting.md) use the project, session and signed 64-bit
+sequence as event identity. Attempts and funnels stay inside a single capture window. Slate
+and the standalone HTML tool share the same reporting model. Explicit CSV and JSONL exports
+are separate copies. The plugin has no uploader or collection path for a future web service.
 
 ### Meta profiles
 

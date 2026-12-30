@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Analytics Studio · Playtest report</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f2f5fd;--sub:#a5afc2;--accent:#6ee4cc;--bad:#ff9f8c;--line:#2d394a;--box:#17212f;--deep:#101722}
+body{background:var(--deep);color:var(--ink);margin:0;font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body>header{background:#141e2b;border-bottom:1px solid var(--line)}
+main,header>.top,footer{max-width:1340px;padding:0 4vw;margin:auto}
+.top,.row,nav,.title,.legend,.kpis,.choice,.head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header>.top{height:62px;font-weight:700;font-size:16px;letter-spacing:-.3px}
+svg{width:34px;height:28px;fill:var(--accent)}
+.right{margin-left:auto}
+small,.sub,footer,.hint{color:var(--sub);font-size:13px;font-weight:400;letter-spacing:0}
+.label{text-transform:uppercase;letter-spacing:1.6px;font-size:11px;color:var(--sub);font-weight:650}
+.title{justify-content:space-between;margin:32px 0 24px}
+h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px;overflow-wrap:anywhere}h2{font-size:17px;letter-spacing:-.3px}h3{font-size:14px}small{display:block;margin-top:3px}
+button,select,input{border:1px solid var(--line);background:var(--box);color:var(--ink);font:inherit;border-radius:7px;padding:8px 12px;cursor:pointer}
+button:hover{background:#222f42}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{background:#1f423f;border-color:#387a70;color:var(--accent)}
+nav{gap:6px;border-bottom:1px solid var(--line);margin-bottom:22px;align-items:stretch}
+nav button{color:var(--sub);background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px;border-radius:4px 4px 0 0;font-weight:600}
+nav button[aria-pressed=true]{border-color:var(--accent);background:transparent}
+.tile,article,aside,.band{border:1px solid var(--line);background:var(--box);border-radius:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+.tile{padding:18px 20px}.tile strong{font-size:29px;display:block;font-weight:650;margin:5px 0 0;letter-spacing:-.8px}
+.band{padding:18px 20px;margin-bottom:18px}.track{height:9px;border-radius:6px;overflow:hidden;background:#304054;display:flex;gap:2px;margin-top:14px}
+.legend{font-size:13px;margin-left:auto}.legend span:before{content:"";display:inline-block;border-radius:50%;width:8px;height:8px;background:var(--color);margin-right:6px}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:18px}
+.head{justify-content:space-between;padding:17px 18px;border-bottom:1px solid var(--line)}
+#list,#timeline{max-height:570px;overflow:auto}#list>button,.event{display:block;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;width:100%;padding:14px 18px;border-radius:0;overflow-wrap:anywhere}
+#list>button:hover,#list>button[aria-pressed=true]{background:#202f40}
+#list>button[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent);color:var(--ink)}
+#list>button:disabled{cursor:default}
+#list strong{font-size:14px}.count{color:var(--accent);font-size:12px}
+small,.event{white-space:pre-line}.hint{padding:16px 18px}
+#list .track{height:5px;width:80%;margin-top:9px}#list .track span{background:var(--accent)}
+.choice{padding:12px 16px;gap:6px;border-bottom:1px solid var(--line)}.choice select{max-width:100%}
+.event strong{font-weight:550}.event .row{gap:7px}
+.event small{padding-left:30px;white-space:normal}.event.active{background:#192d36}
+code{font:12px/1.5 ui-monospace,monospace;color:var(--sub)}
+#focus{font-weight:500;font-size:12px;color:var(--accent);overflow-wrap:anywhere}#notice{padding:10px 0 0;color:#f3c896}
+footer{margin:18px auto 32px;display:flex;gap:6px 18px;flex-wrap:wrap}
+input{width:auto;accent-color:var(--accent)}label{color:var(--sub);font-size:13px}
+select{max-width:210px}
+@media(max-width:850px){.split{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.legend{margin-left:0}nav{gap:0}nav button{padding:10px 8px}#list{max-height:350px}.title{margin:16px 0}.tile{padding:12px}.tile strong{font-size:24px}.top small{font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="top"><svg viewBox="0 0 38 30" aria-hidden="true"><rect x="1" y="17" width="7" height="12" rx="2"/><rect x="12" y="8" width="7" height="21" rx="2"/><rect x="23" y="1" width="7" height="28" rx="2"/></svg>Analytics Studio<small class="right">Local report &nbsp; / &nbsp; Offline</small></div></header>
+<main>
+<section class="title"><div><div class="label">Playtest report</div><h1 id="project"></h1><p class="sub" id="date"></p></div><div class="row"><label for="build">Build</label><select id="build"></select></div></section>
+<nav id="tabs" aria-label="Report pages"></nav>
+<div class="kpis" id="kpis"></div>
+<div class="band"><div class="row"><h2>Attempt outcomes</h2><div id="legend" class="legend"></div></div><div class="track" id="track"></div><div class="hint" id="notice"></div></div>
+<div class="split">
+<article><div class="head"><h2 id="heading"></h2><span class="sub" id="note"></span></div><div id="list"></div></article>
+<aside><div class="head"><h2>Session timeline</h2><span id="focus"></span></div>
+<div class="choice"><select id="window" aria-label="Capture window"></select><label><input type="checkbox" id="only"> Matches only</label></div><div id="timeline"></div></aside>
+</div>
+</main>
+<footer><span id="quality"></span><span class="right">Local copy · Approved fields only · Times in UTC</span></footer>
+<script>
+"use strict";
+const data=/*REPORT_DATA*/null;
+if(!data)document.body.textContent="Generate a local report with Scripts/report.py to display this template.";
+else{
+const $=id=>document.getElementById(id);
+function add(parent,tag,text,css){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(css)e.className=css;parent.appendChild(e);return e}
+const colors=["#6ee4cc","#ff9f8c","#98a8c1"];
+let current, panel=0, drill, selected=-1;
+function number(n,d){return d?Number((n*100/d).toFixed(1))+"%":"No data"}
+function card(name,value,caption){const box=add($("kpis"),"div",undefined,"tile");add(box,"div",name,"label");add(box,"strong",value);add(box,"small",caption)}
+function timeline(){
+ const body=$("timeline");body.replaceChildren();const id=Number($("window").value),win=data.windows[id];
+ if(!win||!drill.windows.length){add(body,"p","No matching windows.","hint");return}
+ const selectedHits=new Set(drill.hits.filter(h=>h[0]===id).map(h=>h[1]));
+ $("only").disabled=!selectedHits.size;
+ win.rows.forEach(([seq,time,event,detail],idx)=>{
+  const match=selectedHits.has(idx);
+  if($("only").checked&&selectedHits.size&&!match)return;
+  const row=add(body,"div",undefined,"event"+(match?" active":""));
+  const line=add(row,"div",undefined,"row");
+  add(line,"code","#"+seq);
+  const label=add(line,"strong",event.replaceAll("_"," "));
+  if(event==="level_failed")label.style.color=colors[1];
+  if(event==="level_completed")label.style.color=colors[0];
+  add(line,"code",time.slice(11,19),"right").title=time;
+  if(detail)add(row,"small",detail);
+ });
+ body.scrollTop=0;
+}
+function focusRow(row,index){
+ drill=row; selected=index;
+ Array.from($("list").children).forEach((e,i)=>e.setAttribute("aria-pressed",String(i===index)));
+ $("focus").textContent=row.name;
+ const w=$("window");w.replaceChildren();
+ for(const i of row.windows){const v=data.windows[i];add(w,"option","Window "+(i+1)+" · "+(v.build||"Unknown")+" · "+v.rows.length+" events").value=i}
+ $("only").checked=!!row.hits.length;
+ timeline();
+}
+function show(){
+ const compare=panel===5;
+ $("build").disabled=compare;
+ current=data.reports[compare?0:Number($("build").value)];
+ const r=current,n=r.wins+r.failed;
+ $("kpis").replaceChildren();
+ card("Sessions",r.sessions,r.events+" events · "+r.partial+(r.partial===1?" partial window":" partial windows"));
+ card("Attempts",r.starts,n+" resolved");
+ card("Win rate",number(r.wins,n),r.wins+" of "+n+" resolved");
+ card("Completion",number(r.wins,r.starts),r.wins+" of "+r.starts+" starts");
+ $("track").replaceChildren();$("legend").replaceChildren();
+ [r.wins,r.failed,r.unfinished].forEach((amount,i)=>{
+  if(amount){const part=add($("track"),"span");part.style.flex=amount;part.style.background=colors[i]}
+  const e=add($("legend"),"span",["Completed","Failed","Unfinished"][i]+"  "+amount);e.style.setProperty("--color",colors[i]);
+ });
+ $("notice").textContent=(compare?data.comparison:r).warning;
+ $("heading").textContent=data.panels[panel];
+ $("note").textContent=compare?"Totals above include every build":panel===3?"Ordered capture windows":"Select a row to inspect";
+ $("tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(+b.value===panel)));
+ const list=$("list");list.replaceChildren();list.scrollTop=0;
+ const rows=panel===1?r.windows.map(i=>{const w=data.windows[i];return {name:"Window "+(i+1),detail:[w.build||"Unknown build",w.platform,w.rows.length+" events",w.gaps+" sequence gaps"].join("   /   "),windows:[i],hits:[],ratio:null}}):(compare?data.comparison:r).tables[panel];
+ if(!rows.length)add(list,"p","No matching data.","hint");
+ rows.forEach((row,i)=>{
+  const btn=add(list,"button");btn.disabled=!row.windows.length;btn.onclick=()=>focusRow(row,i);
+  const line=add(btn,"div",undefined,"row");add(line,"strong",row.name);
+  if(row.windows.length)add(line,"span",row.windows.length+(row.windows.length===1?" window":" windows")+"  ›","count right");
+  add(btn,"small",row.detail);
+  if(row.ratio!==null){const track=add(btn,"div",undefined,"track");add(track,"span").style.width=100*row.ratio+"%"}
+ });
+ const first=rows.findIndex(row=>row.windows.length);
+ focusRow(first>=0?rows[first]:{name:"All windows",windows:r.windows,hits:[]},first);
+}
+$("project").textContent=data.project;
+$("date").textContent=data.from.slice(0,10)+"   ·   "+data.from.slice(11,19)+" – "+(data.from.slice(0,10)===data.through.slice(0,10)?"":data.through.slice(0,10)+" ")+data.through.slice(11,19)+" UTC";
+$("quality").textContent=data.rejected+" rejected   /   "+data.duplicates+" duplicates   /   "+data.omitted+" omitted fields";
+data.reports.forEach((r,i)=>{add($("build"),"option",r.build||"All builds").value=i});
+data.panels.forEach((v,i)=>{if(i===5&&!data.comparison)return;const b=add($("tabs"),"button",v);b.value=i;b.onclick=()=>{panel=i;show()}});
+$("window").onchange=timeline;$("only").onchange=timeline;$("build").onchange=show;show();
+}
+</script>
+</body></html>

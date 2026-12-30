@@ -167,6 +167,34 @@ namespace
         CHECK(ReadEvent(Change(Legacy(), "session_start", LongName), {"", {LongName}}, Event, Count) == E::BlockedEvent);
     }
 
+    void Mapping()
+    {
+        FPolicy Profile;
+        Profile.EventRoles = {{"Progress.Died", "level_failed"}};
+        Profile.FieldAliases = {{"stage", "level"}, {"failure_code", "reason"}, {"attempt", "attempt_id"}};
+        CHECK(ValidMapping(Profile));
+        const auto Row = Change(Extra(R"("stage":"harbor","failure_code":"fall","attempt":"try1","token":"private")"),
+            "session_start", "Progress.Died");
+        const auto Event = Read(Row, 1, Profile);
+        CHECK(Event.Name == "level_failed" && Event.Attributes.size() == 3 &&
+            Event.Attributes.at("level") == "harbor" && Event.Attributes.at("attempt_id") == "try1");
+        FEvent Out;
+        std::size_t Ignored = 0;
+        CHECK(ReadEvent(Change(Row, R"("stage":)", R"("level":"other","stage":)"), Profile, Out, Ignored)
+            == E::DuplicateKey);
+        CHECK(ReadEvent(Change(Current(), "level_failed", "Progress.Died"), Profile, Out, Ignored)
+            == E::BlockedEvent);
+        CHECK(Read(Change(Current(), "\"level\"", "\"stage\""), 1, Profile).Attributes.count("level") == 0);
+        Profile.EventRoles.emplace("level_started", "level_completed");
+        CHECK(!ValidMapping(Profile));
+        Profile.EventRoles.clear();
+        Profile.FieldAliases.emplace("userId", "level");
+        CHECK(!ValidMapping(Profile));
+        Profile.FieldAliases.clear();
+        Profile.ExtraEventNames.emplace("bad id");
+        CHECK(!ValidMapping(Profile));
+    }
+
     void MalformedInput()
     {
         const auto Base = Legacy();
@@ -210,6 +238,7 @@ int main()
     Formats();
     SequencesAndTimes();
     Privacy();
+    Mapping();
     MalformedInput();
     std::cout << "Session reader format, identity, timestamp, field policy and hostile input tests passed.\n";
 }

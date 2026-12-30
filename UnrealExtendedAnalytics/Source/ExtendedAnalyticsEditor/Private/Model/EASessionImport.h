@@ -7,6 +7,9 @@
 
 namespace ExtendedAnalytics
 {
+    // Populate a new window once its unique events are in numeric order.
+    void SummarizeWindow(FWindow& Window);
+
     // Single-worker, streaming JSONL preview. Caps apply across all selected files.
     class FSessionImport
     {

@@ -19,6 +19,8 @@ namespace ExtendedAnalytics
     {
         std::string LegacyProject;
         std::set<std::string> ExtraEventNames;
+        // Import profile v1. Only legacy input may use project-approved aliases.
+        std::map<std::string, std::string> EventRoles = {}, FieldAliases = {};
     };
 
     struct FEvent

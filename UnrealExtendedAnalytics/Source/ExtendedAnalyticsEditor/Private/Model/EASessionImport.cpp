@@ -13,63 +13,65 @@ namespace ExtendedAnalytics
             return std::make_tuple(Event.ProjectId, Event.SessionId, Event.CaptureId);
         }
 
-        void Summarize(FWindow& Window)
+    }
+
+    void SummarizeWindow(FWindow& Window)
+    {
+        if (Window.Events.empty()) return;
+        const FEvent& First = Window.Events.front();
+        Window.ProjectId = First.ProjectId;
+        Window.SessionId = First.SessionId;
+        Window.CaptureId = First.CaptureId;
+        Window.bLegacy = First.bLegacy;
+
+        // Views point to immutable attributes in this fully assembled window.
+        std::map<std::pair<std::string_view, std::string_view>, bool> Closed;
+        std::int64_t Previous = 0;
+        for (const FEvent& Event : Window.Events)
         {
-            const FEvent& First = Window.Events.front();
-            Window.ProjectId = First.ProjectId;
-            Window.SessionId = First.SessionId;
-            Window.CaptureId = First.CaptureId;
-            Window.bLegacy = First.bLegacy;
+            if (Previous != 0 && Event.Sequence - Previous > 1)
+                ++Window.Gaps;
+            Previous = Event.Sequence;
+            Window.bHasStart |= Event.Name == "session_start";
+            Window.bHasEnd |= Event.Name == "session_end";
 
-            // Views point to immutable attributes in this fully assembled window.
-            std::map<std::pair<std::string_view, std::string_view>, bool> Closed;
-            std::int64_t Previous = 0;
-            for (const FEvent& Event : Window.Events)
+            const bool bStart = Event.Name == "level_started";
+            const bool bComplete = Event.Name == "level_completed";
+            if (!bStart && !bComplete && Event.Name != "level_failed")
+                continue;
+
+            const auto Level = Event.Attributes.find("level");
+            const auto Attempt = Event.Attributes.find("attempt_id");
+            if (Level == Event.Attributes.end() || Level->second.empty() ||
+                Attempt == Event.Attributes.end() || Attempt->second.empty())
             {
-                if (Previous != 0 && Event.Sequence - Previous > 1)
-                    ++Window.Gaps;
-                Previous = Event.Sequence;
-                Window.bHasStart |= Event.Name == "session_start";
-                Window.bHasEnd |= Event.Name == "session_end";
-
-                const bool bStart = Event.Name == "level_started";
-                const bool bComplete = Event.Name == "level_completed";
-                if (!bStart && !bComplete && Event.Name != "level_failed")
-                    continue;
-
-                const auto Level = Event.Attributes.find("level");
-                const auto Attempt = Event.Attributes.find("attempt_id");
-                if (Level == Event.Attributes.end() || Level->second.empty() ||
-                    Attempt == Event.Attributes.end() || Attempt->second.empty())
-                {
-                    ++Window.Unmatched;
-                    continue;
-                }
-
-                const std::pair<std::string_view, std::string_view> Key{Level->second, Attempt->second};
-                if (bStart)
-                {
-                    if (Closed.try_emplace(Key, false).second)
-                        ++Window.Started;
-                    else
-                        ++Window.Unmatched;
-                    continue;
-                }
-
-                const auto Match = Closed.find(Key);
-                if (Match == Closed.end() || Match->second)
-                {
-                    ++Window.Unmatched;
-                    continue;
-                }
-                Match->second = true;
-                if (bComplete)
-                    ++Window.Completed;
-                else
-                    ++Window.Failed;
+                ++Window.Unmatched;
+                continue;
             }
-            Window.Unfinished = Window.Started - Window.Completed - Window.Failed;
+
+            const std::pair<std::string_view, std::string_view> Key{Level->second, Attempt->second};
+            if (bStart)
+            {
+                if (Closed.try_emplace(Key, false).second)
+                    ++Window.Started;
+                else
+                    ++Window.Unmatched;
+                continue;
+            }
+
+            const auto Match = Closed.find(Key);
+            if (Match == Closed.end() || Match->second)
+            {
+                ++Window.Unmatched;
+                continue;
+            }
+            Match->second = true;
+            if (bComplete)
+                ++Window.Completed;
+            else
+                ++Window.Failed;
         }
+        Window.Unfinished = Window.Started - Window.Completed - Window.Failed;
     }
 
     FSessionImport::FSessionImport(FPolicy InPolicy) : Policy(std::move(InPolicy))
@@ -196,7 +198,7 @@ namespace ExtendedAnalytics
             auto& Window = Entry.second;
             if (!Window.Events.empty())
             {
-                Summarize(Window);
+                SummarizeWindow(Window);
                 Snapshot.Windows.push_back(std::move(Window));
             }
         }
