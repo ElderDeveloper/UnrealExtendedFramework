@@ -830,20 +830,30 @@ bool Patch(FStore& S, const FString& Key, const FJsonObject& A, FNote& Note, boo
 
 static bool Change(FESGContext& C, const FJsonObject& A)
 {
+	const bool bClearVariant = A.HasField(TEXT("clear_variant"));
+	if (bClearVariant && (C.bResolvedIntent || C.VisibleQuestions)) return C.Fail(TEXT("host_only"));
 	FStore S(C);
 	const auto Key = Str(A,TEXT("stack"));
 	const auto* Known = S.Stack(Key);
 	if (!Known) return C.Fail(TEXT("missing"));
 	const bool bPatch = A.HasField(TEXT("quality")) || A.HasField(TEXT("set")) || A.HasField(TEXT("add")) || A.HasField(TEXT("clear"));
 	if (!OptionalFields(A,EJson::Boolean,{TEXT("locked")}) || !OptionalFields(A,EJson::Number,{TEXT("quality")}) || !OptionalFields(A,EJson::Object,{TEXT("set"),TEXT("add")}) ||
-		(!bPatch && !A.HasField(TEXT("locked")))) return C.Fail(TEXT("invalid_change"));
+		!OptionalIds(A,{TEXT("clear_variant")}) || (!bPatch && !bClearVariant && !A.HasField(TEXT("locked")))) return C.Fail(TEXT("invalid_change"));
 	const FString Container = Str(*Known,TEXT("container"));
 	if (!S.Access(Container,A)) return false;
 	if (!S.Free(*Known) || Int(A,TEXT("revision")) != Int(*Known,TEXT("revision"))) return C.Fail(TEXT("changed_already"));
 	if (Known->HasField(TEXT("spawn")) && Int(*Known,TEXT("spawn")) != Int(A,TEXT("spawn"))) return C.Fail(TEXT("stale_spawn"));
+	if (bClearVariant && Str(*Known,TEXT("variant")) != Str(A,TEXT("clear_variant"))) return C.Fail(TEXT("variant_mismatch"));
 	auto Note = FNote().Id(TEXT("stack"),Key).Id(TEXT("item"),Str(*Known,TEXT("item"))).Id(TEXT("container"),Container).Id(TEXT("owner"),S.Owner(Container)).Id(TEXT("cause"),Str(A,TEXT("cause"))).From(A,{TEXT("locked")});
 	if (bPatch && !Patch(S,Key,A,Note)) return false;
 	auto& Row = S.Edit(Key);
+	if (bClearVariant)
+	{
+		// This changes the stack key. Existing copies and their lots stay separate
+		// until an ordinary merge. Patch has already advanced content if present.
+		Row.RemoveField(TEXT("variant"));
+		if (!bPatch) Changed(Row);
+	}
 	if (A.HasField(TEXT("locked")))
 	{
 		if (Bool(A,TEXT("locked"))) Row.SetBoolField(TEXT("locked"),true);
@@ -1332,7 +1342,7 @@ void RegisterESGItems()
 	FESGContext::Register(TEXT("items"), TEXT("item_plan_move"), &ESGItems::PlanMove, TEXT("gesture:quick|drag|equip|split|free|swap|pickup|drop|sort stack:id? other:id? from:id? to:id? container:id? slot:int? slot_name:id? turn:bool? other_turn:bool? count:count? revision:int? other_revision:int? spawn:int? custody:int? birth:int? sort:id? join_locked:bool? explain:bool? verified:bool? access:object? observed:object? > value:bool plan:object? transfers:array? weights:object? revision:int? reason:id? line:int?"));
 	FESGContext::Register(TEXT("items"), TEXT("item_take"), &ESGItems::Take, TEXT("from:id? roots:array? roles:ids? owner:id? stack:id? item:id? any:ids? tag:id? count:count? bound:id? unbound:bool? variant:id? provenance:id? container:id? within:id? outside:id? state:object? traits:object? quality:any? revision:int? custody:int? birth:int? spawn:int? cost_shape:object? like:id? policy:id? price:array? selection:array? purpose:id? locked:last|never? cause:id? verified:bool? access:object? observed:object? > selection:array"));
 	FESGContext::Register(TEXT("items"), TEXT("item_tidy"), &ESGItems::Tidy, TEXT("container:id sort:stack|title|quality|value? verified:bool? access:object? observed:object? > merged:int moved:int"));
-	FESGContext::Register(TEXT("items"), TEXT("item_change"), &ESGItems::Change, TEXT("stack:id revision:int spawn:int? locked:bool? quality:number? set:object? add:object? clear:ids? cause:id? verified:bool? access:object? observed:object? > revision:int"));
+	FESGContext::Register(TEXT("items"), TEXT("item_change"), &ESGItems::Change, TEXT("stack:id revision:int spawn:int? locked:bool? clear_variant:id? quality:number? set:object? add:object? clear:ids? cause:id? verified:bool? access:object? observed:object? > revision:int"));
 	FESGContext::Register(TEXT("items"), TEXT("item_use"), &ESGItems::Use, TEXT("stack:id from:id? count:count=1 revision:int? birth:int? custody:int? spawn:int? target:id? cause:id? verified:bool? access:object? observed:object? > count:count selection:array?"));
 	FESGContext::Register(TEXT("items"), TEXT("item_pin"), &ESGItems::Pin, TEXT("pin:id stack:id? owner:id? mode:hotbar|equipment? revision:int? verified:bool? access:object? observed:object?"));
 	FESGContext::Register(TEXT("items"), TEXT("item_preset_save"), &ESGItems::Preset, TEXT("preset:id container:id owner:id? slots:array? title:text? > slots:array"));

@@ -295,6 +295,7 @@ struct EXTENDEDSQLLOOT_API FESGLootForecastArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPreflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPreflight")) bool Preflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeOn;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString GrantVariant;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Provider;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLevel = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLevel")) int64 Level = 0;
@@ -490,6 +491,7 @@ struct EXTENDEDSQLLOOT_API FESGLootOpenArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPreflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPreflight")) bool Preflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeOn;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString GrantVariant;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDefer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDefer")) bool Defer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEndsAt = false;
@@ -928,6 +930,7 @@ struct EXTENDEDSQLLOOT_API FESGLootRollArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPreflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPreflight")) bool Preflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeOn;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString GrantVariant;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDefer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDefer")) bool Defer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEndsAt = false;

@@ -24,6 +24,11 @@ bool FESGNamedProject::RunTest(const FString&)
 	TestFalse(TEXT("wrong source"),InstallSQLRules(T.Db.ToSharedRef(),Doc.Replace(TEXT("test_source"),TEXT("test_source_2")),Problem));
 	TestFalse(TEXT("wrong version"),InstallSQLRules(T.Db.ToSharedRef(),Doc.Replace(TEXT("\"owner\":\"project\",\"version\":1"),TEXT("\"owner\":\"project\",\"version\":2")),Problem));
 	TestFalse(TEXT("mismatched budget"),InstallSQLRules(T.Db.ToSharedRef(),Doc.Replace(TEXT("1000"),TEXT("10")),Problem));
+	const FString Unbound = Doc.Replace(TEXT(R"("pick":{"guild":"guild.guild_id"},"choices":{"guild":["couriers"]})"),
+		TEXT(R"("pick":{},"choices":{})"));
+	TestFalse(TEXT("Unrestricted text parameter"), InstallSQLRules(T.Db.ToSharedRef(),Unbound,Problem));
+	TestTrue(TEXT("Name the rule and the parameter"), Problem.Contains(TEXT("reputation_with")) &&
+		Problem.Contains(TEXT("'guild'")) && Problem.Contains(TEXT("choices")));
 	// A large set of indexed session rules still executes ordinary plans.
 	TArray<FString> ExtraQueries;
 	for (int32 I=0; I<255; ++I)

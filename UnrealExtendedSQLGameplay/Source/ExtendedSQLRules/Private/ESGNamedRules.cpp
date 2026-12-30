@@ -19,7 +19,7 @@ namespace ESG::Named
 	static TMap<FESQLSession*,FIndex> Registry;
 	using FInputs = TMap<FString,FESQLValue>;
 
-	static bool Validate(FESQLSession& Db, const FJsonObject& Row, FIndex& Index)
+	static bool Validate(FESQLSession& Db, const FJsonObject& Row, FIndex& Index, FString& Error)
 	{
 		const bool Write = Row.HasField(TEXT("command"));
 		const FString Name = Str(Row,Write ? TEXT("command") : TEXT("query"));
@@ -62,7 +62,11 @@ namespace ESG::Named
 			}
 			if ((Key==TEXT("issuer") || Key==TEXT("player") || Key==TEXT("player_id")) && Str(*Bind,Key)!=TEXT("issuer")) return false;
 			if (Key==TEXT("scope") && Str(*Bind,Key)!=TEXT("scope")) return false;
-			if (Param.Value == TEXT("text") && !Bind->HasField(Key) && !Pick->HasField(Key)) return false;
+			if (Param.Value == TEXT("text") && !Bind->HasField(Key) && !Pick->HasField(Key))
+			{
+				Error = FString::Printf(TEXT(". Text parameter '%s' needs an issuer or scope binding or a list of allowed choices."),*Key);
+				return false;
+			}
 			if (Pick->HasField(Key))
 			{
 				const auto& List = Arr(*Choices,Key);
@@ -245,9 +249,17 @@ bool ESG::InstallSQLRules(TSharedRef<FESQLSession> Session, const FString& Regis
 	}
 	for (int32 I=0; I<Rules.Num(); ++I)
 	{
-		if (Rules[I]->Type!=EJson::Object || !Named::Validate(Session.Get(),*Rules[I]->AsObject(),Index))
+		const auto* Row = Rules[I]->Type==EJson::Object ? Rules[I]->AsObject().Get() : nullptr;
+		FString Detail;
+		if (!Row || !Named::Validate(Session.Get(),*Row,Index,Detail))
 		{
 			Error = FString::Printf(TEXT("Incompatible gameplay SQL rule at rules[%d]"),I);
+			if (Row)
+			{
+				const FString Name=Str(*Row,Row->HasField(TEXT("command")) ? TEXT("command") : TEXT("query"));
+				if (Id(Name)) Error += TEXT(" (") + Name + TEXT(")");
+			}
+			Error += Detail;
 			return false;
 		}
 	}

@@ -3,6 +3,61 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGLootGrantVariantTest, "UnrealExtendedSQLGameplay.Loot.GrantVariant",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGLootGrantVariantTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	if (!IsFeatureLoaded(TEXT("items"))) { AddInfo(TEXT("Requires Items.")); return true; }
+	Tests::FSQLFixture DB(*this);
+	if (!DB.Open()) return false;
+	DB.Send(TEXT("setup"),TEXT(R"({"do":[
+		{"do":"item_define","item":"leaf","max_stack":10},
+		{"do":"item_container_add","container":"bag","owner":"alice","slots":1},
+		{"do":"item_container_add","container":"box","owner":"alice","slots":3},
+		{"do":"item_give","item":"leaf","count":2,"to":"bag"},
+		{"do":"item_give","item":"leaf","count":2,"to":"box"},
+		{"do":"loot_define","table":"leaves","entries":[{"id":"leaf","weight":1,"actions":[{"do":"item_give","item":"leaf","to":"bag"}]}]},
+		{"do":"loot_define","table":"parcel","entries":[{"id":"reward","weight":1,"most_times":1,"actions":[{"do":"item_give","item":"leaf","to":"box"}]}]}
+	]})"));
+	// The full bag can add to the original stack but has no slot for a different variant.
+	const auto Forecast=DB.Send(TEXT("forecast"),TEXT(R"({"do":"loot_forecast","trials":2,"table":"leaves","grant_variant":"bonus",
+		"choose":1,"preflight":true,"exclude_on":["no_room"]})"));
+	TestEqual(TEXT("Forecast uses the new stack key"),Int(*Parse(Forecast.Output),TEXT("refused")),int64(2));
+	DB.Send(TEXT("blocked"),TEXT(R"({"do":"loot_roll","roll":"fit","table":"leaves","grant_variant":"bonus","choose":1,
+		"preflight":true,"exclude_on":["no_room"]})"),0,TEXT("short_offer"));
+	DB.Send(TEXT("normal"),TEXT(R"({"do":"loot_roll","roll":"fit","table":"leaves"})"));
+	DB.Send(TEXT("conflict"),TEXT(R"({"do":"loot_roll","roll":"overlap","grant_variant":"bonus","entries":[
+		{"id":"other","chance":1,"actions":[{"do":"item_give","item":"leaf","to":"box","variant":"authored"}]}]})"),0,TEXT("grant_variant_conflict"));
+	DB.Send(TEXT("external"),TEXT(R"({"do":"loot_roll","roll":"external","defer":true,"grant_variant":"bonus","provider":"mail","table":"leaves"})"),0,TEXT("bad_roll"));
+	const auto Open=TEXT(R"({"do":"loot_open","roll":"delivery","seed":3,"choose":1,"preflight":true,
+		"grant_variant":"bonus","reroll":{"fee":0},"entries":[{"id":"bundle","chance":1,"table":"parcel"}]})");
+	FESGRequest Guest;
+	Guest.Scope=TEXT("test_world");
+	Guest.Issuer=TEXT("alice");
+	Guest.Request=TEXT("untrusted");
+	Guest.Input=Open;
+	Guest.Resolve=[](const FJsonObject& Input,const FJsonObject&){return Clone(Input);};
+	TestEqual(TEXT("A resolved guest cannot supply a grant variant"),DB.Run(Guest).Reason,FString(TEXT("denied")));
+	DB.Send(TEXT("offer"),Open);
+	if (!DB.Reopen()) return false;
+	DB.Send(TEXT("again"),TEXT(R"({"do":"loot_reroll","roll":"delivery","revision":1})"));
+	DB.Send(TEXT("relabel"),TEXT(R"({"do":"loot_roll","roll":"delivery","grant_variant":"other"})"),0,TEXT("grant_variant_conflict"));
+	const auto Take=TEXT(R"({"do":"loot_choose","roll":"delivery","revision":2,"picked":["option_1"]})");
+	DB.Send(TEXT("accept"),Take);
+	if (!DB.Reopen()) return false;
+	TestTrue(TEXT("Replayed claim"),DB.Send(TEXT("accept"),Take).bReplay);
+	TestTrue(TEXT("Duplicate roll"),Bool(*Parse(DB.Send(TEXT("duplicate"),Open).Output),TEXT("duplicate")));
+	DB.Send(TEXT("paid_relabel"),TEXT(R"({"do":"loot_roll","roll":"delivery","grant_variant":"other"})"),0,TEXT("grant_variant_conflict"));
+	const auto Tagged=TEXT(R"({"do":"item_count","from":"box","item":"leaf","variant":"bonus"})");
+	TestEqual(TEXT("Exactly one marked item after reopening"),Int(*Parse(DB.Send(TEXT("count"),Tagged).Output),TEXT("count"),-1),int64(1));
+	DB.Send(TEXT("direct"),TEXT(R"({"do":"loot_roll","roll":"direct","grant_variant":"bonus","entries":[
+		{"id":"simple","chance":1,"actions":[{"do":"item_give","item":"leaf","to":"box"}]}]})"));
+	TestEqual(TEXT("Immediate and chosen grants agree"),Int(*Parse(DB.Send(TEXT("both"),Tagged).Output),TEXT("count"),-1),int64(2));
+	return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGLootFrozenUpgradeTest, "UnrealExtendedSQLGameplay.Loot.FrozenUpgrade",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 

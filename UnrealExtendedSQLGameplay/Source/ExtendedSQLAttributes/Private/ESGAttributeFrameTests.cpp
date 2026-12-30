@@ -154,6 +154,37 @@ bool FESGTypedFrameParity::RunTest(const FString&)
 		{"do":"attribute_change","owner":"first_shield","attribute":"hp","amount":-1},
 		{"do":"attribute_change","owner":"second_shield","attribute":"hp","amount":-1}]})");
 	if (!Same(false,4)) return false;
+	// Repeat the same reply with the owner as the first field. After a repeated
+	// hit, the next ordinary hit still has to read its own source and amount.
+	R.Request=TEXT("repeat_seed");
+	R.Input=TEXT(R"({"do":[
+		{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","whole":true,"amount":12,"maximum":20}}},
+		{"do":"attribute_add","owner":"another","attributes":{"hp":{"kind":"pool","whole":true,"amount":12,"maximum":20}}},
+		{"do":"attribute_add","owner":"third","attributes":{"hp":{"kind":"pool","whole":true,"amount":11,"maximum":20}}}
+	]})");
+	if (!Same(false,0)) return false;
+	R.Request=TEXT("repeat_partial");
+	R.Input=TEXT(R"({"steps":[
+		{"owner":"a","do":"attribute_change","source":"a","attribute":"hp","amount":-2.0},
+		{"owner":"another","do":"attribute_change","source":"a","attribute":"hp","amount":-2.0},
+		{"owner":"third","do":"attribute_change","source":"b","attribute":"hp","amount":1}],"do":"attribute_settle"})");
+	if (!Same(true,3)) return false;
+	R.Input=Json(*Parse(R.Input));
+	const auto Reordered=T.Run(R);
+	if (!TestTrue(TEXT("Repeated steps have the ordinary canonical receipt"),Reordered.bAccepted && Reordered.bReplay && Reordered.Events.IsEmpty())) return false;
+	R.Request=TEXT("repeat_escape");
+	R.Input=TEXT(R"({"do":"attribute_settle","steps":[{"do":"attribute_change","attribute":"hp","amount":1,"owner":"\u0061"},{"do":"attribute_change","attribute":"hp","amount":1,"owner":"third"}]})");
+	if (!Same(true,2)) return false;
+	// The first owner has revision 3. The second still has revision 2.
+	R.Request=TEXT("repeat_stale");
+	R.Input=TEXT(R"({"do":"attribute_settle","steps":[
+		{"do":"attribute_change","owner_revision":3,"owner":"a","attribute":"hp","amount":1},
+		{"do":"attribute_change","owner_revision":3,"owner":"another","attribute":"hp","amount":1}]})");
+	const auto Miss=T.Run(R), FullMiss=Control();
+	if (!TestTrue(TEXT("A repeated assertion must apply to its own owner"),!Miss.bAccepted && Miss.bTerminal &&
+		!Miss.Cost.bProjected && Miss.Reason==TEXT("stale_attribute") && Miss.Reason==FullMiss.Reason &&
+		Miss.Step==FullMiss.Step && Miss.Revision==FullMiss.Revision && Miss.Events.IsEmpty())) return false;
+	if (!CheckValue(TEXT("repeat_rollback"),TEXT(R"({"do":"attribute_amount","owner":"a","attribute":"hp"})"),11)) return false;
 	R.Now=4294967297LL;
 	R.Request=TEXT("wide_span");
 	R.Input=TEXT(R"({"do":"attribute_settle","steps":[

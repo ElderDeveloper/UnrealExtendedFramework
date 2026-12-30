@@ -26,12 +26,12 @@ namespace ESG::Tests::QuestReader
 		int64 Now = 0;
 
 		explicit FWorld(FAutomationTestBase& InTest) : World::FFixture{InTest} {}
-		bool Do(const FString& Input, const FString& Actor = TEXT("alice"))
+		bool Do(const FString& Input, const FString& Actor = TEXT("alice"), const FString& Scope = TEXT("test_world"))
 		{
 			FESGRequest Request;
 			Request.Now = Now;
 			Request.Issuer = Actor;
-			Request.Scope = TEXT("test_world");
+			Request.Scope = Scope;
 			Request.Request = TEXT("do_") + LexToString(++Step);
 			const auto Outcome = Evaluate(Request, *Parse(Input), State);
 			Result = Parse(Outcome.Output);
@@ -314,37 +314,53 @@ bool FESGQuestOldWorldsTest::RunTest(const FString&)
 	}
 	if (!TestTrue(TEXT("The file can be read"), FFileHelper::LoadFileToString(Text, *Path))) return false;
 	const auto File = Parse(Text);
+	if (!TestTrue(TEXT("At least one saved world"), !Arr(*File, TEXT("cases")).IsEmpty())) return false;
 	int32 Played = 0, Wrong = 0;
 	for (const auto& V : Arr(*File, TEXT("cases")))
 	{
+		if (!TestNotNull(TEXT("Saved world object"), AsRow(V))) return false;
 		const FRow& Case = *AsRow(V);
+		const FString Run = Case.HasField(TEXT("run")) ? Str(Case, TEXT("run")) : TEXT("r");
+		const FString Scope = Case.HasField(TEXT("scope")) ? Str(Case, TEXT("scope")) : TEXT("test_world");
+		const FString Actor = Case.HasField(TEXT("actor")) ? Str(Case, TEXT("actor")) : TEXT("alice");
+		if (!TestTrue(TEXT("Valid saved run, scope and actor"), Id(Run) && Id(Scope) && Id(Actor)) ||
+			!TestTrue(TEXT("Saved state and expected ending"), Obj(Case, TEXT("state")) && Obj(Case, TEXT("steps")) &&
+				Obj(Case, TEXT("claims")) && !Str(Case, TEXT("status")).IsEmpty() &&
+				Case.HasTypedField<EJson::Array>(TEXT("events")))) return false;
 		FWorld W(*this);
 		W.State = Clone(*Obj(Case, TEXT("state")));
 		W.Now = Int(Case, TEXT("now"));
 		// Half of them go on with an alarm that looks after every event, the others with one that looks at the end.
 		const bool bOften = Played++ % 2 == 0;
-		do W.Do(TEXT(R"({"do":"rule_open","session":"new_version","limit":1})")); while (Bool(*W.Result, TEXT("more")));
-		auto Settle = [&] { do W.Settle(); while (Bool(*W.Result, TEXT("more"))); };
+		auto Pages = [&](const TCHAR* Plan)
+		{
+			do { if (!W.Do(Plan, Actor, Scope)) return false; } while (Bool(*W.Result, TEXT("more")));
+			return true;
+		};
+		if (!Pages(TEXT(R"({"do":"rule_open","session":"new_version","limit":1})"))) return false;
+		auto Settle = [&] { return Pages(TEXT(R"({"do":"quest_settle","limit":64})")); };
 		for (const auto& E : Arr(Case, TEXT("events")))
 		{
+			if (!TestTrue(TEXT("Follow-up plan"), AsRow(E) && Obj(*AsRow(E), TEXT("plan")))) return false;
 			W.Now = Int(*AsRow(E), TEXT("at"));
-			W.Do(Json(*Obj(*AsRow(E), TEXT("plan"))));
-			if (bOften) Settle();
+			if (!W.Do(Json(*Obj(*AsRow(E), TEXT("plan"))), Actor, Scope) || (bOften && !Settle())) return false;
 		}
 		W.Now = Int(Case, TEXT("end"));
-		Settle();
-		FString Got = W.Status(TEXT("r")), Want = Str(Case, TEXT("status"));
+		if (!Settle() || !TestNotNull(TEXT("Saved quest run ") + Run, FindRun(*W.State, Run))) return false;
+		FString Got = W.Status(*Run), Want = Str(Case, TEXT("status"));
 		for (const FString& Step : SortedKeys(*Obj(Case, TEXT("steps"))))
 		{
-			const FRow* P = ProgressOf(W.Run(TEXT("r")), Step);
+			const FRow* P = ProgressOf(W.Run(*Run), Step);
+			if (!TestNotNull(TEXT("Expected progress for ") + Step, Obj(*Obj(Case, TEXT("steps")), Step))) return false;
 			const FRow& Goal = *Obj(*Obj(Case, TEXT("steps")), Step);
 			Got += FString::Printf(TEXT(" %s %s %lld"), *Step, P ? *Str(*P, TEXT("status")) : TEXT("none"), P ? Int(*P, TEXT("count")) : 0);
 			Want += FString::Printf(TEXT(" %s %s %lld"), *Step, *Str(Goal, TEXT("status")), Int(Goal, TEXT("count")));
 		}
 		for (const FString& Person : SortedKeys(*Obj(Case, TEXT("claims"))))
 		{
+			if (!TestTrue(TEXT("Expected claims for ") + Person, Obj(Case, TEXT("claims"))->HasTypedField<EJson::Array>(Person))) return false;
 			FRow Seen;
-			VisibleClaims(W.Run(TEXT("r")), Person, Seen);
+			VisibleClaims(W.Run(*Run), Person, Seen);
 			for (const FString& Key : Obj(Seen, TEXT("claims")) ? SortedKeys(*Obj(Seen, TEXT("claims"))) : TArray<FString>()) Got += TEXT(" ") + Person + TEXT(":") + Key;
 			for (const auto& Key : Arr(*Obj(Case, TEXT("claims")), Person)) Want += TEXT(" ") + Person + TEXT(":") + Key->AsString();
 		}

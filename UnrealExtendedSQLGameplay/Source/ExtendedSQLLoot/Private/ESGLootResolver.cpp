@@ -350,6 +350,17 @@ const TCHAR* FResolver::Unavailable(FEntry& E, double Scale, int32 Depth)
 	return nullptr;
 }
 
+// Both the smallest trial and the final award must use the same stack key.
+// Only cloned steps reach here. An authored variant belongs to the reward.
+static bool GrantVariant(FESGContext& C, const FJsonObject& Args, FJsonObject& Step)
+{
+	const auto Variant = Args.TryGetField(TEXT("grant_variant"));
+	if (!Variant) return true;
+	if (Step.HasField(TEXT("variant"))) return C.Fail(TEXT("grant_variant_conflict"));
+	Step.SetField(TEXT("variant"),Variant);
+	return true;
+}
+
 // The smallest form of a reward shows whether it can fit at all, before it takes a place in the offer.
 bool FResolver::Rehearse(FEntry& E, double Scale, bool& bPass)
 {
@@ -377,14 +388,16 @@ bool FResolver::Rehearse(FEntry& E, double Scale, bool& bPass)
 		TSharedPtr<FJsonValue> Step = MakeShared<FJsonValueObject>(Clone(*V->AsObject()));
 		if (E.bItem) Step->AsObject()->RemoveField(TEXT("count"));
 		Plain(Step);
-		EachStep(*Step->AsObject(),[&](FJsonObject& Single)
+		if (!EachStep(*Step->AsObject(),[&](FJsonObject& Single)
 		{
 			const FString Field = QuantityField(Single);
 			Single.RemoveField(TEXT("use_count"));
 			if (!Field.IsEmpty()) Single.SetNumberField(Field,(E.bItem ? 1. : Num(Single,Field,1)) * Units);
-			if (Str(Single,TEXT("do")) == TEXT("item_give") && E.GradeLow >= 0) Single.SetNumberField(TEXT("quality"),E.GradeLow);
+			if (Str(Single,TEXT("do")) != TEXT("item_give")) return true;
+			if (!GrantVariant(C,Args,Single)) return false;
+			if (E.GradeLow >= 0) Single.SetNumberField(TEXT("quality"),E.GradeLow);
 			return true;
-		});
+		})) return false;
 		Steps.Add(Step);
 	}
 	FString Reason;
@@ -697,6 +710,7 @@ FResolver::EAward FResolver::Award(FEntry& E, double Scale, int32 Depth)
 				Step.SetNumberField(Field,(E.bItem ? 1. : Num(Step,Field,1)) * Count);
 			}
 			if (Str(Step,TEXT("do")) != TEXT("item_give")) return true;
+			if (!GrantVariant(C,Args,Step)) return false;
 			if (Grade >= 0) Step.SetNumberField(TEXT("quality"),Grade);
 			if (AffixIDs.IsEmpty()) return true;
 			if (!OptionalFields(Step,EJson::Object,{TEXT("state")})) return C.Fail(TEXT("invalid_reward"));

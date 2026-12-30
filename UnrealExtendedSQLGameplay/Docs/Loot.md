@@ -23,8 +23,11 @@ Tables, chests, guarantees and choices. A roll freezes what it has drawn. The re
 | `ends_at` | is over at this world time. The holds are given back, nothing is paid. |
 | `source` | belongs to a chest, see below. |
 | `provider` | is delivered by a service outside, see below. |
+| `grant_variant` | assigns one variant ID to each local `item_give` reward. Only the host may supply it. |
 
 An unpaid roll can be ended with `loot_cancel` and a `reason`. If a payment is refused, for example by a full bag, nothing has changed. The next try finds the same content, however often it is made, so a full bag cannot choose the prize. `to` on `loot_take` and `loot_choose` puts the items into another container. A guest can only name one that is open to them.
+
+To keep rewards apart from ordinary stacks, add `"grant_variant":"bonus"` to `loot_roll` or `loot_open`. Preflight, chosen rewards and rerolls use the same variant, including child tables. Use it on `loot_forecast` to rehearse the same inventory constraints. An authored variant on a grant or a different variant on a duplicate roll causes `grant_variant_conflict`. This setting cannot be used with an external `provider`. The host can later [clear the variant on a stack](Items.md#change-and-use).
 
 ## Tables
 

@@ -255,11 +255,14 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		Rules->SetNumberField(TEXT("seq"),Seq+Count);
 		Rules->SetNumberField(TEXT("trimmed"),Through);
 		const FString Header=Json(*Rules);
-		if (Utf8Bytes(Events)>Limits.MaxValueBytes || Utf8Bytes(Header)>Limits.MaxValueBytes) return;
+		// Events contain integer literals and validated ASCII ids only. The rules
+		// header can contain user text, so it still needs a UTF-8 byte count.
+		if (Events.Len()>Limits.MaxValueBytes || Utf8Bytes(Header)>Limits.MaxValueBytes) return;
 		Self->Canonical=LexToString(Request.ExpectedRevision)+TEXT("/")+Plan;
 		auto& Batch=Draft->Batch;
 		Batch.DebugName=TEXT("gameplay_frame");
 		Batch.bFullSync=true;
+		Batch.Statements.Reserve(7);
 		Self->Fence(Batch, Result, Limits, Before, Stamp);
 		Self->AddOne(Batch,TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES(:scope,'rules',:layout,:body) ")
 			TEXT("ON CONFLICT(scope,module) DO UPDATE SET body=excluded.body"),

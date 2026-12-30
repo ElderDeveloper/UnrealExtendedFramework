@@ -3,6 +3,54 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGItemClearVariantTest, "UnrealExtendedSQLGameplay.Items.ClearVariant",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGItemClearVariantTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture DB(*this);
+	if (!DB.Open()) return false;
+	DB.Send(TEXT("setup"),TEXT(R"({"do":[
+		{"do":"item_define","item":"ore","max_stack":10},
+		{"do":"item_container_add","container":"bag","owner":"alice","slots":2},
+		{"do":"item_give","stack":"old","item":"ore","to":"bag","count":2},
+		{"do":"item_give","stack":"batch","item":"ore","to":"bag","count":3,"cost":17,"variant":"bonus"}
+	]})"));
+	const auto Inspect=TEXT(R"({"do":"item_inspect","stack":"batch"})");
+	auto Clear=[&](const TCHAR* Key)
+	{
+		const auto Stack=Parse(DB.Send(Key,Inspect).Output);
+		return FString::Printf(TEXT(R"({"do":"item_change","stack":"batch","revision":%lld,"clear_variant":"bonus"})"),Int(*Stack,TEXT("revision")));
+	};
+	FESGRequest Guest;
+	Guest.Scope=TEXT("test_world");
+	Guest.Issuer=TEXT("alice");
+	Guest.Request=TEXT("untrusted");
+	Guest.Input=Clear(TEXT("initial"));
+	Guest.Resolve=[](const FJsonObject& Input,const FJsonObject&){return Clone(Input);};
+	TestEqual(TEXT("Only the host clears variants"),DB.Run(Guest).Reason,FString(TEXT("host_only")));
+	DB.Send(TEXT("wrong"),TEXT(R"({"do":"item_change","stack":"batch","revision":1,"clear_variant":"other"})"),0,TEXT("variant_mismatch"));
+	DB.Send(TEXT("hold"),TEXT(R"({"do":"item_hold","hold":"order","stacks":["batch"]})"));
+	DB.Send(TEXT("held"),*Clear(TEXT("reserved")),0,TEXT("changed_already"));
+	DB.Send(TEXT("free"),TEXT(R"({"do":"item_release","hold":"order","generation":1})"));
+	const auto Released=Parse(DB.Send(TEXT("released"),Inspect).Output);
+	DB.Send(TEXT("lock"),*FString::Printf(TEXT(R"({"do":"item_change","stack":"batch","revision":%lld,"locked":true})"),Int(*Released,TEXT("revision"))));
+	const FString Step=Clear(TEXT("current"));
+	DB.Send(TEXT("clear"),*Step);
+	if (!DB.Reopen()) return false;
+	TestTrue(TEXT("Replay keeps the same revision"),DB.Send(TEXT("clear"),*Step).bReplay);
+	DB.Send(TEXT("old_revision"),*Step,0,TEXT("changed_already"));
+	const auto Current=Parse(DB.Send(TEXT("same_stack"),Inspect).Output);
+	TestTrue(TEXT("The stack, lock and cost survived"),Int(*Current,TEXT("count"))==3 && Int(*Current,TEXT("cost"))==17 &&
+		Bool(*Current,TEXT("locked")) && !Current->HasField(TEXT("variant")));
+	DB.Send(TEXT("unlock"),*FString::Printf(TEXT(R"({"do":"item_change","stack":"batch","revision":%lld,"locked":false})"),Int(*Current,TEXT("revision"))));
+	const auto Tagged=TEXT(R"({"do":"item_count","from":"bag","item":"ore","variant":"bonus"})");
+	TestEqual(TEXT("Variant cleared"),Int(*Parse(DB.Send(TEXT("count"),Tagged).Output),TEXT("count"),-1),int64(0));
+	const auto Tidy=DB.Send(TEXT("tidy"),TEXT(R"({"do":"item_tidy","container":"bag"})"));
+	TestTrue(TEXT("Compatible with the old stack again"),Int(*Parse(Tidy.Output),TEXT("merged"))>0);
+	return !HasAnyErrors();
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGItemsSharedPagesSQL, TEXT("UnrealExtendedSQLGameplay.Items.SharedPagesSQL"),
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

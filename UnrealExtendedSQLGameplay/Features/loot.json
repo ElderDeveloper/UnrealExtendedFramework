@@ -793,6 +793,11 @@
           "type": "ids"
         },
         {
+          "name": "grant_variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
           "name": "provider",
           "optional": true,
           "type": "id"
@@ -1124,6 +1129,11 @@
           "name": "exclude_on",
           "optional": true,
           "type": "ids"
+        },
+        {
+          "name": "grant_variant",
+          "optional": true,
+          "type": "id"
         },
         {
           "name": "defer",
@@ -2040,6 +2050,11 @@
           "name": "exclude_on",
           "optional": true,
           "type": "ids"
+        },
+        {
+          "name": "grant_variant",
+          "optional": true,
+          "type": "id"
         },
         {
           "name": "defer",

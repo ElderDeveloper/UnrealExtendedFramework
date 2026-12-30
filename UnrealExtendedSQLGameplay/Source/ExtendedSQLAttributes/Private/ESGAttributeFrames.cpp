@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGPlan.h"
+#include "Serialization/BufferReader.h"
 #include "Serialization/JsonReader.h"
 
 namespace ESGAttributes::Frames
@@ -51,9 +52,10 @@ namespace ESGAttributes::Frames
 	{
 		int64 Delta=0;
 		FString Source;
+		int32 OwnerEnd=INDEX_NONE;
 		bool HasGeneration=false, HasRevision=false, HasOp=false, HasSource=false;
 
-		bool Read(TJsonReader<>& Reader,const FString& Owner,const FString& Field,int64 Generation,int64 Revision)
+		bool Read(TJsonReader<>& Reader,FBufferReader& Stream,const FString& Owner,const FString& Field,int64 Generation,int64 Revision)
 		{
 			EJsonNotation Token;
 			if (!Reader.ReadNext(Token) || Token!=EJsonNotation::ObjectStart) return false;
@@ -66,7 +68,11 @@ namespace ESGAttributes::Frames
 				{
 					const FStringView Value(Reader.GetValueAsString());
 					if (Key.Equals(TEXT("do"),ESearchCase::CaseSensitive) && !HasAction && Value.Equals(TEXT("attribute_change"),ESearchCase::CaseSensitive)) HasAction=true;
-					else if (Key.Equals(TEXT("owner"),ESearchCase::CaseSensitive) && !HasOwner && Value.Equals(FStringView(Owner),ESearchCase::CaseSensitive)) HasOwner=true;
+					else if (Key.Equals(TEXT("owner"),ESearchCase::CaseSensitive) && !HasOwner && Value.Equals(FStringView(Owner),ESearchCase::CaseSensitive))
+					{
+						HasOwner=true;
+						OwnerEnd=int32(Stream.Tell()/sizeof(TCHAR))-1;
+					}
 					else if (Key.Equals(TEXT("attribute"),ESearchCase::CaseSensitive) && !HasField && Value.Equals(FStringView(Field),ESearchCase::CaseSensitive)) HasField=true;
 					else if (Key.Equals(TEXT("op"),ESearchCase::CaseSensitive) && !HasOp && Value.Equals(TEXT("add"),ESearchCase::CaseSensitive)) HasOp=true;
 					else if (Key.Equals(TEXT("source"),ESearchCase::CaseSensitive) && !HasSource && !Value.IsEmpty())
@@ -95,12 +101,47 @@ namespace ESGAttributes::Frames
 		}
 	};
 
+	// A group often applies the same change to many owners. Remember the exact
+	// bytes before and after the first unescaped owner token, including quotes.
+	// One complete ",{...}" leaves the reader in the same array state. Only
+	// advance over that exact sequence. Any variation uses Read as usual.
+	struct FRepeatedHit
+	{
+		FHit Sample;
+		FStringView Prefix, Suffix;
+
+		void Capture(FStringView Input,int32 Start,int32 End,const FString& Owner,const FHit& Hit)
+		{
+			const int32 Begin=Hit.OwnerEnd-Owner.Len();
+			if (Begin<=Start || Hit.OwnerEnd>=End || Input[Begin-1]!=TEXT('"') || Input[Hit.OwnerEnd]!=TEXT('"') ||
+				!Input.Mid(Begin,Owner.Len()).Equals(FStringView(Owner),ESearchCase::CaseSensitive)) return;
+			Prefix=Input.Mid(Start,Begin-Start);
+			Suffix=Input.Mid(Hit.OwnerEnd,End-Hit.OwnerEnd);
+			Sample=Hit;
+		}
+
+		bool Consume(FStringView Input,FBufferReader& Stream,const FString& Owner) const
+		{
+			auto Next=Input.Mid(int32(Stream.Tell()/sizeof(TCHAR)));
+			if (Prefix.IsEmpty() || !Next.StartsWith(TEXT(','))) return false;
+			Next.RemovePrefix(1);
+			for (const auto Part : {Prefix,FStringView(Owner),Suffix})
+			{
+				if (!Next.StartsWith(Part,ESearchCase::CaseSensitive)) return false;
+				Next.RemovePrefix(Part.Len());
+			}
+			Stream.Seek((Input.Len()-Next.Len())*sizeof(TCHAR));
+			return true;
+		}
+	};
+
 	static bool Prepare(const FString& Input, const FESQLResult& Read, FESGContext& C,
 		FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan, FPoolEvent Emit)
 	{
 		const int32 Count=Read.Rows.Num()-1;
 		if (Count<1 || Count>128) return false;
-		auto Reader=TJsonReaderFactory<>::Create(Input);
+		FBufferReader Stream(*Input,Input.Len()*sizeof(TCHAR));
+		auto Reader=TJsonReaderFactory<>::Create(&Stream);
 		EJsonNotation Token;
 		auto Action=[&]()
 		{
@@ -120,6 +161,8 @@ namespace ESGAttributes::Frames
 		// know whether we need individual deltas or a shared set of parameters.
 		TArray<int64,TInlineAllocator<128>> NewUnits;
 		const auto& First=Read.Rows[1];
+		const int32 Start=int32(Stream.Tell()/sizeof(TCHAR));
+		FRepeatedHit Repeated;
 		bool bSamePool=Count>1;
 		bool bSameRevision=Count>1;
 		for (int32 I=0; I<Count; ++I)
@@ -135,9 +178,15 @@ namespace ESGAttributes::Frames
 			for (int32 J=3; J<=8; ++J) if (Row[J].Type!=EESQLType::Integer) return false;
 			const int64 Generation=Row[3].IntegerValue, Revision=Row[4].IntegerValue, Changed=Row[5].IntegerValue;
 			const int64 Before=Row[6].IntegerValue, Low=Row[7].IntegerValue, High=Row[8].IntegerValue;
-			FHit Hit;
 			if (Generation<1 || Generation>9007199254740991LL || Revision<1 || Changed<1 || Revision>=9007199254740991LL || Changed>=9007199254740991LL ||
-				Low<MIN_int32 || High>MAX_int32 || Before<Low || Before>High || !Hit.Read(*Reader,Owner,Field,Generation,Revision)) return false;
+				Low<MIN_int32 || High>MAX_int32 || Before<Low || Before>High) return false;
+			FHit Hit;
+			if (I && Field.Equals(First[2].TextValue,ESearchCase::CaseSensitive) &&
+				(!Repeated.Sample.HasGeneration || Generation==First[3].IntegerValue) &&
+				(!Repeated.Sample.HasRevision || Revision==First[4].IntegerValue) && Repeated.Consume(Input,Stream,Owner))
+				Hit=Repeated.Sample;
+			else if (!Hit.Read(*Reader,Stream,Owner,Field,Generation,Revision)) return false;
+			if (!I && Count>1) Repeated.Capture(Input,Start,int32(Stream.Tell()/sizeof(TCHAR)),Owner,Hit);
 			const int64 Delta=Hit.Delta;
 			const auto& Source=Hit.Source;
 			const int64 After=Before+Delta;

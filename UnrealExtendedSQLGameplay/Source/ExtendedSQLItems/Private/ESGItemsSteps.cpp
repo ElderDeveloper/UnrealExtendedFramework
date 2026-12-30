@@ -303,6 +303,7 @@ FESGStep FESGItemChangeArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	if (SetSpawn) ESG::Typed::Set(*O, TEXT("spawn"), Spawn);
 	if (SetLocked) ESG::Typed::Set(*O, TEXT("locked"), Locked);
+	if (!ClearVariant.IsEmpty()) ESG::Typed::Set(*O, TEXT("clear_variant"), ClearVariant);
 	if (SetQuality) ESG::Typed::Set(*O, TEXT("quality"), Quality);
 	if (Set.IsValid()) ESG::Typed::Set(*O, TEXT("set"), Set);
 	if (Add.IsValid()) ESG::Typed::Set(*O, TEXT("add"), Add);

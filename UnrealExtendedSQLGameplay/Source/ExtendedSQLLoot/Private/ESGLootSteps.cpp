@@ -250,6 +250,7 @@ FESGStep FESGLootForecastArgs::Step() const
 	if (SetTakesFewer) ESG::Typed::Set(*O, TEXT("takes_fewer"), TakesFewer);
 	if (SetPreflight) ESG::Typed::Set(*O, TEXT("preflight"), Preflight);
 	if (ExcludeOn.Num()) ESG::Typed::Set(*O, TEXT("exclude_on"), ExcludeOn);
+	if (!GrantVariant.IsEmpty()) ESG::Typed::Set(*O, TEXT("grant_variant"), GrantVariant);
 	if (!Provider.IsEmpty()) ESG::Typed::Set(*O, TEXT("provider"), Provider);
 	if (SetLevel) ESG::Typed::Set(*O, TEXT("level"), Level);
 	if (SetExactTier) ESG::Typed::Set(*O, TEXT("exact_tier"), ExactTier);
@@ -367,6 +368,7 @@ FESGStep FESGLootOpenArgs::Step() const
 	if (SetTakesFewer) ESG::Typed::Set(*O, TEXT("takes_fewer"), TakesFewer);
 	if (SetPreflight) ESG::Typed::Set(*O, TEXT("preflight"), Preflight);
 	if (ExcludeOn.Num()) ESG::Typed::Set(*O, TEXT("exclude_on"), ExcludeOn);
+	if (!GrantVariant.IsEmpty()) ESG::Typed::Set(*O, TEXT("grant_variant"), GrantVariant);
 	if (SetDefer) ESG::Typed::Set(*O, TEXT("defer"), Defer);
 	if (SetEndsAt) ESG::Typed::Set(*O, TEXT("ends_at"), EndsAt);
 	if (!Owner.IsEmpty()) ESG::Typed::Set(*O, TEXT("owner"), Owner);
@@ -711,6 +713,7 @@ FESGStep FESGLootRollArgs::Step() const
 	if (SetTakesFewer) ESG::Typed::Set(*O, TEXT("takes_fewer"), TakesFewer);
 	if (SetPreflight) ESG::Typed::Set(*O, TEXT("preflight"), Preflight);
 	if (ExcludeOn.Num()) ESG::Typed::Set(*O, TEXT("exclude_on"), ExcludeOn);
+	if (!GrantVariant.IsEmpty()) ESG::Typed::Set(*O, TEXT("grant_variant"), GrantVariant);
 	if (SetDefer) ESG::Typed::Set(*O, TEXT("defer"), Defer);
 	if (SetEndsAt) ESG::Typed::Set(*O, TEXT("ends_at"), EndsAt);
 	if (!Owner.IsEmpty()) ESG::Typed::Set(*O, TEXT("owner"), Owner);

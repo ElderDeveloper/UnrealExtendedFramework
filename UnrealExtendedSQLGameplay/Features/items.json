@@ -878,6 +878,11 @@
           "type": "bool"
         },
         {
+          "name": "clear_variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
           "name": "quality",
           "optional": true,
           "type": "number"

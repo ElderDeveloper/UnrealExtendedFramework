@@ -285,6 +285,8 @@ One item can give about a hundred effects. Each takes two of the 256 calls of a 
 ]}
 ```
 
+The host can remove a temporary variant from one free stack with `{"do":"item_change","stack":"batch","revision":3,"clear_variant":"bonus"}`. Supply its current variant ID and, for a spawned stack, its current `spawn`. A missing or different variant causes `variant_mismatch`. The stack keeps its ID, contents, costs and lock. It can merge with compatible stacks on a later `item_tidy`.
+
 `item_use` consumes copies and runs the `use` steps of the definition once for each of them. Everything happens or nothing.
 
 ```json

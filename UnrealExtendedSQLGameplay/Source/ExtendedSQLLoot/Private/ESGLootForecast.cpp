@@ -260,7 +260,7 @@ bool FForecast::Runs()
 		{
 			static const TSet<FString> Known = {TEXT("times"),TEXT("table"),TEXT("entries"),TEXT("gate"),TEXT("multiplier"),TEXT("picks"),TEXT("max_picks"),TEXT("most_value"),
 				TEXT("quality_bias"),TEXT("qualities"),TEXT("by_level"),TEXT("fallback"),TEXT("exact_tier"),TEXT("level"),TEXT("party"),TEXT("fortune"),TEXT("amount_multiplier"),
-				TEXT("choose"),TEXT("offer_size"),TEXT("allow_fewer"),TEXT("takes_fewer"),TEXT("preflight"),TEXT("exclude_on"),TEXT("holder"),TEXT("owner"),TEXT("scopes"),TEXT("provider")};
+				TEXT("choose"),TEXT("offer_size"),TEXT("allow_fewer"),TEXT("takes_fewer"),TEXT("preflight"),TEXT("exclude_on"),TEXT("holder"),TEXT("owner"),TEXT("scopes"),TEXT("provider"),TEXT("grant_variant")};
 			for (const auto& Pair : Change->Values) if (!Known.Contains(FString(*Pair.Key)) && !FString(*Pair.Key).StartsWith(TEXT("_"))) return C.Fail(TEXT("unknown_field"));
 			Times = Int(*Change,TEXT("times"),Change->HasField(TEXT("times")) ? 0 : 1);
 			// A step of the sequence that names its own rewards does not inherit the other kind.
@@ -268,6 +268,7 @@ bool FForecast::Runs()
 				for (const TCHAR* K : {TEXT("table"),TEXT("entries"),TEXT("gate"),TEXT("multiplier"),TEXT("picks"),TEXT("max_picks"),TEXT("most_value"),TEXT("quality_bias"),TEXT("qualities"),TEXT("by_level"),TEXT("fallback")}) Args->RemoveField(K);
 			for (const auto& Pair : Change->Values) if (Pair.Key != TEXT("times")) Args->SetField(Pair.Key,Pair.Value);
 		}
+		if (Args->HasField(TEXT("grant_variant")) && !HostOnly(C)) return false;
 		if (Times < 1 || Times > MaxEncounters || !RollSettings(*Args)) return C.Fail(TEXT("invalid_forecast"));
 		const auto* Table = TableOf(*Args);
 		if (!Table) return false;
@@ -409,6 +410,7 @@ bool FForecast::Replay(int64 Index)
 bool Forecast(FESGContext& C, const FJsonObject& Given)
 {
 	if (Rehearsing(*C.Root)) return C.Fail(TEXT("recursive_reward"));
+	if (Given.HasField(TEXT("grant_variant")) && !HostOnly(C)) return false;
 	const auto Lucky = WithLuck(C,Given);
 	const FJsonObject& A = Lucky ? *Lucky : Given;
 	const FString Pick = Str(A,TEXT("pick"),TEXT("first"));

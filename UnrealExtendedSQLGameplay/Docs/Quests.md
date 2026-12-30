@@ -514,3 +514,9 @@ Run the `UnrealExtendedSQLGameplay.Quests` group. Add `-ESGVerifyImages` for the
 | `LessonQuota` | Two host commands compete for the final craft. A Rules fact guards the limit in the same transaction as the evidence. |
 | `AdmissionCutover` | Over 512 events behind a reader, with a reopen during the count of the past and during a recount. |
 | `TrackerWorldSwitch` | Two saved scopes with the same run name: a private run, a shared marker, a replaced guide, one cue and the way back. |
+
+### OldWorlds fixture format
+
+Pass a JSON file with a nonempty `cases` array. Each case contains the original in-memory `state` from a saved world, its clock `now`, an array of `events` with `at` and `plan`, and the final clock `end`. Use milliseconds for all three times. Include the expected run `status`, a `steps` object mapping step ids to expected `status` and `count`, and a `claims` object mapping each person to an ordered list of expected visible claim keys. An empty list checks that the person sees no claims.
+
+Optional case fields `run`, `scope` and `actor` default to `r`, `test_world` and `alice`. Supply the saved identifiers when they differ. The reader uses the same scope and actor for opening, follow-up plans and settlement, and checks the named run without rewriting the saved state. A missing run or an invalid identifier fails the test. Odd-numbered cases settle after each plan. Even-numbered cases settle at the end.
