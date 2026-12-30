@@ -2,7 +2,7 @@
 
 **Experimental 0.2.0 · UE 5.8 · Foundation 1.9 or newer in the 1.x series**
 
-One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. The desktop Off profile passed the [UE 5.8.4 Editor tests](../META_PLAN.md#win64-integration-with-foundation-1120). Packaged builds, store approval, live identity, ad eligibility and device behavior remain unverified.
+One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. The desktop Off profile passed the [UE 5.8.4 Editor tests](../Tests/IntegratedVerification.md#provider-checks). See [release checks](#release-checks) for the remaining packaged, device and service tests.
 
 | Goal | Configuration | Guide |
 |---|---|---|
@@ -89,16 +89,32 @@ From this folder on Linux, use Python 3.11+ and a C++20 compiler with the Founda
 
 ```sh
 python3 -B Scripts/validate.py
-python3 -m pip install -r Resources/Identity/requirements.txt
-python3 -B Scripts/validate.py --identity --rules --sanitize
-python3 -B Scripts/validate.py --android-cache "$ANDROID_CHECK_CACHE" --ios-sdk "$EXTENDED_META_IOS_SDK"
-python3 -B Scripts/validate.py --quest-archive /path/to/Unreal5PlatformSDKPlugin.210.0.zip
-python3 -B Scripts/trial.py /outside/repo/MetaTrial --profile Off
 ```
 
-The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all four trial profiles without credentials. See the [verification record](../META_PLAN.md#reproduce-the-local-pass) for a single command that includes the local vendor inputs. The validator and trial generator check Foundation's descriptor against its version header. The generator snapshots both plugins into a fresh directory. Replace older trials with fresh snapshots to pick up source changes. Generate separate snapshots with `--profile Mobile`, `--profile Quest` and `--profile Server`. The dedicated server trial uses `MetaTrialServer` and leaves both remote operations disabled.
+For the expanded Linux run, set `ANDROID_CHECK_CACHE` and `EXTENDED_META_IOS_SDK` to the [local mobile inputs](Resources/Mobile/README.md#reproducible-offline-checks) and `QUEST_PLATFORM_ARCHIVE` to the [Platform SDK zip](Resources/Quest/README.md#configure-a-test-project). Install the identity dependencies in a Python virtual environment. Omit the SDK arguments for any archives you do not have.
 
-When an engine is available, pass `--existing --engine /path/to/UE_5.8` to the same trial directory. Add `--print-only` to preview commands. This builds the host Editor plus Development and Shipping game or server targets, then runs the Editor suite with NullRHI. The report must include all [required tests](Scripts/trial.py), including catalog handling, trace privacy, SDK-free Quest provider isolation and audit roots. The dedicated server mock has [separate instructions](Resources/Server/README.md#checks). Configure the client overlay before running UAT. The Entry map is a minimal host. Use a configured XR map for headset certification.
+```sh
+python3 -m pip install -r Resources/Identity/requirements.txt
+python3 -B Scripts/validate.py --identity --rules --sanitize \
+  --android-cache "$ANDROID_CHECK_CACHE" --ios-sdk "$EXTENDED_META_IOS_SDK" \
+  --quest-archive "$QUEST_PLATFORM_ARCHIVE"
+```
+
+The [rule fixtures](Tests/Rules/Fixture.cs) supply simulated build targets. Use a real engine build to verify plugin discovery, merged config, reflection and game-thread behavior.
+
+### Generate isolated trials
+
+The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all four trial profiles without credentials. Run the following from this plugin directory to preview engine commands and audit each profile. The engine path is a placeholder. Each directory contains snapshots of Meta and Foundation, so generate fresh trials after either plugin changes.
+
+```sh
+work=$(mktemp -d)
+for profile in Off Mobile Quest Server; do
+  python3 -B Scripts/trial.py "$work/$profile" --profile "$profile" --engine "$work/UE" --print-only
+  python3 -B Scripts/audit.py --config "$work/$profile/Config"
+done
+```
+
+With an engine installed, run `python3 -B Scripts/trial.py "$work/Off" --existing --engine /path/to/UE_5.8`. This builds the host Editor plus Development and Shipping game targets, then runs the Editor suite with NullRHI. The report must include all [required tests](Scripts/trial.py), including catalog handling, trace privacy, SDK-free Quest provider isolation and audit roots. Use `"$work/Server"` for the `MetaTrialServer` target. Both remote operations default to disabled. Configure client overlays before running UAT. Replace the trial's Entry map with a configured XR map for headset certification.
 
 ### Win64 editor and saved catalog
 
@@ -137,6 +153,18 @@ The Android checks use Android SDK `apkanalyzer` for APKs and Java with bundleto
 
 For CI, run the config audit locally in the build job before packaging. Keep configs and signing keys private. The reusable workflow accepts a same-run artifact containing one trusted release package in its root. Pass `artifact_name`, `profile` and `package`, plus `app_id` for Facebook iOS and `callbacks: true` for iOS Login or Sharing. In a consuming repository, copy the workflow and adjust the checkout paths to match the project. The AAB step verifies Google's [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) digest. Manual dispatch runs the offline tests only.
 
+## Release checks
+
+Use separate test apps and redact the results. The [desktop tests](../Tests/IntegratedVerification.md#provider-checks) and [saved catalog audit](#win64-editor-and-saved-catalog) cover the SDK-free editor. The following checks remain open.
+
+| Target | Verify before release |
+|---|---|
+| Editor, game and dedicated server | Run two simultaneous PIE instances and a consuming Blueprint graph. Check plugin disablement. Build Development and Shipping game and server targets, then run the [Development Server HTTP mock](Resources/Server/README.md#checks). |
+| [Android and iOS](Resources/Mobile/README.md) | Inspect signed packages for merged permissions, shrinker rules, embedded frameworks and target IDs. Test native callbacks including an interrupted login. Measure pre-consent traffic and check for queued events after offline revocation, restart and reconnect. |
+| [Quest](Resources/Quest/README.md#cooked-builds-and-device-checks) | Time entitlement from process launch, including splash time. Verify access, account switches, cold catalog loading and cancellation, store readback, invitations and purchase recovery on hardware. |
+| [Identity](Resources/Identity/README.md) and [trusted services](Resources/Server/README.md#checks) | Check provider redirects and guest recovery. Test sandbox receipts and confirm conversions in Events Manager. Verify trusted sessions, retention and operator recovery. The sample identity cache is single-process and the SQLite ledger uses single-host locks. |
+| Distribution | Review vendor redistribution terms and check store approvals for each app. Ads are test-only and XR support is diagnostic. Subscription management, automatic account linking and sending the same conversion through both SDK and server are outside this integration. Keep Quest identities and purchases out of mobile marketing. |
+
 ## Operations and rollback
 
 - For a missing SDK, check the exact target, custom config, native dependency installation and receipts. For an inactive sink, inspect Foundation consent, disabled sinks and the current account's measurement decision.
@@ -144,4 +172,4 @@ For CI, run the config audit locally in the build job before packaging. Keep con
 - When upgrading, check upstream licenses and release notes, record new artifact digests, re-run the source and SDK tests, build clean targets and repeat the device matrix. Keep the previous signed build available for an approved rollback. Do not reprocess previous purchases.
 - To remove an integration, disable its switch and rebuild. To return to Off, clear the variant and disable the platform dependency. Remove referencing Blueprint nodes and module dependencies before disabling the entire plugin. Confirm the game's original Foundation routes still work.
 
-See [implementation and evidence](../META_PLAN.md) for remaining release checks. No vendor SDK binaries are redistributed.
+No vendor SDK binaries are redistributed.

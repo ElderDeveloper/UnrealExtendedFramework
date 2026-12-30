@@ -11,6 +11,7 @@
 #include "Interfaces/IPluginManager.h"
 #include "Json/EFJsonTypes.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Serialization/Archive.h"
 #include <filesystem>
 
@@ -113,6 +114,7 @@ namespace ExtendedAnalytics
 
         FString ReadFiles(FDataset& Out)
         {
+            TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_ReadFiles);
             FSessionImport Import(Policy);
             TArray<uint8> Buffer;
             Buffer.SetNumUninitialized(32 * 1024);
@@ -150,6 +152,7 @@ namespace ExtendedAnalytics
 
         FString IndexFiles(FDataset& Out)
         {
+            TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_IndexQuery);
             const auto Action = Request.Action;
             if (Action == EStudioAction::Erase)
             {
@@ -238,6 +241,7 @@ namespace ExtendedAnalytics
                 Next->ReadUtc = TCHAR_TO_UTF8(*FDateTime::UtcNow().ToIso8601());
                 Input = std::move(Next);
             }
+            TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_BuildReport);
             auto NextView = std::make_shared<FDashboard>(BuildDashboard(Input, Request.Filters, StopRequested));
             if (!NextView->Error.empty()) return UTF8_TO_TCHAR(NextView->Error.c_str());
             Result.View = std::move(NextView);

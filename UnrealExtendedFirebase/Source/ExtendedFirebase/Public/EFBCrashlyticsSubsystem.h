@@ -6,6 +6,8 @@
 #include "Core/EFBSubsystemBase.h"
 #include "EFBCrashlyticsSubsystem.generated.h"
 
+class IEFBCrashlyticsBridge;
+
 /**
  * Client Firebase Crashlytics subsystem (§8.11).
  *
@@ -48,15 +50,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Firebase|Crashlytics")
 	void RecordException(const FString& Name, const FString& Reason, const TArray<FString>& StackFrames);
 
+	/** Mobile collection defaults off. The SDK saves this choice across launches.
+	 * Disabling stops game events immediately. The SDK may apply upload changes on the next launch. */
 	UFUNCTION(BlueprintCallable, Category = "Firebase|Crashlytics")
 	void SetCrashlyticsCollectionEnabled(bool bEnabled);
 
+	/** Local permission for new game events. The SDK may defer upload changes until restart. */
 	UFUNCTION(BlueprintPure, Category = "Firebase|Crashlytics")
-	bool IsCrashlyticsCollectionEnabled() const { return bCollectionEnabled; }
+	bool IsCrashlyticsCollectionEnabled() const;
 
 	UFUNCTION(BlueprintPure, Category = "Firebase|Crashlytics")
-	bool DidCrashOnPreviousExecution() const { return false; }
+	bool DidCrashOnPreviousExecution() const;
 
+	/** Explicit one-time upload after user approval, even when automatic collection is off. */
 	UFUNCTION(BlueprintCallable, Category = "Firebase|Crashlytics")
 	void SendUnsentReports();
 
@@ -67,6 +73,10 @@ public:
 	const TMap<FString, FString>& GetRecordedGameDataForTesting() const { return RecordedGameData; }
 	const FString& GetRecordedUserIdForTesting() const { return RecordedUserId; }
 
+#if WITH_DEV_AUTOMATION_TESTS
+	void SetBridgeForTesting(TSharedPtr<IEFBCrashlyticsBridge> InBridge);
+#endif
+
 protected:
 	virtual EEFBService GetFirebaseService() const override { return EEFBService::Crashlytics; }
 
@@ -74,13 +84,15 @@ private:
 	static constexpr int32 MaxCustomKeys = 64;
 	static constexpr int32 MaxCustomValueBytes = 1024;
 	static constexpr int32 MaxLogBytes = 64 * 1024;
-	static constexpr int32 MaxExceptionsPerSession = 8;
+	void ClearContext();
+	void HandleSignOut(bool bClearCache);
+	TSharedPtr<IEFBCrashlyticsBridge> GetBridge() const;
 
-	bool bCollectionEnabled = true;
-	TMap<FString, FString> RecordedCustomKeys;
+	FDelegateHandle SignOutHandle;
+	mutable TSharedPtr<IEFBCrashlyticsBridge> Bridge;
+	TOptional<bool> CollectionOverride;
+	TSet<FString> RecordedCustomKeys;
+	bool bHasNativeUserId = false;
 	FString RecordedUserId;
 	TMap<FString, FString> RecordedGameData;
-	TArray<FString> SessionLogs;
-	int32 TotalLogBytes = 0;
-	int32 RecordedExceptions = 0;
 };

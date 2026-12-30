@@ -55,6 +55,11 @@ bool FEFBNativeRegistryAndPieReuseTest::RunTest(const FString& Parameters)
 		Harness.PumpTicks(4);
 		TestEqual(TEXT("Validation runs before native SDK"), PathErr.Result.Code, FString(EFBResultCodes::InvalidArgument));
 
+		FEFBAppOptions Mismatch = App->GetActiveOptions();
+		Mismatch.ProjectId = TEXT("demo-other-project");
+		App->ConfigureForTesting(Mismatch, nullptr, EEFBActiveBackend::Native);
+		TestEqual(TEXT("A cached app cannot serve another project"), App->GetActiveBackend(), EEFBActiveBackend::Rest);
+
 		Harness.Shutdown();
 		Harness.PumpTicks(4);
 	}

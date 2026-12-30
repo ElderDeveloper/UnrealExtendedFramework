@@ -6,7 +6,29 @@ Analytics Studio has two independent controls. Gameplay helpers forward events t
 
 Before a playtest, inspect **Project Settings → Extended Framework → Extended Analytics**, `GetDestinationSummary()` and the host's SDK settings. Review the active sink list, the File and Http configuration, gameplay-tag forwarding, console logging and any unknown provider. The summary counts unrecognized sinks and configured message channels. It intentionally omits endpoint values, headers and unknown names. SDK collection outside Foundation is unknown.
 
-Use either a helper, a forwarded gameplay message, or an existing call to `RecordEvent` for a given action. Remove the duplicate binding in the game if two paths overlap. The plugin adds no message listener and never intercepts an Unreal analytics provider. Two independent calls receive two different sequence numbers. The recorder cannot infer that they describe one action.
+In **Project Settings → Extended Framework → Analytics Studio → Instrumentation → Action Owners**, enter one [action key](EventFormat.md#action-keys-for-recording) per action that has another recording path. Unlisted actions keep using helpers. Restart the game instance after changing either the rules or Foundation's forwarded channels.
+
+| Owner | How to configure it |
+|---|---|
+| `Helper` | Call the Studio helper. If the game also broadcasts a message, supply its actual tag in **Message Channel** so Studio can detect accidental forwarding. |
+| `ForwardedMessage` | Supply the actual tag. Configure exactly one matching channel in Foundation's **Forwarded Message Channels**. A parent channel includes every descendant. The game broadcasts the message once. |
+| `External` | Keep the existing direct `RecordEvent` call or independent Unreal provider. The game owns that call. Studio never starts a provider or forwards events to it. |
+
+For example, if Foundation already forwards `Game.UI` and the game broadcasts `Game.UI.Zoom`, put the following in `Config/DefaultGame.ini`. The second entry leaves purchases with the game's existing provider.
+
+```ini
+[/Script/ExtendedAnalytics.EAStudioSettings]
++ActionOwners=(ActionKey="design_event/ui/zoom",Owner=ForwardedMessage,MessageChannel=(TagName="Game.UI.Zoom"))
++ActionOwners=(ActionKey="resource_sink/gold/shop",Owner=External)
+```
+
+With this configuration `RecordDesignEvent("ui", "zoom", 1, "steps")` returns false before Foundation assigns a sequence. The forwarded message keeps its tag name. [Approve it separately](EventFormat.md#action-keys-for-recording) to record it locally. An externally owned attempt returns an invalid start handle. Keep all of its terminal events with that same producer.
+
+Check **Get Action Owner** on the game instance's Studio subsystem. A duplicate key, missing required forwarding or overlapping channels return `Conflict` and block that helper. **Get Destination Summary** and desktop `Extended.Status` report counts and warnings without printing project identifiers. An invalid key or more than 128 entries blocks all helpers until the configuration is corrected and the game instance restarts.
+
+Studio controls only its own submissions. Remove redundant Foundation subscriptions such as a parent and its child, which can each record one broadcast. Direct calls and external providers remain independent. Two uncoordinated submissions get distinct identities, so import cannot merge them by action or timing.
+
+Run `Automation RunTests UnrealExtendedAnalytics.Runtime.ActionOwners+UnrealExtendedAnalytics.Runtime.ProviderCoexistence` in a Development Editor. The [tests](../Source/ExtendedAnalytics/Private/Tests/EAStudioTests.cpp) exercise Foundation's message bus and a separate local Unreal `AnalyticsLog` session. They never instantiate your project's configured provider.
 
 ## Configure the project
 
@@ -58,7 +80,9 @@ void Playtest(UGameInstance* Game, const FString& AlreadyAuthorizedFoundationUse
 }
 ```
 
-Use an empty expected user only for Foundation's anonymous events. Foundation 1.10 has no current-user getter or change notification. Pass exactly the value the game set via `SetUserId`. The recorder compares each eligible delivery case-sensitively and never puts this value into queued rows, files or diagnostics. A mismatched account, changed session, replaced sink, disabled recording, denied or unknown consent, or `DiscardPending` invalidates the grant. Revalidation occurs on the game thread, including each delivery and foreground resume. **Call `EndInstrumentation()` before logout, changing user ID, or losing host permission**, even when the game uses only generic Foundation calls. The host must do this even if no event arrives between account changes. This invalidates outstanding attempts and revokes active and still-closing recordings. Grant again explicitly for the next authorized account.
+Use an empty expected user only for Foundation's anonymous events. Foundation 1.10 has no current-user getter or change notification. Pass exactly the value the game set via `SetUserId`. The recorder compares each eligible delivery case-sensitively and never puts this value into queued rows, files or diagnostics. A mismatched account, changed session, replaced sink, disabled recording, denied or unknown consent, or `DiscardPending` invalidates the grant. **Call `EndInstrumentation()` before logout, changing user ID, or losing host permission**, even when the game uses only generic Foundation calls. The host must do this even if no event arrives between account changes. This invalidates outstanding attempts and revokes active and still-closing recordings. Grant again explicitly for the next authorized account.
+
+When Unreal sends its application background notification, Studio closes admission, wakes the worker to checkpoint and seal delivered events, and refuses new grants until foreground. Foundation's pending batch stays untouched. On return, recheck the account and both permissions, then call `StartLocalRecording` again. Start a fresh instrumentation scope to keep attempts within the new window. A process killed before the worker finishes may leave only the previous checkpoint. Desktop focus changes do not guarantee these lifecycle notifications.
 
 Only `SendEvents` deliveries with a sequence greater than the latest Foundation sequence at grant time can enter the journal. A grant never replays history. Nested recording may deliver N+1 before N. Duplicate sequence numbers already admitted to this window are dropped. The same game-instance attempt can survive world travel. Pairing in reports remains inside one capture. Never supply account IDs, credentials or personal text as approved gameplay codes or globals. The allowlist checks syntax and cannot detect sensitive values that look like legitimate codes.
 
@@ -80,9 +104,18 @@ The store is `Saved/UnrealExtendedAnalytics/<projectId>/`. A random capture GUID
 - On opening a new segment the writer budgets for that segment against project history and expires the oldest whole sealed captures first. Defaults are 14 days and 128 MiB. Active and interrupted captures count against available space and are never evicted automatically. Metadata, tombstones, editor caches and independent copies need additional disk space. Concurrent processes have distinct GUIDs and no shared quota reservation. Avoid concurrent maintenance. Use local app-private storage and exclude this store from source control, backup and save synchronization.
 - Generated paths reject links below the trusted Saved directory. Managed directories use owner-only POSIX permissions. Windows inherits local ACLs. This is plaintext developer data on a trusted filesystem. Check the target's permissions, backup rules, portable package paths and suspend behavior before deployment. Mobile and consoles have no recording backend in this version.
 
+## Timing a playtest in Unreal Insights
+
+Launch a Development Editor with `-trace=cpu,frame -tracefile="D:/Trials/Studio.utrace"` using an existing private directory and a fresh filename. Record a representative playtest, open the library, apply a filter twice and cancel a refresh. Open the trace in Timing Insights and filter CPU timers by `EAStudio_`.
+
+- Compare game-thread `EnqueueBatch` with worker `JournalPump` and its nested `CheckpointIO`. Use full 50-event batches for the sink p95. The gap between threads includes scheduling and batching. A timer alone cannot measure an individual event's queue delay.
+- Compare `ReadFiles` or `IndexQuery` and `BuildReport` on the worker with `RefreshView` and `RefreshReport` on the Slate thread. Measure visible cancellation separately. Record the engine, hardware, dataset size, peak queue, drops and disk growth with the trace.
+
 ## Offline checks and interrupted capture recovery
 
 From the plugin directory run `python3 Scripts/verify_recorder.py` on Linux or `python -B Scripts/verify_recorder.py` in an x64 Visual Studio developer shell on Windows. Add `--stress` to repeat seal, erase, repeat deletion and suppressed reopen 80 times. The optional `--sanitize` flag requires Linux. A C++20 compiler and Python 3 are required. Engine automation is under `UnrealExtendedAnalytics.Runtime`.
+
+The portable recorder exercise injects a short write and a failed sync, then revokes during separate write and sync stalls. Check that the revoked sync never advances the recorded count and that the neighboring synthetic profile survives. `Automation RunTests UnrealExtendedAnalytics.Runtime.Recording` invokes the background and foreground handlers on one instance. Test actual suspension, forced termination, backup exclusions and storage permissions separately on each target.
 
 For an interrupted, unsealed journal, first shut down every writer and confirm permission still applies. Supply the exact capture directory and a fresh private output outside the store.
 

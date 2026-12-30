@@ -1,6 +1,6 @@
 # Soft Collision testing
 
-How to verify Soft Collision in the editor. The plan's Phase 0 checks, the network test matrix and the performance budgets all need a running engine; this is the procedure, and the tables at the end are where the results go.
+All seven [automation tests](#automation-tests) passed without warnings in the [UE 5.8.4 and UE 5.9.0 editor runs](../../Tests/IntegratedVerification.md#combined-editor-results) on 30 December 2026. The world test covers local movement. Record the separate network and performance checks below on the target machines.
 
 ## Setup
 
@@ -29,7 +29,7 @@ Network emulation, from the editor's PIE network settings or the console: `Net P
 Session Frontend, Automation tab, filter `UnrealExtendedGameplay.SoftCollision`, or:
 
 ```
-UnrealEditor-Cmd.exe <Project>.uproject -ExecCmds="Automation RunTests UnrealExtendedGameplay.SoftCollision; Quit" -unattended -nopause -nullrhi
+UnrealEditor-Cmd.exe <Project>.uproject -ExecCmds="Automation RunTests UnrealExtendedGameplay.SoftCollision" -TestExit="Automation Test Queue Empty" -unattended -nopause -nullrhi
 ```
 
 | Test | Covers |
@@ -42,16 +42,16 @@ UnrealEditor-Cmd.exe <Project>.uproject -ExecCmds="Automation RunTests UnrealExt
 | `SoftCollision.Modifiers` | Modifier stack: scales multiply, switches add up, removal |
 | `SoftCollision.World` | Spawned Characters in a test world: overlapping pawns separate, a pawn that cannot be pushed stays put |
 
-## Phase 0: engine behaviour
+## Engine behaviour
 
-Each check names the assumption from the plan's Engine facts table and what to record. Use a listen server with one client, or a dedicated server with two clients, a flat map and two player Characters.
+Use a flat map and two player Characters. Run a listen server with one client or a dedicated server with two clients. Start with the default request path. If your project uses the [move-data transport](#8-move-data-transport), repeat the relevant checks with its movement component.
 
 ### 1. The server honours the client's start time
 
 Server `eg.SoftCollision.SafetyLevelOverride 0`. No packet loss, `Net PktLag=100`. On the client, walk slowly into the other player and stand overlapping for a few seconds, then run into them.
 
 - Expected: `Late Requests` stays at 0 and `p.NetShowCorrections` shows no corrections caused by pushes.
-- If corrections appear with no late requests, the server is not applying the source from the client's start time the way the plan assumes. Record it, then repeat with level 1 and level 2.
+- If corrections appear with no late requests, compare the client's move timestamp with the server's root motion start time. Record the difference and repeat with safety levels 1 and 2.
 
 ### 2. Late requests
 
@@ -135,7 +135,7 @@ A dedicated server with 4 clients and AI Characters that wander randomly in a de
 | 500 | | | | | | |
 | 1000 | | | | | | |
 
-Budgets from the plan: under 0.5 ms game thread on the server at 1000 pawns for snapshot, wait, apply and frame updates together; under 0.1 ms on a client.
+At 1,000 pawns the game-thread budget for snapshot, wait, apply and frame updates together is under 0.5 ms on the server and under 0.1 ms on a client.
 
 ## Results
 

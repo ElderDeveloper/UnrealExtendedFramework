@@ -10,11 +10,11 @@ An earlier `Stonehollow.` run discovered all 160 game tests but disabled audio. 
 
 | Area | Evidence and remaining checks |
 |---|---|
-| Saves, upgrades and profile isolation | [Save development plan](../UnrealExtendedSave/Docs/DevelopmentPlan.md#editor-evidence-on-30-december-2026) and [cross-engine runner](../UnrealExtendedSave/Scripts/check_engines.py) |
-| Placement previews, geometry and authority | [Placement automation](../UnrealExtendedGameplay/Docs/Placement.md#editor-automation) and [Foundation acceptance plan](../UnrealExtendedFoundation/Docs/AssetManagementPlan.md) |
+| Saves, upgrades and profile isolation | [Save compatibility](#save-compatibility) and [cross-engine checks](../UnrealExtendedSave/README.md#cross-engine-checks) |
+| Placement previews, geometry and authority | [Placement automation](../UnrealExtendedGameplay/Docs/Placement.md#editor-automation) and [Foundation measurements](../UnrealExtendedFoundation/Docs/AssetManagement.md#yerleşim-pilotu) |
 | Controls, settings, audio, loading, Debug and performance | [PlanTrial verification](PluginPlans/Verification.md) |
 | Local recording, playback and reporting | [Analytics verification](../UnrealExtendedAnalytics/Docs/Verification.md) and [host setup](../UnrealExtendedAnalytics/Docs/Host.md) |
-| Provider authentication, storage, leaderboards and social features | [Meta](../META_PLAN.md), [Firebase](../FIREBASE_PLAN.md) and [Discord](../UnrealExtendedDiscord/Docs/DevelopmentPlan.md) |
+| Provider authentication, storage, leaderboards and social features | [Provider checks](#provider-checks), [Meta](../UnrealExtendedMeta/README.md), [Firebase](../UnrealExtendedFirebase/README.md) and [Discord](../UnrealExtendedDiscord/README.md) |
 | SQL authoring, quests and timing | [Native editor](#native-editor), [durable quest histories](#durable-quests) and [Frame300 measurements](#frame300-timing) |
 
 ## Combined editor results
@@ -112,6 +112,40 @@ if (!(Test-Path "$view/Saved/PlacementDebug.png")) { throw 'Missing placement sc
 ```
 
 Inspect the [reference capture](PluginPlans/Placement/PlacementDebug.png) from UE 5.8.4. From left to right the supports are a floor, a wall, a ceiling and a 30° incline. The green top row accepts all four. The red lower row shows the orientation refusals on the first three supports and reports a slope limit of 10° on the fourth. The test also checks the hit component, contact position, normal, orientation, status and presence of refusal text. The screenshot needs visual review.
+
+## Save compatibility
+
+The [SaveCheck runner](../UnrealExtendedSave/Scripts/check_engines.py) built isolated Win64 Development projects in ascending engine order. Each editor and packaged game read its own sample and all earlier samples. All 63 editor cases passed without warnings. The six processes confirmed 21 readbacks across six files.
+
+| Engine | Editor tests | Editor files read | Packaged files read |
+|---|---:|---:|---:|
+| 5.6.1 | 21/21 | 1 | 2 |
+| 5.8.4 | 21/21 | 3 | 4 |
+| 5.9.0 | 21/21 | 5 | 6 |
+
+`SaveObjects` restored marked variables and a complete save object together without rolling back the newer profile. `Values` restored mutual references, inner objects and renamed classes. `RequestNowBlockedAndClosing` verified that five requests coalesced and that both queued slots and the profile survived game-instance shutdown. It ran without the earlier index read warning after [the writer](../UnrealExtendedSave/Source/ExtendedSave/Private/ESaveFile.cpp) started waiting for pending platform I/O before readback. Closing a real game window during a write remains untested.
+
+`PackagedText` checks the editor-only filter on the archive and the handling of older build descriptors. Separately, the updated 5.9.0 editor read pre-fix 5.6.1 and 5.8.4 editor samples. The updated 5.9.0 game read the corresponding packaged samples. These were generated fixtures. Transferring unmarked editor data to a game and migrating real player saves require the [migration checks](../UnrealExtendedSave/README.md#versions-and-migrations).
+
+## Provider checks
+
+### Firebase
+
+The [offline Firebase groups](../UnrealExtendedFirebase/README.md#local-emulators--automated-testing) ran on three Win64 Development Editor hosts. UE 5.6 ran with the C++ SDK disabled and with 14.2.0 linked. UE 5.8.4 ran without the SDK. Each report contained all 41 offline tests declared by the source, with zero failures or skips. The Admin clock-skew fixture produced one expected warning per run.
+
+The UE 5.6 hosts ran three additional tests against the local `demo-efb-tests` emulators. REST covered authentication, Firestore, Realtime Database, Storage and a required cloud save round trip. The callable test exercised the echo and leaderboard functions. The SDK-linked run exercised native Auth, Firestore and Storage. Realtime Database reported its expected REST fallback for the local HTTP endpoint. The reference project passed four function tests, eight rules checks and one concurrent statistics test.
+
+UE 5.8.4 built an Android ARM64 Development APK using C++ SDK 14.2.0, Crashlytics and a disposable demo configuration. The merged manifest disabled automatic collection for Analytics and Crashlytics and automatic registration for Messaging. It included the notification permission and forwarding service. The APK contained the native Crashlytics libraries and Java bridge. D8 warned about Kotlin metadata in Firebase dependencies. Check the target toolchain and exercise optimized Shipping builds before release.
+
+The live probe used mock HTTP only. See the [release checks](../UnrealExtendedFirebase/README.md#release-checks) for physical devices, signed builds, symbol uploads, live services and dedicated servers.
+
+### Meta and peer providers
+
+The [Win64 Meta trial](../UnrealExtendedMeta/README.md#win64-editor-and-saved-catalog) used UE 5.8.4, Foundation 1.12.0 and the Off profile. All 117 expected entries passed with NullRHI. The run covered six Meta tests, two identity examples, a catalog fixture, 22 Foundation platform tests, nine Discord tests, 33 Firebase tests and 44 PlayFab tests. The Firebase Admin clock-skew fixture generated one warning.
+
+Two scoped game instances exercised cancellation and account changes. Exporting and reopening the gameplay trace preserved both request IDs and outcomes without the synthetic credentials. A second process ran `EFAssetAudit -Providers -RequireComplete` and found the [saved catalog](../UnrealExtendedMeta/Tests/Trial/MetaTrialCatalog.cpp) through the Meta provider with one package visited and zero coverage gaps. A separate [five-test Quest run](../UnrealExtendedMeta/Resources/Quest/README.md) confirmed that the SDK-free host registered no Quest store.
+
+On Windows, the [offline validator](../UnrealExtendedMeta/Scripts/validate.py) passed 422 checks across seven module constructors. The 60 Python tests covered 25 trial and package cases, 26 backend cases and nine identity cases. Device callbacks, native SDK behavior, store approval and production sign-in require separate verification.
 
 ## SQL authoring
 

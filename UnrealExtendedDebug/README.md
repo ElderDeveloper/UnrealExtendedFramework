@@ -111,8 +111,7 @@ works independently of gameplay tracing and records requests, steps and transiti
 in `asset-trace.json`.
 
 The [playtest guide](Docs/Playtests.md) covers game bindings, the editor, action recording,
-command-line execution and the CI verifier. The [Turkish development plan](Docs/DevelopmentPlan.md)
-tracks engine and host-project acceptance checks.
+command-line execution, the CI verifier and [checks in your game](Docs/Playtests.md#checks-in-your-game).
 
 ## Validate a scenario
 

@@ -2,9 +2,15 @@
 
 #include "EFBCrashlyticsSubsystem.h"
 
+#include "Core/EFBCrashlyticsBridge.h"
 #include "EFBAppSubsystem.h"
+#include "EFBLog.h"
 #include "GenericPlatform/GenericPlatformCrashContext.h"
 #include "Subsystems/EFSubsystems.h"
+
+#if (PLATFORM_ANDROID || PLATFORM_IOS) && WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_CRASHLYTICS
+TSharedPtr<IEFBCrashlyticsBridge> EFBCreateMobileCrashlyticsBridge();
+#endif
 
 namespace EFBCrashlyticsPrivate
 {
@@ -60,71 +66,104 @@ void UEFBCrashlyticsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Collection.InitializeDependency<UEFBAppSubsystem>();
+	if (auto* App = GetAppSubsystem())
+	{
+		SignOutHandle = App->OnBeforeSignOut.AddUObject(this, &UEFBCrashlyticsSubsystem::HandleSignOut);
+		App->OnAppReady.AddWeakLambda(this, [this]()
+		{
+			if (CollectionOverride.IsSet() && !Bridge) GetBridge();
+		});
+	}
 }
 
 void UEFBCrashlyticsSubsystem::Deinitialize()
 {
-	RecordedCustomKeys.Reset();
-	RecordedUserId.Reset();
-	RecordedGameData.Reset();
-	SessionLogs.Reset();
-	TotalLogBytes = 0;
-	RecordedExceptions = 0;
+	if (auto* App = GetAppSubsystem())
+	{
+		App->OnAppReady.RemoveAll(this);
+		App->OnBeforeSignOut.Remove(SignOutHandle);
+	}
+	ClearContext();
+	Bridge.Reset();
+	CollectionOverride.Reset();
 	Super::Deinitialize();
 }
 
+TSharedPtr<IEFBCrashlyticsBridge> UEFBCrashlyticsSubsystem::GetBridge() const
+{
+	if (!IsInGameThread() || !ServiceCore || !ServiceCore->IsAlive()) return nullptr;
+#if (PLATFORM_ANDROID || PLATFORM_IOS) && WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_CRASHLYTICS
+	if (!Bridge)
+	{
+		const auto* App = GetAppSubsystem();
+		if (!App || !App->IsReady() || App->GetActiveBackend() != EEFBActiveBackend::Native || App->GetAppName() != TEXT("[DEFAULT]"))
+		{
+			return nullptr;
+		}
+		auto Candidate = EFBCreateMobileCrashlyticsBridge();
+		if (!Candidate || !Candidate->IsAvailable()) return nullptr;
+		Bridge = MoveTemp(Candidate);
+		if (CollectionOverride.IsSet()) Bridge->SetCollectionEnabled(CollectionOverride.GetValue());
+	}
+#endif
+	return Bridge;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+void UEFBCrashlyticsSubsystem::SetBridgeForTesting(TSharedPtr<IEFBCrashlyticsBridge> InBridge)
+{
+	ClearContext();
+	Bridge = MoveTemp(InBridge);
+	CollectionOverride.Reset();
+}
+#endif
+
 bool UEFBCrashlyticsSubsystem::IsCrashReportingAvailable() const
 {
-#if (PLATFORM_ANDROID || PLATFORM_IOS) && WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_CRASHLYTICS
-	return true;
-#else
+	auto Native = GetBridge();
+	return Native && Native->IsAvailable();
+}
+
+bool UEFBCrashlyticsSubsystem::IsCrashlyticsCollectionEnabled() const
+{
+	if (!IsInGameThread() || !ServiceCore || !ServiceCore->IsAlive()) return false;
+	if (auto Native = GetBridge())
+	{
+		return CollectionOverride.IsSet() ? CollectionOverride.GetValue() : Native->IsCollectionEnabled();
+	}
+#if PLATFORM_ANDROID || PLATFORM_IOS
 	return false;
+#else
+	return CollectionOverride.Get(true);
 #endif
 }
 
 void UEFBCrashlyticsSubsystem::Log(const FString& Message)
 {
-	if (!ensureMsgf(IsInGameThread(), TEXT("UEFBCrashlyticsSubsystem::Log must be called on the game thread.")))
+	if (Message.IsEmpty() || !IsCrashlyticsCollectionEnabled()) return;
+	if (auto Native = GetBridge())
 	{
-		return;
-	}
-	if (!bCollectionEnabled || Message.IsEmpty())
-	{
-		return;
-	}
-
-	const int32 Bytes = FTCHARToUTF8(*Message).Length();
-	SessionLogs.Add(Message);
-	TotalLogBytes += Bytes;
-	while (TotalLogBytes > MaxLogBytes && SessionLogs.Num() > 0)
-	{
-		TotalLogBytes -= FTCHARToUTF8(*SessionLogs[0]).Length();
-		SessionLogs.RemoveAt(0);
+		// The SDK keeps the rolling 64 KiB log. Avoid retaining another copy of user data here.
+		Native->Log(EFBCrashlyticsPrivate::TruncateUtf8Bytes(EFBLog::SanitizeForLog(Message), MaxLogBytes));
 	}
 }
 
 void UEFBCrashlyticsSubsystem::SetCustomKey(const FString& Key, const FString& Value)
 {
-	if (!ensureMsgf(IsInGameThread(), TEXT("UEFBCrashlyticsSubsystem::SetCustomKey must be called on the game thread.")))
+	if (Key.IsEmpty() || !IsCrashlyticsCollectionEnabled()) return;
+	const FString SafeKey = EFBCrashlyticsPrivate::TruncateUtf8Bytes(EFBLog::SanitizeForLog(Key), MaxCustomValueBytes);
+	if (SafeKey.IsEmpty() || (!RecordedCustomKeys.Contains(SafeKey) && RecordedCustomKeys.Num() >= MaxCustomKeys)) return;
+	const FString Trimmed = EFBCrashlyticsPrivate::TruncateUtf8Bytes(EFBLog::SanitizeForLog(Value), MaxCustomValueBytes);
+	RecordedCustomKeys.Add(SafeKey);
+	if (auto Native = GetBridge())
 	{
-		return;
+		Native->SetCustomKey(SafeKey, Trimmed);
 	}
-	if (!bCollectionEnabled || Key.IsEmpty())
+	else
 	{
-		return;
+		RecordedGameData.Add(SafeKey, Trimmed);
+		FGenericCrashContext::SetGameData(TEXT("Firebase.") + SafeKey, Trimmed);
 	}
-
-	if (!RecordedCustomKeys.Contains(Key) && RecordedCustomKeys.Num() >= MaxCustomKeys)
-	{
-		return;
-	}
-
-	const FString Trimmed = EFBCrashlyticsPrivate::TruncateUtf8Bytes(Value, MaxCustomValueBytes);
-	RecordedCustomKeys.Add(Key, Trimmed);
-	RecordedGameData.Add(Key, Trimmed);
-
-	// On desktop and Linux, mirror into Unreal's crash context so engine crash reports carry the same keys (§8.11).
-	FGenericCrashContext::SetGameData(FString::Printf(TEXT("Firebase.%s"), *Key), Trimmed);
 }
 
 void UEFBCrashlyticsSubsystem::SetCustomKeyInt(const FString& Key, int64 Value)
@@ -144,51 +183,92 @@ void UEFBCrashlyticsSubsystem::SetCustomKeyBool(const FString& Key, bool Value)
 
 void UEFBCrashlyticsSubsystem::SetUserId(const FString& UserId)
 {
-	if (!ensureMsgf(IsInGameThread(), TEXT("UEFBCrashlyticsSubsystem::SetUserId must be called on the game thread.")))
+	if (!IsCrashlyticsCollectionEnabled()) return;
+	const FString Trimmed = EFBCrashlyticsPrivate::TruncateUtf8Bytes(EFBLog::SanitizeForLog(UserId), MaxCustomValueBytes);
+	if (auto Native = GetBridge())
 	{
-		return;
+		Native->SetUserId(Trimmed);
+		bHasNativeUserId = !Trimmed.IsEmpty();
 	}
-	if (!bCollectionEnabled)
+	else
 	{
-		return;
+		RecordedUserId = Trimmed;
+		RecordedGameData.Add(TEXT("UserId"), Trimmed);
+		FGenericCrashContext::SetGameData(TEXT("Firebase.UserId"), Trimmed);
 	}
-	const FString Trimmed = EFBCrashlyticsPrivate::TruncateUtf8Bytes(UserId, MaxCustomValueBytes);
-	// Stored separately from RecordedCustomKeys so SetUserId never fails or consumes one of the 64 custom-key slots.
-	RecordedUserId = Trimmed;
-	RecordedGameData.Add(TEXT("UserId"), Trimmed);
-	FGenericCrashContext::SetGameData(TEXT("Firebase.UserId"), Trimmed);
 }
 
 void UEFBCrashlyticsSubsystem::RecordException(const FString& Name, const FString& Reason, const TArray<FString>& StackFrames)
 {
-	(void)Name;
-	(void)Reason;
-	(void)StackFrames;
-	if (!ensureMsgf(IsInGameThread(), TEXT("UEFBCrashlyticsSubsystem::RecordException must be called on the game thread.")))
+	if (Name.IsEmpty() || !IsCrashlyticsCollectionEnabled()) return;
+	if (auto Native = GetBridge())
 	{
-		return;
+		auto Clean = [](const FString& Text)
+		{
+			return EFBCrashlyticsPrivate::TruncateUtf8Bytes(EFBLog::SanitizeForLog(Text), MaxCustomValueBytes);
+		};
+		TArray<FString> Frames;
+		int32 RemainingBytes = MaxLogBytes;
+		for (const FString& Frame : StackFrames)
+		{
+			if (Frames.Num() == 256 || RemainingBytes <= 0) break;
+			FString Trimmed = EFBCrashlyticsPrivate::TruncateUtf8Bytes(Clean(Frame), RemainingBytes);
+			if (Trimmed.IsEmpty()) continue;
+			RemainingBytes -= FTCHARToUTF8(*Trimmed).Length();
+			Frames.Add(MoveTemp(Trimmed));
+		}
+		// The mobile SDK retains the most recent eight non-fatals, so forward newer events too.
+		Native->RecordException(Clean(Name), Clean(Reason), Frames);
 	}
-	if (!bCollectionEnabled)
+}
+
+void UEFBCrashlyticsSubsystem::HandleSignOut(bool)
+{
+	ClearContext();
+}
+
+void UEFBCrashlyticsSubsystem::ClearContext()
+{
+	if (Bridge)
 	{
-		return;
+		if (bHasNativeUserId) Bridge->SetUserId(FString());
+		for (const auto& Key : RecordedCustomKeys) Bridge->SetCustomKey(Key, FString());
 	}
-	if (RecordedExceptions < MaxExceptionsPerSession)
-	{
-		++RecordedExceptions;
-	}
+	for (const auto& Pair : RecordedGameData) FGenericCrashContext::SetGameData(TEXT("Firebase.") + Pair.Key, FString());
+	RecordedCustomKeys.Reset();
+	RecordedUserId.Reset();
+	bHasNativeUserId = false;
+	RecordedGameData.Reset();
 }
 
 void UEFBCrashlyticsSubsystem::SetCrashlyticsCollectionEnabled(bool bEnabled)
 {
-	bCollectionEnabled = bEnabled;
+	if (!IsInGameThread() || !ServiceCore || !ServiceCore->IsAlive()) return;
+	if (!bEnabled) ClearContext();
+	// Store the latest choice before lazy initialization can apply a pending override.
+	CollectionOverride = bEnabled;
+	if (Bridge)
+	{
+		Bridge->SetCollectionEnabled(bEnabled);
+	}
+	else
+	{
+		GetBridge();
+	}
+}
+
+bool UEFBCrashlyticsSubsystem::DidCrashOnPreviousExecution() const
+{
+	auto Native = GetBridge();
+	return Native && Native->DidCrashOnPreviousExecution();
 }
 
 void UEFBCrashlyticsSubsystem::SendUnsentReports()
 {
-	// No-op on desktop; mobile native bridge sends unsent Crashlytics reports (§8.11).
+	if (auto Native = GetBridge()) Native->SendUnsentReports();
 }
 
 void UEFBCrashlyticsSubsystem::DeleteUnsentReports()
 {
-	// No-op on desktop; mobile native bridge clears unsent Crashlytics reports (§8.11).
+	if (auto Native = GetBridge()) Native->DeleteUnsentReports();
 }

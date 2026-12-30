@@ -4,6 +4,8 @@ This adapter uses one Extended plugin and Meta's external [UE5 Platform SDK](htt
 
 ## Configure a test project
 
+The December 2026 review recorded target API 34 and recommended minimum API 32 for immersive Android builds. Recheck [Meta's release manifest requirements](https://developers.meta.com/vr/resources/publish-mobile-manifest/) for the app and release channel before packaging.
+
 1. Create a Horizon app, complete age self-certification and upload a signed APK to a private release channel to establish the app ID and package mapping. Add the headset accounts to the channel. Configure both a simple achievement and a leaderboard with **client writes** enabled. Test using an authorized regular account as well as a test user.
 2. Request the [Data Use Checkup](https://developers.meta.com/vr/resources/publish-data-use/) grants for the chosen features. Check User ID and User Profile for the plugin, Deep Linking for achievements and destinations, Followers for friend boards, Invites for the panel, User Age Group for Mixed Ages, and IAP/DLC for commerce and server ownership checks. Apps primarily for children under 13 cannot use features requiring these grants. Mixed Ages mode restricts all account operations to verified adults in this implementation. A failed, unknown, child or teen result leaves them closed.
 3. Download `Unreal5PlatformSDKPlugin.210.0.zip` from Meta, review the Oculus SDK terms, and verify the candidate with the command below. Use GNU readelf or pass `--readelf /path/to/llvm-readelf`. This verifies the archive digest, descriptor, C API declarations and ARM64 exports. It cannot verify UBT, linking or device behavior.
@@ -13,6 +15,10 @@ This adapter uses one Extended plugin and Meta's external [UE5 Platform SDK](htt
 ```sh
 python3 UnrealExtendedMeta/Resources/Quest/check_sdk.py /path/to/Unreal5PlatformSDKPlugin.210.0.zip --cxx g++
 ```
+
+[The checker](check_sdk.py) pins the reviewed archive to SHA-256 `618fb52cbcba2a7b89167ff1247e259d40a7b7783528726ecd800282df6e66b5` and verifies descriptor version `1.210.0` for UE `5.8.0`. The descriptor declares `OVRPlatform`, `OVRPlatformEngineTelemetry` and a dependency on `OnlineSubsystemUtils`. Inspect the staged ARM64 loader `libovrplatformloader.so` in the Quest package and check that it is absent from the phone package.
+
+The December 2026 Linux run matched 99 API names against headers and ARM64 exports and passed 132 C++ assertions using local fixtures. Device startup and native responses still require a signed build.
 
 The optional `--cxx` argument requires a host C++17 compiler. It compiles the API assertions against the local SDK headers and runs the same identity, age, callback and group membership checks used in the adapter with simulated platform responses. It never loads a headset library or sends requests. For just the portable account, callback and lobby guards, run the following from the repository root without the SDK.
 
@@ -55,6 +61,8 @@ bFollowers=False
 The read lists and client-write lists must **both** include each writable name. Leave server-only objects off the client-write lists. Keep the dashboard authority setting authoritative. The adapter accepts identifiers of 1–128 ASCII letters, digits, underscores, dots, colons and hyphens. Match casing exactly and avoid names differing only by case. Only set `bMixedAges=False` after certifying that the experience is restricted to adults. It disables the age lookup. Invites require `bInvites=True`, a joinable lobby and a configured, deep-linkable destination.
 
 ## Startup and ownership
+
+Platform 210.0 defaults to blocking initialization. With `DoAsyncInit=true`, starting the message pump begins initialization. Verify the callback in the launch mode you ship.
 
 In the project's actual GameInstance Blueprint add a custom event **OvrPlatformSubsystemStarted** with a single Boolean input. Connect the Boolean to **Platform Started** in **Meta → Quest**. Do not call Start Message Pump yourself. The adapter binds notifications before starting the vendor pump on the first core tick. This named callback must run even during splash/loading screens. An absent callback, failed initialization or timeout leaves access closed.
 

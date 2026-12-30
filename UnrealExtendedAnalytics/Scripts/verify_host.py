@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import filecmp
 import json
 import platform
 import re
@@ -21,6 +22,7 @@ CONFIGURATIONS = ("Development", "Shipping")
 MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0")
 DISABLED_TESTS = ["ExtendedFoundation.Analytics.ConsentAndBatching"]
 EDITOR_TESTS = ["UnrealExtendedAnalytics.Editor.Settings", "UnrealExtendedAnalytics.Editor.Blueprint",
+                "UnrealExtendedAnalytics.Editor.ReportDefinitions", "UnrealExtendedAnalytics.Editor.ReportLayout",
                 "UnrealExtendedFoundation.Editor.Menu"]
 PIE_TESTS = {"Capture": "AnalyticsTrial.PIE.Capture", "Reopen": "AnalyticsTrial.PIE.Reopen",
              "Travel": "AnalyticsTrial.PIE.Travel"}
@@ -354,6 +356,47 @@ def run(engine, projects, tests, report, actions, evidence, *, pie=False):
         evidence["receiptChecks"].append({**compare_receipts(*receipts, config), **compare_links(projects, config)})
 
 
+def package_command(engine, project, configuration):
+    tool = engine / "Engine/Binaries/DotNET/AutomationTool/AutomationTool.exe"
+    stage = project.parent / ("Packaged" + configuration)
+    return [str(tool), "-NoCompile", "-NoCompileUAT", "-utf8output", "-NoP4", "BuildCookRun", "-installed",
+            "-project=" + str(project), "-platform=Win64", "-clientconfig=" + configuration,
+            "-target=" + TARGET, "-skipbuild", "-skipbuildeditor", "-nocompileeditor",
+            "-cook" if configuration == "Development" else "-skipcook", "-map=/Engine/Maps/Entry",
+            "-AdditionalCookerOptions=-NullRHI -NoAnalytics -NoSound -NoSteam", "-stage", "-pak", "-iostore",
+            "-nodebuginfo", "-nobootstrapexe", "-stagingdirectory=" + str(stage), "-unattended"]
+
+
+def compare_packages(projects, configuration):
+    """Compare staged paths and require the actual game and its cooked containers on both sides."""
+    require(configuration in CONFIGURATIONS, "Unknown game configuration")
+    descriptor = f"{TARGET}/Plugins/{ANALYTICS}/{ANALYTICS}.uplugin"
+    binary = Path("Binaries/Win64") / (TARGET + ("" if configuration == "Development" else "-Win64-Shipping") + ".exe")
+    manifests = {}
+    for state in ("Disabled", "Enabled"):
+        project = projects[state].parent
+        stage = project / ("Packaged" + configuration) / "Windows"
+        for kind in ("UFS", "NonUFS"):
+            source = stage / f"Manifest_{kind}Files_Win64.txt"
+            lines = source.read_text(encoding="utf-8-sig").splitlines()
+            names = {line.split("\t", 1)[0].replace("\\", "/") for line in lines}
+            require(names and "" not in names and len(lines) == len(names), "Empty or duplicate staged paths")
+            manifests[state, kind] = names
+        game = stage / TARGET / binary
+        require(f"{TARGET}/{binary.as_posix()}" in manifests[state, "NonUFS"] and game.stat().st_size > 0 and
+                filecmp.cmp(project / binary, game, shallow=False), "Staged executable differs from build")
+        for extension in ("pak", "utoc", "ucas"):
+            container = stage / TARGET / "Content/Paks" / f"{TARGET}-Windows.{extension}"
+            require(container.is_file() and container.stat().st_size > 0, "Missing cooked " + extension)
+    baseline = manifests["Disabled", "UFS"]
+    require(manifests["Disabled", "NonUFS"] == manifests["Enabled", "NonUFS"], "Unexpected loose dependency")
+    require(not any("extendedanalytics" in name.lower() for kind in ("UFS", "NonUFS")
+                    for name in manifests["Disabled", kind]), "Disabled package includes Analytics")
+    require(manifests["Enabled", "UFS"] == baseline | {descriptor}, "Unexpected cooked dependency or missing descriptor")
+    return {"configuration": configuration, "sharedUFS": len(baseline),
+            "sharedNonUFS": len(manifests["Disabled", "NonUFS"]), "added": descriptor}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="New directory for both hosts and verification evidence")
@@ -361,6 +404,7 @@ def main():
     parser.add_argument("--engine", type=Path, help="UE 5.8 installation containing Engine/")
     parser.add_argument("--run", action="store_true", help="Actually build and run automation on Windows")
     parser.add_argument("--pie", action="store_true", help="Also exercise two local PIE instances and restart the editor")
+    parser.add_argument("--packages", action="store_true", help="Cook Entry and compare Development and Shipping packages")
     args = parser.parse_args()
     if args.run and not args.engine:
         parser.error("--run requires --engine")
@@ -377,10 +421,19 @@ def main():
           "disabled tests", len(DISABLED_TESTS))
     for action in actions:
         print(subprocess.list2cmdline(action), flush=True)
+    package_actions = [package_command(engine, project, config) for config in CONFIGURATIONS
+                       for project in projects.values()] if args.packages else []
+    for action in package_actions:
+        print(subprocess.list2cmdline(action), flush=True)
     try:
         if args.run:
             evidence["status"] = "failed"
             run(engine, projects, tests, report, actions, evidence, pie=args.pie)
+            if args.packages:
+                for action in package_actions:
+                    subprocess.run(action, check=True, timeout=7200, shell=False)
+                    evidence["commandsPassed"] += 1
+                evidence["packageChecks"] = [compare_packages(projects, config) for config in CONFIGURATIONS]
             evidence["status"] = "built-and-checked"
     finally:
         write(root / "evidence.json", json.dumps(evidence, indent=2))

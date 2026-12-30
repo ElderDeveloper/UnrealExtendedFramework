@@ -108,6 +108,15 @@ The inventory example uses `LightweightBaseline` and `-tracetailmb=0` for `--cap
 
 The independent buffer keeps the newest 256 events. The 4 MiB file limit may discard additional old events. Check `asset_trace.dropped` in `result.json` and `omittedItems` within each event before inferring a missing request or asset. The runner verifies the schema, run, session and counts. Both optional trace files publish before the result. Review asset paths and owner names before sharing.
 
+## Checks in your game
+
+[PlanTrial](../../Tests/PluginPlans/Verification.md) verified the enabled and disabled editor profiles, the injected depot failure and the clean runs on UE 5.6.1 and 5.8.4. Repeat the following checks with your game's content and permissions.
+
+- Compare the same depot run from the menu and CI, including cleanup. Test two local users, different frame rates and a read-only results directory.
+- Disable `bAllowRemoteCheats` on public test servers. With two clients, verify that each sees only its own decisions. Test rejection, disconnection and a timeout on a server without rendering.
+- In a busy scene, compare frame time and memory with Debug enabled and disabled. Fill the timeline buffer and confirm the first mismatch survives rollover.
+- Exclude the sample maps, JSON fixtures and test bindings from Shipping. Check that existing Debug Blueprint nodes load and that launch flags cannot start a scenario, input listener, recording, file write or network request. The UE 5.8.4 [Shipping check](../../Tests/PluginPlans/README.md#win64-shipping-açılışı) covers the viewport and output files only.
+
 ## Evidence and privacy
 
 The fixed subdirectories under `Saved/ExtendedDebug/` are `Scenarios`, `Recordings` and `Runs/<RunId>`. Never share a writable test root with untrusted users. Only IDs are accepted as game inputs. Foundation checks file access before reads and writes, including the temporary and final output paths. Files publish by moving a complete temporary file in the destination directory.

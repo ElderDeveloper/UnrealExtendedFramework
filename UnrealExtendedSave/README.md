@@ -8,8 +8,7 @@ Requires **Unreal Extended Foundation 1.8** or a later 1.x version. [Steam saves
 Steam**. Without it everything else works the same, and slots stay on the player's machine.
 
 A slot can hold both your own `USaveGame` classes and marked variables. The player's profile
-persists independently of the active slot. See the [development plan](Docs/DevelopmentPlan.md)
-for the engine checks and remaining migration work.
+persists independently of the active slot.
 
 **Before updating an existing game**, back up its files and read [Versions and migrations](#versions-and-migrations).
 The current binary reader accepts slot format 3. A new save can replace an unreadable old slot.
@@ -86,8 +85,9 @@ soft and weak references.
   actor was spawned at run time. Before **On After Load** runs, every actor of the level has its values.
 - **An object inside a variable**, such as an item in an inventory, is saved with its ticked variables and
   created again on load.
-- **Changing your variables** never breaks a save: entries that are gone are skipped and new variables keep
-  their defaults. A number may change its type, and a renamed C++ variable follows its core redirect.
+- **Changing your variables.** The reader skips removed fields and leaves new ones at their defaults.
+  It follows C++ core redirects for renames. Check type conversions against existing saves and add
+  a [migration](#versions-and-migrations) for changes the reader cannot handle.
 
 ### Players and co-op
 
@@ -127,7 +127,7 @@ New Save Game**.
   It targets the active slot or the autosave slot. `SaveNow()` waits for the local write.
 - `SetSavingBlocked(Reason, true)` blocks slot writes. Direct writes return `Blocked`,
   requests wait and autosaves skip. Clear each reason to resume. Profiles and loads remain available.
-- Closing drains queued writes and pending requests. Enable `bSaveWhenGameCloses` for an
+- Game instance shutdown drains queued writes and pending requests. Enable `bSaveWhenGameCloses` for an
   additional save of an eligible running game to `ClosingSlotName` or the autosave slot.
 - Use `StartNewGameInLevel` to leave the current level without carrying its state into a new game.
 
@@ -147,12 +147,36 @@ The [file format](Source/ExtendedSave/Private/ESaveFile.h) and the game's schema
 Slot formats 1 and 2 and unsealed 0.1 files are no longer supported. A sealed older slot can
 return `OldFormat` and be replaced by a later write. Preserve originals and use a compatible
 older reader to export their data before upgrading. A schema migration only runs after decoding.
+If your game shipped with plugin 0.1, also raise `CurrentSchemaVersion` in the update. Those
+builds predate the file format number.
 
 Every save records `CurrentSchemaVersion`. When the saved data changes in a way old saves can't
 load as they are, bump the version and add a **UESaveMigration** subclass (Blueprint or C++)
 whose **From Version** is the old version. Loading runs every step up to the current version.
 `RenameSavedProperty` handles renamed variables. Use `GetSavedVariable`, `SetSavedVariable`
 and `RemoveSavedVariable` to change individual values in a migration.
+
+### Formatted text across build targets
+
+The [writer](Source/ExtendedSave/Private/ESaveValueArchive.h) filters editor-only data so packaged
+games can read formatted `FText` without the editor's developer notes. Each [record's build information](Source/ExtendedSave/Private/ESaveGameData.cpp)
+stores that choice. A partially updated slot can contain both old and new records.
+
+Older build descriptors lack this flag, so the reader uses the original native behavior. For UE 5.8
+or 5.9 editor saves written before the fix, keep a backup and resave the affected records in the
+same editor with the updated plugin before transferring them to a packaged game.
+
+### Pending game migrations
+
+For each game, load copies of representative player saves in the updated build, check Blueprint
+references and run the game's migration tests. The [cross-engine checks](#cross-engine-checks)
+use generated samples and cannot establish that a game's historical data survives.
+
+| Game | Migration to verify |
+|:--|:--|
+| Stonehollow (UE 5.9) | Move the profile out of the statue registry slot. Verify that `RequestSave` can replace the game's own request batching. Disable Steam Auto-Cloud for these files before enabling [Steam saves](#steam). |
+| Odysseus (UE 5.8) | Adopt the existing save object as the profile. Verify the timer, quit save and Steam copy before retiring the game's own handlers. |
+| Grandfather's Quarry (UE 5.9) | Use the same save object class for Journal, Quit and Auto slots. Keep the profile separate and preserve the existing photo files. |
 
 ### Saves of a newer version
 
@@ -258,14 +282,31 @@ place of Steam, and cover:
 - requests coalesced during a block, synchronous saves, and draining queued writes on shutdown;
 - deletes and autosaves asked for while a save runs;
 - migration of a renamed property;
-- formatted `FText` in editor and packaged builds, including the [reader policy for older records](Docs/DevelopmentPlan.md#formatted-text-across-build-targets);
+- the [reader policy for formatted `FText`](#formatted-text-across-build-targets) in old and new records;
 - saves of a newer version, which are neither loaded nor replaced, here or on Steam;
 - slot-name rules;
 - Steam saves: another computer, deletes, saving without Steam, a conflict the player resolves.
 
-`UnrealExtendedSave.Values` saves and loads every kind of value in the Unreal it runs in, and reads the saves
-that other engine versions left next to it. [One command](Docs/DevelopmentPlan.md#step-1-the-check-in-unreal)
-does that on several engines, also in a packaged game.
+### Cross-engine checks
+
+On Windows, run the [check script](Scripts/check_engines.py) from the framework root with Python 3.9+
+and Unreal's C++ build tools. Supply your engine paths and a short work path outside the repository.
+
+```powershell
+python UnrealExtendedSave/Scripts/check_engines.py --work D:/SaveCheck --engine D:/UE_5.6 --engine D:/UE_5.8 --engine D:/UE_5.9
+```
+
+The script creates isolated projects and runs the full editor suite and a packaged Development game
+on each engine, oldest first. Each process reads its own sample and all earlier samples from this run.
+Moving saves to an older engine is unsupported. Use `--skip-packaging` for editor checks alone.
+
+In `<work>/Results/<time>`, look for `PASSED everywhere` in `summary.txt`. Each `Report_*.txt`
+lists the sample readbacks, size and timing for 500 actors, and the final result. See
+[Save compatibility](../Tests/IntegratedVerification.md#save-compatibility) for results and coverage limits.
+
+To run the value check alone, use `UnrealExtendedSave.Values` in editor automation or
+`-ExecCmds="Extended.Save.Check"` in a packaged Development game. The default sample directory
+is `Saved/ExtendedSave/Check`. Use `-SaveCheckDir=` to share a fresh directory across runs.
 
 ## Conventions
 

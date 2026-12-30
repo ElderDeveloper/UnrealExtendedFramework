@@ -17,6 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFBFirestoreSnapshotPin, const FEFB
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFBDatabaseSnapshotPin, const FEFBDatabaseSnapshot&, Snapshot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FEFBAuthStateListenerPin, const FEFBUser&, User, bool, bSignedIn, EEFBAuthStateReason, Reason);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFBRemoteMessagePin, const FEFBRemoteMessage&, Message);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFBRemoteConfigUpdatePin, const TArray<FString>&, UpdatedKeys);
 
 /**
  * Base class for Blueprint Firebase listener nodes (§11.6, §12).
@@ -160,4 +161,22 @@ public:
 protected:
 	virtual void StartListening() override;
 	virtual EEFBService GetFirebaseService() const override { return EEFBService::Messaging; }
+};
+
+UCLASS()
+class EXTENDEDFIREBASEBLUEPRINTS_API UEFBListenRemoteConfigUpdatesAction : public UEFBListenerActionBase
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(BlueprintAssignable, Category = "Firebase|Remote Config")
+	FEFBRemoteConfigUpdatePin OnUpdated;
+
+	/** Opt in after any required consent. The mobile SDK fetches updates. Call Activate to apply them, or Cancel to stop listening. */
+	UFUNCTION(BlueprintCallable, Category = "Firebase|Remote Config", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DefaultToSelf = "Owner", DisplayName = "Listen to Remote Config Updates"))
+	static UEFBListenRemoteConfigUpdatesAction* ListenToRemoteConfigUpdates(UObject* WorldContextObject, UObject* Owner);
+
+protected:
+	virtual void StartListening() override;
+	virtual EEFBService GetFirebaseService() const override { return EEFBService::RemoteConfig; }
 };

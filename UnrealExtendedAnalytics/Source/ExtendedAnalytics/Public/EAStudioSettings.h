@@ -1,8 +1,38 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #pragma once
 
+#include "GameplayTagContainer.h"
 #include "Settings/EFDeveloperSettings.h"
 #include "EAStudioSettings.generated.h"
+
+/** Which path may submit this gameplay action. Only the Studio helper is controlled here. */
+UENUM(BlueprintType)
+enum class EEAStudioActionOwner : uint8
+{
+    Helper,
+    ForwardedMessage,
+    External,
+    Conflict UMETA(Hidden)
+};
+
+USTRUCT()
+struct EXTENDEDANALYTICS_API FEAStudioActionMapping
+{
+    GENERATED_BODY()
+
+    /** Exact case-sensitive key: attempt/level, resource_source/currency/reason,
+     * resource_sink/currency/reason or design_event/category/action. */
+    UPROPERTY(EditAnywhere, Category="Instrumentation")
+    FString ActionKey;
+
+    /** External covers an existing project call or provider. Studio never invokes it. */
+    UPROPERTY(EditAnywhere, Category="Instrumentation")
+    EEAStudioActionOwner Owner = EEAStudioActionOwner::Helper;
+
+    /** Actual gameplay tag to check against Foundation forwarding. Required for ForwardedMessage. */
+    UPROPERTY(EditAnywhere, Category="Instrumentation")
+    FGameplayTag MessageChannel;
+};
 
 /** Project policy for Analytics Studio. Local capture also needs an explicit grant in each game instance. */
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="Analytics Studio"))
@@ -11,6 +41,10 @@ class EXTENDEDANALYTICS_API UEAStudioSettings : public UEFDeveloperSettings
     GENERATED_BODY()
 
 public:
+    /** One rule per action, up to 128. Unlisted actions use helpers. Restart the game instance after edits. */
+    UPROPERTY(Config, EditAnywhere, Category="Instrumentation", meta=(TitleProperty="ActionKey"))
+    TArray<FEAStudioActionMapping> ActionOwners;
+
     /** Non-secret project slug for Foundation files that have no project ID. */
     UPROPERTY(Config, EditAnywhere, Category="Import Preview")
     FString LegacyProjectId;

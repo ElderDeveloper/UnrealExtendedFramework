@@ -11,6 +11,7 @@
 #include "HAL/RunnableThread.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Recording/EAJournal.h"
 #include "Status/EFServiceStatus.h"
 
@@ -57,6 +58,7 @@ namespace EAStudio
                 bool More = false;
                 for (const auto& Job : Work)
                 {
+                    TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_JournalPump);
                     if (Drain && Job->Snapshot().Phase == EPhase::Open) Job->Revoke();
                     Job->Pump();
                     More |= Job->Snapshot().Queued != 0;
@@ -160,6 +162,7 @@ public:
     void SendEvents(const TArray<FEFAnalyticsEvent>& Events) override
     {
         if (!Active) return;
+        TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_EnqueueBatch);
         if (!Authorized()) { DiscardPending(); return; }
         for (const auto& Event : Events)
         {
@@ -401,7 +404,7 @@ void UEAStudioSubsystem::InitializeRecording()
         {
             const auto S = Self->LocalSink->Status();
             if (!S.Error.IsEmpty() || S.FailedErasures.Num()) Out.State = EEFServiceState::Error;
-            else if (S.Dropped || S.PendingErasures) Out.State = EEFServiceState::Degraded;
+            else if (S.Dropped || S.PendingErasures || Self->bOwnershipWarning) Out.State = EEFServiceState::Degraded;
             else if (GetDefault<UEAStudioSettings>()->bEnableLocalRecording) Out.State = EEFServiceState::Ready;
             Out.Summary = Self->LocalSink->DescribeStatus();
             Out.Details.Add(TEXT("Destinations"), Self->GetDestinationSummary());
@@ -410,15 +413,26 @@ void UEAStudioSubsystem::InitializeRecording()
     });
     RecordingTicker = FTSTicker::GetCoreTicker().AddTicker(
         FTickerDelegate::CreateUObject(this, &UEAStudioSubsystem::TickRecording), 0.1f);
-    BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this, [this]()
-    {
-        if (IsInGameThread() && LocalSink) LocalSink->Flush(false);
-    });
-    ForegroundHandle = FCoreDelegates::ApplicationHasEnteredForegroundDelegate.AddWeakLambda(this, [this]()
-    {
-        if (IsInGameThread() && LocalSink) LocalSink->Tick();
-    });
+    BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddUObject(
+        this, &UEAStudioSubsystem::HandleRecordingBackground);
+    ForegroundHandle = FCoreDelegates::ApplicationHasEnteredForegroundDelegate.AddUObject(
+        this, &UEAStudioSubsystem::HandleRecordingForeground);
 #endif
+}
+
+void UEAStudioSubsystem::HandleRecordingBackground()
+{
+    if (!IsInGameThread()) return;
+    bRecordingSuspended = true;
+    // Seal delivered rows on the worker. Never wait for storage or flush other Foundation sinks.
+    StopLocalRecording();
+}
+
+void UEAStudioSubsystem::HandleRecordingForeground()
+{
+    if (!IsInGameThread()) return;
+    // Foundation has no current-account getter. Only the host can grant a new window.
+    bRecordingSuspended = false;
 }
 
 bool UEAStudioSubsystem::TickRecording(float)
@@ -460,7 +474,7 @@ void UEAStudioSubsystem::DeinitializeRecording()
 FGuid UEAStudioSubsystem::StartLocalRecording(const FString& ExpectedUserId)
 {
 #if EA_DESKTOP_JOURNAL
-    if (!IsInGameThread() || !CanSubmit() || !LocalSink) return {};
+    if (!IsInGameThread() || bRecordingSuspended || !CanSubmit() || !LocalSink) return {};
     return LocalSink->Start(ExpectedUserId);
 #else
     return {};
@@ -522,7 +536,7 @@ FString UEAStudioSubsystem::GetDestinationSummary() const
     return FString::Printf(TEXT("LocalAnalytics %s. Foundation other sinks %d%s (%d unknown). Configured File=%d Http=%d Log=%d forwarded channels=%d. ")
         TEXT("Review independent copies, SDK collection and duplicate forwarding before authorizing. External SDK state unknown."),
         Local, Other, *Names, Unknown, S->bFileSink ? 1 : 0, S->HttpEndpoint.IsEmpty() ? 0 : 1,
-        S->bLogSink ? 1 : 0, S->ForwardedMessageChannels.Num());
+        S->bLogSink ? 1 : 0, S->ForwardedMessageChannels.Num()) + TEXT(" ") + OwnershipSummary;
 }
 
 namespace EAStudio

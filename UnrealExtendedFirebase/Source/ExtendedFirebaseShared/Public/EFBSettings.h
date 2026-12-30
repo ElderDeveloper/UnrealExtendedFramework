@@ -182,6 +182,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "App Check")
 	bool bUseDebugProviderInDevelopment = true;
 
+	/** Use DeviceCheck for an iOS app registered for it. The default provider is App Attest. Set before startup. */
+	UPROPERTY(config, EditAnywhere, Category = "App Check", meta = (EditCondition = "bEnableAppCheck"))
+	bool bUseDeviceCheckOnIOS = false;
+
 	// ─── Analytics (§8.9, §10.5) ───────────────────────────────────────────────
 
 	UPROPERTY(config, EditAnywhere, Category = "Analytics")

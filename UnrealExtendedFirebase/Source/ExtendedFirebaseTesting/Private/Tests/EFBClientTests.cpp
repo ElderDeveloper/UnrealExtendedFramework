@@ -520,6 +520,22 @@ bool FEFBClientStorageFunctionsConfigTest::RunTest(const FString& Parameters)
 	const FString TruncatedVal = Crashlytics->GetRecordedGameDataForTesting().FindRef(TEXT("build_branch"));
 	TestTrue(TEXT("Crashlytics UTF-8 truncated <= 1024 bytes"), FTCHARToUTF8(*TruncatedVal).Length() <= 1024);
 
+	// A pending cache hit must not leak either value after installation deletion.
+	int32 CancelledReads = 0;
+	Installations->GetInstallationId([&](const FEFBError& Err, const FString& Id)
+	{
+		if (Err.HasCode(EFBResultCodes::Cancelled) && Id.IsEmpty()) ++CancelledReads;
+	});
+	Installations->GetInstallationIdAndToken(false, [&](const FEFBError& Err, const FString& Id, const FString& Token)
+	{
+		if (Err.HasCode(EFBResultCodes::Cancelled) && Id.IsEmpty() && Token.IsEmpty()) ++CancelledReads;
+	});
+	Mock->AddResponse(EEFHttpVerb::Delete, TEXT("firebaseinstallations.googleapis.com"), 200);
+	bool bDeletedInstallation = false;
+	Installations->DeleteInstallation([&](const FEFBError& Err) { bDeletedInstallation = Err.IsOk(); });
+	Harness.PumpTicks(8);
+	TestTrue(TEXT("Deleted test installation"), bDeletedInstallation);
+	TestEqual(TEXT("Both queued cache hits were cancelled with empty values"), CancelledReads, 2);
 	Installations->ClearCachedRecordForTesting();
 	RC->ResetCacheForTesting();
 	return true;

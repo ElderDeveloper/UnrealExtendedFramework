@@ -45,6 +45,19 @@ The reader retains identifier values for `level`, `map`, `attempt_id`, `reason`,
 
 The reader validates and omits string `userId`, unknown optional scalar members and other string attributes. Omitted fields are counted on parsed rows before duplicate resolution. No rejected source text enters the preview. Use only pre-agreed game codes. Even a valid identifier could contain private data. Never send player details, secrets, free text or purchase receipts. Source files remain under the original recorder's policy.
 
+## Action keys for recording
+
+Use these case-sensitive keys in [Action Owners](Recording.md#choose-an-owner-for-each-event). Replace each placeholder with a project identifier from the field policy. Slashes separate the parts. Wildcards are unsupported.
+
+| Key | Example | Covers |
+|---|---|---|
+| `attempt/<level>` | `attempt/harbor.1` | The whole attempt, from start to completion or failure |
+| `resource_source/<currency>/<reason>` | `resource_source/gold/reward` | Grants of any positive amount |
+| `resource_sink/<currency>/<reason>` | `resource_sink/gold/shop` | Spending, independently of grants |
+| `design_event/<category>/<action>` | `design_event/ui/zoom` | The same action across measurements and units |
+
+An action key selects a producer before submission. It adds no field to the journal. Repeated actions from that producer still receive separate sequence numbers. Foundation uses the actual gameplay tag as a forwarded event's name. To admit a custom tag, approve the exact name in `ExtraRecordedEventNames` for recording and `ExtraEventNames` for preview. The field policy still applies. Only legacy imports use the role mappings below.
+
 ## Legacy mapping profile v1
 
 In **Analytics Studio → Legacy Mapping v1**, set `EventRoles` from a stable legacy event name to one of the eight built-in names above. For example, map `Progress.Died` to `level_failed`. Canonical names cannot be reassigned. Only the following explicit `FieldAliases` pairs are supported. A row supplying two keys for the same destination is rejected. Version 1 input ignores legacy aliases and cannot inherit a different role from the profile.

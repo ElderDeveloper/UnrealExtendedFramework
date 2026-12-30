@@ -1,6 +1,6 @@
 # Placement support
 
-A toolkit for answering two questions about an object a player, a script or an AI wants to put somewhere: **where exactly does it go**, and **is it allowed there**. It solves poses, checks rules, draws a preview and runs a local placement session. Inventory, item data, saving, networking and what a placement means stay with the project. The design and its reasoning are in [PlacementPlan.md](PlacementPlan.md).
+Placement solves poses, checks rules, draws a preview and runs a local placement session. A player, a script or an AI can ask where an object fits and whether the rules allow it. The project owns inventory, item data, saving, networking and the effects of a successful placement.
 
 Code: `Source/UnrealExtendedGameplay/Systems/Placement/`, editor tools in `Source/UnrealExtendedGameplayEditor/Placement/`.
 
@@ -112,7 +112,7 @@ Run `Automation RunTests UnrealExtendedGameplay.Placement` in the editor. The te
 | [PreviewComparison](../Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementAssetTests.cpp) | Same resident mesh and material with tracking off, then on. Each series includes one first selection and 100 repeats. The test records the time from selecting B until the first poll with B's geometry, synchronous attempts and ownership after close. |
 | [EditorFit](../Source/UnrealExtendedGameplayEditor/Placement/Tests/EGPlacementEditorTests.cpp) | Fit the engine cube by bounds and simple collision, with rotation, mirrored scale and padding. Check the contact offset, cleared clearance boxes and the missing-mesh case. |
 
-The [resident comparison](../../UnrealExtendedFoundation/Docs/AssetManagementPlan.md#yerleşim-pilotu) includes deferred delivery by the engine ticker. Frame scheduling affects the numbers. It does not measure cold disk access or the time until the GPU presents a frame. Verify the default ghost material separately in a cooked build.
+The [resident comparison](../../UnrealExtendedFoundation/Docs/AssetManagement.md#yerleşim-pilotu) includes deferred delivery by the engine ticker. Frame scheduling affects the numbers. It does not measure cold disk access or the time until the GPU presents a frame. Verify the default ghost material separately in a cooked build.
 
 ## Debugging
 
@@ -122,7 +122,14 @@ The [PIE reference view](../../Tests/PluginPlans/Placement/PlacementDebug.png) s
 - `Extended.Status` reports active sessions, evaluations, average evaluation time, cache hit rate and commits.
 - Sessions announce `Extended.Gameplay.Placement.Event.SessionStarted`, `CommitDispatched`, `Outcome`, `Cancelled` and `SessionEnded` on the message bus with `FEGPlacementSessionMessage`.
 
-## Not yet done
+Data assets have no preview viewport for spec boxes. Fit them with the **Fit Shape** buttons and inspect them in a level with `Extended.Placement.Debug 1`.
 
-- Spec boxes are not drawn in an asset preview; data assets have no viewport. Fit them with the **Fit Shape** buttons and check them in a level with `Extended.Placement.Debug 1`.
-- Phase checks (PIE runs, the performance capture and the listen-server run) have not been done.
+## Project verification
+
+All six placement tests passed in the [UE 5.8.4 and 5.9.0 editors](../../Tests/IntegratedVerification.md#combined-editor-results). The [UE 5.8.4 PIE test](../../Tests/PluginPlans/Placement/PlanTrialPlacement.cpp) exercised a rotated seam between adjacent regions, anchor availability and confirm → cancel → confirm with both built-in handlers. Moving an actor through the interaction system released its claim after the deferred outcome.
+
+The following checks still need a consuming project.
+
+- Exercise free placement, sockets, mode fallback, inventory-backed co-op, moving actors and scripted placement with the project's actual assets.
+- On a listen server, send a client proposal through the project's command and check the authoritative pose and the single deferred outcome.
+- Capture evaluation time and query counts per active session in Unreal Insights. Check idle cost and confirm that preview transforms stay local.

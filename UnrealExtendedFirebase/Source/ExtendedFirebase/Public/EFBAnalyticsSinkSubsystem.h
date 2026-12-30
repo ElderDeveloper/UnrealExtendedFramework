@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Analytics/EFAnalyticsTypes.h"
+#include "Containers/Ticker.h"
 #include "Core/EFBSubsystemBase.h"
 #include "EFBAnalyticsSinkSubsystem.generated.h"
 
@@ -43,6 +44,7 @@ protected:
 	virtual EEFBService GetFirebaseService() const override { return EEFBService::Analytics; }
 
 private:
+	friend class UEFBAnalyticsSubsystem;
 	UFUNCTION()
 	void HandleConsentChanged(EEFAnalyticsConsent NewConsent);
 
@@ -51,7 +53,10 @@ private:
 	void HandleWillEnterBackground();
 
 	TSharedPtr<FEFBGa4MeasurementClient> Ga4Client;
+	TSharedPtr<class FEFBMobileAnalyticsSink> MobileSink;
+	FTSTicker::FDelegateHandle MobileConsentTicker;
 	TSharedPtr<IEFAnalyticsSink> Sink;
 	FDelegateHandle BackgroundDelegateHandle;
+	FDelegateHandle SignOutDelegateHandle;
 	bool bConsentDelegateBound = false;
 };

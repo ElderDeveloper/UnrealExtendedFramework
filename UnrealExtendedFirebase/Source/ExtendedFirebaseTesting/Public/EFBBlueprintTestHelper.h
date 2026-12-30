@@ -88,4 +88,7 @@ public:
 
 	UFUNCTION()
 	void HandleMessageUpdated(const FEFBRemoteMessage& Msg) { ++ListenerUpdateCount; }
+
+	UFUNCTION()
+	void HandleConfigUpdated(const TArray<FString>& Keys) { ++ListenerUpdateCount; LastString = FString::Join(Keys, TEXT(",")); }
 };

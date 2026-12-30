@@ -55,6 +55,7 @@ Follow this checklist when provisioning a Firebase project outside Unreal:
 ## Environments & Configuration
 
 - **`UEFBSettings::Environments`** stores named `FEFBAppOptions` entries (default: `Dev` and `Prod`).
+- **Mobile app identity** — With `bUseNativeConfigOnMobile` enabled, the default native app reads its app ID and API key from the packaged mobile configuration. Match its project ID to the selected environment. Reimporting that project's mobile file keeps the desktop Web ID and key together. An explicit options override or emulator setup uses the supplied options.
 - **`UEFBBuildSettings`** maps Unreal build configurations to environments (`Shipping` / `Test` → `Prod`; `Debug` / `DebugGame` / `Development` → `Dev`), and selects which imported mobile config file (`Build/Android/google-services*.json`, `Build/IOS/GoogleService-Info*.plist`) is packaged.
 - **Runtime override (development builds only):** pass `-FirebaseEnvironment=<Name>` on the command line. Shipping builds without `EFB_ALLOW_DEV_FEATURES` always use `ShippingEnvironment`.
 - **Isolated state:** persisted REST sessions, installations, caches, and GA4 client IDs are keyed by `ProjectId` (and app name), so switching environments never mixes user sessions or data.
@@ -73,7 +74,7 @@ To enable the Native C++ SDK (required for mobile and optional for desktop PIE/d
 2. Supply the extracted SDK via either:
    - Setting the `FIREBASE_CPP_SDK_DIR` environment variable to the directory containing `include/firebase/app.h`, **or**
    - Extracting directly into [`Source/ThirdParty/ExtendedFirebaseLibrary/SDK/`](Source/ThirdParty/ExtendedFirebaseLibrary/SDK/) (gitignored — never commit SDK binaries).
-3. Configure per-service toggles (`bIncludeAuth`, `bIncludeFirestore`, `bIncludeDatabase`, `bIncludeStorage`, `bIncludeFunctions`, `bIncludeRemoteConfig`, `bIncludeAppCheck`, `bIncludeMessaging`, `bIncludeAnalytics`, `bIncludeCrashlytics`) in **Project Settings → Extended Framework → Extended Firebase Build** (`UEFBBuildSettings`).
+3. Under **Project Settings → Extended Framework → Extended Firebase Build**, set the target's backend and comma-separated service list. The [build settings](Source/ExtendedFirebaseShared/Public/EFBBuildSettings.h) include `EditorServices`, `Win64Services`, `AndroidServices` and `IOSServices`. Crashlytics has separate switches and defaults to off. Rebuild after changing these settings.
 
 ### Windows MSVC Toolchain & Binary Size Notes
 
@@ -124,6 +125,39 @@ Call `UEFBPlatformProvider::DeleteUserAndData` (or the **Delete Firebase User An
 
 ---
 
+## Native mobile services
+
+Use the Native backend with the registered default app. Enable only the services that your app uses. Review permissions and saved consent before enabling collection or registration. Keep the SDK and project-specific credentials outside the repository.
+
+### Remote Config updates
+
+Use `GetCapabilities().bSupportsRealtimeConfig` to check availability. On native Android and iOS, call **Listen to Remote Config Updates** with an owner, or use [ListenForUpdates](Source/ExtendedFirebase/Public/EFBRemoteConfigSubsystem.h). The SDK fetches a new template automatically. Inspect the changed keys on the game thread, then call `Activate` at a safe point, such as between levels. The previous values stay active until then.
+
+Remove the handle or cancel the Blueprint node when updates are no longer wanted. Listeners share one native registration per subsystem. On a terminal error, subscribe again when ready. On desktop and REST, use `Fetch` and `Activate` or `FetchAndActivate`.
+
+### App Check and installations
+
+Set `bEnableAppCheck` before the first native app starts. Register Play Integrity for Android. On iOS, configure the App Attest entitlement and provisioning profile, or set `bUseDeviceCheckOnIOS=True` for an app registered with DeviceCheck. The provider is process-wide. Restart the app after changes. Development builds can select the debug provider using `bUseDebugProviderInDevelopment`. Keep debug tokens out of packaged builds.
+
+On mobile, [Installations](Source/ExtendedFirebase/Public/EFBInstallationsSubsystem.h) uses the SDK's own ID, token refresh and deletion. Deleting an installation invalidates outstanding reads and the next request may create another installation. Account erasure, Analytics reset and push opt-out are separate operations.
+
+### Cloud Messaging
+
+Enable `Messaging` and `Installations`. Configure the Android notification permission and the iOS push capability, APNs credentials, signing profile and Unreal remote notification support. Call `RequestPermission` in response to a user action, then `Register` and handle its asynchronous result. The [messaging subsystem](Source/ExtendedFirebase/Public/EFBMessagingSubsystem.h) returns an installation ID. Associate it with the intended account on a trusted server. Keep it and notification data out of analytics and logs.
+
+Use `SetRegistrationOnInitEnabled` to control future registration, and `SubscribeToTopic` or `UnsubscribeFromTopic` for topic changes. On opt-out, disable automatic registration, unregister and remove the server association. Test direct delivery, notification taps, data-only messages and denied permission on devices.
+
+### Crash reports
+
+For `AndroidCrashlytics=True` or `IOSCrashlytics=True`, collection starts disabled unless the SDK has a saved override. Call `SetCrashlyticsCollectionEnabled(true)` only after permission. Revocation blocks new game events and clears tracked user and key values. The native upload setting can take until the next launch to change. With automatic uploads off, use `SendUnsentReports` only with separate permission, or `DeleteUnsentReports`. Exclude personal data from keys, logs and exception frames.
+
+Archive symbols for each released build. The plugin does not upload them automatically.
+
+- On Android, use the generated Gradle project for that release. Check the build ID of the unstripped `app/src/main/jniLibs/<abi>/libUnreal.so` with `llvm-readelf -n`. Run `gradlew.bat :app:uploadCrashlyticsSymbolFileRelease` on Windows or `./gradlew :app:uploadCrashlyticsSymbolFileRelease` on Unix.
+- On iOS, include the Apple Firebase Crashlytics framework. Run the SDK's `upload-symbols` tool on macOS with `-gsp /path/to/GoogleService-Info.plist -p ios /path/to/App.xcarchive/dSYMs` using the matching archive and app configuration.
+
+See Firebase's [Android NDK](https://firebase.google.com/docs/crashlytics/ndk-reports) and [Apple symbol](https://firebase.google.com/docs/crashlytics/get-deobfuscated-reports?platform=ios) guides. Confirm a test report resolves to the expected functions on each target.
+
 ## Analytics & GA4 Measurement Protocol v2
 
 `UEFBAnalyticsSinkSubsystem` connects Foundation's `UEFAnalyticsSubsystem` directly to Firebase / Google Analytics 4:
@@ -135,7 +169,7 @@ Call `UEFBPlatformProvider::DeleteUserAndData` (or the **Delete Firebase User An
 | **Development Desktop** | Optional: direct to `/mp/collect` or `/debug/mp/collect` | Dev-only `api_secret` is stored in `FEFCredentialStore` (never in `.ini` files). |
 | **Mobile (Android / iOS)** | Native Firebase Analytics C++ SDK | Automatic screen reporting is disabled; SDK collection follows `UEFAnalyticsSubsystem` consent (see the mobile analytics exception in `ARCHITECTURE.md`). |
 
-- **Consent:** when consent is required, analytics starts disabled, GA4 payloads omit `user_id` and send `DENIED` consent fields until granted, and `ResetAnalyticsData` clears device-side state on mobile.
+Mobile Analytics requires the native default app, `bSendAnalyticsEvents`, and the Firebase sink enabled in Foundation. Collection follows Foundation consent and the local collection switch. Advertising permissions are separate. Review SDK consent persisted across restarts. Call `ResetAnalyticsData` to reset device-side Analytics data. A local Analytics Studio recording grant never enables Firebase.
 
 ---
 
@@ -209,6 +243,8 @@ firebase emulators:exec --only firestore,database,storage --project demo-efb-tes
 
 ### 3. Reference Cloud Functions Build (TypeScript)
 
+Use Node.js 24.12 or later in the 24.x series for the locked dependencies. Run the callable concurrency test with the demo emulators after installing both dependency sets.
+
 ```powershell
 npm --prefix functions ci --ignore-scripts
 npm --prefix functions test
@@ -232,7 +268,18 @@ firebase emulators:exec --only auth,firestore,database,storage,functions --proje
 
 ### 5. Opt-In Live Project Smoke Suite
 
-Never runs by default. Requires `-FirebaseRunLiveTests` and credentials for a dedicated Blaze test project with a budget alert.
+Use a dedicated test project with a budget alert. Set `FIREBASE_LIVE_TEST_PROJECT_ID`, `FIREBASE_LIVE_TEST_APP_ID` and `FIREBASE_LIVE_TEST_API_KEY` in the editor process environment. Run only `UnrealExtendedFirebase.Live.SmokeGate` with `-FirebaseRunLiveTests`. Without that flag the test skips all live calls.
+
+The [probe](Source/ExtendedFirebase/Private/Tests/EFBLiveTests.cpp) creates an isolated installation, refreshes its token, fetches Remote Config and requests deletion even if refresh or fetch fails. It never activates a template or loads the game's stored installation. The test fails on an unsuccessful cleanup. The offline `Client.InstallationProbe` exercises the same sequence using mocked HTTP.
+
+### Release checks
+
+See the [verification record](../Tests/IntegratedVerification.md#provider-checks) for the hosts and services tested so far. Repeat these checks for the build you intend to distribute.
+
+- In a cooked Win64 game, sign in, write, read, listen, upload a save, call a function, fetch Remote Config and send a consented test event. Use emulators in Development and an isolated test project in Shipping. Check that the package excludes Admin credentials, editor tools, debug tokens and emulator settings.
+- Exercise Development and Shipping on Android with and without Google Play services, and on a signed iOS device. Check the selected app and project IDs, attestation, notification permission changes, registration, topic delivery and notification taps after a cold start.
+- Publish a test template and verify that an update reports the changed keys before activation. Check user changes, consent withdrawal and relaunch in Analytics. Verify symbolicated test crashes and the unsent-report controls on both platforms.
+- For dedicated servers, build a Server target with a source engine and test Admin against a separate project with restricted credentials.
 
 ---
 
@@ -249,7 +296,7 @@ Never runs by default. Requires `-FirebaseRunLiveTests` and credentials for a de
 - **Store Privacy Declarations:** declare only the services your game enables using Firebase's official disclosures:
   - [Google Play Data Safety — Firebase](https://firebase.google.com/docs/android/play-data-safety)
   - [Apple App Privacy — Firebase](https://firebase.google.com/docs/ios/app-store-data-collection)
-  - Mobile builds exclude `AdSupport` and advertising identifiers, so no App Tracking Transparency (ATT) prompt is required by this plugin. For desktop/Steam builds, document Firebase, GA4 data retention, Crashlytics crash keys, and account-deletion instructions in your game's privacy policy.
+  - Review the final mobile build, including other SDKs, for advertising identifiers, tracking behavior and permission prompts. Document enabled Firebase services, retention, crash keys and account deletion in the game's privacy policy.
 - **Mobile Packaging (Android / iOS):** Android integration uses [`ExtendedFirebase_UPL.xml`](Source/ThirdParty/ExtendedFirebaseLibrary/ExtendedFirebase_UPL.xml) with the optional `AndroidPermission` plugin, and iOS links Firebase `.xcframework` bundles from the SDK. The build system stops with an explicit error if Unreal Engine's built-in `Firebase` plugin is enabled simultaneously on mobile to prevent duplicate native SDK symbols. Physical device verification (Google Play services present/absent, APNs push, Crashlytics dSYM/symbol upload, Play Integrity / App Attest) requires Android NDK / Xcode hardware toolchains.
 
 ---

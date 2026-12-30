@@ -14,6 +14,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Native/EFBAppRegistry.h"
 #include "Native/EFBNativeBackends.h"
 #include "Rest/EFBRestAppCheckBackend.h"
 #include "Serialization/JsonReader.h"
@@ -222,14 +223,7 @@ EEFBAppCheckProviderType UEFBAppCheckSubsystem::GetActiveProviderType() const
 
 	if (bNativeBackend)
 	{
-#if PLATFORM_ANDROID
-		return bDevDebugAllowed ? EEFBAppCheckProviderType::Debug : EEFBAppCheckProviderType::PlayIntegrity;
-#elif PLATFORM_IOS
-		return bDevDebugAllowed ? EEFBAppCheckProviderType::Debug : EEFBAppCheckProviderType::AppAttest;
-#else
-		// Native desktop C++ SDK 13.12+ auto-generates a debug token when DebugAppCheckProviderFactory is installed.
-		return bDevDebugAllowed ? EEFBAppCheckProviderType::Debug : EEFBAppCheckProviderType::None;
-#endif
+		return FEFBAppRegistry::Get().GetInstalledAppCheckProvider();
 	}
 
 	if (bDevDebugAllowed)
@@ -269,7 +263,7 @@ FString UEFBAppCheckSubsystem::GetProviderStatusReason() const
 		{
 			return TEXT("App Check disabled in settings");
 		}
-		return TEXT("No App Check provider configured on desktop; requests proceed without App Check token");
+		return TEXT("No App Check provider installed. Requests proceed without an App Check token.");
 	}
 }
 

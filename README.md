@@ -66,7 +66,7 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
-| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, compare builds and export filtered reports. [Status](ANALYTICS_PLAN.md) | `0.9.0` experimental |
+| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, save report definitions, compare builds and export filtered reports. [Verification](UnrealExtendedAnalytics/Docs/Verification.md) | `0.9.0` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
@@ -76,8 +76,8 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 | [**UnrealExtendedPlayFab**](UnrealExtendedPlayFab/) | PlayFab client integration | Authentication, player data, inventory, currency, matchmaking, CloudScript, groups, analytics, async Blueprint actions | `1.0` |
 | [**UnrealExtendedEOS**](UnrealExtendedEOS/) | Epic Online Services integration | Auth/connect, sessions, lobbies, matchmaking, social, stats, achievements, storage, voice, anti-cheat, e-commerce | `1.0` |
 | [**UnrealExtendedSteam**](UnrealExtendedSteam/) | Steamworks, OSS, sockets, and Web API | Client/server APIs, custom online subsystem, networking, async Blueprint nodes, Web API, publishing tools | `0.1.0` |
-| [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
-| [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, catalog-based unlocks and scores, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation status](META_PLAN.md) | `0.2.0` experimental |
+| [**UnrealExtendedFirebase**](UnrealExtendedFirebase/README.md) | Firebase client, server Admin and GA4 analytics | Auth, Firestore, Realtime Database, Storage, Cloud Functions, real-time Remote Config, App Check, Messaging, Installations, mobile Analytics and Crashlytics, GA4 Measurement Protocol v2, Admin, platform provider, Blueprints, editor Doctor and cook checks | `0.1.0` beta |
+| [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, catalog-based unlocks and scores, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation results](Tests/IntegratedVerification.md#provider-checks) | `0.2.0` experimental |
 | [**UnrealExtendedDiscord**](UnrealExtendedDiscord/README.md) | Discord Rich Presence and game invites | Shows the platform layer's presence on the player's Discord profile, pictures, group size, play time and buttons, joining friends from Discord; talks to the Discord app directly, without an SDK or a login | `0.1.0` beta |
 | [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
@@ -138,19 +138,19 @@ flowchart TB
 
 See [Dependencies](#-dependencies) for engine plugins and [Architecture](ARCHITECTURE.md#layers) for module boundaries and loading phases.
 
-### Development plans (Turkish)
+### Plugin guides and verification
 
 Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the included PlanTrial project or your own game to build the Editor, Development and Shipping targets and check the automation results. The optional [InventorySync example](UnrealExtendedDebug/Docs/Inspection.md#inventorysync-entegrasyonu) connects the three plugins in a consuming project.
 
-| Plugin | Implementation progress |
+| Plugin | Guides |
 |:--|:--|
-| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md), [input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
-| [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md). |
-| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading analysis, memory and network evidence, [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md). |
+| Framework | [Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md), [input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md) |
+| [Debug](UnrealExtendedDebug/README.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md) |
+| [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md) |
+| Gameplay | [Placement](UnrealExtendedGameplay/Docs/Placement.md), [soft collision](UnrealExtendedGameplay/Docs/SoftCollision.md) and [network tests](UnrealExtendedGameplay/Docs/SoftCollisionTesting.md) |
+| [Save](UnrealExtendedSave/README.md) | [Migrations](UnrealExtendedSave/README.md#versions-and-migrations) and [cross-engine checks](UnrealExtendedSave/README.md#cross-engine-checks) for UE 5.6, 5.8 and 5.9 |
 
-The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It has [a test run of its own](UnrealExtendedSave/Docs/DevelopmentPlan.md#step-1-the-check-in-unreal) for UE 5.6, 5.8 and 5.9.
-
-The [Discord plan](UnrealExtendedDiscord/Docs/DevelopmentPlan.md) is in English too. It adds sign-in, a friends list and invites in the game through Discord's SDK. [Its guide](UnrealExtendedDiscord/Docs/SocialSDK.md) shows how to get the SDK.
+See the [Analytics verification record](UnrealExtendedAnalytics/Docs/Verification.md) and [Firebase test guide](UnrealExtendedFirebase/README.md#local-emulators--automated-testing) for coverage and outstanding platform checks. The optional [Discord Social SDK](UnrealExtendedDiscord/Docs/DevelopmentPlan.md) is still in development.
 
 ## 🚀 Feature Highlights
 
@@ -196,7 +196,7 @@ The core plugin supplies runtime and editor systems for game projects and `Unrea
 
 **Editor systems**
 
-- [Localization Workbench](UnrealExtendedFramework/Docs/Localization/README.md) with native Slate editing, a live HUD preview, terminology and layout checks, review history, PO comparison and an unattended release check. See the [design plan](UnrealExtendedFramework/Docs/Localization/Localization-Workbench.md) and [offline editor prototype](UnrealExtendedFramework/Docs/Localization/Localization-Workbench.html) (both in Turkish).
+- [Localization Workbench](UnrealExtendedFramework/Docs/Localization/README.md) supports native Slate editing, a live HUD preview, terminology and layout checks, review history, PO comparison and an [unattended release check](UnrealExtendedFramework/Docs/Localization/README.md#verification). The [offline editor prototype](UnrealExtendedFramework/Docs/Localization/Localization-Workbench.html) uses sample data.
 - Log viewer for browsing and filtering Unreal log files inside the editor.
 - Editor utilities and cheat-manager helpers.
 
@@ -791,9 +791,6 @@ ExtendedFramework/
 ├── UnrealExtendedAtlassian/       # Jira/Confluence Backlot workspace + capture (editor)
 ├── .github/workflows/             # SQL release workflow
 ├── ARCHITECTURE.md                # Layering, conventions, async and settings rules
-├── ANALYTICS_PLAN.md              # Analytics Studio milestones and verification
-├── META_PLAN.md                   # Meta implementation status and release evidence
-├── FIREBASE_PLAN.md               # Firebase implementation plan
 ├── LICENSE
 └── README.md
 ```

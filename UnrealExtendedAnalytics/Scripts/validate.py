@@ -36,7 +36,12 @@ def check_plugin():
             [("ExtendedAnalytics", "Runtime"), ("ExtendedAnalyticsEditor", "Editor")],
             "Check module boundaries")
     rules = (ROOT / "Source/ExtendedAnalytics/ExtendedAnalytics.Build.cs").read_text(encoding="utf-8")
-    require(set(re.findall(r'"([^"]+)"', rules)) == {"Core", "CoreUObject", "Engine", "DeveloperSettings", "ExtendedFoundation"},
+    provider = re.search(r"if\s*\(Target\.bBuildEditor\)\s*\{([^{}]*)\}", rules)
+    require(provider and set(re.findall(r'"([^"]+)"', provider[1])) == {"Analytics", "AnalyticsLog"},
+            "Keep provider coexistence tests editor-only")
+    runtime = rules[:provider.start()] + rules[provider.end():]
+    require(set(re.findall(r'"([^"]+)"', runtime)) ==
+            {"Core", "CoreUObject", "Engine", "DeveloperSettings", "GameplayTags", "ExtendedFoundation"},
             "Review the runtime dependency list")
     foundation = ROOT.parent / "UnrealExtendedFoundation/UnrealExtendedFoundation.uplugin"
     if foundation.exists():

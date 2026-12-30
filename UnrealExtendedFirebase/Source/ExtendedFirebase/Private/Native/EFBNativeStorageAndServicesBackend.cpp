@@ -5,6 +5,7 @@
 #if WITH_EXTENDEDFIREBASE_SDK
 
 #include "Containers/Ticker.h"
+#include "EFBLog.h"
 #include "HAL/FileManager.h"
 #include "Json/EFJsonTypes.h"
 #include "Misc/Guid.h"
@@ -14,6 +15,7 @@
 #include "Native/EFBNativeCodecs.h"
 #include "Native/EFBThirdPartyIncludes.h"
 #include <exception>
+#include <set>
 
 namespace EFBNativeServicePrivate
 {
@@ -778,6 +780,22 @@ TSharedPtr<IEFBFunctionsBackend> EFBNativeBackends::CreateFunctionsBackend(
 #if WITH_EFB_REMOTE_CONFIG
 namespace
 {
+	// FEFBAppRegistry owns one RemoteConfig per native app across game instances and PIE restarts.
+	// Keep only case-sensitive key names, never targeting values. All access is on the game thread.
+	struct FRemoteConfigSignalState
+	{
+		std::set<std::string> Keys;
+		bool bApplying = false;
+	};
+
+	TSharedRef<FRemoteConfigSignalState> GetRemoteConfigSignalState(firebase::remote_config::RemoteConfig* Rc)
+	{
+		static TMap<firebase::remote_config::RemoteConfig*, TSharedPtr<FRemoteConfigSignalState>> ByApp;
+		auto& State = ByApp.FindOrAdd(Rc);
+		if (!State) State = MakeShared<FRemoteConfigSignalState>();
+		return State.ToSharedRef();
+	}
+
 	class FEFBNativeRemoteConfigBackend final : public IEFBRemoteConfigBackend, public TSharedFromThis<FEFBNativeRemoteConfigBackend>
 	{
 	public:
@@ -800,6 +818,48 @@ namespace
 			return Caps;
 		}
 
+#if PLATFORM_ANDROID || PLATFORM_IOS
+		virtual FEFBListenerHandle ListenForUpdates(FOnConfigUpdate OnUpdate) override
+		{
+			if (!NativeRc || !OnUpdate || !ServiceCore->IsAlive()) return {};
+			const auto Lifetime = ServiceCore->GetLifetime();
+			const auto Active = MakeShared<std::atomic<bool>>(true);
+			try
+			{
+				auto Registration = MakeShared<firebase::remote_config::ConfigUpdateListenerRegistration>(
+					NativeRc->AddOnConfigUpdateListener([Lifetime, Active, OnUpdate = MoveTemp(OnUpdate)](
+						firebase::remote_config::ConfigUpdate&& Update, firebase::remote_config::RemoteConfigError Code)
+					{
+						if (!Active->load(std::memory_order_acquire) || !Lifetime->IsAlive()) return;
+						const FEFBError Error = EFBErrorMapper::FromNativeCode(EEFBService::RemoteConfig, static_cast<int32>(Code), FString());
+						TArray<FString> Keys;
+						if (Error.IsOk())
+						{
+							// The SDK already fetched the template. Activation belongs to the game.
+							for (const std::string& Key : Update.updated_keys) Keys.Add(EFBFutureBridge::FromStdString(Key));
+						}
+						OnUpdate(Error, Keys);
+					}));
+				return FEFBListenerHandle([Registration]()
+				{
+					try
+					{
+						Registration->Remove();
+					}
+					catch (const std::exception&)
+					{
+						UE_LOG(LogExtendedFirebase, Warning, TEXT("Failed to detach the native Remote Config listener."));
+					}
+				}, Active);
+			}
+			catch (const std::exception&)
+			{
+				Active->store(false, std::memory_order_release);
+				return {};
+			}
+		}
+#endif
+
 		virtual void Fetch(const FString&, const FString&, const FString&, const FString&,
 			const TMap<FString, FString>& CustomSignals, float FetchTimeoutSeconds,
 			TFunction<void(const FEFBError&, const FEFBRemoteConfigFetchOutcome&)> OnDone) override
@@ -813,7 +873,7 @@ namespace
 			TWeakPtr<FEFBNativeRemoteConfigBackend> WeakSelf = AsWeak();
 			TSharedRef<FEFBServiceCore> Core = ServiceCore;
 
-			auto RunFetchStep = [WeakSelf, Core, FetchTimeoutSeconds, OnDone = MoveTemp(OnDone)]() mutable
+			auto RunFetchStep = [WeakSelf, Core, FetchTimeoutSeconds, OnDone]() mutable
 			{
 				TSharedPtr<FEFBNativeRemoteConfigBackend> Self = WeakSelf.Pin();
 				if (!Self.IsValid() || !Self->NativeRc)
@@ -825,7 +885,7 @@ namespace
 				{
 					// Fetch ONLY — never auto-activate; caller invokes Activate() explicitly (§8.7).
 					EFBFutureBridge::BindVoid(Self->NativeRc->Fetch(0), Core, EEFBService::RemoteConfig, false,
-						[OnDone = MoveTemp(OnDone)](const FEFBError& FetchErr) mutable
+						[OnDone](const FEFBError& FetchErr) mutable
 						{
 							FEFBRemoteConfigFetchOutcome Outcome;
 							Outcome.State = FetchErr.IsOk() ? TEXT("UPDATE") : FString();
@@ -833,37 +893,91 @@ namespace
 						},
 						FetchTimeoutSeconds);
 				}
-				catch (const std::exception& Ex)
+				catch (const std::exception&)
 				{
-					if (OnDone) OnDone(FEFBError::InvalidArgument(EEFBService::RemoteConfig, FString::Printf(TEXT("RemoteConfig Fetch exception: %s"), UTF8_TO_TCHAR(Ex.what()))), FEFBRemoteConfigFetchOutcome());
+					Core->DeferToNextTick([OnDone]()
+					{
+						if (OnDone) OnDone(FEFBError::NotAvailable(EEFBService::RemoteConfig, TEXT("Native Remote Config fetch failed.")), {});
+					});
 				}
 			};
 
-			auto RunSignalsThenFetch = [WeakSelf, Core, CustomSignals, RunFetchStep = MoveTemp(RunFetchStep)]() mutable
+			auto RunSignalsThenFetch = [WeakSelf, Core, CustomSignals, OnDone, RunFetchStep = MoveTemp(RunFetchStep)]() mutable
 			{
 				TSharedPtr<FEFBNativeRemoteConfigBackend> Self = WeakSelf.Pin();
-				if (!Self.IsValid() || !Self->NativeRc) return;
-				if (CustomSignals.Num() == 0)
+				if (!Self || !Self->NativeRc)
+				{
+					if (OnDone) OnDone(FEFBError::Cancelled(EEFBService::RemoteConfig), {});
+					return;
+				}
+				const auto State = GetRemoteConfigSignalState(Self->NativeRc);
+				if (State->bApplying)
+				{
+					// Another game instance is changing this same SDK singleton's targeting.
+					Core->DeferToNextTick([OnDone]()
+					{
+						if (OnDone) OnDone(FEFBError::Make(EEFBService::RemoteConfig, EFBResultCodes::Unavailable,
+							TEXT("Remote Config custom signals are being updated."), true), {});
+					});
+					return;
+				}
+				if (CustomSignals.IsEmpty() && State->Keys.empty())
 				{
 					RunFetchStep();
 					return;
 				}
+				auto FailSignals = [Core, State, OnDone]()
+				{
+					State->bApplying = false;
+					Core->DeferToNextTick([OnDone]()
+					{
+						if (OnDone) OnDone(FEFBError::NotAvailable(EEFBService::RemoteConfig,
+							TEXT("Could not set native Remote Config custom signals.")), {});
+					});
+				};
 				try
 				{
 					std::map<std::string, firebase::Variant> NativeSignals;
+					std::set<std::string> NextKeys;
 					for (const auto& Pair : CustomSignals)
 					{
-						NativeSignals.emplace(EFBFutureBridge::ToStdString(Pair.Key), firebase::Variant::FromMutableString(EFBFutureBridge::ToStdString(Pair.Value)));
+						const auto Key = EFBFutureBridge::ToStdString(Pair.Key);
+						NextKeys.insert(Key);
+						NativeSignals.emplace(Key, firebase::Variant::FromMutableString(EFBFutureBridge::ToStdString(Pair.Value)));
 					}
-					EFBFutureBridge::BindVoid(Self->NativeRc->SetCustomSignals(NativeSignals), Core, EEFBService::RemoteConfig, false,
-						[RunFetchStep = MoveTemp(RunFetchStep)](const FEFBError&) mutable
+					// The SDK merges. Null explicitly removes each key absent from the replacement map.
+					for (const auto& Key : State->Keys)
+					{
+						if (!NextKeys.count(Key)) NativeSignals.emplace(Key, firebase::Variant::Null());
+					}
+					State->bApplying = true;
+					const auto Pending = Self->NativeRc->SetCustomSignals(NativeSignals);
+					if (Pending.status() == firebase::kFutureStatusInvalid)
+					{
+						FailSignals();
+						return;
+					}
+					EFBFutureBridge::BindVoid(Pending, Core, EEFBService::RemoteConfig, false,
+						[State, NextKeys = MoveTemp(NextKeys), RunFetchStep, OnDone](const FEFBError& SignalError) mutable
 						{
+							State->bApplying = false;
+							if (!SignalError.IsOk())
+							{
+								// Teardown may cancel the bridge while the SDK still applies the update.
+								if (SignalError.HasCode(EFBResultCodes::Cancelled))
+								{
+									State->Keys.insert(NextKeys.begin(), NextKeys.end());
+								}
+								if (OnDone) OnDone(SignalError, {});
+								return;
+							}
+							State->Keys = MoveTemp(NextKeys);
 							RunFetchStep();
 						});
 				}
 				catch (const std::exception&)
 				{
-					RunFetchStep();
+					FailSignals();
 				}
 			};
 
@@ -884,9 +998,9 @@ namespace
 					RunSignalsThenFetch();
 				}
 			}
-			catch (const std::exception& Ex)
+			catch (const std::exception&)
 			{
-				const FEFBError Err = FEFBError::InvalidArgument(EEFBService::RemoteConfig, FString::Printf(TEXT("RemoteConfig config exception: %s"), UTF8_TO_TCHAR(Ex.what())));
+				const FEFBError Err = FEFBError::NotAvailable(EEFBService::RemoteConfig, TEXT("Could not configure native Remote Config."));
 				ServiceCore->DeferToNextTick([OnDone = MoveTemp(OnDone), Err]() mutable { if (OnDone) OnDone(Err, FEFBRemoteConfigFetchOutcome()); });
 			}
 		}
@@ -904,11 +1018,16 @@ namespace
 				EFBFutureBridge::Bind<bool, bool>(
 					NativeRc->Activate(), ServiceCore, EEFBService::RemoteConfig, false,
 					[](const bool& Changed) { return Changed; },
-					[WeakSelf, OnDone = MoveTemp(OnDone)](const FEFBError& Err, bool bChanged) mutable
+					[WeakSelf, OnDone](const FEFBError& Err, bool bChanged) mutable
 					{
 						TMap<FString, FString> Entries;
 						TSharedPtr<FEFBNativeRemoteConfigBackend> Self = WeakSelf.Pin();
-						if (Err.IsOk() && Self.IsValid() && Self->NativeRc)
+						if (!Self || !Self->NativeRc)
+						{
+							if (OnDone) OnDone(FEFBError::Cancelled(EEFBService::RemoteConfig), false, {});
+							return;
+						}
+						if (Err.IsOk())
 						{
 							try
 							{
@@ -919,14 +1038,16 @@ namespace
 							}
 							catch (const std::exception&)
 							{
+								if (OnDone) OnDone(FEFBError::NotAvailable(EEFBService::RemoteConfig, TEXT("Could not read the activated Remote Config values.")), false, {});
+								return;
 							}
 						}
 						if (OnDone) OnDone(Err, bChanged, Entries);
 					});
 			}
-			catch (const std::exception& Ex)
+			catch (const std::exception&)
 			{
-				const FEFBError Err = FEFBError::InvalidArgument(EEFBService::RemoteConfig, FString::Printf(TEXT("RemoteConfig Activate exception: %s"), UTF8_TO_TCHAR(Ex.what())));
+				const FEFBError Err = FEFBError::NotAvailable(EEFBService::RemoteConfig, TEXT("Native Remote Config activation failed."));
 				ServiceCore->DeferToNextTick([OnDone = MoveTemp(OnDone), Err]() mutable { if (OnDone) OnDone(Err, false, {}); });
 			}
 		}

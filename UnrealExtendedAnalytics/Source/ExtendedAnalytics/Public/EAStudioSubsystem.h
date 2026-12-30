@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Analytics/EFAnalyticsTypes.h"
+#include "EAStudioSettings.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Containers/Ticker.h"
 #include "EAStudioSubsystem.generated.h"
@@ -62,7 +63,7 @@ public:
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
 
-    /** Explicit host grant for the current account. Empty matches anonymous events only. Invalid GUID on refusal. */
+    /** Explicit host grant for the current account. Renew after foregrounding. Empty matches anonymous events only. */
     UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
     FGuid StartLocalRecording(const FString& ExpectedUserId);
 
@@ -84,6 +85,10 @@ public:
     /** Review before authorizing. SDK state outside Foundation is unknown. */
     UFUNCTION(BlueprintPure, Category="Extended Framework|Analytics Studio")
     FString GetDestinationSummary() const;
+
+    /** Resolved ownership at game instance creation. Only Helper can submit through the Studio helpers. */
+    UFUNCTION(BlueprintPure, Category="Extended Framework|Analytics Studio")
+    EEAStudioActionOwner GetActionOwner(const FString& ActionKey) const;
 
     /** Start a fresh scope after the host approves this account. Requires granted Foundation consent. */
     bool BeginInstrumentation();
@@ -110,6 +115,12 @@ private:
     UFUNCTION()
     void OnConsentChanged(EEFAnalyticsConsent Consent);
     bool CanSubmit() const;
+    void InitializeActionOwners();
+    bool OwnsAction(const TCHAR* Kind, const FString& Subject, const FString* Detail = nullptr) const;
+    TArray<FEAStudioActionMapping> ActionOwners;
+    FString OwnershipSummary;
+    bool bInvalidActionKeys = false;
+    bool bOwnershipWarning = false;
     bool RequireScope();
     bool Finish(const FEAStudioAttempt& Attempt, int32 Score, const FString* FailureReason);
     bool Resource(const TCHAR* Name, const FString& Currency, int64 Amount, const FString& Reason);
@@ -117,6 +128,10 @@ private:
 
     void InitializeRecording();
     void DeinitializeRecording();
+    friend class FEAStudioRecordingTest;
+    void HandleRecordingBackground();
+    void HandleRecordingForeground();
+    bool bRecordingSuspended = false;
     bool TickRecording(float DeltaSeconds);
     TSharedPtr<FEALocalSink> LocalSink;
     FTSTicker::FDelegateHandle RecordingTicker;

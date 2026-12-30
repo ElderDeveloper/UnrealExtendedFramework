@@ -92,6 +92,9 @@ public:
 	/** Test helper: forces state transitions (e.g. Starting to test call queueing). */
 	void SetStateForTesting(EEFServiceState NewState, const FEFBError& Error = FEFBError::Ok());
 
+	/** Includes explicit initialization after a game starts with no configured app. */
+	FSimpleMulticastDelegate OnAppReady;
+
 	/** Invoked when returning from OS background or after a > 60s tick/UTC clock gap (§11.9, §11.12). */
 	FOnLifecycleResume OnClockGapOrResume;
 

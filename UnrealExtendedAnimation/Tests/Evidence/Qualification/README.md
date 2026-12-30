@@ -2,7 +2,7 @@
 
 The [current PC trial](../CurrentHardware/README.md) reports the later raster, residency and device checks. This page preserves the original measurements and failures.
 
-**Decision to keep the plugin experimental.** These checks cover one Win64 UE 5.6.1 installation, the synthetic seven-joint fixture and the [specified device and limits](../../Target.md). The [game study](../../../../../../Documents/ExtendedAnimationStudy/README.md) has its own decision.
+**Decision to keep the plugin experimental.** These checks cover one Win64 UE 5.6.1 installation, the synthetic seven-joint fixture and the [specified device and limits](../../Target.md). The [playback checks](../Adoption/README.md) cover the separate decision on production use.
 
 ## Stock editor and bounds
 

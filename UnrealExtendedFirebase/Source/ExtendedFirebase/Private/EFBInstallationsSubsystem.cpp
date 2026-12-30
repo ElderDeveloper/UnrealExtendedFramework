@@ -7,6 +7,8 @@
 #include "EFBAppSubsystem.h"
 #include "EFBCodecs.h"
 #include "EFBRestEndpoints.h"
+#include "Native/EFBAppRegistry.h"
+#include "Native/EFBFutureBridge.h"
 #include "Rest/EFBRestInstallationsBackend.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -170,6 +172,81 @@ void UEFBInstallationsSubsystem::FlushTokenWaiters(const FEFBError& Err, const F
 	}
 }
 
+bool UEFBInstallationsSubsystem::UsesNativeInstallation() const
+{
+#if PLATFORM_ANDROID || PLATFORM_IOS
+	const UEFBAppSubsystem* App = GetAppSubsystem();
+	return !Backend && App && App->GetActiveBackend() == EEFBActiveBackend::Native;
+#else
+	return false;
+#endif
+}
+
+void UEFBInstallationsSubsystem::ReadNativeInstallation(bool bReadToken, bool bForceRefresh, FOnIdResult OnDone)
+{
+	// Do not create a parallel REST installation if this app omitted the native service.
+	const auto Fail = [OnDone](const FEFBError& Err) { if (OnDone) OnDone(Err, FString()); };
+	if (bNativeDeleteInFlight)
+	{
+		DeferError(FEFBError::Cancelled(EEFBService::Installations), Fail);
+		return;
+	}
+#if WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_INSTALLATIONS && (PLATFORM_ANDROID || PLATFORM_IOS)
+	try
+	{
+		if (auto* Native = FEFBAppRegistry::Get().GetInstallations(GetAppSubsystem()->GetAppName()))
+		{
+			const auto Future = bReadToken ? Native->GetToken(bForceRefresh) : Native->GetId();
+			const TWeakObjectPtr<UEFBInstallationsSubsystem> WeakThis(this);
+			EFBFutureBridge::Bind<std::string, FString>(Future, GetServiceCore(), EEFBService::Installations, false,
+				[](const std::string& Value) { return EFBFutureBridge::FromStdString(Value); },
+				[WeakThis, Generation = OperationGeneration, OnDone](const FEFBError& Error, const FString& Value)
+				{
+					if (!OnDone) return;
+					if (!WeakThis.IsValid() || WeakThis->OperationGeneration != Generation)
+						OnDone(FEFBError::Cancelled(EEFBService::Installations), FString());
+					else if (Error.IsOk() && Value.IsEmpty())
+						OnDone(FEFBError::Make(EEFBService::Installations, EFBResultCodes::Internal, TEXT("Empty installation response.")), FString());
+					else
+						OnDone(Error, Error.IsOk() ? Value : FString());
+				}, 30.f);
+			return;
+		}
+	}
+	catch (const std::exception&) {} // Never include SDK exception text containing installation data.
+#endif
+	DeferError(FEFBError::NotAvailable(EEFBService::Installations, TEXT("Native Installations unavailable.")), Fail);
+}
+
+void UEFBInstallationsSubsystem::DeleteNativeInstallation(FOnSimpleResult OnDone)
+{
+	if (bNativeDeleteInFlight)
+	{
+		DeferError(FEFBError::Cancelled(EEFBService::Installations), MoveTemp(OnDone));
+		return;
+	}
+#if WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_INSTALLATIONS && (PLATFORM_ANDROID || PLATFORM_IOS)
+	try
+	{
+		if (auto* Native = FEFBAppRegistry::Get().GetInstallations(GetAppSubsystem()->GetAppName()))
+		{
+			const TWeakObjectPtr<UEFBInstallationsSubsystem> WeakThis(this);
+			bNativeDeleteInFlight = true;
+			++OperationGeneration;
+			EFBFutureBridge::BindVoid(Native->Delete(), GetServiceCore(), EEFBService::Installations, true,
+				[WeakThis, OnDone](const FEFBError& Error)
+				{
+					if (WeakThis.IsValid()) WeakThis->bNativeDeleteInFlight = false;
+					if (OnDone) OnDone(Error);
+				}, 30.f);
+			return;
+		}
+	}
+	catch (const std::exception&) { bNativeDeleteInFlight = false; }
+#endif
+	DeferError(FEFBError::NotAvailable(EEFBService::Installations, TEXT("Native Installations unavailable.")), MoveTemp(OnDone));
+}
+
 void UEFBInstallationsSubsystem::GetInstallationId(FOnIdResult OnDone)
 {
 	if (!ValidateGameThread([OnDone](const FEFBError& E) { if (OnDone) OnDone(E, FString()); })) return;
@@ -187,13 +264,22 @@ void UEFBInstallationsSubsystem::GetInstallationId(FOnIdResult OnDone)
 		return;
 	}
 
+	if (UsesNativeInstallation())
+	{
+		ReadNativeInstallation(false, false, MoveTemp(OnDone));
+		return;
+	}
 	LoadPersistedRecord();
 	if (!Record.Fid.IsEmpty() && !Record.RefreshToken.IsEmpty())
 	{
 		const FString CachedFid = Record.Fid;
-		DeferError(FEFBError::Ok(EEFBService::Installations), [CachedFid, OnDone = MoveTemp(OnDone)](const FEFBError& E) mutable
+		DeferError(FEFBError::Ok(EEFBService::Installations), [WeakThis, Generation = OperationGeneration, CachedFid, OnDone = MoveTemp(OnDone)](const FEFBError& E) mutable
 		{
-			if (OnDone) OnDone(E, CachedFid);
+			if (!OnDone) return;
+			if (!WeakThis.IsValid() || WeakThis->OperationGeneration != Generation)
+				OnDone(FEFBError::Cancelled(EEFBService::Installations), FString());
+			else
+				OnDone(E, E.IsOk() ? CachedFid : FString());
 		});
 		return;
 	}
@@ -222,15 +308,24 @@ void UEFBInstallationsSubsystem::GetInstallationToken(bool bForceRefresh, FOnTok
 		return;
 	}
 
+	if (UsesNativeInstallation())
+	{
+		ReadNativeInstallation(true, bForceRefresh, MoveTemp(OnDone));
+		return;
+	}
 	LoadPersistedRecord();
 	const double NowMono = App->GetClock()->NowMonotonicSeconds();
 	if (!bForceRefresh && !Record.Fid.IsEmpty() && !Record.AuthToken.IsEmpty()
 		&& NowMono < (Record.AuthTokenExpiresAtMonotonic - EFBInstallationsPrivate::TokenRefreshMarginSeconds))
 	{
 		const FString CachedToken = Record.AuthToken;
-		DeferError(FEFBError::Ok(EEFBService::Installations), [CachedToken, OnDone = MoveTemp(OnDone)](const FEFBError& E) mutable
+		DeferError(FEFBError::Ok(EEFBService::Installations), [WeakThis, Generation = OperationGeneration, CachedToken, OnDone = MoveTemp(OnDone)](const FEFBError& E) mutable
 		{
-			if (OnDone) OnDone(E, CachedToken);
+			if (!OnDone) return;
+			if (!WeakThis.IsValid() || WeakThis->OperationGeneration != Generation)
+				OnDone(FEFBError::Cancelled(EEFBService::Installations), FString());
+			else
+				OnDone(E, E.IsOk() ? CachedToken : FString());
 		});
 		return;
 	}
@@ -259,10 +354,22 @@ void UEFBInstallationsSubsystem::GetInstallationIdAndToken(
 	GetInstallationToken(bForceRefresh, [WeakObj, OnDone = MoveTemp(OnDone)](const FEFBError& Err, const FString& Token) mutable
 	{
 		UEFBInstallationsSubsystem* Self = WeakObj.Get();
-		if (!Self || !Self->ServiceCore->IsAlive()) return;
+		if (!Self || !Self->ServiceCore || !Self->ServiceCore->IsAlive())
+		{
+			if (OnDone) OnDone(FEFBError::Cancelled(EEFBService::Installations), FString(), FString());
+			return;
+		}
 		if (!Err.IsOk())
 		{
 			if (OnDone) OnDone(Err, FString(), FString());
+			return;
+		}
+		if (Self->UsesNativeInstallation())
+		{
+			Self->GetInstallationId([OnDone = MoveTemp(OnDone), Token](const FEFBError& IdError, const FString& Fid)
+			{
+				if (OnDone) OnDone(IdError, Fid, IdError.IsOk() ? Token : FString());
+			});
 			return;
 		}
 		if (OnDone) OnDone(FEFBError::Ok(EEFBService::Installations), Self->Record.Fid, Token);
@@ -374,6 +481,11 @@ void UEFBInstallationsSubsystem::DeleteInstallation(FOnSimpleResult OnDone)
 		return;
 	}
 
+	if (UsesNativeInstallation())
+	{
+		DeleteNativeInstallation(MoveTemp(OnDone));
+		return;
+	}
 	LoadPersistedRecord();
 
 	// Bump generation and cancel in-flight register/token ops so stale replies cannot resurrect a deleted FID.

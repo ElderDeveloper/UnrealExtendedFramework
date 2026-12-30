@@ -14,7 +14,7 @@ What you make in the [Gameplay editor](Editor.md) reaches a saved world without 
 - [Definitions of the game beside it](#definitions-of-the-game-beside-it)
 - [Tables and words of your own](#tables-and-words-of-your-own)
 - [Try and test](#try-and-test)
-- [Size and speed](#size-and-speed)
+- [Capacity](#capacity)
 
 The file is the only place where a definition is written. A scope keeps the definitions that it plays with, as before, and for each of them a short mark of the edition that it has. There is no other copy, no table in between and no step to run by hand.
 

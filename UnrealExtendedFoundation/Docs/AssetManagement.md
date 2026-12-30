@@ -125,4 +125,25 @@ Varsayılan `FEFAssetLoadLimits{}` ile istekler motor önceliğini kullanır. Ka
 
 [PluginPlans](../../Tests/PluginPlans/README.md) dört eklentili test projesinde `ExtendedFoundation.Assets`, `UnrealExtendedFramework.LoadingScreen.TrackedAssets`, `UnrealExtendedDebug.AssetTrace` ve `PerfSentinel.Telemetry.FoundationAssets` gruplarını denetler. Gameplay ve SQL etkin bir projede ayrıca `UnrealExtendedGameplay.Placement.TrackedPreview`, `UnrealExtendedSQL.Assets`, `UnrealExtendedSQL.Stress.Assets` ve `UnrealExtendedSQL.Editor.CookPackages` çalıştır. Foundation’ı tek başına da derle.
 
-UE 5.6 ve 5.8, çoklu PIE, seamless travel, paketli Development ve Shipping için [kabul tablosunu](AssetManagementPlan.md#8-kabul-testleri-ve-yayın-kararı) kullan. Paketli oyunda bir nesne, bir Blueprint sınıfı, eksik bir paket ve varsayılan ghost materyalini doğrula. Editör dışındaki testler bu kontrollerin yerine geçmez.
+[PlanTrial sonuçları](../../Tests/PluginPlans/Verification.md) ile [bütünleştirme kaydında](../../Tests/IntegratedVerification.md#combined-editor-results) sınanan ortamları kontrol et. Projende aşağıdaki durumları UE 5.6 ve 5.8 için ayrı ayrı doğrula.
+
+| Durum | Beklenen sonuç |
+|---|---|
+| Hazır, eksik, yinelenen ve yanlış türde yollar | Sonuç sırası korunur. Hatalı öğe diğer öğeleri etkilemez. Boş istekte bile kimlik, sonuçtan önce döner. |
+| Aynı yolu kullanan iki istek | İlk isteği iptal etmek diğerinin kullanım hakkını sonlandırmaz. SQL pin'i ile Foundation lease'i iki sırada da bağımsız bırakılabilir. |
+| İptal, zaman aşımı ve geç yanıt | Tek sonuç gelir. Geri çağrı içinde yeni bir istek başlatılabilir. İmha edilen Blueprint düğümü bildirim almaz. |
+| İki PIE örneği, çöp toplama ve kesintisiz harita geçişi | Kapanan dünyada açık istek kalmaz. Yaşayan oyun örneği ve diğer PIE örneği etkilenmez. |
+| Paketli Development ve Shipping | Bir nesne, Blueprint sınıfı, eksik paket ve varsayılan önizleme materyalini dene. Shipping'de editör bağımlılığı ve ayrıntılı iz olmamalı. |
+
+### Yerleşim pilotu
+
+30 Aralık 2026'da [PreviewComparison](../../UnrealExtendedGameplay/Source/UnrealExtendedGameplay/Systems/Placement/Tests/EGPlacementAssetTests.cpp) aynı derlemede önce `bTrackPreviewAssets=false`, ardından `true` ile çalıştı. Her iki yol bellekteki motor küpünü ve varsayılan yüzey materyalini kullandı. Süre, B seçimi ile hazır geometrinin ilk gözlemi arasındadır.
+
+| Win64 editör | İlk (ms) | Sonraki 100 ölçümün medyanı (ms) | p95 (ms) | En uzun (ms) | Senkron girişim |
+|---|---:|---:|---:|---:|---:|
+| PlanTrial 5.8.4, takip kapalı | 0,280 | 0,251 | 0,345 | 0,715 | 0 |
+| PlanTrial 5.8.4, takip açık | 16,276 | 16,737 | 17,851 | 18,780 | 0 |
+| Stonehollow 5.9.0, takip kapalı | 0,252 | 0,264 | 0,470 | 0,720 | 0 |
+| Stonehollow 5.9.0, takip açık | 15,984 | 16,777 | 18,130 | 23,132 | 0 |
+
+Her A → B → kapat döngüsünde geçici bileşen silindi. Bekleyen istek, etkin lease ve tutulan yol sayıları başlangıç değerlerine döndü. Takip açıkken sonuç bir sonraki motor güncellemesinde geldi. Ölçüme editörün güncelleme aralığı da giriyor. Diğer derlemeler sürerken alınan bu NullRHI ölçümleri ilk disk erişimini, GPU maliyetini veya ekrana geliş süresini kapsamaz.

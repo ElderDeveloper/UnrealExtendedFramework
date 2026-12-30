@@ -10,6 +10,7 @@
 /**
  * Client Firebase Installations subsystem (§7.3, §8.12).
  *
+ * Native mobile builds use the same installation as the SDK's other services.
  * Desktop builds use the Installations REST API (FIS_v2) with a locally persisted 22-char FID
  * stored per-game/project/app in FEFCredentialStore and 1-week auth tokens refreshed with a 1-hour margin.
  * Installation IDs and auth tokens are never logged or forwarded to analytics (§8.12, §14).
@@ -46,6 +47,11 @@ protected:
 	virtual EEFBService GetFirebaseService() const override { return EEFBService::Installations; }
 
 private:
+	bool UsesNativeInstallation() const;
+	void ReadNativeInstallation(bool bReadToken, bool bForceRefresh, FOnIdResult OnDone);
+	void DeleteNativeInstallation(FOnSimpleResult OnDone);
+	bool bNativeDeleteInFlight = false;
+
 	TSharedPtr<IEFBInstallationsBackend> GetOrCreateBackend();
 	void LoadPersistedRecord();
 	void PersistRecord() const;

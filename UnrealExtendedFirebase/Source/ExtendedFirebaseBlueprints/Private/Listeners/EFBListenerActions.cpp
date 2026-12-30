@@ -6,6 +6,7 @@
 #include "EFBDatabaseSubsystem.h"
 #include "EFBFirestoreSubsystem.h"
 #include "EFBMessagingSubsystem.h"
+#include "EFBRemoteConfigSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -287,5 +288,31 @@ void UEFBListenMessagesAction::StartListening()
 			UEFBListenMessagesAction* Self = WeakThis.Get();
 			if (!Self || !Self->CanDeliverEvent()) return;
 			Self->OnUpdated.Broadcast(Msg);
+		}));
+}
+
+UEFBListenRemoteConfigUpdatesAction* UEFBListenRemoteConfigUpdatesAction::ListenToRemoteConfigUpdates(UObject* WorldContextObject, UObject* Owner)
+{
+	auto* Node = NewObject<UEFBListenRemoteConfigUpdatesAction>();
+	Node->InitListener(WorldContextObject, Owner);
+	return Node;
+}
+
+void UEFBListenRemoteConfigUpdatesAction::StartListening()
+{
+	auto* Config = GetSubsystem<UEFBRemoteConfigSubsystem>();
+	if (!Config)
+	{
+		TerminateWithError(FEFBError::NotAvailable(EEFBService::RemoteConfig, TEXT("UEFBRemoteConfigSubsystem unavailable.")));
+		return;
+	}
+	TWeakObjectPtr<UEFBListenRemoteConfigUpdatesAction> WeakThis(this);
+	BindHandle(Config->ListenForUpdates(OwnerObject.Get(),
+		[WeakThis](const FEFBError& Error, const TArray<FString>& Keys)
+		{
+			auto* Self = WeakThis.Get();
+			if (!Self || !Self->CanDeliverEvent()) return;
+			if (!Error.IsOk()) Self->TerminateWithError(Error);
+			else Self->OnUpdated.Broadcast(Keys);
 		}));
 }

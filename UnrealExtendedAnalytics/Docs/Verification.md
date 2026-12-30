@@ -1,6 +1,6 @@
 # Local verification for Analytics 0.9.0
 
-**30 December 2026 · Experimental source.** The Win64 editor build passed with Foundation 1.12.0. Twelve checks passed in four Unreal Editor processes, including two local PIE recordings and replay after restart. The [release checklist](../../ANALYTICS_PLAN.md#implementation-progress) tracks the remaining build matrix, rendered UI and deployment checks.
+**30 December 2026 · Experimental desktop source.** See [Foundation and Unreal](#foundation-and-unreal) for the tested Win64 builds and [remaining verification](#remaining-verification) for deployment limits. The offline workflow requires no web service. Spatial heatmaps, cross-session player retention and the [proposed upload service](Ingestion.md) are separate future work.
 
 ## Reproduce on Linux
 
@@ -25,7 +25,7 @@ The tested environment used Linux x86-64, GCC 14.2, Python 3.12 and the system S
 | [Report model](../Tests/ReportTests.cpp) | Passed the [reference data](Reporting.md), reversed and split funnels, timeout recovery, day boundaries, interrupted attempts, undefined denominators, currency separation, integer overflow and spreadsheet safety checks. |
 | [Integration](../Tests/StudioTests.cpp) | Passed. Actual journal output round-tripped through SQLite, scoped JSONL and the reader through sequence 9,223,372,036,854,775,807. Seeded account and secret fields stayed out of managed files and exports. Erasure survived rebuild and prevented reimport. Timeline tests covered small slices, build scope, attempt isolation and failure selection. |
 | [Standalone HTML](../Tests/test_dashboard.py) | Passed in offline Chromium. Exercised all six views at widths 375, 780, 1040 and 1440 pixels, both failure reasons, timeline scope and build selection. No page requests or script errors were observed. [Screenshots](Reporting.md#standalone-report-screenshots) show synthetic data. |
-| [Host tooling](../Tests/test_host.py) | Eleven offline tests passed on Windows against generated projects, sample receipts, linker input lists and automation reports. The script rejects missing or failed tests, stale reports, editor or SDK leakage and unexplained dependency changes. |
+| [Host tooling](../Tests/test_host.py) | Twelve offline tests passed on Windows against generated projects, sample receipts, linker inputs, automation reports and cooked manifests. The script rejects missing or failed tests, stale reports and executables, editor or SDK leakage and unexplained dependency changes. |
 
 The optimized and sanitizer runs both passed. Importing the acceptance file twice produced 21 accepted events, 21 duplicates and zero conflicts. The four sessions gave five starts, two wins, two failures and one unfinished attempt. Mean and median of three complete sessions were both 90 seconds. Gold moved by +120. The ordered funnel converted two of four windows. Build B improved completion per start by 16.7 percentage points, with incomplete follow-up.
 
@@ -74,51 +74,53 @@ In the UE 5.8.4 editor, [Runtime.Recording](../Source/ExtendedAnalytics/Private/
 
 ## Foundation and Unreal
 
-Each [host pair](Host.md) was prepared with Analytics enabled and disabled from the same source. All pairs discovered six unattended test names. Versions 1.9 through 1.11 used standalone C++ checks of the version guard. The 1.12 check used the enabled Win64 Development Editor build.
+Each [host pair](Host.md) includes one project with Analytics enabled and one with it disabled. Versions 1.9 through 1.11 used standalone C++ checks of the version guard. The Win64 builds below used Foundation 1.12.
 
 | Foundation | Reference checkout | Projects prepared | Version guard | UE 5.8 Editor, Development, Shipping |
 |---|---|---|---|---|
 | 1.9.0 | [070a90d](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/070a90d2b0f6a118c36489dcd0c436fd45389622) | Yes | Rejected as intended | Unsupported by current guard |
 | 1.10.0 | [75a71e1](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/75a71e175ab112e0f6360a5706f8a0ff06a5890f) | Yes | Passed | Pending, reference baseline |
 | 1.11.0 | [3a68707](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/3a68707135890e143e546d8f9fc29e2cbccd0dd1) | Yes | Passed | Pending |
-| 1.12.0 | Merged suite `789c6a32` with the local Analytics changes documented below | Yes | Passed | UE 5.8.4 enabled Editor, plugin-disabled smoke test, both Development games and loose staging passed. Separate disabled Editor build, Shipping and cooked packages remain pending. |
+| 1.12.0 | Foundation from `46099764` | Yes | Passed | UE 5.8.4 Editor, Development and Shipping built on both sides. See the package comparison below. |
 
 The initial merged host ran `ExtendedFoundation.Platform.Lobbies+UnrealExtendedAnalytics` with NullRHI. All 11 lobby checks and six Analytics checks passed. The six Analytics checks also appear in the new run below and are counted only once there.
 
-The updated enabled Editor target built with UnrealBuildTool, UE 5.8.4 CL 58902052, MSVC 14.50.35724 and Windows SDK 10.0.22621.0. Both isolated projects matched all 151 Foundation and 42 Analytics input files. Only the enabled editor included the additional [PIE fixture](../Tests/Host/EAStudioPIETests.cpp). The first launch waited on the platform enumeration script during another build. The successful editor processes used `UE_SKIP_UBT_SDK_SETUP=1` after compilation, `-NullRHI`, `-NoAnalytics` and separate fresh reports. Every process exited with code 0. All 12 expected names appeared once, with zero test warnings, failures or skips.
+The editor builds used UE 5.8.4 CL 58902052, MSVC 14.50.35724 and Windows SDK 10.0.22621.0. Only the enabled editor included the additional [PIE fixture](../Tests/Host/EAStudioPIETests.cpp). Five fresh reports contained all 17 expected tests, each passing once with no warnings or skips.
 
 | Report | Verified behavior |
 |---|---|
-| `Automation` · 9 passed | Six runtime and editor checks covered instrumentation, permissions, recording, Foundation JSONL, playback and the SQLiteCore library. The settings registry exposed separate Foundation and Studio objects. A [compiled transient Blueprint](../Source/ExtendedAnalyticsEditor/Private/Tests/EAStudioBlueprintTests.cpp) and native gameplay call each produced one matched start/completion pair with score −12345. The Foundation editor menu passed. |
+| `DisabledAutomation` · 1 passed | Foundation consent and batching passed in the separately compiled disabled editor. |
+| `Automation` · 13 passed | Covered action ownership with gameplay tags and an independent AnalyticsLog provider, permissions, recording across background and foreground notifications, Foundation JSONL, playback, SQLiteCore, settings, menu registration, saved report definitions and keyboard navigation. A [compiled Blueprint](../Source/ExtendedAnalyticsEditor/Private/Tests/EAStudioBlueprintTests.cpp) and a native gameplay call produced matching attempts. |
 | `PIECapture` · 1 passed | Two standalone worlds each had one local sink. A handle from the other world failed. Each world recorded a failure and a successful retry. The test reversed the order of the shutdown flush and recorder stop between worlds, then let the engine tear both down. It closed the real Studio tab with a query outstanding, checked cancellation, reopened the tab and verified the 32/44/24 column proportions. A stale opt-out folder was cleared. |
 | `PIEReopen` · 1 passed | A different process reopened both saved sessions. Each timeline contained only its own four events and two attempt IDs. Direct inspection of both journals confirmed the harbor and orchard levels stayed separate, both retries scored 85 and neither file contained a user ID. |
 | `PIETravel` · 1 passed | Unreal loaded the Entry map into a new world. The game instance and recording subsystem survived, the helper resolved the new context and completed the original attempt, and the spent handle was rejected. |
 
-These were direct build and editor runs using the [host tooling](Host.md). They do not constitute a complete six-build `--run --pie` matrix. NullRHI exercises editor widgets and their state. It cannot establish visual readability, tab placement or keyboard usability.
+The [host checks](Host.md) ran with NullRHI. The Slate test exercised shortcuts, long labels, drill-down and return, and layout at 1× and 2×. A rendered display still needs human review.
+
+The portable Windows rerun processed 100,000 events (36,789,294 journal bytes) with a peak observed queue of 4,096 and zero drops. Enqueue p95 for 50 events was 0.231 ms. Rebuild took 5,965 ms, verified reopen took 3,086 ms, warm dashboard p95 was 55.5 ms and worker cancellation took 7.5 ms. Peak working set was 462,308 KiB. Failed sync and revocation during a stalled sync passed, as did 80 repeated erasure cycles.
+
+Unreal Insights exported CPU timings for the short two-world PIE capture. The two enqueue calls took 0.024 and 0.048 ms. Two worker checkpoints took 3.23 and 3.37 ms. Two index queries took 5.97 and 20.83 ms. One report build took 0.16 ms and one view refresh took 3.25 ms. This sample checks the instrumentation. A representative 30-minute playtest is still needed for a game-thread budget.
 
 ## Win64 Development game comparison
 
-Both `AnalyticsTrial Win64 Development` targets built against engine CL 58902052. The pair used identical Foundation inputs and the same Analytics runtime source. The frozen Foundation snapshot predates later edits to two Foundation test files. The [host checker](../Scripts/verify_host.py) compared both game receipts and the monolithic linker responses.
+The [host checker](../Scripts/verify_host.py) compared Win64 receipts, monolithic link inputs and cooked package manifests. Counts show the disabled build followed by the enabled build.
 
-| Evidence | Disabled | Enabled | Difference |
-|---|---:|---:|---|
-| Build products | 6 | 6 | None |
-| Runtime dependencies in `.target` | 809 | 810 | Analytics plugin descriptor |
-| Total receipt references checked | 818 | 820 | Descriptor and `UnrealExtendedAnalytics` in `BuildPlugins` |
-| Linker response entries after normalizing project and output paths | 863 | 870 | Seven `ExtendedAnalytics` runtime objects, no removals or new library |
-| DLL entries from MSVC `dumpbin /dependents` | 58 | 58 | Identical lists |
-| Staged UFS manifest entries | 1,485 | 1,486 | Analytics plugin descriptor only |
-| Staged NonUFS manifest entries | 30 | 30 | Identical paths |
+| Evidence | Development | Shipping |
+|---|---:|---:|
+| Receipt references | 818 → 820 | 814 → 816 |
+| Link inputs | 863 → 870 | 815 → 822 |
+| Staged UFS paths | 1,722 → 1,723 | 1,721 → 1,722 |
+| Staged NonUFS paths | 30 → 30 | 15 → 15 |
+| Pak entries | 1,496 → 1,497 | 1,495 → 1,496 |
+| IoStore entries | 583 → 583 | 583 → 583 |
 
-The linker included an object for the editor-guarded `EAStudioTests.cpp` translation unit. Its game object contained none of the runtime test names or test class markers found in its editor object. Neither game executable contained the Analytics test prefixes, PIE fixture names or sample filenames. Both contained the string `SQLiteCore`. Neither receipt listed it and the linker and DLL comparisons showed no new SQLite dependency.
+Both configurations added seven runtime objects. The two receipt additions identify the plugin and its descriptor. The sole extra staged path and pak entry was `UnrealExtendedAnalytics.uplugin`. The IoStore listings matched by filename and package name. Neither comparison found a new SQLiteCore, editor, sample or vendor dependency. Each staged executable matched its build product.
 
-[AutomationTool staging](Host.md#compare-loose-development-stages) succeeded on both prebuilt targets. Each pair of UFS and NonUFS manifests exactly covered the files on disk apart from the manifests themselves. The disabled stage contained 1,517 files and the enabled stage 1,518. The added plugin descriptor restricts SQLiteCore to Editor targets. A byte comparison of all common files found changes only in the two manifests, the project plugin switch, local recording settings and the game executable. Each staged executable exactly matched its build product. No new editor binary, sample, sync module or vendor dependency appeared. These loose stages omit cooked content. A packaged launch and Shipping container inspection still require separate tests.
-
-In a fifth editor process, `-DisablePlugins=UnrealExtendedAnalytics` switched off the plugin for the same host. Its startup log mounted Foundation and omitted Analytics, which the enabled control had mounted. The fresh `ExtendedFoundation.Analytics.ConsentAndBatching` report showed one success with no test warnings or failures. This confirms the existing Foundation calls with Analytics disabled. It does not count as a separate disabled Editor compilation.
+Both cooked Development games launched the Entry map headlessly and exited successfully. Shipping verification covered package contents only. In the earlier [loose Development comparison](Host.md#compare-loose-development-stages), the DLL dependency lists matched at 58 entries. The editor test names were absent from the game objects and executables.
 
 ## Remaining verification
 
-- **Build matrix** — Run the disabled Foundation smoke test. Compare Shipping receipts and link inputs, inspect staged package contents and repeat the version matrix. Check that SQLiteCore, samples, vendor SDKs and editor code do not enter the game through Analytics.
+- **Build matrix** — Repeat the enabled and disabled checks with Foundation 1.10 and 1.11. Launch Shipping on a representative target.
 - **Rendered editor and project** — Confirm high DPI, keyboard access, narrow docks, tab placement and provider coexistence. Complete the [walkthrough](../README.md#explore-analytics-studio) again after restarting an independent project.
 - **Storage and privacy** — Verify real disk exhaustion, save isolation, long OS stalls, account transitions, app-private permissions, backup exclusions, suspend, restart and cleanup. Disable independent providers for the local-only trial and monitor traffic with the network connected and disconnected. Refresh the library after runtime erasure. Exports and external originals have separate owners.
 - **Platforms** — The portable Linux run covers the non-engine core. Windows coverage includes the portable suite, the editor and the specific host builds above. macOS binaries are untested. Android, Quest, iOS and console recording are disabled. No device compatibility is claimed.

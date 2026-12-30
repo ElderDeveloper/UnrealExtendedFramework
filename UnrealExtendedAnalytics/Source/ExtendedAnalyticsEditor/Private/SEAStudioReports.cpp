@@ -6,9 +6,11 @@
 #include "DesktopPlatformModule.h"
 #include "IDesktopPlatform.h"
 #include "Framework/Application/SlateApplication.h"
+#include "InputCoreTypes.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/MessageDialog.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
@@ -16,10 +18,12 @@
 #include "Widgets/Input/SSearchBox.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
+#include <algorithm>
 
 namespace ExtendedAnalytics::StudioReportsPrivate
 {
@@ -55,6 +59,39 @@ namespace ExtendedAnalytics
 {
     using namespace StudioReportsPrivate;
 
+    void FStudioReportDefinition::Save(FConfigFile& Config, const FString& Name) const
+    {
+        const FString Section = TEXT("ExtendedAnalytics.Studio.Preset1.") + Name;
+        for (std::size_t I = 0; I < Filters.size(); ++I)
+            Config.SetString(*Section, *FString::FromInt(int32(I)), *Display(Filters[I]));
+        Config.SetString(*Section, TEXT("Panel"), *Display(PanelNames[static_cast<std::size_t>(Panel)]));
+        Config.SetBool(*Section, TEXT("ByName"), bByName);
+        Config.SetBool(*Section, TEXT("Table"), bTable);
+    }
+
+    bool FStudioReportDefinition::Load(const FConfigFile& Config, const FString& Name)
+    {
+        const FString Section = TEXT("ExtendedAnalytics.Studio.Preset1.") + Name;
+        FString Value;
+        if (!Config.GetString(*Section, TEXT("0"), Value)) return false;
+        // Older presets contain just the filter slots. Keep the current layout for those.
+        if (Config.GetString(*Section, TEXT("Panel"), Value))
+        {
+            const auto It = std::find(PanelNames.begin(), PanelNames.end(), std::string(TCHAR_TO_UTF8(*Value)));
+            if (It == PanelNames.end()) return false;
+            Panel = static_cast<EPanel>(It - PanelNames.begin());
+            Config.GetBool(*Section, TEXT("ByName"), bByName);
+            Config.GetBool(*Section, TEXT("Table"), bTable);
+        }
+        for (std::size_t I = 0; I < Filters.size(); ++I)
+        {
+            Value.Reset();
+            Config.GetString(*Section, *FString::FromInt(int32(I)), Value);
+            Filters[I] = TCHAR_TO_UTF8(*Value);
+        }
+        return true;
+    }
+
     TSharedRef<SWidget> SAnalyticsStudio::Navigation()
     {
         auto Bar = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(5, 5));
@@ -63,7 +100,12 @@ namespace ExtendedAnalytics
             const auto Next = static_cast<EPanel>(I);
             Bar->AddSlot()
             [
-                SNew(SButton).Text(EntryText(PanelNames[I]))
+                SNew(SButton).Text_Lambda([this, Next, I]()
+                {
+                    const auto Name = Display(PanelNames[I]);
+                    return Title(Panel == Next ? TEXT("Current · ") + Name : Name);
+                })
+                .ToolTipText(Title(FString::Printf(TEXT("Alt+%d"), int32(I + 1))))
                 .ButtonColorAndOpacity_Lambda([this, Next]()
                 {
                     return Panel == Next ? FLinearColor(.10f, .64f, .77f) : FLinearColor::White;
@@ -73,8 +115,14 @@ namespace ExtendedAnalytics
         }
         Bar->AddSlot()
         [
-            SNew(SButton).Text(Title(TEXT("Filters…")))
-            .OnClicked_Lambda([this]() { bShowFilters = !bShowFilters; return FReply::Handled(); })
+            SNew(SButton).Text_Lambda([this]() { return Title(bShowFilters ? TEXT("Hide filters") : TEXT("Filters…")); })
+            .OnClicked_Lambda([this]()
+            {
+                bShowFilters = !bShowFilters;
+                if (bShowFilters && !Loader->IsBusy())
+                    return FReply::Handled().SetUserFocus(FilterInputs[0].ToSharedRef(), EFocusCause::Navigation);
+                return FReply::Handled();
+            })
         ];
         Bar->AddSlot()
         [
@@ -117,7 +165,8 @@ namespace ExtendedAnalytics
                     + SVerticalBox::Slot().AutoHeight()
                     [
                         SAssignNew(FilterInputs[I], SEditableTextBox).HintText(Title(Hint))
-                        .ToolTipText(Title(I == 11 ? TEXT("Ordered steps. Example: level_started > level_failed[reason=fall]") : Hint))
+                        .ToolTipText(Title(Display(FilterNames[I]) + TEXT(" · ") +
+                            (I == 11 ? TEXT("level_started > level_failed[reason=fall]") : Hint)))
                         .OnTextCommitted_Lambda([this](const FText&, ETextCommit::Type Reason)
                         {
                             if (Reason == ETextCommit::OnEnter) ApplyFilters();
@@ -125,6 +174,9 @@ namespace ExtendedAnalytics
                     ]
                 ]
             ];
+#if WITH_ACCESSIBILITY
+            FilterInputs[I]->SetAccessibleBehavior(EAccessibleBehavior::Custom, EntryText(FilterNames[I]));
+#endif
         }
         Bar->AddSlot().VAlign(VAlign_Bottom)
         [
@@ -147,13 +199,16 @@ namespace ExtendedAnalytics
         [
             SNew(SBox).WidthOverride(125)
             [
-                SAssignNew(Preset, SEditableTextBox).HintText(Title(TEXT("Preset name")))
+                SAssignNew(Preset, SEditableTextBox).HintText(Title(TEXT("Report name")))
             ]
         ];
         for (bool bSave : {true, false})
             Bar->AddSlot().VAlign(VAlign_Bottom)
             [
-                SNew(SButton).Text(Title(bSave ? TEXT("Save preset") : TEXT("Load preset")))
+                SNew(SButton).Text(Title(bSave ? TEXT("Save report") : TEXT("Load report")))
+                .IsEnabled_Lambda([this]() { return bool(View); })
+                .ToolTipText(Title(bSave ? TEXT("Save the applied filters, report view, order and table mode locally.")
+                    : TEXT("Run the named report on the current recording or library.")))
                 .OnClicked_Lambda([this, bSave]() { return PresetAction(bSave); })
             ];
         return Bar;
@@ -175,34 +230,38 @@ namespace ExtendedAnalytics
 
     FReply SAnalyticsStudio::PresetAction(bool bSave)
     {
+        if (!View || bClosed || Loader->IsBusy()) return FReply::Handled();
         const FString Name = Preset->GetText().ToString().TrimStartAndEnd();
         if (!ProfileName(Name))
         {
-            Notice = Title(TEXT("Preset names use 1–32 letters, digits, underscores or dashes."));
+            Notice = Title(TEXT("Report names use 1–32 letters, digits, underscores or dashes."));
             return FReply::Handled();
         }
-        const auto Section = TEXT("ExtendedAnalytics.Studio.Preset1.") + Name;
+        FConfigFile* Config = GConfig->Find(GEditorPerProjectIni);
+        if (!Config)
+        {
+            Notice = Title(TEXT("Local editor preferences are unavailable."));
+            return FReply::Handled();
+        }
+        FStudioReportDefinition Definition{View->Filters, Panel, bByName, bTable};
         if (bSave)
         {
-            if (!View) return FReply::Handled();
-            for (std::size_t I = 0; I < FilterNames.size(); ++I)
-                GConfig->SetString(*Section, *FString::FromInt(int32(I)), *Display(View->Filters[I]), GEditorPerProjectIni);
-            Notice = Title(TEXT("Saved the applied filters to local editor preferences."));
+            if (Panel == EPanel::Sessions && Drill()) Definition.Panel = ReturnPanel;
+            Definition.Save(*Config, Name);
+            Notice = Title(TEXT("Saved the applied report and filters to local editor preferences."));
             return FReply::Handled();
         }
-        FString Value;
-        if (!GConfig->GetString(*Section, TEXT("0"), Value, GEditorPerProjectIni))
+        if (!Definition.Load(*Config, Name))
         {
-            Notice = Title(TEXT("No local preset with that name."));
+            Notice = Title(TEXT("No readable local report with that name."));
             return FReply::Handled();
         }
-        for (std::size_t I = 0; I < FilterNames.size(); ++I)
-        {
-            Value.Reset();
-            GConfig->GetString(*Section, *FString::FromInt(int32(I)), Value, GEditorPerProjectIni);
-            FilterInputs[I]->SetText(Title(Value));
-        }
-        return ApplyFilters();
+        FStudioRequest Request;
+        Request.Action = EStudioAction::Analyze;
+        Request.Filters = Definition.Filters;
+        FReply Reply = Run(MoveTemp(Request));
+        if (Loader->IsBusy()) PendingReport = MoveTemp(Definition);
+        return Reply;
     }
 
     FText SAnalyticsStudio::PreviewSummary() const
@@ -272,7 +331,7 @@ namespace ExtendedAnalytics
 
     TSharedRef<SWidget> SAnalyticsStudio::BrowseReports()
     {
-        return SAssignNew(ReportBox, SScrollBox);
+        return SAssignNew(ReportBox, SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll);
     }
 
     void SAnalyticsStudio::Navigate(EPanel Next)
@@ -283,8 +342,99 @@ namespace ExtendedAnalytics
         else UpdateReport();
     }
 
+    FReply SAnalyticsStudio::FocusRow(int32 Position)
+    {
+        if (!ReportButtons.IsValidIndex(Position)) return FReply::Handled();
+        const auto Button = ReportButtons[Position].ToSharedRef();
+        ReportBox->ScrollDescendantIntoView(Button, false);
+        return FReply::Handled().SetUserFocus(Button, EFocusCause::Navigation);
+    }
+
+    FReply SAnalyticsStudio::ChangePage(int32 Delta)
+    {
+        if (!View || Panel == EPanel::Sessions) return FReply::Unhandled();
+        const auto Count = int32(View->Tables[static_cast<std::size_t>(Panel)].size());
+        const int32 Target = TablePage + Delta;
+        if (Target < 0 || Target * ReportPageSize >= Count) return FReply::Handled();
+        TablePage = Target;
+        UpdateReport();
+        return FocusRow(0);
+    }
+
+    FReply SAnalyticsStudio::BackToReport()
+    {
+        if (Panel != EPanel::Sessions || !Drill()) return FReply::Unhandled();
+        const int32 Previous = DrillIndex;
+        Panel = ReturnPanel;
+        DrillIndex = INDEX_NONE;
+        UpdateReport();
+        return FocusRow(ReportIndices.IndexOfByKey(Previous));
+    }
+
+    FReply SAnalyticsStudio::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+    {
+        if (bClosed || Event.IsControlDown() || Event.IsCommandDown() || Event.IsShiftDown())
+            return FReply::Unhandled();
+        const FKey Key = Event.GetKey();
+        if (Event.IsAltDown())
+        {
+            if (Key == EKeys::Left) return BackToReport();
+            const FKey Shortcuts[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+            static_assert(UE_ARRAY_COUNT(Shortcuts) == PanelNames.size());
+            for (int32 I = 0; I < int32(PanelNames.size()); ++I)
+                if (Key == Shortcuts[I])
+                {
+                    Navigate(static_cast<EPanel>(I));
+                    if (Panel == EPanel::Sessions)
+                        return FReply::Handled().SetUserFocus(WindowList.ToSharedRef(), EFocusCause::Navigation);
+                    return FocusRow(0);
+                }
+            return FReply::Unhandled();
+        }
+        if (Key == EKeys::Escape && Loader->CanCancel())
+        {
+            Loader->Cancel();
+            return FReply::Handled();
+        }
+        if (Panel == EPanel::Sessions || !ReportBox->HasFocusedDescendants()) return FReply::Unhandled();
+        if (Key == EKeys::PageUp) return ChangePage(-1);
+        if (Key == EKeys::PageDown) return ChangePage(1);
+        if (Key == EKeys::Home) return FocusRow(0);
+        if (Key == EKeys::End) return FocusRow(ReportButtons.Num() - 1);
+        return SCompoundWidget::OnKeyDown(Geometry, Event);
+    }
+
+    TSharedRef<SWidget> SAnalyticsStudio::ReportCells(const FText& Metric, const FText& Value,
+        const FText& Windows, bool bHeader) const
+    {
+        const auto Cell = [](const FText& Text, bool bBold)
+        {
+            return SNew(STextBlock).Text(Text).AutoWrapText(true)
+                .WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+                .Font(FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", 10));
+        };
+        auto Wide = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.30f).Padding(0, 0, 10, 0)[ Cell(Metric, true) ]
+            + SHorizontalBox::Slot().FillWidth(.55f).Padding(0, 0, 10, 0)[ Cell(Value, bHeader) ]
+            + SHorizontalBox::Slot().FillWidth(.15f).HAlign(HAlign_Right)[ Cell(Windows, bHeader) ];
+        return SNew(SWidgetSwitcher)
+            .WidgetIndex_Lambda([this]() { return Layout().bStacked ? 1 : 0; })
+            + SWidgetSwitcher::Slot()[ Wide ]
+            + SWidgetSwitcher::Slot()
+            [
+                SNew(SVerticalBox)
+                .Visibility(bHeader ? EVisibility::Collapsed : EVisibility::Visible)
+                + SVerticalBox::Slot().AutoHeight()[ Cell(Metric, true) ]
+                + SVerticalBox::Slot().AutoHeight().Padding(0, 3)[ Cell(Value, false) ]
+                + SVerticalBox::Slot().AutoHeight()[ Cell(Windows, false) ]
+            ];
+    }
+
     void SAnalyticsStudio::UpdateReport()
     {
+        TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_RefreshReport);
+        ReportButtons.Reset();
+        ReportIndices.Reset();
         ReportBox->ClearChildren();
         ReportBox->ScrollToStart();
         const auto Note = [this](FString Content)
@@ -312,55 +462,82 @@ namespace ExtendedAnalytics
         if (Rows.empty() || (!View->Report.Events && Panel != EPanel::Comparison))
             Note(TEXT("No matching data. Use Source details to check the available labels or reset the filters."));
         if (Rows.empty()) return;
+        // The model's order carries the progression rank, funnel sequence and comparison direction.
+        // Keep each row's original index so a sorted page always drills into the same source records.
         TArray<int32> Order;
         for (int32 I = 0; I < int32(Rows.size()); ++I) Order.Add(I);
-        if (bByName && Panel != EPanel::Funnels && Panel != EPanel::Comparison)
+        const bool bSortable = Panel != EPanel::Funnels && Panel != EPanel::Comparison;
+        if (bByName && bSortable)
             Order.StableSort([&Rows](int32 A, int32 B) { return Rows[A].Label < Rows[B].Label; });
+        TablePage = FMath::Clamp(TablePage, 0, (Order.Num() - 1) / ReportPageSize);
         const int32 Begin = TablePage * ReportPageSize;
         const int32 End = FMath::Min(Begin + ReportPageSize, Order.Num());
         ReportBox->AddSlot().Padding(10, 4)
         [
-            SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+            SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(8, 5))
+            + SWrapBox::Slot().VAlign(VAlign_Center)
             [
                 SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
                 .Text(EntryText(PanelNames[static_cast<std::size_t>(Panel)]))
             ]
-            + SHorizontalBox::Slot().AutoWidth().Padding(5, 0)
+            + SWrapBox::Slot().VAlign(VAlign_Center)
+            [
+                SNew(SCheckBox).IsChecked_Lambda([this]() { return bTable ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+                .OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bTable = State == ECheckBoxState::Checked; })
+                [ SNew(STextBlock).Text(Title(TEXT("Table only"))) ]
+            ]
+            + SWrapBox::Slot().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(Title(bByName ? TEXT("Default order") : TEXT("Sort by name")))
-                .IsEnabled(Panel != EPanel::Funnels && Panel != EPanel::Comparison)
-                .OnClicked_Lambda([this]() { bByName = !bByName; TablePage = 0; UpdateReport(); return FReply::Handled(); })
+                .Visibility(bSortable ? EVisibility::Visible : EVisibility::Collapsed)
+                .OnClicked_Lambda([this]()
+                {
+                    bByName = !bByName;
+                    TablePage = 0;
+                    UpdateReport();
+                    return FocusRow(0);
+                })
             ]
-            + SHorizontalBox::Slot().AutoWidth()
+            + SWrapBox::Slot().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(Title(TEXT("Previous"))).IsEnabled(TablePage > 0)
-                .OnClicked_Lambda([this]() { --TablePage; UpdateReport(); return FReply::Handled(); })
+                .OnClicked_Lambda([this]() { return ChangePage(-1); })
             ]
-            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0)
+            + SWrapBox::Slot().VAlign(VAlign_Center)
             [
                 SNew(STextBlock).Text(Title(FString::Printf(TEXT("%d–%d of %d"), Begin + 1, End, Order.Num())))
             ]
-            + SHorizontalBox::Slot().AutoWidth()
+            + SWrapBox::Slot().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(Title(TEXT("Next"))).IsEnabled(End < Order.Num())
-                .OnClicked_Lambda([this]() { ++TablePage; UpdateReport(); return FReply::Handled(); })
+                .OnClicked_Lambda([this]() { return ChangePage(1); })
             ]
+        ];
+        ReportBox->AddSlot().Padding(22, 4)
+        [
+            ReportCells(Title(TEXT("Metric")), Title(TEXT("Value and sample")), Title(TEXT("Windows")), true)
         ];
         for (int32 I = Begin; I < End; ++I)
         {
             const auto Index = Order[I];
             const auto& Row = Rows[Index];
             const auto Width = FMath::Clamp(float(Row.Fraction.value_or(0)), 0.f, 1.f);
-            ReportBox->AddSlot().Padding(10, 3)
-            [
-                SNew(SButton).ContentPadding(FMargin(12, 9)).HAlign(HAlign_Fill)
+            const FString Count = FString::Printf(TEXT("%d %s"), int32(Row.Windows.size()),
+                Row.Windows.size() == 1 ? TEXT("window") : TEXT("windows"));
+            const FText Description = Title(Display(Row.Label) + TEXT(". ") + Display(Row.Detail) +
+                TEXT(". ") + Count + (Row.Windows.empty() ? TEXT("") : TEXT(". Open contributing sessions.")));
+            auto Button = SNew(SButton).ContentPadding(FMargin(12, 8)).HAlign(HAlign_Fill)
+                .ToolTipText(Description)
                 .OnClicked_Lambda([this, Index]()
                 {
                     if (View && Panel != EPanel::Sessions)
                     {
                         const auto& CurrentRows = View->Tables[static_cast<std::size_t>(Panel)];
-                        if (Index < int32(CurrentRows.size()) && !CurrentRows[Index].Windows.empty()) SetDrill(Panel, Index);
+                        if (Index < int32(CurrentRows.size()) && !CurrentRows[Index].Windows.empty())
+                        {
+                            SetDrill(Panel, Index);
+                            return FReply::Handled().SetUserFocus(WindowList.ToSharedRef(), EFocusCause::Navigation);
+                        }
                     }
                     return FReply::Handled();
                 })
@@ -368,45 +545,48 @@ namespace ExtendedAnalytics
                     SNew(SVerticalBox)
                     + SVerticalBox::Slot().AutoHeight()
                     [
-                        SNew(SHorizontalBox)
-                        + SHorizontalBox::Slot().FillWidth(.30f).Padding(0, 0, 10, 0)
-                        [
-                            SNew(STextBlock).AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
-                            .Text(EntryText(Row.Label))
-                        ]
-                        + SHorizontalBox::Slot().FillWidth(.60f)
-                        [
-                            SNew(STextBlock).AutoWrapText(true).Text(EntryText(Row.Detail))
-                        ]
-                        + SHorizontalBox::Slot().AutoWidth().Padding(8, 0)
-                        [
-                            SNew(STextBlock).Text(Title(Row.Windows.empty() ? FString() :
-                                FString::Printf(TEXT("%d  ›"), int32(Row.Windows.size()))))
-                            .ToolTipText(Title(TEXT("Inspect contributing windows")))
-                        ]
+                        ReportCells(EntryText(Row.Label), EntryText(Row.Detail), Title(Count), false)
                     ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 5, 0, 0)
                     [
                         SNew(SBox).HeightOverride(5)
-                        .Visibility(Row.Fraction ? EVisibility::Visible : EVisibility::Collapsed)
+                        .Visibility_Lambda([this, bHasRate = Row.Fraction.has_value()]()
+                        {
+                            return bHasRate && !bTable ? EVisibility::Visible : EVisibility::Collapsed;
+                        })
                         [
                             SNew(SProgressBar).Percent(Width).FillColorAndOpacity(FLinearColor(.15f, .74f, .87f))
                         ]
                     ]
-                ]
-            ];
+                ];
+#if WITH_ACCESSIBILITY
+            Button->SetAccessibleBehavior(EAccessibleBehavior::Custom, Description);
+#endif
+            ReportButtons.Add(Button);
+            ReportIndices.Add(Index);
+            ReportBox->AddSlot().Padding(10, 3)[ Button ];
         }
     }
 
     TSharedRef<SWidget> SAnalyticsStudio::SessionBar()
     {
+        const auto PaneButton = [this](ESessionPane Pane, const FString& Name)
+        {
+            return SNew(SButton)
+                .Visibility_Lambda([this]() { return Layout().bSinglePane ? EVisibility::Visible : EVisibility::Collapsed; })
+                .Text_Lambda([this, Pane, Name]() { return Title(SessionPane == Pane ? TEXT("Current · ") + Name : Name); })
+                .OnClicked_Lambda([this, Pane]() { SessionPane = Pane; return FReply::Handled(); });
+        };
         return SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6, 4))
             + SWrapBox::Slot()
             [
                 SNew(SButton).Text(Title(TEXT("Back to report")))
                 .Visibility_Lambda([this]() { return Drill() ? EVisibility::Visible : EVisibility::Collapsed; })
-                .OnClicked_Lambda([this]() { Panel = ReturnPanel; UpdateReport(); return FReply::Handled(); })
+                .OnClicked(this, &SAnalyticsStudio::BackToReport)
             ]
+            + SWrapBox::Slot()[ PaneButton(ESessionPane::Windows, TEXT("Windows")) ]
+            + SWrapBox::Slot()[ PaneButton(ESessionPane::Events, TEXT("Events")) ]
+            + SWrapBox::Slot()[ PaneButton(ESessionPane::Details, TEXT("Details")) ]
             + SWrapBox::Slot()
             [
                 SNew(SBox).WidthOverride(210)
@@ -440,6 +620,7 @@ namespace ExtendedAnalytics
             + SWrapBox::Slot().VAlign(VAlign_Center)
             [
                 SNew(STextBlock).Text_Lambda([this]() { return DrillDescription; })
+                .AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
             ];
     }
 
@@ -453,6 +634,7 @@ namespace ExtendedAnalytics
     void SAnalyticsStudio::SetDrill(EPanel Origin, int32 Index)
     {
         Panel = EPanel::Sessions;
+        SessionPane = ESessionPane::Windows;
         ReturnPanel = Origin;
         DrillIndex = Index;
         bFullWindow = false;

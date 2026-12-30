@@ -2,6 +2,7 @@
 
 #include "EFBRemoteConfigSubsystem.h"
 
+#include "Algo/Unique.h"
 #include "EFBAppSubsystem.h"
 #include "EFBChecks.h"
 #include "EFBInstallationsSubsystem.h"
@@ -49,13 +50,19 @@ void UEFBRemoteConfigSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (UEFBAppSubsystem* App = GetAppSubsystem())
 	{
 		ResumeDelegateHandle = App->OnClockGapOrResume.AddUObject(this, &UEFBRemoteConfigSubsystem::HandleClockGapOrResume);
+		SignOutHandle = App->OnSignOutFinalize.AddUObject(this, &UEFBRemoteConfigSubsystem::CancelUpdateStream);
 	}
 }
 
 void UEFBRemoteConfigSubsystem::Deinitialize()
 {
+	++BackendGeneration;
+	bCancellingUpdates = true;
+	CancelUpdateStream();
 	if (UEFBAppSubsystem* App = GetAppSubsystem())
 	{
+		App->OnSignOutFinalize.Remove(SignOutHandle);
+		SignOutHandle.Reset();
 		if (ResumeDelegateHandle.IsValid())
 		{
 			App->OnClockGapOrResume.Remove(ResumeDelegateHandle);
@@ -80,7 +87,18 @@ void UEFBRemoteConfigSubsystem::FlushFetchWaiters(const FEFBError& Err)
 
 void UEFBRemoteConfigSubsystem::SetBackend(TSharedPtr<IEFBRemoteConfigBackend> InBackend)
 {
-	Backend = MoveTemp(InBackend);
+	if (Backend == InBackend) return;
+	// Keep the old backend alive through listener removal. Cancellation callbacks may
+	// immediately start a fetch on the replacement, so detach its predecessors first.
+	Swap(Backend, InBackend);
+	++BackendGeneration;
+	bFetchInFlight = false;
+	auto Cancelled = MoveTemp(PendingFetchWaiters);
+	CancelUpdateStream();
+	for (auto& Callback : Cancelled)
+	{
+		if (Callback) Callback(FEFBError::Cancelled(EEFBService::RemoteConfig));
+	}
 }
 
 void UEFBRemoteConfigSubsystem::ResetCacheForTesting()
@@ -128,11 +146,164 @@ TSharedPtr<IEFBRemoteConfigBackend> UEFBRemoteConfigSubsystem::GetOrCreateBacken
 
 FEFBBackendCapabilities UEFBRemoteConfigSubsystem::GetCapabilities() const
 {
-	if (Backend.IsValid())
+	if (IsInGameThread() && ServiceCore.IsValid() && ServiceCore->IsAlive())
 	{
-		return Backend->GetCapabilities();
+		if (auto BE = const_cast<UEFBRemoteConfigSubsystem*>(this)->GetOrCreateBackend())
+		{
+			return BE->GetCapabilities();
+		}
 	}
 	return FEFBBackendCapabilities();
+}
+
+FEFBListenerHandle UEFBRemoteConfigSubsystem::ListenForUpdates(UObject* Owner, FOnConfigUpdate OnUpdate)
+{
+	const TWeakObjectPtr<UObject> WeakOwner(Owner);
+	auto Fail = [WeakOwner, bHasOwner = Owner != nullptr, OnUpdate](const FEFBError& Error)
+	{
+		if (OnUpdate && (!bHasOwner || WeakOwner.IsValid())) OnUpdate(Error, {});
+	};
+	if (!ValidateGameThread(Fail) || (Owner && !WeakOwner.IsValid())) return {};
+	if (bCancellingUpdates || !ServiceCore.IsValid() || !ServiceCore->IsAlive())
+	{
+		DeferError(FEFBError::Cancelled(EEFBService::RemoteConfig), MoveTemp(Fail));
+		return {};
+	}
+	UEFBAppSubsystem* App = GetAppSubsystem();
+	if (!App)
+	{
+		DeferError(FEFBError::NotConfigured(EEFBService::RemoteConfig), MoveTemp(Fail));
+		return {};
+	}
+
+	const uint64 Id = ++NextListenerId;
+	TWeakObjectPtr<UEFBRemoteConfigSubsystem> WeakThis(this);
+	auto Listener = MakeShared<FUpdateListener>();
+	Listener->Owner = Owner;
+	Listener->bHasOwner = Owner != nullptr;
+	Listener->Callback = MoveTemp(OnUpdate);
+	Listener->Handle = FEFBListenerHandle([WeakThis, Id]()
+	{
+		if (auto* Self = WeakThis.Get()) Self->RemoveUpdateListener(Id);
+	});
+	UpdateListeners.Add(Id, Listener);
+	App->AdjustActiveListenerCount(1);
+	if (UpdateListeners.Num() == 1)
+	{
+		// A single SDK registration per subsystem produces one Foundation message per update.
+		OwnerTicker = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &UEFBRemoteConfigSubsystem::PruneUpdateListeners), 0.1f);
+		const uint64 Generation = ++StreamGeneration;
+		if (App->EnsureReadyOrQueue(EEFBService::RemoteConfig,
+			[WeakThis, Generation]()
+			{
+				if (auto* Self = WeakThis.Get(); Self && Self->StreamGeneration == Generation) Self->StartUpdateStream();
+			},
+			[WeakThis, Generation](const FEFBError& Error)
+			{
+				if (auto* Self = WeakThis.Get(); Self && Self->StreamGeneration == Generation) Self->StopUpdateStream(Error);
+			}))
+		{
+			StartUpdateStream();
+		}
+	}
+	return Listener->Handle;
+}
+
+void UEFBRemoteConfigSubsystem::StartUpdateStream()
+{
+	if (!PruneUpdateListeners(0.f)) return;
+	const uint64 Generation = StreamGeneration;
+	TWeakObjectPtr<UEFBRemoteConfigSubsystem> WeakThis(this);
+	auto BE = GetOrCreateBackend();
+	if (BE && BE->IsNativeBackend() && BE->GetCapabilities().bSupportsRealtimeConfig)
+	{
+		UpdateStream = BE->ListenForUpdates([WeakThis, Generation](const FEFBError& Error, const TArray<FString>& UpdatedKeys)
+		{
+			// Firebase may call back inline or on a worker. Only touch UObjects from the game thread.
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+				[WeakThis, Generation, Error, Keys = UpdatedKeys](float) mutable
+				{
+					if (auto* Self = WeakThis.Get(); Self && Self->StreamGeneration == Generation)
+					{
+						Self->DeliverUpdate(Error, MoveTemp(Keys));
+					}
+					return false;
+				}));
+		});
+		if (UpdateStream.IsValid()) return;
+	}
+	DeferError(FEFBError::NotAvailable(EEFBService::RemoteConfig,
+		TEXT("Could not start real-time Remote Config. A native Android or iOS SDK is required.")),
+		[WeakThis, Generation](const FEFBError& Error)
+		{
+			if (auto* Self = WeakThis.Get(); Self && Self->StreamGeneration == Generation) Self->StopUpdateStream(Error);
+		});
+}
+
+void UEFBRemoteConfigSubsystem::DeliverUpdate(const FEFBError& Error, TArray<FString> Keys)
+{
+	if (!Error.IsOk())
+	{
+		StopUpdateStream(Error);
+		return;
+	}
+	if (!PruneUpdateListeners(0.f)) return;
+	Keys.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
+	Keys.SetNum(Algo::Unique(Keys, [](const FString& A, const FString& B) { return A.Equals(B, ESearchCase::CaseSensitive); }));
+
+	// Snapshot IDs before user code runs. A message or callback can remove itself or other listeners.
+	TArray<uint64> Ids;
+	UpdateListeners.GenerateKeyArray(Ids);
+	FEFBRemoteConfigUpdatedMessage Msg;
+	Msg.UpdatedKeys = MoveTemp(Keys);
+	BroadcastFirebaseMessage(EFBTags::RemoteConfigUpdated, Msg);
+	for (uint64 Id : Ids)
+	{
+		auto Listener = UpdateListeners.FindRef(Id);
+		if (Listener && Listener->CanDeliver() && Listener->Callback) Listener->Callback(Error, Msg.UpdatedKeys);
+	}
+}
+
+void UEFBRemoteConfigSubsystem::RemoveUpdateListener(uint64 Id)
+{
+	if (!UpdateListeners.Remove(Id)) return;
+	if (auto* App = GetAppSubsystem()) App->AdjustActiveListenerCount(-1);
+	if (UpdateListeners.IsEmpty()) CancelUpdateStream();
+}
+
+bool UEFBRemoteConfigSubsystem::PruneUpdateListeners(float)
+{
+	TArray<FEFBListenerHandle> Expired;
+	for (const auto& Pair : UpdateListeners)
+	{
+		if (!Pair.Value->CanDeliver()) Expired.Add(Pair.Value->Handle);
+	}
+	for (auto& Handle : Expired) Handle.Remove();
+	return !UpdateListeners.IsEmpty();
+}
+
+void UEFBRemoteConfigSubsystem::CancelUpdateStream()
+{
+	TGuardValue<bool> Guard(bCancellingUpdates, true);
+	StopUpdateStream(FEFBError::Cancelled(EEFBService::RemoteConfig));
+}
+
+void UEFBRemoteConfigSubsystem::StopUpdateStream(const FEFBError& Error)
+{
+	++StreamGeneration;
+	UpdateStream.Remove();
+	FTSTicker::GetCoreTicker().RemoveTicker(OwnerTicker);
+	OwnerTicker.Reset();
+	auto Ending = MoveTemp(UpdateListeners);
+	if (auto* App = GetAppSubsystem()) App->AdjustActiveListenerCount(-Ending.Num());
+	for (auto& Pair : Ending)
+	{
+		FUpdateListener& Listener = *Pair.Value;
+		const bool bDeliver = Listener.CanDeliver();
+		Listener.Handle.Remove();
+		if (bDeliver && Listener.Callback) Listener.Callback(Error, {});
+	}
 }
 
 FString UEFBRemoteConfigSubsystem::GetCacheFilePath() const
@@ -358,7 +529,9 @@ void UEFBRemoteConfigSubsystem::ApplyFetchOutcome(const FEFBRemoteConfigFetchOut
 		LastTemplateVersion = Outcome.TemplateVersion;
 	}
 
-	if (Outcome.State.Equals(TEXT("NO_CHANGE"), ESearchCase::IgnoreCase))
+	// Native Fetch returns no entries until Activate. Treating that empty map as a template
+	// would announce every active key as deleted. The SDK stream supplies the actual keys.
+	if ((Backend && Backend->IsNativeBackend()) || Outcome.State.Equals(TEXT("NO_CHANGE"), ESearchCase::IgnoreCase))
 	{
 		SaveCacheToDisk();
 		return;
@@ -411,10 +584,11 @@ void UEFBRemoteConfigSubsystem::Fetch(FOnFetchResult OnDone, float MinimumFetchI
 		return;
 	}
 	TWeakObjectPtr<UEFBRemoteConfigSubsystem> WeakThis(this);
+	const uint64 Generation = BackendGeneration;
 	if (!App->EnsureReadyOrQueue(EEFBService::RemoteConfig,
-		[WeakThis, OnDone, MinimumFetchIntervalOverrideSeconds]()
+		[WeakThis, Generation, OnDone, MinimumFetchIntervalOverrideSeconds]()
 		{
-			if (UEFBRemoteConfigSubsystem* Self = WeakThis.Get()) Self->Fetch(OnDone, MinimumFetchIntervalOverrideSeconds);
+			if (auto* Self = WeakThis.Get(); Self && Self->BackendGeneration == Generation) Self->Fetch(OnDone, MinimumFetchIntervalOverrideSeconds);
 			else if (OnDone) OnDone(FEFBError::Cancelled(EEFBService::RemoteConfig));
 		}, OnDone))
 	{
@@ -481,13 +655,13 @@ void UEFBRemoteConfigSubsystem::Fetch(FOnFetchResult OnDone, float MinimumFetchI
 	if (OnDone) PendingFetchWaiters.Add(MoveTemp(OnDone));
 	bFetchInFlight = true;
 
-	auto OnBackendFetched = [WeakThis](const FEFBError& FetchErr, const FEFBRemoteConfigFetchOutcome& Outcome)
+	auto OnBackendFetched = [WeakThis, Generation](const FEFBError& FetchErr, const FEFBRemoteConfigFetchOutcome& Outcome)
 	{
 		UEFBRemoteConfigSubsystem* Inner = WeakThis.Get();
-		if (!Inner || !Inner->ServiceCore->IsAlive()) return;
-		Inner->bFetchInFlight = false;
+		if (!Inner || !Inner->ServiceCore->IsAlive() || Inner->BackendGeneration != Generation) return;
 		if (!FetchErr.IsOk())
 		{
+			Inner->bFetchInFlight = false;
 			if (FetchErr.HttpStatus == 429 || FetchErr.HttpStatus == 500 || FetchErr.HttpStatus == 503 || FetchErr.HttpStatus == 504
 				|| FetchErr.HasCode(EFBResultCodes::QuotaExceeded) || FetchErr.HasCode(EFBResultCodes::ResourceExhausted))
 			{
@@ -497,6 +671,9 @@ void UEFBRemoteConfigSubsystem::Fetch(FOnFetchResult OnDone, float MinimumFetchI
 			return;
 		}
 		Inner->ApplyFetchOutcome(Outcome);
+		// A RemoteConfigUpdated subscriber may have replaced the backend.
+		if (Inner->BackendGeneration != Generation) return;
+		Inner->bFetchInFlight = false;
 		Inner->FlushFetchWaiters(FEFBError::Ok(EEFBService::RemoteConfig));
 	};
 
@@ -511,20 +688,23 @@ void UEFBRemoteConfigSubsystem::Fetch(FOnFetchResult OnDone, float MinimumFetchI
 	UEFBInstallationsSubsystem* Installations = GI ? GI->GetSubsystem<UEFBInstallationsSubsystem>() : nullptr;
 	if (!Installations)
 	{
-		bFetchInFlight = false;
 		const FEFBError Err = FEFBError::NotConfigured(EEFBService::RemoteConfig, TEXT("Installations subsystem unavailable for Remote Config fetch."));
-		DeferError(Err, [WeakThis](const FEFBError& E)
+		DeferError(Err, [WeakThis, Generation](const FEFBError& E)
 		{
-			if (UEFBRemoteConfigSubsystem* Self = WeakThis.Get()) Self->FlushFetchWaiters(E);
+			if (auto* Self = WeakThis.Get(); Self && Self->BackendGeneration == Generation)
+			{
+				Self->bFetchInFlight = false;
+				Self->FlushFetchWaiters(E);
+			}
 		});
 		return;
 	}
 
-	Installations->GetInstallationIdAndToken(false, [WeakThis, BE, PrevETag, LangCode, SignalsCopy, FetchTimeout, OnBackendFetched = MoveTemp(OnBackendFetched)](
+	Installations->GetInstallationIdAndToken(false, [WeakThis, Generation, BE, PrevETag, LangCode, SignalsCopy, FetchTimeout, OnBackendFetched = MoveTemp(OnBackendFetched)](
 		const FEFBError& FisErr, const FString& Fid, const FString& FisToken) mutable
 	{
 		UEFBRemoteConfigSubsystem* Self = WeakThis.Get();
-		if (!Self || !Self->ServiceCore->IsAlive()) return;
+		if (!Self || !Self->ServiceCore->IsAlive() || Self->BackendGeneration != Generation) return;
 		if (!FisErr.IsOk())
 		{
 			Self->bFetchInFlight = false;
@@ -544,26 +724,29 @@ void UEFBRemoteConfigSubsystem::Activate(FOnActivateResult OnDone)
 	if (BE.IsValid() && BE->IsNativeBackend())
 	{
 		TWeakObjectPtr<UEFBRemoteConfigSubsystem> WeakThis(this);
-		BE->ActivateNative([WeakThis, OnDone = MoveTemp(OnDone)](const FEFBError& Err, bool bChanged, const TMap<FString, FString>& Entries) mutable
+		BE->ActivateNative([WeakThis, Generation = BackendGeneration, OnDone = MoveTemp(OnDone)](const FEFBError& Err, bool bChanged, const TMap<FString, FString>& Entries) mutable
 		{
 			UEFBRemoteConfigSubsystem* Self = WeakThis.Get();
 			if (!Self || !Self->ServiceCore->IsAlive()) return;
+			if (Self->BackendGeneration != Generation)
+			{
+				if (OnDone) OnDone(FEFBError::Cancelled(EEFBService::RemoteConfig), false);
+				return;
+			}
 			if (!Err.IsOk())
 			{
 				if (OnDone) OnDone(Err, false);
 				return;
 			}
-			if (bChanged || Self->bHasPendingValues)
-			{
-				Self->ActivatedValues = Entries;
-				Self->PendingValues.Reset();
-				Self->bHasPendingValues = false;
-				Self->SaveCacheToDisk();
+			// Another game instance can already have activated the process-wide SDK template.
+			Self->ActivatedValues = Entries;
+			Self->PendingValues.Reset();
+			Self->bHasPendingValues = false;
+			Self->SaveCacheToDisk();
 
-				FEFBRemoteConfigActivatedMessage Msg;
-				Msg.bChanged = bChanged;
-				Self->BroadcastFirebaseMessage(EFBTags::RemoteConfigActivated, Msg);
-			}
+			FEFBRemoteConfigActivatedMessage Msg;
+			Msg.bChanged = bChanged;
+			Self->BroadcastFirebaseMessage(EFBTags::RemoteConfigActivated, Msg);
 			if (OnDone) OnDone(FEFBError::Ok(EEFBService::RemoteConfig), bChanged);
 		});
 		return;

@@ -10,9 +10,37 @@ class SSearchBox;
 class SVerticalBox;
 class SScrollBox;
 class SSplitter;
+class SButton;
+class FConfigFile;
 
 namespace ExtendedAnalytics
 {
+    // Geometry is already in Slate units, including the window's DPI transform.
+    struct FStudioReportLayout
+    {
+        explicit FStudioReportLayout(const FGeometry& Geometry)
+        {
+            const auto Size = Geometry.GetLocalSize();
+            bStacked = Size.X < 640.f;
+            bSinglePane = Size.X > 0.f && Size.X < 850.f;
+            ControlsHeight = FMath::Max(96.f, float(Size.Y) * .42f);
+        }
+        bool bStacked, bSinglePane;
+        float ControlsHeight;
+    };
+
+    // A report describes how to query the current source. Never persist a drill index or a recording path.
+    struct FStudioReportDefinition
+    {
+        FFilters Filters;
+        EPanel Panel = EPanel::Overview;
+        bool bByName = false;
+        bool bTable = false;
+
+        void Save(FConfigFile& Config, const FString& Name) const;
+        bool Load(const FConfigFile& Config, const FString& Name);
+    };
+
     class SAnalyticsStudio final : public SCompoundWidget
     {
     public:
@@ -20,10 +48,12 @@ namespace ExtendedAnalytics
         SLATE_END_ARGS()
         void Construct(const FArguments&, TSharedRef<FStudioLoader> InLoader);
         void Close();
+        virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
     private:
 #if WITH_DEV_AUTOMATION_TESTS
         friend struct FStudioHostTrial;
+        friend struct FStudioReportTest;
 #endif
         using FIndex = TSharedPtr<int32>;
         using FList = SListView<FIndex>;
@@ -41,6 +71,9 @@ namespace ExtendedAnalytics
         TArray<FString> PendingFiles, Files;
         std::shared_ptr<const FDashboard> View;
         TSharedPtr<SScrollBox> ReportBox;
+        TArray<TSharedPtr<SButton>> ReportButtons;
+        TArray<int32> ReportIndices;
+        TOptional<FStudioReportDefinition> PendingReport;
         TSharedPtr<SEditableTextBox> FilterInputs[FilterNames.size()], Preset;
         TSharedPtr<SSearchBox> WindowSearch;
         FString WindowTerm;
@@ -50,7 +83,9 @@ namespace ExtendedAnalytics
         EPanel ReturnPanel = EPanel::Overview;
         int32 DrillIndex = INDEX_NONE;
         int32 TablePage = 0;
-        bool bByName = false, bFullWindow = false, bShowFilters = false;
+        bool bByName = false, bTable = false, bFullWindow = false, bShowFilters = false;
+        enum class ESessionPane { Windows, Events, Details };
+        ESessionPane SessionPane = ESessionPane::Windows;
         static constexpr int32 ReportPageSize = 24;
         FString SearchTerm;
         std::string ActiveLevel, ActiveAttempt, SelectedLevel, SelectedAttempt;
@@ -64,6 +99,9 @@ namespace ExtendedAnalytics
         bool bFailures = false;
 
         TSharedRef<SWidget> Toolbar();
+        TSharedRef<SWidget> Controls();
+        FStudioReportLayout Layout() const { return FStudioReportLayout(GetCachedGeometry()); }
+        EVisibility PaneVisibility(ESessionPane Pane) const;
         void ForgetFiles();
         void SaveColumnWidths();
         TSharedRef<SWidget> Timeline();
@@ -88,6 +126,10 @@ namespace ExtendedAnalytics
         TSharedRef<SWidget> BrowseReports();
         void Install(std::shared_ptr<const FDashboard> Data);
         void UpdateReport();
+        FReply ChangePage(int32 Delta);
+        FReply BackToReport();
+        FReply FocusRow(int32 Position);
+        TSharedRef<SWidget> ReportCells(const FText& Metric, const FText& Value, const FText& Windows, bool bHeader) const;
         void Navigate(EPanel Next);
         void SetDrill(EPanel Origin, int32 Index);
         void ListWindows();

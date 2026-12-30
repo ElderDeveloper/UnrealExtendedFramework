@@ -212,6 +212,7 @@ void UEFBAppSubsystem::Deinitialize()
 		RestClient->Shutdown();
 	}
 
+	OnAppReady.Clear();
 	OnClockGapOrResume.Clear();
 	OnWillEnterBackground.Clear();
 	OnBeforeSignOut.Clear();
@@ -339,16 +340,23 @@ void UEFBAppSubsystem::InitializeApp(const FEFBAppOptions* OptionsOverride)
 	if (ActiveBackend == EEFBActiveBackend::Native)
 	{
 #if WITH_EXTENDEDFIREBASE_SDK
-		FEFBAppRegistry::Get().ConfigureAppCheckProviderBeforeCreate(
-			ActiveOptions.ProjectId, AppName,
-			Settings ? Settings->bEnableAppCheck : false,
-			Settings ? Settings->bUseDebugProviderInDevelopment : true);
 		FEFBError NativeErr;
-		if (!FEFBAppRegistry::Get().GetOrCreateApp(AppName, ActiveOptions, EmulatorConfig, NativeErr))
+		const bool bUsePackagedConfig = (PLATFORM_ANDROID || PLATFORM_IOS) && Settings && Settings->bUseNativeConfigOnMobile
+			&& !OptionsOverride && !EmulatorConfig.bEnabled && AppName == TEXT("[DEFAULT]");
+		firebase::App* Native = FEFBAppRegistry::Get().GetOrCreateApp(AppName, ActiveOptions, EmulatorConfig, NativeErr, bUsePackagedConfig);
+		if (!Native)
 		{
 			UE_LOG(LogExtendedFirebase, Warning, TEXT("Native firebase::App creation failed (%s); falling back to Rest back end."), *NativeErr.Result.Message);
 			ActiveBackend = EEFBActiveBackend::Rest;
-			BackendSelectionReason = TEXT("Native App::Create failed; fell back to Rest");
+			BackendSelectionReason = TEXT("REST fallback. ") + NativeErr.Result.Message;
+		}
+		else if (bUsePackagedConfig)
+		{
+			// The shared environment may hold a desktop Web app ID and API key. Keep
+			// follow-up service requests on the same app as the native SDK.
+			const auto& Mobile = Native->options();
+			ActiveOptions.AppId = UTF8_TO_TCHAR(Mobile.app_id());
+			ActiveOptions.ApiKey = UTF8_TO_TCHAR(Mobile.api_key());
 		}
 #else
 		ActiveBackend = EEFBActiveBackend::Rest;
@@ -455,6 +463,7 @@ void UEFBAppSubsystem::SetState(EEFServiceState NewState)
 	}
 	const EEFServiceState OldState = State;
 	State = NewState;
+	if (NewState == EEFServiceState::Ready) OnAppReady.Broadcast();
 
 	FEFBServiceStateMessage Msg;
 	Msg.Service = EEFBService::App;

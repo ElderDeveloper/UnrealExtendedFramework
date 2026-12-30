@@ -10,6 +10,30 @@ Use the [acceptance recording](../Resources/Samples/Acceptance.jsonl) to check t
 
 For an ordering check, open the [funnel fixture](../Resources/Samples/Funnel.jsonl). Set the steps to `design_event[action=X]>design_event[action=Y]`. The first window matches. The second contains the reverse order. The third session splits the two events across separate captures. Three windows enter and only one completes.
 
+## Read a report in the editor
+
+The current view is marked **Current**. Every bar has a text row with the metric, value, sample information and contributing window count. **Table only** hides the bars. The same rows open the same timelines in either mode. **Sort by name** preserves the original order of equal labels. Funnels keep step order and Compare builds keeps the direction of the comparison.
+
+| Key | Action while Analytics Studio has focus |
+|---|---|
+| Alt+1 through Alt+6 | Open Overview, Sessions, Progression, Funnels, Economy or Compare builds, respectively. |
+| Tab or Shift+Tab | Move through controls and rows. The controls scroll to reveal keyboard focus. |
+| Enter or Space | Activate the focused button. A row with contributing windows opens Sessions. |
+| Home or End | Move to the first or last row of the current report page. |
+| Page Up or Page Down | Change pages within a focused report. Each page holds up to 24 rows. |
+| Alt+Left | Return from a drill-down to the originating row and page. |
+| Escape | Cancel a running job while cancellation is available. |
+
+In a narrow dock, use **Windows**, **Events** and **Details** to switch between session panes. Widening the dock restores the splitter. Below 640 Slate units the report stacks each metric above its value and window count. Long identifiers wrap within the row. The toolbar scrolls separately so expanded filters leave room for the report.
+
+## Reuse a report
+
+1. Open **Report sample**, set **Build** to `A` and **Compare with** to `B`, then choose **Apply**. Open **Compare builds** and select **Table only**.
+2. In **Filters**, enter a report name such as `Harbor_AB` and choose **Save report**. Use 1–32 letters, digits, underscores or dashes. Saving with the same name replaces that local definition.
+3. Open another recording or the library. Enter the name and choose **Load report**. The view changes after a successful query. An empty population means the selected source lacks matching data.
+
+Definitions are local to the editor user and project. They include the applied filters, ordered funnel steps, time limit, view, sort and table mode. Save applies to the last successful query. Apply any pending edits first. Saving from a drill-down remembers its parent report. Definitions omit recording paths, result rows, timeline searches and selections. Older filter presets still load by name and keep the current presentation.
+
 ## Standalone report screenshots
 
 These views come from the [offline HTML report](../README.md#run-without-unreal) generated from the acceptance fixture. The editor uses the same C++ report model with native Slate controls. In-editor screenshots still require a running Unreal host.
@@ -55,4 +79,6 @@ g++ -std=c++20 -Wall -Wextra -Wshadow -Werror -pedantic -fno-rtti -fno-exception
 /tmp/analytics-report-test
 ```
 
-The [tests](../Tests/ReportTests.cpp) also cover reversed and duplicated input, interrupted attempts, repeated funnel steps, retry after expiry, sub-millisecond thresholds, a leap-day boundary, mixed scales, overflow, large sequence IDs, stale selections and unsafe spreadsheet cells. The report tests exercise the portable model. Unreal rendering, editor lifecycle and database persistence need their own checks.
+The [tests](../Tests/ReportTests.cpp) also cover reversed and duplicated input, interrupted attempts, repeated funnel steps, retry after expiry, sub-millisecond thresholds, a leap-day boundary, mixed scales, overflow, large sequence IDs, stale selections and unsafe spreadsheet cells.
+
+In an editor, run `UnrealExtendedAnalytics.Editor.ReportDefinitions` and `UnrealExtendedAnalytics.Editor.ReportLayout`. These [Slate tests](../Source/ExtendedAnalyticsEditor/Private/Tests/EAStudioReportTests.cpp) exercise saved settings, keyboard replies, tie order, drill-back and layout decisions at scales 1 and 2. For rendered verification, dock the tab at narrow and wide widths using the dark theme. Check long labels, focus visibility and table readability at both display scales. Cancel a refresh, then close and reopen the tab to check restoration.

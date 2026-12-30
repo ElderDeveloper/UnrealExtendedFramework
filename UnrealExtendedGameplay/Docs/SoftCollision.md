@@ -6,7 +6,7 @@ Soft pawn-vs-pawn collision for `UnrealExtendedGameplay`. Pawns stop blocking ea
 * A player's own pushes are predicted on their client; the server applies the same push on the same move.
 * Up to about a thousand pawns per world: a spatial grid, worker-thread scans, sleeping pawns, and no physics queries.
 
-> Code: `Source/UnrealExtendedGameplay/SoftCollision`. Tests: `UnrealExtendedGameplay.SoftCollision.*`. Design, engine facts and verification status: [SoftCollisionPlan.md](SoftCollisionPlan.md). Engine checks and test matrix: [SoftCollisionTesting.md](SoftCollisionTesting.md).
+See the [implementation](../Source/UnrealExtendedGameplay/SoftCollision/) and [testing guide](SoftCollisionTesting.md) for editor automation, network checks and performance measurements.
 
 ---
 

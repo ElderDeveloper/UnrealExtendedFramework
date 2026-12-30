@@ -4,6 +4,8 @@ Use a consuming game's `MetaPhone` target and [custom config](../Targets/Phone.i
 
 ## Android
 
+The December 2026 review used [Epic's UE 5.8 baseline](https://dev.epicgames.com/documentation/en-us/unreal-engine/android-development-requirements-for-unreal-engine?application_version=5.8) of SDK 35 and NDK r27c and flagged API 36 for phone submissions. Check [Google Play's target API requirements](https://developer.android.com/google/play/requirements/target-sdk) for the intended release date. [Quest packaging](../Quest/README.md#configure-a-test-project) has its own target.
+
 1. Register the Android application ID, activity, development key hash and distribution key hash in the Facebook dashboard. Enable the necessary use cases. For distributed AABs check the Play app signing certificate.
 2. Use AndroidX, Google Maven and Maven Central. The UPL files pin Facebook Core, Login and Share to 19.1.0. Inspect the resolved graph for version substitutions. The Android test ad path is separate.
 3. Build an ARM64 phone package. Decode the final manifest with `apkanalyzer manifest print Game.apk > manifest.xml` or the equivalent bundletool dump. Run `python3 check_mobile.py --android manifest.xml` from this directory on a Facebook-enabled build. Confirm the OS opens the callback activity on a signed install.
@@ -12,7 +14,7 @@ The merge removes FacebookInitProvider and advertising permissions from the whol
 
 ## iOS
 
-Use the Mac build host, a fresh destination outside the plugin, and the features enabled in your configuration. Omit unused installation flags.
+The reviewed [UE 5.8 Apple toolchain](https://dev.epicgames.com/documentation/en-us/unreal-engine/ios-ipados-and-tvos-development-requirements-for-unreal-engine?application_version=5.8) targeted iOS 17+ with Xcode 26.1.1 and base SDK 26. Use the Mac build host, a fresh destination outside the plugin, and the features enabled in your configuration. Omit unused installation flags.
 
 ```sh
 python3 install_ios.py "$HOME/SDK/MetaPhone-19.1.0" --login --sharing
@@ -22,6 +24,17 @@ export EXTENDED_META_IOS_SDK="$HOME/SDK/MetaPhone-19.1.0"
 The helper verifies [Meta release](https://github.com/meta/facebook-ios-sdk/releases/tag/v19.1.0) SHA-256 digests before extracting dynamic XCFrameworks. For offline builds pass `--cache /path/to/archives` with original release filenames. Retain each SDK's license and privacy manifest in the distribution. Configure the bundle identifier and allowed Facebook redirects. Check the generated plist against the signed app with `python3 check_mobile.py --ios /path/to/Game.app --dialogs`. Omit `--dialogs` for events-only builds. Check signing, Swift runtime availability, URL routing and release launch on a real device.
 
 ## Events and consent
+
+Check these values in the signed app before launch. [The mobile checker](check_mobile.py) expects each value to be false. On Android it also checks that the merged manifest excludes the initialization provider and advertising permissions.
+
+| Setting | Android manifest under `com.facebook.sdk.` | iOS Info.plist |
+|---|---|---|
+| Automatic startup | `AutoInitEnabled` | — |
+| Automatic events | `AutoLogAppEventsEnabled` | `FacebookAutoLogAppEventsEnabled` |
+| Advertising ID | `AdvertiserIDCollectionEnabled` | `FacebookAdvertiserIDCollectionEnabled` |
+| Screen and link metadata | `AutoLogMetaDataEnabled` | `FBSDKAutoLogMetaDataEnabled` |
+| Product improvement data | `AutoLogProductImprovementEnabled` | `FBSDKAutoLogProductImprovementEnabled` |
+| Automatic AEM setup | — | `FBSDKAemAutoSetupEnabled` |
 
 Apply the game's age, regional, ATT and privacy decisions before granting measurement. The three approval inputs default to deny. Keep the tracking requirement enabled unless your use has been reviewed as non-tracking. The bridge checks iOS authorization before tracked measurement and again on the main queue. No mobile operation requests ATT automatically. The host supplies its usage description and handles system prompts. The Foundation sink controls event eligibility. It passes a fixed parameter allowlist to the native adapter. Permission starts deferred native initialization. Login and sharing also initialize the SDK when explicitly requested, independently of measurement.
 
@@ -68,6 +81,8 @@ Before any future bidding release verify Meta eligibility, configure the approve
 [Android.sha256](Android.sha256) records the AARs used in the source compatibility check. Compare the resolved artifacts with these digests and lock transitive versions in the consuming project before publishing. Retain the [Android](Facebook-android-LICENSE.txt) and [iOS](Facebook-ios-LICENSE.txt) license notices with redistributed SDK code. Update SDK versions, checksums and platform settings together. Rebuild and rerun the denied-startup and revocation tests after an upgrade. The mobile SDKs and test advertisements remain independent of the Quest target.
 
 ## Reproducible offline checks
+
+The December 2026 Linux run verified 11 Android archive digests, compiled five Java feature combinations, tested the startup queue on the JVM and inspected five iOS device frameworks. Signed builds still need the startup, callback and consent tests above.
 
 Use a local cache outside the plugin. The scripts below make no network requests. Both SDK arguments to `verify_sdk.py` are optional when the other is supplied.
 

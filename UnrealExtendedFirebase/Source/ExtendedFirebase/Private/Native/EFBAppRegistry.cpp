@@ -9,6 +9,10 @@
 #include "Native/EFBFutureBridge.h"
 #include <exception>
 
+#if WITH_EXTENDEDFIREBASE_SDK && PLATFORM_ANDROID
+#include "Android/AndroidApplication.h"
+#endif
+
 #if PLATFORM_WINDOWS && WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_FIRESTORE
 // Firebase C++ SDK 14.2.0 prebuilt firebase_firestore.lib was built with Windows SDK 10.0.26100 whose
 // inlined wmemcmp (renamed f_b_wmemcmp) references _Avx2WmemEnabled. Windows SDK 10.0.22621 lacks the
@@ -43,15 +47,21 @@ int32 FEFBAppRegistry::GetCachedAppCount() const
 #endif
 }
 
-void FEFBAppRegistry::ConfigureAppCheckProviderBeforeCreate(const FString& ProjectId, const FString& AppName, bool bEnableAppCheck, bool bUseDebugInDev)
+EEFBAppCheckProviderType FEFBAppRegistry::GetInstalledAppCheckProvider() const
+{
+	FScopeLock Lock(&Mutex);
+	return InstalledProvider;
+}
+
+void FEFBAppRegistry::ConfigureAppCheckProviderBeforeCreate(const FString& ProjectId, const FString& AppName)
 {
 #if WITH_EXTENDEDFIREBASE_SDK && WITH_EFB_APP_CHECK
-	FScopeLock Lock(&Mutex);
-	if (bAppCheckFactoryInstalled || !bEnableAppCheck)
+	const UEFBSettings* Settings = UEFBSettings::Get();
+	if (InstalledProvider != EEFBAppCheckProviderType::None || !Apps.IsEmpty() || !Settings || !Settings->bEnableAppCheck)
 	{
 		return;
 	}
-	if (EFBLog::IsDevFeaturesAllowed() && bUseDebugInDev)
+	if (EFBLog::IsDevFeaturesAllowed() && Settings->bUseDebugProviderInDevelopment)
 	{
 		firebase::app_check::DebugAppCheckProviderFactory* Factory = firebase::app_check::DebugAppCheckProviderFactory::GetInstance();
 		if (Factory)
@@ -62,14 +72,35 @@ void FEFBAppRegistry::ConfigureAppCheckProviderBeforeCreate(const FString& Proje
 				Factory->SetDebugToken(EFBFutureBridge::ToStdString(DebugToken));
 			}
 			firebase::app_check::AppCheck::SetAppCheckProviderFactory(Factory);
-			bAppCheckFactoryInstalled = true;
+			InstalledProvider = EEFBAppCheckProviderType::Debug;
 		}
+		return;
 	}
+#if PLATFORM_ANDROID
+	auto* Factory = firebase::app_check::PlayIntegrityProviderFactory::GetInstance();
+	const auto Provider = EEFBAppCheckProviderType::PlayIntegrity;
+#elif PLATFORM_IOS
+	firebase::app_check::AppCheckProviderFactory* Factory = nullptr;
+	const auto Provider = Settings->bUseDeviceCheckOnIOS ? EEFBAppCheckProviderType::DeviceCheck : EEFBAppCheckProviderType::AppAttest;
+	if (Settings->bUseDeviceCheckOnIOS)
+	{
+		Factory = firebase::app_check::DeviceCheckProviderFactory::GetInstance();
+	}
+	else
+	{
+		Factory = firebase::app_check::AppAttestProviderFactory::GetInstance();
+	}
+#endif
+#if PLATFORM_ANDROID || PLATFORM_IOS
+	if (Factory)
+	{
+		firebase::app_check::AppCheck::SetAppCheckProviderFactory(Factory);
+		InstalledProvider = Provider;
+	}
+#endif
 #else
 	(void)ProjectId;
 	(void)AppName;
-	(void)bEnableAppCheck;
-	(void)bUseDebugInDev;
 #endif
 }
 
@@ -155,11 +186,15 @@ void FEFBAppRegistry::ShutdownOnModuleUnload()
 			delete Pair.Value.AppCheck;
 			Pair.Value.AppCheck = nullptr;
 #endif
+#if WITH_EFB_INSTALLATIONS && (PLATFORM_ANDROID || PLATFORM_IOS)
+			delete Pair.Value.Installations;
+			Pair.Value.Installations = nullptr;
+#endif
 #if WITH_EFB_AUTH
 			delete Pair.Value.Auth;
 			Pair.Value.Auth = nullptr;
 #endif
-			if (Pair.Value.App)
+			if (Pair.Value.bOwnsApp && Pair.Value.App)
 			{
 				delete Pair.Value.App;
 				Pair.Value.App = nullptr;
@@ -172,28 +207,43 @@ void FEFBAppRegistry::ShutdownOnModuleUnload()
 
 #if WITH_EXTENDEDFIREBASE_SDK
 
-firebase::App* FEFBAppRegistry::GetOrCreateApp(const FString& AppName, const FEFBAppOptions& Options, const FEFBEmulatorConfig& Emulator, FEFBError& OutError)
+firebase::App* FEFBAppRegistry::GetOrCreateApp(const FString& AppName, const FEFBAppOptions& Options, const FEFBEmulatorConfig& Emulator,
+	FEFBError& OutError, bool bUsePackagedConfig)
 {
 	FScopeLock Lock(&Mutex);
 
-	const FString Key = AppName.IsEmpty() ? TEXT("[DEFAULT]") : AppName;
+	const bool bIsDefault = AppName.IsEmpty() || AppName.Equals(TEXT("[DEFAULT]"), ESearchCase::IgnoreCase);
+	const FString Key = bIsDefault ? TEXT("[DEFAULT]") : AppName;
+	const auto MatchesOptions = [&Options, &OutError, bUsePackagedConfig](const firebase::App* App)
+	{
+		const auto& Active = App->options();
+		if ((!Options.ProjectId.IsEmpty() && !Options.ProjectId.Equals(UTF8_TO_TCHAR(Active.project_id()), ESearchCase::CaseSensitive)) ||
+			(!bUsePackagedConfig && !Options.AppId.IsEmpty() && !Options.AppId.Equals(UTF8_TO_TCHAR(Active.app_id()), ESearchCase::CaseSensitive)))
+		{
+			OutError = FEFBError::NotConfigured(EEFBService::App, TEXT("The native app uses a different Firebase project or app ID."));
+			return false;
+		}
+		return true;
+	};
 	if (FAppSlot* Existing = Apps.Find(Key))
 	{
 		if (Existing->App)
 		{
+			if (!MatchesOptions(Existing->App)) return nullptr;
 			OutError = FEFBError::Ok(EEFBService::App);
 			return Existing->App;
 		}
 	}
 
-	const bool bIsDefault = Key.Equals(TEXT("[DEFAULT]"), ESearchCase::IgnoreCase);
 	const std::string NameUtf8 = EFBFutureBridge::ToStdString(Key);
 
 	firebase::App* NativeApp = nullptr;
+	bool bOwnsApp = false;
 	try
 	{
 		// Check if firebase::App already exists in the process (e.g. reused across PIE restarts)
 		NativeApp = bIsDefault ? firebase::App::GetInstance() : firebase::App::GetInstance(NameUtf8.c_str());
+		if (NativeApp && !MatchesOptions(NativeApp)) return nullptr;
 		if (!NativeApp)
 		{
 			firebase::AppOptions NativeOpts;
@@ -217,15 +267,45 @@ firebase::App* FEFBAppRegistry::GetOrCreateApp(const FString& AppName, const FEF
 				NativeOpts.set_database_url(EFBFutureBridge::ToStdString(EffectiveDbUrl).c_str());
 			}
 
+#if PLATFORM_ANDROID
+			JNIEnv* Env = FAndroidApplication::GetJavaEnv();
+			jobject Activity = FAndroidApplication::GetGameActivityThis();
+			if (!Env || !Activity)
+			{
+				OutError = FEFBError::NotAvailable(EEFBService::App, TEXT("Firebase requires the Android game activity."));
+				return nullptr;
+			}
+#if WITH_EFB_AUTH || WITH_EFB_FIRESTORE || WITH_EFB_DATABASE || WITH_EFB_FUNCTIONS || WITH_EFB_REMOTE_CONFIG || WITH_EFB_STORAGE || WITH_EFB_MESSAGING
+			const auto Availability = google_play_services::CheckAvailability(Env, Activity);
+			if (Availability != google_play_services::kAvailabilityAvailable)
+			{
+				static bool bUpdateRequested = false;
+				if (!bUpdateRequested && Availability == google_play_services::kAvailabilityUnavailableUpdateRequired)
+				{
+					bUpdateRequested = true;
+					(void)google_play_services::MakeAvailable(Env, Activity);
+				}
+				OutError = FEFBError::NotAvailable(EEFBService::App, TEXT("Google Play services unavailable. Restart after updating to use native services."));
+				return nullptr;
+			}
+#endif
+#endif
+			ConfigureAppCheckProviderBeforeCreate(Options.ProjectId, Key);
+			bOwnsApp = true;
+#if PLATFORM_ANDROID
 			NativeApp = bIsDefault
-				? firebase::App::Create(NativeOpts)
+				? (bUsePackagedConfig ? firebase::App::Create(Env, Activity) : firebase::App::Create(NativeOpts, Env, Activity))
+				: firebase::App::Create(NativeOpts, NameUtf8.c_str(), Env, Activity);
+#else
+			NativeApp = bIsDefault
+				? (bUsePackagedConfig ? firebase::App::Create() : firebase::App::Create(NativeOpts))
 				: firebase::App::Create(NativeOpts, NameUtf8.c_str());
+#endif
 		}
 	}
-	catch (const std::exception& Ex)
+	catch (const std::exception&)
 	{
-		UE_LOG(LogExtendedFirebase, Error, TEXT("Native App::Create exception: %hs"), Ex.what());
-		OutError = FEFBError::Make(EEFBService::App, EFBResultCodes::Internal, FString::Printf(TEXT("Native App::Create exception: %hs"), Ex.what()));
+		OutError = FEFBError::Make(EEFBService::App, EFBResultCodes::Internal, TEXT("Native Firebase app initialization failed."));
 		return nullptr;
 	}
 
@@ -235,8 +315,16 @@ firebase::App* FEFBAppRegistry::GetOrCreateApp(const FString& AppName, const FEF
 		return nullptr;
 	}
 
+	// A stale package must not silently initialize a different environment.
+	if (!MatchesOptions(NativeApp))
+	{
+		if (bOwnsApp) delete NativeApp;
+		return nullptr;
+	}
+
 	FAppSlot& Slot = Apps.FindOrAdd(Key);
 	Slot.App = NativeApp;
+	Slot.bOwnsApp = bOwnsApp;
 	OutError = FEFBError::Ok(EEFBService::App);
 	return NativeApp;
 }
@@ -494,6 +582,20 @@ firebase::remote_config::RemoteConfig* FEFBAppRegistry::GetRemoteConfig(const FS
 		UE_LOG(LogExtendedFirebase, Error, TEXT("Native RemoteConfig initialization exception: %hs"), Ex.what());
 		return nullptr;
 	}
+}
+#endif
+
+#if WITH_EFB_INSTALLATIONS && (PLATFORM_ANDROID || PLATFORM_IOS)
+firebase::installations::Installations* FEFBAppRegistry::GetInstallations(const FString& AppName)
+{
+	FScopeLock Lock(&Mutex);
+	FAppSlot* Slot = Apps.Find(AppName.IsEmpty() ? TEXT("[DEFAULT]") : AppName);
+	if (!Slot || !Slot->App) return nullptr;
+	if (!Slot->Installations)
+	{
+		Slot->Installations = firebase::installations::Installations::GetInstance(Slot->App);
+	}
+	return Slot->Installations;
 }
 #endif
 

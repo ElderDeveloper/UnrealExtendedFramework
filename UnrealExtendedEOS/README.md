@@ -51,3 +51,7 @@ Things EOS does differently:
 - **Presence.** Status is the rich text friends see (at most 255 characters); each property is a presence data key, set one write at a time, with up to 31 keys besides the rich text.
 
 Run `Automation RunTests UnrealExtendedEOS.Platform+UnrealExtendedEOS.Lobbies` in a Development Editor. To focus on [membership and callback ordering](Source/ExtendedEOSTesting/Tests/EEOSLobbySwitchTests.cpp), use `UnrealExtendedEOS.Lobbies.Switch+UnrealExtendedEOS.Lobbies.Lifecycle`. The offline fixture supplies local identity and session data. Verify real member-list delivery, account changes and ownership transfer separately with two EOS clients.
+
+## Voice room migration
+
+Replace deprecated `SetRoom` and `SetRoomSource` calls on [`UEEOSVoiceChatComponent`](Source/UnrealExtendedEOS/Voice/EEOSVoiceChatComponent.h) with `JoinRoom` and `LeaveRoom`, `AddRoomBinding` and `RemoveRoomBinding`, or `SetFollowLobbyRoom` as appropriate. Check Blueprint references and migrate the Devil of the Plague voice test before removing the old API.

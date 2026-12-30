@@ -56,6 +56,9 @@ THIRD_PARTY_INCLUDES_START
 #include "firebase/util.h"
 #include "firebase/variant.h"
 #include "firebase/version.h"
+#if PLATFORM_ANDROID
+#include "google_play_services/availability.h"
+#endif
 
 #if WITH_EFB_AUTH
 #include "firebase/auth.h"
@@ -84,6 +87,12 @@ THIRD_PARTY_INCLUDES_START
 #if WITH_EFB_APP_CHECK
 #include "firebase/app_check.h"
 #include "firebase/app_check/debug_provider.h"
+#if PLATFORM_ANDROID
+#include "firebase/app_check/play_integrity_provider.h"
+#elif PLATFORM_IOS
+#include "firebase/app_check/app_attest_provider.h"
+#include "firebase/app_check/device_check_provider.h"
+#endif
 #endif
 
 #if WITH_EFB_ANALYTICS

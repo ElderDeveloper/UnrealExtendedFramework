@@ -141,4 +141,4 @@ Collectors default to one-second cadence, five seconds for optional detailed sca
 - An explicit unknown clock uncertainty override clears a previously configured known value; it cannot silently retain old alignment evidence.
 - No global single-cast HTTP completion delegate is replaced to observe transport costs; explicit adapters retain ownership of their integration callbacks.
 
-Code compilation and runtime behavior verification are separate evidence. The implementation run records real Game/Editor build results under the project's Saved directory; no tests or capture exercises were run for this change.
+For a repeatable transition capture, follow the [Harbor bookmark sequence](../README.md#transition-bookmarks). Keep the graphics API, engine version and focus coverage with each comparison.

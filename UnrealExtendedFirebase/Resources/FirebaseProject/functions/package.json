@@ -4,7 +4,7 @@
   "description": "Reference TypeScript Cloud Functions (2nd gen) for UnrealExtendedFirebase.",
   "private": true,
   "engines": {
-    "node": "20"
+    "node": "24"
   },
   "main": "lib/index.js",
   "scripts": {

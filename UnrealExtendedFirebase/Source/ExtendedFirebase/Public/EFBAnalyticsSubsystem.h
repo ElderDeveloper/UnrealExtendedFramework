@@ -49,7 +49,11 @@ protected:
 	virtual EEFBService GetFirebaseService() const override { return EEFBService::Analytics; }
 
 private:
+	friend class UEFBAnalyticsSinkSubsystem;
+	TSharedPtr<class FEFBMobileAnalyticsSink> GetMobileSink() const;
 	bool bCollectionEnabled = true;
+	bool bAnalyticsStorageGranted = true;
+	bool bAdStorageGranted = false;
 	bool bAdUserDataGranted = false;
 	bool bAdPersonalizationGranted = false;
 };

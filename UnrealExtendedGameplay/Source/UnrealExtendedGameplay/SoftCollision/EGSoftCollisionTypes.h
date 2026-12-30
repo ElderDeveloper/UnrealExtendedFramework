@@ -10,9 +10,8 @@
 /**
  * Soft Collision
  *
- * Pawns stop blocking each other. They overlap slightly and push themselves apart, smoothly and
- * without network corrections. Docs/SoftCollisionPlan.md is the design; the notes in these headers
- * explain the parts a reader would get wrong without it.
+ * Pawns overlap slightly and push themselves apart. See Docs/SoftCollision.md for setup and
+ * Docs/SoftCollisionTesting.md for the checks on movement prediction and corrections.
  *
  *  - A pawn only ever pushes itself. Every push is decided by the machine that already owns that
  *    pawn's movement, which is what makes a player's push predictable on their own client.

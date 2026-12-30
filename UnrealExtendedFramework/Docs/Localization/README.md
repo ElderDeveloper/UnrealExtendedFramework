@@ -102,4 +102,4 @@ UnrealEditor-Cmd Project.uproject -run=EELocValidate -Target=Game -unattended -n
 
 The log line prefixed with `EELocValidation` contains JSON counts grouped by culture, rule and severity. Exit codes are 0 for ready, 1 for blocked, and 2 for invalid arguments or unavailable inputs. The commandlet does not repair interrupted transactions.
 
-The original [product plan](Localization-Workbench.md) and [PDF](Localization-Workbench.pdf) describe design goals against the earlier code snapshot. The benchmark figures in that plan are targets.
+The [design PDF](Localization-Workbench.pdf) and [prototype screenshot](Localization-Workbench.png) show the earlier design. The benchmark figures in the PDF are performance targets.

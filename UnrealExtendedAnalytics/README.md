@@ -13,7 +13,8 @@ Record a consenting desktop playtest, inspect attempts, compare builds and reope
 | Read an existing project's files | [Event format and mapping](Docs/EventFormat.md) |
 | Manage accepted sources and deletion | [Library and SQLite index](Docs/Index.md) |
 | Prepare an isolated project | [UE 5.8 host verification](Docs/Host.md) |
-| Review release evidence | [Verification record](Docs/Verification.md) and [implementation plan](../ANALYTICS_PLAN.md) |
+| Avoid duplicate actions | [Choose an owner for each event](Docs/Recording.md#choose-an-owner-for-each-event) |
+| Review release evidence | [Verification record](Docs/Verification.md) and [remaining checks](Docs/Verification.md#remaining-verification) |
 
 ## Try the sample
 

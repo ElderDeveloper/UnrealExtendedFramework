@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "EAStudioSubsystem.h"
 
+#include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
@@ -20,6 +21,94 @@ namespace EAStudio
         }
         return true;
     }
+
+    static bool IsActionKey(const FString& Key)
+    {
+        if (Key.Len() > 145) return false;
+        FString Kind, Rest, Subject, Detail;
+        if (!Key.Split(TEXT("/"), &Kind, &Rest)) return false;
+        if (Kind.Equals(TEXT("attempt"), ESearchCase::CaseSensitive)) return IsLabel(Rest);
+        return (Kind.Equals(TEXT("resource_source"), ESearchCase::CaseSensitive) ||
+                Kind.Equals(TEXT("resource_sink"), ESearchCase::CaseSensitive) ||
+                Kind.Equals(TEXT("design_event"), ESearchCase::CaseSensitive)) &&
+            Rest.Split(TEXT("/"), &Subject, &Detail) && IsLabel(Subject) && IsLabel(Detail);
+    }
+
+    static int32 FindAction(const TArray<FEAStudioActionMapping>& Rules, const FString& Key)
+    {
+        return Rules.IndexOfByPredicate([&Key](const FEAStudioActionMapping& Rule)
+        {
+            return Rule.ActionKey.Equals(Key, ESearchCase::CaseSensitive);
+        });
+    }
+}
+
+void UEAStudioSubsystem::InitializeActionOwners()
+{
+    // Foundation binds once per game instance, including a listener for each matching parent.
+    // Snapshot the same policy. A settings edit must not change ownership mid-attempt.
+    const auto& Rules = GetDefault<UEAStudioSettings>()->ActionOwners;
+    const auto& Channels = UEFAnalyticsSettings::Get()->ForwardedMessageChannels;
+    ActionOwners.Reset();
+    bInvalidActionKeys = Rules.Num() > 128;
+    for (const auto& Rule : Rules)
+    {
+        if (bInvalidActionKeys || !EAStudio::IsActionKey(Rule.ActionKey))
+        {
+            bInvalidActionKeys = true;
+            break;
+        }
+        const int32 Existing = EAStudio::FindAction(ActionOwners, Rule.ActionKey);
+        if (Existing != INDEX_NONE)
+        {
+            ActionOwners[Existing].Owner = EEAStudioActionOwner::Conflict;
+            continue;
+        }
+        auto& Resolved = ActionOwners.Add_GetRef(Rule);
+        int32 Matches = 0;
+        for (const FGameplayTag& Root : Channels)
+            if (Root.IsValid() && Rule.MessageChannel.MatchesTag(Root)) ++Matches;
+        // A missing message binding, overlapping subscriptions, or a second producer must
+        // never fall back to a helper. The project owns its Foundation configuration.
+        const int32 Required = Rule.Owner == EEAStudioActionOwner::ForwardedMessage ? 1 : 0;
+        if (Matches != Required) Resolved.Owner = EEAStudioActionOwner::Conflict;
+    }
+
+    bOwnershipWarning = bInvalidActionKeys;
+    if (bInvalidActionKeys)
+    {
+        OwnershipSummary = TEXT("Action ownership warning: invalid key or over 128 entries. All helpers blocked.");
+        return;
+    }
+    int32 Messages = 0, External = 0, Conflicts = 0;
+    for (const auto& Rule : ActionOwners)
+    {
+        if (Rule.Owner == EEAStudioActionOwner::ForwardedMessage) ++Messages;
+        else if (Rule.Owner == EEAStudioActionOwner::External) ++External;
+        else if (Rule.Owner != EEAStudioActionOwner::Helper) ++Conflicts;
+    }
+    bOwnershipWarning = Conflicts > 0;
+    OwnershipSummary = FString::Printf(TEXT("Action owners: Helper by default, ForwardedMessage=%d External=%d Conflict=%d."),
+        Messages, External, Conflicts);
+    if (bOwnershipWarning)
+        OwnershipSummary += TEXT(" Warning: check duplicate actions, missing or overlapping forwarded channels. Conflicting helpers blocked.");
+}
+
+EEAStudioActionOwner UEAStudioSubsystem::GetActionOwner(const FString& ActionKey) const
+{
+    if (!IsInGameThread() || bInvalidActionKeys || !EAStudio::IsActionKey(ActionKey)) return EEAStudioActionOwner::Conflict;
+    const int32 Index = EAStudio::FindAction(ActionOwners, ActionKey);
+    return Index == INDEX_NONE ? EEAStudioActionOwner::Helper : ActionOwners[Index].Owner;
+}
+
+bool UEAStudioSubsystem::OwnsAction(const TCHAR* Kind, const FString& Subject, const FString* Detail) const
+{
+    if (bInvalidActionKeys) return false;
+    if (ActionOwners.IsEmpty()) return true;
+    FString Key = FString(Kind) + TEXT("/") + Subject;
+    if (Detail) Key += TEXT("/") + *Detail;
+    const int32 Index = EAStudio::FindAction(ActionOwners, Key);
+    return Index == INDEX_NONE || ActionOwners[Index].Owner == EEAStudioActionOwner::Helper;
 }
 
 void UEAStudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -28,6 +117,7 @@ void UEAStudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     Collection.InitializeDependency<UEFAnalyticsSubsystem>();
     Stream = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
     if (Stream.IsValid()) Stream->OnConsentChanged.AddDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
+    InitializeActionOwners();
     InitializeRecording();
 }
 
@@ -86,7 +176,8 @@ void UEAStudioSubsystem::Submit(const TCHAR* Name, const TMap<FString, FString>&
 
 FEAStudioAttempt UEAStudioSubsystem::StartAttempt(const FString& Level)
 {
-    if (!RequireScope() || !EAStudio::IsLabel(Level) || Attempts.Num() >= EAStudio::MaxOpenAttempts) return {};
+    if (!RequireScope() || !EAStudio::IsLabel(Level) || Attempts.Num() >= EAStudio::MaxOpenAttempts ||
+        !OwnsAction(TEXT("attempt"), Level)) return {};
     FEAStudioAttempt Attempt;
     Attempt.Scope = Scope;
     Attempt.Key = FGuid::NewGuid();
@@ -141,7 +232,7 @@ bool UEAStudioSubsystem::RecordResourceSink(const FString& Currency, int64 Amoun
 bool UEAStudioSubsystem::Resource(const TCHAR* Name, const FString& Currency, int64 Amount, const FString& Reason)
 {
     if (!RequireScope() || Amount <= 0 || Amount > EAStudio::MaxMeasurement ||
-        !EAStudio::IsLabel(Currency) || !EAStudio::IsLabel(Reason)) return false;
+        !EAStudio::IsLabel(Currency) || !EAStudio::IsLabel(Reason) || !OwnsAction(Name, Currency, &Reason)) return false;
     Submit(Name, {{TEXT("currency"), Currency}, {TEXT("amount"), LexToString(Amount)},
         {TEXT("scale"), TEXT("0")}, {TEXT("reason"), Reason}});
     return true;
@@ -150,7 +241,8 @@ bool UEAStudioSubsystem::Resource(const TCHAR* Name, const FString& Currency, in
 bool UEAStudioSubsystem::RecordDesignEvent(const FString& Category, const FString& Action, int64 Value, const FString& Unit)
 {
     if (!RequireScope() || Value < -EAStudio::MaxMeasurement || Value > EAStudio::MaxMeasurement ||
-        !EAStudio::IsLabel(Category) || !EAStudio::IsLabel(Action) || !EAStudio::IsLabel(Unit)) return false;
+        !EAStudio::IsLabel(Category) || !EAStudio::IsLabel(Action) || !EAStudio::IsLabel(Unit) ||
+        !OwnsAction(TEXT("design_event"), Category, &Action)) return false;
     Submit(TEXT("design_event"), {{TEXT("category"), Category}, {TEXT("action"), Action},
         {TEXT("value"), LexToString(Value)}, {TEXT("unit"), Unit}});
     return true;

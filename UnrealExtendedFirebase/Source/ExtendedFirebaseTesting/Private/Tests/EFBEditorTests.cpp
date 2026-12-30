@@ -105,6 +105,7 @@ bool FEFBEditorConfigImporterTest::RunTest(const FString&)
 		TestEqual(TEXT("Dev ProjectId"), DevOpts->ProjectId, TEXT("efb-demo-dev"));
 		TestEqual(TEXT("Dev MeasurementId"), DevOpts->MeasurementId, TEXT("G-EFBWEB1234"));
 		TestEqual(TEXT("Dev :web: AppId preserved"), DevOpts->AppId, TEXT("1:1234567890:web:999999999999"));
+		TestEqual(TEXT("Dev web API key preserved"), DevOpts->ApiKey, TEXT("AIzaSyWebPublicKey"));
 	}
 
 	// 3b. Extract Remote Config defaults from template JSON

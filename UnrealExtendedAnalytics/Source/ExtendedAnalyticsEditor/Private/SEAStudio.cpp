@@ -14,6 +14,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Misc/MessageDialog.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Json/EFJsonTypes.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Styling/AppStyle.h"
@@ -91,6 +92,65 @@ namespace ExtendedAnalytics
         ChildSlot
         [
             SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight()
+            [
+                // All dimensions are Slate units. A wrapped toolbar must leave room for the report.
+                SNew(SBox).MaxDesiredHeight_Lambda([this]()
+                {
+                    return FOptionalSize(Layout().ControlsHeight);
+                })
+                [
+                    SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
+                    + SScrollBox::Slot()[ Controls() ]
+                ]
+            ]
+            + SVerticalBox::Slot().FillHeight(1).Padding(6)
+            [
+                SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]() { return Panel == EPanel::Sessions ? 1 : 0; })
+                + SWidgetSwitcher::Slot()[ BrowseReports() ]
+                + SWidgetSwitcher::Slot()
+                [
+                SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight().Padding(6)[ SessionBar() ]
+                + SVerticalBox::Slot().FillHeight(1)
+                [
+                SAssignNew(SessionColumns, SSplitter)
+                .OnSplitterFinishedResizing(this, &SAnalyticsStudio::SaveColumnWidths)
+                + SSplitter::Slot().Value(float(Widths.X))
+                [
+                    SNew(SVerticalBox).Visibility_Lambda([this]() { return PaneVisibility(ESessionPane::Windows); })
+                    + SVerticalBox::Slot().AutoHeight().Padding(8)
+                    [
+                        SNew(STextBlock).ColorAndOpacity(Accent).Text(LOCTEXT("Windows", "SESSIONS  /  WINDOWS"))
+                    ]
+                    + SVerticalBox::Slot().FillHeight(1)
+                    [
+                        SAssignNew(WindowList, FList).ListItemsSource(&WindowRows).SelectionMode(ESelectionMode::Single)
+                        .OnGenerateRow(this, &SAnalyticsStudio::WindowRow)
+                        .OnSelectionChanged(this, &SAnalyticsStudio::SelectWindow)
+                    ]
+                ]
+                + SSplitter::Slot().Value(float(Widths.Y))
+                [ SNew(SBox).Visibility_Lambda([this]() { return PaneVisibility(ESessionPane::Events); })[ Timeline() ] ]
+                + SSplitter::Slot().Value(float(Widths.Z))
+                [ SNew(SBox).Visibility_Lambda([this]() { return PaneVisibility(ESessionPane::Details); })[ Inspector() ] ]
+                ]
+                ]
+            ]
+        ];
+        UpdateReport();
+        RefreshRecording(0, 0);
+        RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAnalyticsStudio::RefreshRecording));
+    }
+
+    EVisibility SAnalyticsStudio::PaneVisibility(ESessionPane Pane) const
+    {
+        return !Layout().bSinglePane || SessionPane == Pane ? EVisibility::Visible : EVisibility::Collapsed;
+    }
+
+    TSharedRef<SWidget> SAnalyticsStudio::Controls()
+    {
+        return SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(10, 8)[ Toolbar() ]
             + SVerticalBox::Slot().AutoHeight().Padding(12, 0, 12, 6)
             [
@@ -106,6 +166,7 @@ namespace ExtendedAnalytics
                     + SVerticalBox::Slot().AutoHeight()
                     [
                         SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+                        .AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
                         .Text_Lambda([this]() { return Source; }).ToolTipText_Lambda([this]() { return Source; })
                     ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0, 3)
@@ -127,49 +188,15 @@ namespace ExtendedAnalytics
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(12, 4)
             [
-                SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Accent).Text_Lambda([this]() { return Scope; })
-            ]
-            + SVerticalBox::Slot().FillHeight(1).Padding(6)
-            [
-                SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]() { return Panel == EPanel::Sessions ? 1 : 0; })
-                + SWidgetSwitcher::Slot()[ BrowseReports() ]
-                + SWidgetSwitcher::Slot()
-                [
-                SNew(SVerticalBox)
-                + SVerticalBox::Slot().AutoHeight().Padding(6)[ SessionBar() ]
-                + SVerticalBox::Slot().FillHeight(1)
-                [
-                SAssignNew(SessionColumns, SSplitter)
-                .OnSplitterFinishedResizing(this, &SAnalyticsStudio::SaveColumnWidths)
-                + SSplitter::Slot().Value(float(Widths.X))
-                [
-                    SNew(SVerticalBox)
-                    + SVerticalBox::Slot().AutoHeight().Padding(8)
-                    [
-                        SNew(STextBlock).ColorAndOpacity(Accent).Text(LOCTEXT("Windows", "SESSIONS  /  WINDOWS"))
-                    ]
-                    + SVerticalBox::Slot().FillHeight(1)
-                    [
-                        SAssignNew(WindowList, FList).ListItemsSource(&WindowRows).SelectionMode(ESelectionMode::Single)
-                        .OnGenerateRow(this, &SAnalyticsStudio::WindowRow)
-                        .OnSelectionChanged(this, &SAnalyticsStudio::SelectWindow)
-                    ]
-                ]
-                + SSplitter::Slot().Value(float(Widths.Y))[ Timeline() ]
-                + SSplitter::Slot().Value(float(Widths.Z))[ Inspector() ]
-                ]
-                ]
+                SNew(STextBlock).AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+                .ColorAndOpacity(Accent).Text_Lambda([this]() { return Scope; })
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(12, 4)
             [
                 SNew(STextBlock).AutoWrapText(true)
                 .Text_Lambda([this]() { return Recording; })
                 .ToolTipText_Lambda([this]() { return Heading(Destinations); })
-            ]
-        ];
-        UpdateReport();
-        RefreshRecording(0, 0);
-        RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAnalyticsStudio::RefreshRecording));
+            ];
     }
 
     void SAnalyticsStudio::ForgetFiles()
@@ -523,6 +550,7 @@ namespace ExtendedAnalytics
     {
         if (bClosed) return;
         bClosed = true;
+        PendingReport.Reset();
         Loader->Discard();
     }
 
@@ -531,6 +559,9 @@ namespace ExtendedAnalytics
         if (bClosed || !Loader->IsBusy()) return EActiveTimerReturnType::Stop;
         FLoadResult Result;
         if (!Loader->Poll(Result)) return EActiveTimerReturnType::Continue;
+        // Only move to the saved panel when the matching query actually succeeded.
+        const auto Definition = MoveTemp(PendingReport);
+        PendingReport.Reset();
         if (Result.bInvalidate) Install({});
         if (Result.bCancelled) Notice = LOCTEXT("Cancelled", "Request cancelled.");
         else if (!Result.Error.IsEmpty()) Notice = Result.Error;
@@ -558,6 +589,13 @@ namespace ExtendedAnalytics
                 if (Result.Action == EStudioAction::Open)
                     Panel = Files.Num() && Files[0] == FStudioLoader::SamplePath() ? EPanel::Sessions : EPanel::Overview;
             }
+            if (Definition.IsSet() && Result.Action == EStudioAction::Analyze)
+            {
+                Panel = Definition->Panel;
+                bByName = Definition->bByName;
+                bTable = Definition->bTable;
+                bShowFilters = false;
+            }
             Install(MoveTemp(Result.View));
         }
         PendingFiles.Reset();
@@ -566,9 +604,11 @@ namespace ExtendedAnalytics
 
     void SAnalyticsStudio::Install(std::shared_ptr<const FDashboard> Next)
     {
+        TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_RefreshView);
         WindowList->ClearSelection();
         SelectedWindow = INDEX_NONE;
         DrillIndex = INDEX_NONE;
+        SessionPane = ESessionPane::Windows;
         ActiveLevel.clear();
         ActiveAttempt.clear();
         bFullWindow = false;
@@ -625,10 +665,12 @@ namespace ExtendedAnalytics
             + SVerticalBox::Slot().AutoHeight()
             [
                 SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 10)).Text(Heading(Label(W.ProjectId)))
+                .AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(0, 3)
             [
-                SNew(STextBlock).AutoWrapText(true).Text(Heading(WindowInfo + TEXT("   ·   ") + Label(First.Build)))
+                SNew(STextBlock).AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+                .Text(Heading(WindowInfo + TEXT("   ·   ") + Label(First.Build)))
             ]
             + SVerticalBox::Slot().AutoHeight()
             [
@@ -662,10 +704,12 @@ namespace ExtendedAnalytics
             + SHorizontalBox::Slot().FillWidth(1)
             [
                 SNew(STextBlock).ColorAndOpacity(EventColor(Event)).Text(Heading(Label(Event.Name)))
+                .AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
             ]
             + SHorizontalBox::Slot().FillWidth(.48f).HAlign(HAlign_Right)
             [
-                SNew(STextBlock).Text(Heading(Context))
+                SNew(STextBlock).Text(Heading(Context)).AutoWrapText(true)
+                .WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
             ]
         ];
     }

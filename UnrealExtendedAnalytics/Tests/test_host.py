@@ -38,7 +38,8 @@ class TrialHostTests(unittest.TestCase):
         projects, version, names = host.prepare(self.trial, self.foundation)
         self.assertEqual(version, "1.12.0")
         required = {"Editor.FoundationFormat", "Editor.Library", "Editor.Playback",
-                    "Runtime.Instrumentation", "Runtime.Permissions", "Runtime.Recording"}
+                    "Runtime.Instrumentation", "Runtime.Permissions", "Runtime.Recording",
+                    "Runtime.ActionOwners", "Runtime.ProviderCoexistence"}
         self.assertTrue({"UnrealExtendedAnalytics." + name for name in required}.issubset(names))
         for state, project in projects.items():
             descriptor = host.read_json(project)
@@ -206,6 +207,36 @@ class TrialHostTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "fresh"):
                 host.run(self.engine, projects, names, report, actions, {"commandsPassed": 0})
             launch.assert_not_called()
+
+
+    def test_packages_require_runtime_only_and_matching_executables(self):
+        projects = {s: self.trial / s / "AnalyticsTrial.uproject" for s in ("Enabled", "Disabled")}
+        for config in host.CONFIGURATIONS:
+            for state, project in projects.items():
+                command = host.package_command(self.engine, project, config)
+                self.assertIn("-iostore", command)
+                self.assertIn("-cook" if config == "Development" else "-skipcook", command)
+                output = project.parent / ("Packaged" + config) / "Windows"
+                name = "AnalyticsTrial.exe" if config == "Development" else "AnalyticsTrial-Win64-Shipping.exe"
+                binary = Path("Binaries/Win64") / name
+                host.write(project.parent / binary, state)
+                host.write(output / "AnalyticsTrial" / binary, state)
+                for suffix in ("pak", "ucas", "utoc"):
+                    host.write(output / f"AnalyticsTrial/Content/Paks/AnalyticsTrial-Windows.{suffix}", "container")
+                host.write(output / "Manifest_NonUFSFiles_Win64.txt", "AnalyticsTrial/" + binary.as_posix())
+                entries = "Engine/Content/material\tdate\n"
+                if state == "Enabled":
+                    entries += "AnalyticsTrial/Plugins/UnrealExtendedAnalytics/UnrealExtendedAnalytics.uplugin\tdate\n"
+                    enabled = output
+                host.write(output / "Manifest_UFSFiles_Win64.txt", entries)
+            self.assertEqual(host.compare_packages(projects, config)["sharedUFS"], 1)
+            with (enabled / "Manifest_UFSFiles_Win64.txt").open("a", encoding="utf-8") as extra:
+                extra.write("AnalyticsTrial/Resources/Samples/Acceptance.jsonl\tdate\n")
+            with self.assertRaisesRegex(ValueError, "cooked dependency"):
+                host.compare_packages(projects, config)
+            (enabled / "AnalyticsTrial" / binary).write_bytes(b"stale")
+            with self.assertRaisesRegex(ValueError, "executable"):
+                host.compare_packages(projects, config)
 
 
 if __name__ == "__main__":

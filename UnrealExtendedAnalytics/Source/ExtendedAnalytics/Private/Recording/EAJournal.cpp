@@ -2,6 +2,9 @@
 #include "Recording/EAJournal.h"
 #if EA_DESKTOP_JOURNAL
 
+#ifndef EA_RECORDER_STANDALONE
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <locale>
@@ -469,7 +472,18 @@ namespace EARecording
 
     bool FJournal::Checkpoint()
     {
-        if (!Stream || !Sync(Stream) || !Writable()) return false;
+#ifndef EA_RECORDER_STANDALONE
+        TRACE_CPUPROFILER_EVENT_SCOPE(EAStudio_CheckpointIO);
+#endif
+        if (!Stream) return false;
+#ifdef EA_RECORDER_STANDALONE
+        if (!(SyncForTest ? SyncForTest(Stream) : Sync(Stream))) return false;
+#else
+        if (!Sync(Stream)) return false;
+#endif
+        // A revoke can arrive while the filesystem is blocked. Do not advance the
+        // recoverable prefix after it returns. Keep disk operations outside Gate.
+        if (!Writable() || Snapshot().Phase == EPhase::Revoking) return false;
         const std::string Data = "{\"schemaVersion\":1,\"sessionId\":\"" + Policy.Session +
             "\",\"segment\":" + std::to_string(Manifest.SegmentCount) + ",\"offset\":" + std::to_string(Offset) + "}\n";
         if (!AtomicFile(Folder / "checkpoint.json", Data, true)) return false;

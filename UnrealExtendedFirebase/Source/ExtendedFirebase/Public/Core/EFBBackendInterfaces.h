@@ -146,10 +146,14 @@ struct FEFBRemoteConfigFetchOutcome
 class IEFBRemoteConfigBackend
 {
 public:
+	using FOnConfigUpdate = TFunction<void(const FEFBError&, const TArray<FString>& UpdatedKeys)>;
+
 	virtual ~IEFBRemoteConfigBackend() = default;
 
 	virtual FEFBBackendCapabilities GetCapabilities() const = 0;
 	virtual bool IsNativeBackend() const { return false; }
+	/** An invalid registration means the stream could not start. Notifications may arrive on any thread. */
+	virtual FEFBListenerHandle ListenForUpdates(FOnConfigUpdate OnUpdate) { return {}; }
 	virtual void Fetch(
 		const FString& InstallationId,
 		const FString& InstallationToken,

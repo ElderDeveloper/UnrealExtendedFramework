@@ -40,6 +40,24 @@ PerfSentinel.AnalysisStatus
 
 SetCaptureProfile changes the current process settings without saving project configuration. Project Settings → Extended Framework → PerfSentinel controls persistent settings. MemoryLeak and HitchDiagnosis advertise launch requirements; use their dedicated launch workflow when allocation callstacks or platform scheduling are needed.
 
+### Transition bookmarks
+
+Use a fresh run ID for each capture. Keep the same prefix for one transition only. In this [Harbor example](../UnrealExtendedFramework/Docs/LoadingTransitions.md), `I1` identifies the game instance in this process, `A1` the attempt and `T7` the transition within that instance. Emit each bookmark when the corresponding event occurs. Custom profiles must enable the `bookmark` channel.
+
+```text
+PerfSentinel.SetRunContext HarborRun041 standalone build041
+PerfSentinel.SetCaptureProfile Standard
+PerfSentinel.StartCapture HarborEntry
+PerfSentinel.Bookmark I1_A1_T7_HarborTravelStart
+PerfSentinel.Bookmark I1_A1_T7_InventorySyncStart
+PerfSentinel.Bookmark I1_A1_T7_HarborMapLoaded
+PerfSentinel.Bookmark I1_A1_T7_InventorySyncEnd
+PerfSentinel.Bookmark I1_A1_T7_HarborScreenHidden
+PerfSentinel.StopCapture
+```
+
+For a same-map hold, omit the travel and map-loaded markers. Emit `I1_A1_T7_FrameworkTimeout` only when Framework reports a timeout. Give that scenario a separate baseline key. For matching beyond the first 200 bookmarks in `findings.json`, query `bookmarks` in `evidence.sqlite`. The [inventory check](../Tests/PluginPlans/README.md) verifies that the map-load and post-load phases share a boundary and overlap the same hold.
+
 ## What the evidence measures
 
 | Area | Evidence |
@@ -58,6 +76,8 @@ SetCaptureProfile changes the current process settings without saving project co
 | Capture quality | Actual channel/verbosity coverage, collector catalog/overhead, sample/extraction limits, missing evidence, launch requirements, and baseline compatibility |
 
 Connection sampling defaults to once per second and is independent of generic runtime counters. First samples establish baselines; reset/wrapped counters invalidate that interval. Sampling limits bound worlds, drivers, connections, and channels. Higher trace verbosity and heavy inventories can affect the observed workload.
+
+`process_cpu_percent` measures the process across all logical cores. `process_cpu_one_core_percent` uses one core as the reference and can exceed 100%. The analyzer corrects reversed pairs from older captures in memory when their ratio identifies the core count. It leaves the recorded files intact.
 
 ## Network interpretation
 
@@ -80,7 +100,7 @@ Select a budget measurement to see its source and time window. Follow **Evidence
 
 | Investigation | Input and report view |
 | --- | --- |
-| Transition | Use the [bookmark sequence](Docs/DevelopmentPlan.md) with a distinct instance, attempt and transition prefix. Inspect `transition_phases` and clock-aligned `phase_memory`. |
+| Transition | Use the [bookmark sequence](#transition-bookmarks) with a distinct instance, attempt and transition prefix. Inspect `transition_phases` and clock-aligned `phase_memory`. |
 | Streaming | Inspect `load_request_costs` and its packages. Work on different threads can overlap. Serialized bytes measure a different cost from storage reads. |
 | Class counts | Record three level visits, each followed by a complete GC and a fresh class census. Set the snapshot interval shorter than the post-GC window. See `class_trends`. |
 | Multiplayer | Select an occurrence in `telemetry_events` and open **Same occurrence across processes**. Only observations on the same session and process clock contribute to local durations. |
@@ -100,6 +120,10 @@ CI (`--ci`) preserves the reference even when every gate passes and `--update-ba
 The report tab distinguishes advisory checks from CI. A zero reference P99 has no relative change. The absolute change remains available and CI fails the percentage check. `agent_overview.json` includes `regression`, `budgets` and `ci`. Use `ci.advisory_all_passed` when `ci.enabled` is false.
 
 Run `python -m unittest discover -s tests` from `Scripts` for offline analyzer checks. Run `Automation RunTests PerfSentinel.Analysis` in the editor for scenario selection and budget formatting.
+
+Compare dashboard values, units, limits and sources with the CLI report. A failed CI check returns 10. Keep the report for diagnosis. On UE 5.8, verify object snapshots and stack samples with both populated and unavailable providers. Check the dashboard on a build without ToolsetRegistry.
+
+[PlanTrial results](../Tests/PluginPlans/Verification.md#perfsentinel) include a packaged UE 5.8.4 D3D12 capture that wrote a passing scenario result but exited with 777003. Keep this case open until the process exits cleanly and analysis passes. The same package passed twice on D3D11. The [explicit `--dx11` option](../Tests/PluginPlans/README.md#win64-development-paketinde-liman-kaydı) applies to one capture.
 
 Networking budgets default to zero (disabled). Establish representative measurements, then set outgoing/incoming KiB/s, RTT, loss, reliable-backlog, and regression limits in settings. Enabled limits with missing measurements are reported as unevaluable and must not pass CI as healthy zeros. Compare the same map, role, capture profile, hardware, player count, and scenario.
 

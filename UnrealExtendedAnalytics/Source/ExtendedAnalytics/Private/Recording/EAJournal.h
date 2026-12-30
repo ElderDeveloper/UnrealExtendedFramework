@@ -69,6 +69,7 @@ namespace EARecording
         void Pump(); // worker only
 #ifdef EA_RECORDER_STANDALONE
         void (*BeforeWrite)(FJournal&) = nullptr;
+        bool (*SyncForTest)(std::FILE*) = nullptr;
         decltype(&std::fwrite) WriteForTest = &std::fwrite;
         void AgeSegmentForTest() { OpenedAt -= std::chrono::minutes(2); }
 #endif

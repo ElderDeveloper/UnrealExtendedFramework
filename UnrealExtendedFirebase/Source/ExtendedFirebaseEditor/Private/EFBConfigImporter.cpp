@@ -17,17 +17,15 @@ namespace EFBConfigImporterPrivate
 {
 	static void MergeNonEmpty(FEFBAppOptions& Dest, const FEFBAppOptions& Src, bool bIsMobileConfig)
 	{
+		// Keep the desktop ID and its restricted API key together. Mobile uses the packaged file.
+		const bool bKeepDesktop = bIsMobileConfig && Dest.ProjectId == Src.ProjectId &&
+			Dest.AppId.Contains(TEXT(":web:"), ESearchCase::IgnoreCase);
 		if (!Src.ProjectId.IsEmpty()) Dest.ProjectId = Src.ProjectId;
-		// Preserve an existing desktop :web: AppId when importing a mobile google-services.json / plist (§13).
-		if (!Src.AppId.IsEmpty())
+		if (!bKeepDesktop)
 		{
-			const bool bDestHasWebAppId = Dest.AppId.Contains(TEXT(":web:"), ESearchCase::IgnoreCase);
-			if (!bIsMobileConfig || !bDestHasWebAppId)
-			{
-				Dest.AppId = Src.AppId;
-			}
+			if (!Src.AppId.IsEmpty()) Dest.AppId = Src.AppId;
+			if (!Src.ApiKey.IsEmpty()) Dest.ApiKey = Src.ApiKey;
 		}
-		if (!Src.ApiKey.IsEmpty()) Dest.ApiKey = Src.ApiKey;
 		if (!Src.DatabaseUrl.IsEmpty()) Dest.DatabaseUrl = Src.DatabaseUrl;
 		if (!Src.StorageBucket.IsEmpty()) Dest.StorageBucket = Src.StorageBucket;
 		if (!Src.MessagingSenderId.IsEmpty()) Dest.MessagingSenderId = Src.MessagingSenderId;

@@ -351,10 +351,61 @@ static void DiskFull(const FS::path& Base)
     const auto Failure = Broken.Snapshot();
     assert(Failure.Phase == EPhase::Failed && !Failure.Recorded && !Failure.Queued && Failure.Dropped == 2);
     assert(!Broken.Enqueue(MakeRow(45)) && !FS::exists(Folder(C)) && FS::exists(Marker(C)));
+    // A buffered write can succeed even though the subsequent sync fails.
+    FJournal Unsynced(Config(Base, 25));
+    Unsynced.SyncForTest = [](std::FILE* Stream)
+    {
+        assert(std::fflush(Stream) == 0);
+        errno = ENOSPC;
+        return false;
+    };
+    assert(Unsynced.Enqueue(MakeRow(43)));
+    Unsynced.Stop(Now);
+    Unsynced.Pump();
+    const auto FlushFailure = Unsynced.Snapshot();
+    assert(FlushFailure.Phase == EPhase::Failed && !FlushFailure.Recorded && !FlushFailure.LastFlushUnix);
+    assert(!FS::exists(Folder(Unsynced.Policy)) && FS::exists(Marker(Unsynced.Policy)));
     FJournal Fresh(Config(Base, 24));
     assert(Fresh.Enqueue(MakeRow(46)));
     Close(Fresh);
     assert(Seal(Fresh.Policy).Recorded == 1 && Read(Saves / "profile.sav") == "synthetic profile");
+}
+
+static void RevokeDuringSync(const FS::path& Base)
+{
+    static std::mutex Mutex;
+    static std::condition_variable Changed;
+    static bool Paused = false, Released = false;
+    FJournal J(Config(Base, 26));
+    assert(J.Enqueue(MakeRow(43)));
+    J.Pump();
+    assert(J.Snapshot().Recorded == 1);
+    J.SyncForTest = [](std::FILE* Stream)
+    {
+        assert(std::fflush(Stream) == 0);
+        std::unique_lock Lock(Mutex);
+        Paused = true;
+        Changed.notify_all();
+        Changed.wait(Lock, []{ return Released; });
+        return true;
+    };
+    assert(J.Enqueue(MakeRow(44)));
+    std::thread Worker([&J]{ J.Pump(); });
+    {
+        std::unique_lock Lock(Mutex);
+        Changed.wait(Lock, []{ return Paused; });
+        assert(J.Enqueue(MakeRow(45)));
+        J.Stop(Now);
+        assert(J.Revoke() && !J.Snapshot().Queued);
+        Released = true;
+        Changed.notify_all();
+    }
+    Worker.join();
+    // Before the next pump the interrupted flush must not have published row 44.
+    assert(J.Snapshot().Recorded == 1 && J.Snapshot().Phase == EPhase::Revoking);
+    assert(!FS::exists(Folder(J.Policy) / "manifest.json"));
+    J.Pump();
+    assert(J.Snapshot().Phase == EPhase::Erased && FS::exists(Marker(J.Policy)) && !FS::exists(Folder(J.Policy)));
 }
 
 static void Interrupted(const FS::path& Base)
@@ -422,7 +473,8 @@ int main(int argc, char** argv)
     Safety(Base / "safety");
     AgeAndStorage(Base / "age");
     Delayed(Base / "delay");
+    RevokeDuringSync(Base / "sync");
     DiskFull(Base / "full");
     Interrupted(Base / "interrupted");
-    std::cout << "Recorder core, reader interoperability, retention, permissions and delayed revoke passed\n";
+    std::cout << "Recorder core, reader interoperability, retention, permissions, failed sync and delayed revoke passed\n";
 }

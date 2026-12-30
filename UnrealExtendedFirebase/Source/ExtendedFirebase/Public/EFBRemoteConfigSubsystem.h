@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Core/EFBBackendInterfaces.h"
 #include "Core/EFBSubsystemBase.h"
 #include "Dom/JsonObject.h"
@@ -28,6 +29,7 @@ class EXTENDEDFIREBASE_API UEFBRemoteConfigSubsystem : public UEFBSubsystemBase
 public:
 	using FOnFetchResult = TFunction<void(const FEFBError&)>;
 	using FOnActivateResult = TFunction<void(const FEFBError&, bool bChanged)>;
+	using FOnConfigUpdate = IEFBRemoteConfigBackend::FOnConfigUpdate;
 
 	static UEFBRemoteConfigSubsystem* Get(const UObject* WorldContextObject);
 
@@ -52,6 +54,13 @@ public:
 
 	/** Convenience: Fetch followed by Activate if fetch succeeded. */
 	void FetchAndActivate(FOnActivateResult OnDone, float MinimumFetchIntervalOverrideSeconds = -1.f);
+
+	/**
+	 * Opt in to automatic SDK fetches on Android/iOS after any required consent.
+	 * Updates report changed keys on the game thread. Call Activate separately to apply them.
+	 * Remove the handle on the game thread to opt out. A null owner ties it to this session.
+	 */
+	FEFBListenerHandle ListenForUpdates(UObject* Owner, FOnConfigUpdate OnUpdate);
 
 	UFUNCTION(BlueprintPure, Category = "Firebase|Remote Config")
 	FEFBBackendCapabilities GetCapabilities() const;
@@ -124,7 +133,32 @@ private:
 	void RecordThrottleBackoff();
 	void FlushFetchWaiters(const FEFBError& Err);
 
+	struct FUpdateListener
+	{
+		TWeakObjectPtr<UObject> Owner;
+		bool bHasOwner = false;
+		FEFBListenerHandle Handle;
+		FOnConfigUpdate Callback;
+		bool CanDeliver() const { return Handle.IsValid() && (!bHasOwner || Owner.IsValid()); }
+	};
+
+	void StartUpdateStream();
+	void DeliverUpdate(const FEFBError& Error, TArray<FString> Keys);
+	void RemoveUpdateListener(uint64 Id);
+	bool PruneUpdateListeners(float DeltaTime);
+	void StopUpdateStream(const FEFBError& Error);
+	void CancelUpdateStream();
+
+	TMap<uint64, TSharedPtr<FUpdateListener>> UpdateListeners;
+	uint64 NextListenerId = 0;
+	uint64 StreamGeneration = 0;
+	bool bCancellingUpdates = false;
+	FEFBListenerHandle UpdateStream;
+	FTSTicker::FDelegateHandle OwnerTicker;
+	FDelegateHandle SignOutHandle;
+
 	TSharedPtr<IEFBRemoteConfigBackend> Backend;
+	uint64 BackendGeneration = 0;
 	bool bDefaultsAssetLoaded = false;
 	bool bCacheLoaded = false;
 	bool bFetchInFlight = false;

@@ -8,6 +8,8 @@
 #include "EFBTypes.h"
 #include "EFBMessagingSubsystem.generated.h"
 
+class FEFBMessagingBridge;
+
 /**
  * Client Firebase Cloud Messaging subsystem (§8.10).
  *
@@ -36,7 +38,7 @@ public:
 	void SetRegistrationOnInitEnabled(bool bEnabled);
 
 	UFUNCTION(BlueprintPure, Category = "Firebase|Messaging")
-	bool IsRegistrationOnInitEnabled() const { return bRegistrationOnInitEnabled; }
+	bool IsRegistrationOnInitEnabled() const;
 
 	void RequestPermission(FOnSimpleResult OnDone);
 	void Register(FOnRegistrationResult OnDone);
@@ -64,7 +66,10 @@ private:
 		FOnMessageReceived Callback;
 	};
 
-	bool bRegistrationOnInitEnabled = true;
+	bool Connect();
+	void ChangeTopic(const FString& Topic, bool bSubscribe, FOnSimpleResult OnDone);
+	TSharedPtr<FEFBMessagingBridge> Bridge;
+	TOptional<bool> RegistrationPreference;
 	int64 NextListenerId = 0;
 	TArray<FMessageListenerEntry> Listeners;
 };

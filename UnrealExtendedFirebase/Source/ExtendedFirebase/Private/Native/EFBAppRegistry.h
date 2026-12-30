@@ -27,8 +27,7 @@ public:
 	/** Returns true when the Firebase C++ SDK was compiled into ExtendedFirebase. */
 	static bool IsSdkCompiledIn();
 
-	/** Installs a debug App Check token before the first firebase::App::Create (§8.8). */
-	void ConfigureAppCheckProviderBeforeCreate(const FString& ProjectId, const FString& AppName, bool bEnableAppCheck, bool bUseDebugInDev);
+	EEFBAppCheckProviderType GetInstalledAppCheckProvider() const;
 
 	/** Releases/drains cached native instances safely on ExtendedFirebase module shutdown (§4.5, §11.9). */
 	void ShutdownOnModuleUnload();
@@ -37,7 +36,8 @@ public:
 	int32 GetCachedAppCount() const;
 
 #if WITH_EXTENDEDFIREBASE_SDK
-	firebase::App* GetOrCreateApp(const FString& AppName, const FEFBAppOptions& Options, const FEFBEmulatorConfig& Emulator, FEFBError& OutError);
+	firebase::App* GetOrCreateApp(const FString& AppName, const FEFBAppOptions& Options, const FEFBEmulatorConfig& Emulator,
+		FEFBError& OutError, bool bUsePackagedConfig = false);
 
 #if WITH_EFB_AUTH
 	firebase::auth::Auth* GetAuth(const FString& AppName, const FEFBEmulatorConfig& Emulator);
@@ -68,6 +68,9 @@ public:
 #if WITH_EFB_APP_CHECK
 	firebase::app_check::AppCheck* GetAppCheck(const FString& AppName);
 #endif
+#if WITH_EFB_INSTALLATIONS && (PLATFORM_ANDROID || PLATFORM_IOS)
+	firebase::installations::Installations* GetInstallations(const FString& AppName);
+#endif
 
 #endif // WITH_EXTENDEDFIREBASE_SDK
 
@@ -75,13 +78,17 @@ private:
 	FEFBAppRegistry() = default;
 	~FEFBAppRegistry() = default;
 
+	/** Called with Mutex held. Install the process-wide provider before the first app. */
+	void ConfigureAppCheckProviderBeforeCreate(const FString& ProjectId, const FString& AppName);
+
 	mutable FCriticalSection Mutex;
-	bool bAppCheckFactoryInstalled = false;
+	EEFBAppCheckProviderType InstalledProvider = EEFBAppCheckProviderType::None;
 
 #if WITH_EXTENDEDFIREBASE_SDK
 	struct FAppSlot
 	{
 		firebase::App* App = nullptr;
+		bool bOwnsApp = false;
 		bool bAuthEmulatorConfigured = false;
 		TSet<FString> ConfiguredStorageBuckets;
 		TSet<FString> ConfiguredFirestoreDbs;
@@ -107,6 +114,9 @@ private:
 #endif
 #if WITH_EFB_APP_CHECK
 		firebase::app_check::AppCheck* AppCheck = nullptr;
+#endif
+#if WITH_EFB_INSTALLATIONS && (PLATFORM_ANDROID || PLATFORM_IOS)
+		firebase::installations::Installations* Installations = nullptr;
 #endif
 	};
 

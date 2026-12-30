@@ -75,4 +75,4 @@ python Scripts/run_playtest.py --executable /build/TestGame --saved /build/Saved
 
 PlanTrial ile `--inventory-example --capture` kullanıldığında çalıştırıcı Debug ve PerfSentinel’a aynı kimliği verir. Aktif başka bir kayıt varsa örnek onu durdurmaz. Kayıt açılamazsa, tamamlanamazsa ya da sonuçla eşleşmezse deneme başarısız olur.
 
-İsteğe bağlı dördüncü parametre olan işaret işlevini projenin PerfSentinel kayıt çağrısına bağla. Örnek `I1_A1_T7_HarborMapLoaded` gibi işaretler üretir. Aynı süreçteki oyun örneği, deneme ve geçiş numarası eşleşmelidir. Test raporunun `RunId` değerini performans kaydı başlamadan önce ortak bağlama ver. Görsel testleri bu kaydın dışında çalıştır.
+İsteğe bağlı dördüncü parametre olan işaret işlevini projenin PerfSentinel kayıt çağrısına bağla. [Liman örneği](../../UnrealExtendedPerfSentinel/README.md#transition-bookmarks) `I1_A1_T7_HarborMapLoaded` gibi işaretler üretir. Aynı süreçteki oyun örneği, deneme ve geçiş numarası eşleşmelidir. Test raporunun `RunId` değerini performans kaydı başlamadan önce ortak bağlama ver. Görsel testleri bu kaydın dışında çalıştır.

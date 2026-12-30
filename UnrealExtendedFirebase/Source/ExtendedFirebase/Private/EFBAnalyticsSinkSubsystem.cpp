@@ -3,7 +3,9 @@
 #include "EFBAnalyticsSinkSubsystem.h"
 
 #include "Analytics/EFAnalyticsSubsystem.h"
+#include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFBGa4MeasurementClient.h"
+#include "Analytics/EFBMobileAnalytics.h"
 #include "EFBAnalyticsSubsystem.h"
 #include "EFBAppSubsystem.h"
 #include "EFBSettings.h"
@@ -68,26 +70,13 @@ void UEFBAnalyticsSinkSubsystem::Initialize(FSubsystemCollectionBase& Collection
 		BackgroundDelegateHandle = App->OnWillEnterBackground.AddUObject(this, &UEFBAnalyticsSinkSubsystem::HandleWillEnterBackground);
 		if (Settings && Settings->bSendAnalyticsEvents)
 		{
+			App->OnAppReady.AddWeakLambda(this, [this]()
+			{
+				if (!Sink.IsValid()) TryInstallFromSettings();
+			});
 			if (App->IsReady())
 			{
 				TryInstallFromSettings();
-			}
-			else
-			{
-				TWeakObjectPtr<UEFBAnalyticsSinkSubsystem> WeakThis(this);
-				App->WhenReady([WeakThis](const FEFBError& ReadyErr)
-				{
-					if (ReadyErr.IsOk())
-					{
-						if (UEFBAnalyticsSinkSubsystem* Self = WeakThis.Get())
-						{
-							if (!Self->Sink.IsValid())
-							{
-								Self->TryInstallFromSettings();
-							}
-						}
-					}
-				});
 			}
 		}
 	}
@@ -106,8 +95,20 @@ void UEFBAnalyticsSinkSubsystem::Initialize(FSubsystemCollectionBase& Collection
 
 void UEFBAnalyticsSinkSubsystem::Deinitialize()
 {
+	if (MobileConsentTicker.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(MobileConsentTicker);
+		MobileConsentTicker.Reset();
+	}
+	if (MobileSink) MobileSink->Shutdown();
 	if (UEFBAppSubsystem* App = GetAppSubsystem())
 	{
+		App->OnAppReady.RemoveAll(this);
+		if (SignOutDelegateHandle.IsValid())
+		{
+			App->OnBeforeSignOut.Remove(SignOutDelegateHandle);
+			SignOutDelegateHandle.Reset();
+		}
 		if (BackgroundDelegateHandle.IsValid())
 		{
 			App->OnWillEnterBackground.Remove(BackgroundDelegateHandle);
@@ -126,11 +127,19 @@ void UEFBAnalyticsSinkSubsystem::Deinitialize()
 			if (Sink.IsValid())
 			{
 				Sink->Flush(/*bShuttingDown=*/true);
-				FoundationAnalytics->RemoveSink(TEXT("Firebase"));
+				for (const auto& Registered : FoundationAnalytics->GetSinks())
+				{
+					if (&Registered.Get() == Sink.Get())
+					{
+						FoundationAnalytics->RemoveSink(TEXT("Firebase"));
+						break;
+					}
+				}
 			}
 		}
 	}
 	Sink.Reset();
+	MobileSink.Reset();
 	Ga4Client.Reset();
 	Super::Deinitialize();
 }
@@ -143,6 +152,41 @@ void UEFBAnalyticsSinkSubsystem::TryInstallFromSettings()
 	{
 		return;
 	}
+#if PLATFORM_ANDROID || PLATFORM_IOS
+	// The mobile app stream requires the SDK. Never fall through to a desktop web stream.
+	UGameInstance* GI = GetGameInstance();
+	UEFAnalyticsSubsystem* Foundation = GI ? GI->GetSubsystem<UEFAnalyticsSubsystem>() : nullptr;
+	if (!Foundation || App->GetActiveBackend() != EEFBActiveBackend::Native || App->IsEmulatorActive() ||
+		App->GetAppName() != TEXT("[DEFAULT]") || UEFAnalyticsSettings::Get()->DisabledSinks.Contains(TEXT("Firebase")))
+	{
+		return;
+	}
+	TWeakObjectPtr<UEFBAnalyticsSubsystem> Analytics = GI->GetSubsystem<UEFBAnalyticsSubsystem>();
+	MobileSink = FEFBMobileAnalyticsSink::Create([Analytics]()
+	{
+		if (const auto* Service = Analytics.Get(); Service && Service->IsCollectionAllowed())
+		{
+			return FEFBMobileConsent{true, Service->bAdStorageGranted, Service->IsAdUserDataGranted(),
+				Service->IsAdPersonalizationGranted()};
+		}
+		return FEFBMobileConsent{};
+	});
+	if (!MobileSink) return;
+	SignOutDelegateHandle = App->OnBeforeSignOut.AddWeakLambda(this, [this](bool)
+	{
+		if (MobileSink) MobileSink->ClearUser();
+	});
+	Sink = MobileSink;
+	Foundation->AddSink(Sink.ToSharedRef());
+	SyncConsentState();
+	// Changing project settings or replacing a sink does not broadcast OnConsentChanged.
+	// Recheck even during idle periods, when the SDK can still log automatic events.
+	MobileConsentTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
+	{
+		SyncConsentState();
+		return MobileSink.IsValid();
+	}), 1.f);
+#else
 	const FString MeasurementId = !Settings->Ga4MeasurementId.IsEmpty()
 		? Settings->Ga4MeasurementId
 		: App->GetActiveOptions().MeasurementId;
@@ -153,6 +197,7 @@ void UEFBAnalyticsSinkSubsystem::TryInstallFromSettings()
 		Settings->bGa4ValidateInDevelopment,
 		Settings->AnalyticsMaxHeldEvents,
 		FString());
+#endif
 }
 
 void UEFBAnalyticsSinkSubsystem::HandleWillEnterBackground()
@@ -232,6 +277,11 @@ void UEFBAnalyticsSinkSubsystem::HandleConsentChanged(EEFAnalyticsConsent NewCon
 
 void UEFBAnalyticsSinkSubsystem::SyncConsentState()
 {
+	if (MobileSink)
+	{
+		MobileSink->Sync();
+		return;
+	}
 	UGameInstance* GI = GetGameInstance();
 	const UEFAnalyticsSubsystem* FoundationAnalytics = GI ? GI->GetSubsystem<UEFAnalyticsSubsystem>() : nullptr;
 	const UEFBAnalyticsSubsystem* FirebaseAnalytics = GI ? GI->GetSubsystem<UEFBAnalyticsSubsystem>() : nullptr;
@@ -253,6 +303,7 @@ void UEFBAnalyticsSinkSubsystem::SyncConsentState()
 
 void UEFBAnalyticsSinkSubsystem::SetCustomUserProperty(const FString& Key, const FString& Value)
 {
+	if (MobileSink && MobileSink->Sync()) MobileSink->SetProperty(Key, Value);
 	if (Ga4Client.IsValid())
 	{
 		Ga4Client->SetUserProperty(Key, Value);

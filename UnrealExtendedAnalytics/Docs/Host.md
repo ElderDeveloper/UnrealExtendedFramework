@@ -31,7 +31,7 @@ The script invokes UnrealBuildTool directly for Development Editor, Development 
 | Report | What it checks |
 |---|---|
 | `DisabledAutomation` | Foundation consent, batching, a synthetic sink and message forwarding with Analytics Studio disabled. |
-| `Automation` | The six commandlet-compatible tests discovered from source plus the registered project settings pages, compiled Blueprint and C++ event parity, and Foundation editor menu. |
+| `Automation` | All commandlet-compatible tests discovered from source, including [gameplay tag ownership and provider coexistence](Recording.md#choose-an-owner-for-each-event). Editor tests also check the settings pages, Blueprint and C++ event parity, report definitions, keyboard navigation, layout and the Foundation menu. |
 | `PIECapture` with `--pie` | Two standalone PIE worlds in one editor. Each records its own failure and retry with local synthetic grants. The trial closes a Studio tab during a query, reopens it, checks session column widths and selects both timelines. |
 | `PIEReopen` with `--pie` | A second editor process reopens the library, verifies the saved session identities and inspects each retry again. |
 | `PIETravel` with `--pie` | A single-player PIE game starts an attempt, travels to a new world, verifies game instance ownership and finishes the attempt exactly once through the new world context. |
@@ -41,6 +41,10 @@ The optional [PIE fixture](../Tests/Host/EAStudioPIETests.cpp) is copied only in
 Inspect `evidence.json` for the Foundation version, engine identifiers, command count, expected names, reported passes and receipt comparison. A status of `prepared` only indicates a dry run. `built-and-checked` records the six builds, requested automation, receipt checks and link comparison. Preserve source revisions and sanitized artifacts alongside that file.
 
 The runner checks executable entries, [runtime dependencies](https://dev.epicgames.com/documentation/en-us/unreal-engine/module-properties-in-unreal-engine?application_version=5.8), additional properties, `BuildPlugins` and available module listings in both game receipts. It also compares Win64 linker response files after normalizing the two project roots and excluding output names. The only permitted new inputs are object files from the runtime `ExtendedAnalytics` module. A missing runtime marker, added library, removed input or unexpected SDK fails verification.
+
+## Compare cooked packages
+
+Append `--packages` to the host command to include Win64 Development and Shipping packages. As with all builds, omit `--run` for a dry run. The runner cooks the Entry map once per project, stages each configuration with IoStore and checks the game binary against the build product. The two sides must have identical NonUFS paths. Only the Analytics descriptor may be added to the UFS manifest. The check also requires nonempty pak, utoc and ucas files. Inspect the contents separately if you change the cook rules.
 
 ## Compare loose Development stages
 

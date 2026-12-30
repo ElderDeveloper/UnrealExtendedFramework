@@ -2,17 +2,26 @@
 #include "EAStudioLibrary.h"
 
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+#include "Analytics.h"
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EAStudioSettings.h"
 #include "HAL/FileManager.h"
+#include "Interfaces/IAnalyticsProvider.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "NativeGameplayTags.h"
 #include "Testing/EFTestHelpers.h"
 
 namespace EAStudioTests
 {
+    UE_DEFINE_GAMEPLAY_TAG_STATIC(ForwardRoot, "Extended.Test.Studio");
+    UE_DEFINE_GAMEPLAY_TAG_STATIC(ForwardChild, "Extended.Test.Studio.Zoom");
+    UE_DEFINE_GAMEPLAY_TAG_STATIC(ForwardOverlap, "Extended.Test.Studio.Reward");
+
     // Apply before creating either instance. Avoid persisted consent, local files and real providers.
     struct FIsolatedSettings
     {
@@ -26,6 +35,16 @@ namespace EAStudioTests
         TGuardValue<bool> Log{Settings->bLogSink, false};
         TGuardValue<FString> Endpoint{Settings->HttpEndpoint, FString()};
         TGuardValue<TArray<FGameplayTag>> Channels{Settings->ForwardedMessageChannels, TArray<FGameplayTag>()};
+        UEAStudioSettings* StudioSettings = GetMutableDefault<UEAStudioSettings>();
+        TGuardValue<TArray<FEAStudioActionMapping>> Owners{StudioSettings->ActionOwners, TArray<FEAStudioActionMapping>()};
+
+        void Map(const TCHAR* Key, EEAStudioActionOwner Owner, FGameplayTag Tag = {})
+        {
+            auto& Rule = StudioSettings->ActionOwners.AddDefaulted_GetRef();
+            Rule.ActionKey = Key;
+            Rule.Owner = Owner;
+            Rule.MessageChannel = Tag;
+        }
     };
 
     static UEFAnalyticsSubsystem* Isolate(const EFTest::FScopedGameInstance& Game, bool bKeepLocal = false)
@@ -36,6 +55,133 @@ namespace EAStudioTests
                 if (!bKeepLocal || Sink->GetSinkName() != TEXT("LocalAnalytics")) Stream->RemoveSink(Sink->GetSinkName());
         return Stream;
     }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioActionOwnerTest, "UnrealExtendedAnalytics.Runtime.ActionOwners",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEAStudioActionOwnerTest::RunTest(const FString&)
+{
+    using namespace EAStudioTests;
+    using EOwner = EEAStudioActionOwner;
+    FIsolatedSettings Policy;
+    Policy.Settings->ForwardedMessageChannels = {ForwardRoot.GetTag(), ForwardOverlap.GetTag()};
+    Policy.Map(TEXT("design_event/ui/zoom"), EOwner::ForwardedMessage, ForwardChild.GetTag());
+    Policy.Map(TEXT("resource_source/gold/win"), EOwner::ForwardedMessage, ForwardOverlap.GetTag());
+    Policy.Map(TEXT("resource_sink/gold/shop"), EOwner::Helper, ForwardChild.GetTag());
+    Policy.Map(TEXT("attempt/harbor"), EOwner::External);
+    Policy.Map(TEXT("attempt/intro"), EOwner::Helper);
+    Policy.Map(TEXT("attempt/intro"), EOwner::External);
+    Policy.Map(TEXT("attempt/missing"), EOwner::ForwardedMessage);
+    EFTest::FScopedGameInstance Game;
+    auto* Stream = Isolate(Game);
+    auto* Studio = Game.GetSubsystem<UEAStudioSubsystem>();
+    auto* Messages = Game.GetSubsystem<UEFMessageSubsystem>();
+    if (!TestNotNull(TEXT("Foundation"), Stream) || !TestNotNull(TEXT("Studio"), Studio) ||
+        !TestNotNull(TEXT("Messages"), Messages)) return false;
+    Policy.Settings->bEnabled = true;
+    Stream->SetConsent(EEFAnalyticsConsent::Granted);
+    if (!TestTrue(TEXT("Explicit grant"), Studio->BeginInstrumentation())) return false;
+    const auto& Events = Stream->GetRecentEvents();
+    const int32 Start = Events.Num();
+    TestTrue(TEXT("Parent forwards the actual child tag"),
+        Studio->GetActionOwner(TEXT("design_event/ui/zoom")) == EOwner::ForwardedMessage);
+    TestFalse(TEXT("Helper first is suppressed before sequencing"),
+        UEAStudioLibrary::RecordDesignEvent(Game.Get(), TEXT("ui"), TEXT("zoom"), 1, TEXT("steps")));
+    Messages->BroadcastMessage(ForwardChild.GetTag(), FInstancedStruct());
+    TestFalse(TEXT("Helper after message is suppressed too"),
+        Studio->RecordDesignEvent(TEXT("ui"), TEXT("zoom"), 1, TEXT("steps")));
+    if (!TestEqual(TEXT("One Foundation event for both paths"), Events.Num() - Start, 1)) return false;
+    TestTrue(TEXT("The message owns its original name"), Events.Last().Name == ForwardChild.GetTag().ToString());
+    const int64 Sequence = Events.Last().Sequence;
+    Messages->BroadcastMessage(ForwardChild.GetTag(), FInstancedStruct());
+    TestTrue(TEXT("A second genuine action survives"), Events.Num() - Start == 2 && Events.Last().Sequence == Sequence + 1);
+
+    TestTrue(TEXT("Overlapping subscriptions, conflicting helper, duplicate rule and missing tag"),
+        Studio->GetActionOwner(TEXT("resource_source/gold/win")) == EOwner::Conflict &&
+        Studio->GetActionOwner(TEXT("resource_sink/gold/shop")) == EOwner::Conflict &&
+        Studio->GetActionOwner(TEXT("attempt/intro")) == EOwner::Conflict &&
+        Studio->GetActionOwner(TEXT("attempt/missing")) == EOwner::Conflict);
+    const FString Summary = Studio->GetDestinationSummary();
+    TestTrue(TEXT("Warning counts without arbitrary identifiers"), Summary.Contains(TEXT("Conflict=4")) &&
+        Summary.Contains(TEXT("Warning")) && !Summary.Contains(TEXT("zoom")) && !Summary.Contains(TEXT("harbor")));
+    TestFalse(TEXT("No grant through overlap"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("win")));
+    TestFalse(TEXT("Explicit Helper cannot override live forwarding"), Studio->RecordResourceSink(TEXT("gold"), 1, TEXT("shop")));
+    TestFalse(TEXT("Conflicting attempts never open"), Studio->IsAttemptActive(Studio->StartAttempt(TEXT("intro"))));
+    TestFalse(TEXT("External owns both ends of an attempt"), Studio->IsAttemptActive(Studio->StartAttempt(TEXT("harbor"))));
+    TestEqual(TEXT("Blocked calls never reached Foundation"), Events.Num() - Start, 2);
+    TestTrue(TEXT("Currency direction matters"), Studio->RecordResourceSink(TEXT("gold"), 1, TEXT("win")));
+    TestTrue(TEXT("Codes are case-sensitive"), Studio->RecordDesignEvent(TEXT("ui"), TEXT("Zoom"), 1, TEXT("steps")));
+    TestTrue(TEXT("Unmapped attempts keep their terminals"), Studio->CompleteAttempt(Studio->StartAttempt(TEXT("lake")), 5));
+
+    Policy.StudioSettings->ActionOwners.Reset();
+    Policy.Map(TEXT("design_event//invalid"), EOwner::External);
+    TestFalse(TEXT("Live bindings survive edits"), Studio->RecordDesignEvent(TEXT("ui"), TEXT("zoom"), 1, TEXT("steps")));
+    Policy.Settings->bEnabled = false;
+    EFTest::FScopedGameInstance Other;
+    auto* OtherStream = Isolate(Other);
+    auto* OtherStudio = Other.GetSubsystem<UEAStudioSubsystem>();
+    if (!OtherStream || !OtherStudio) return false;
+    Policy.Settings->bEnabled = true;
+    OtherStream->SetConsent(EEFAnalyticsConsent::Granted);
+    TestTrue(TEXT("Malformed policy blocks helpers in new instance only"),
+        OtherStudio->BeginInstrumentation() && OtherStudio->GetDestinationSummary().Contains(TEXT("invalid key")) &&
+        !OtherStudio->RecordResourceSink(TEXT("gold"), 1, TEXT("win")) &&
+        Studio->RecordResourceSink(TEXT("gold"), 1, TEXT("win")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioProviderTest, "UnrealExtendedAnalytics.Runtime.ProviderCoexistence",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEAStudioProviderTest::RunTest(const FString&)
+{
+    // Create a real local provider before the game starts. Never instantiate the project's configured SDK.
+    const FName Original = FAnalytics::ConfigFromIni::GetDefaultProviderModuleName();
+    const FString Folder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealExtendedAnalytics"),
+        FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    const FString File = FPaths::Combine(Folder, TEXT("provider.json"));
+    ON_SCOPE_EXIT
+    {
+        IFileManager::Get().Delete(*File, false, false);
+        IFileManager::Get().DeleteDirectory(*Folder, false, false);
+    };
+    auto Provider = FAnalytics::Get().CreateAnalyticsProvider(TEXT("AnalyticsLog"),
+        FAnalyticsProviderConfigurationDelegate::CreateLambda([Folder](const FString& Key, bool) -> FString
+        {
+            if (Key == TEXT("FolderPath")) return Folder;
+            if (Key == TEXT("FileName")) return TEXT("provider.json");
+            return {};
+        }));
+    if (!TestTrue(TEXT("Unreal AnalyticsLog provider active"), Provider.IsValid() && Provider->StartSession())) return false;
+    Provider->RecordEvent(TEXT("provider_before"));
+    EAStudioTests::FIsolatedSettings Policy;
+    Policy.Map(TEXT("design_event/ui/open"), EEAStudioActionOwner::External);
+    {
+        EFTest::FScopedGameInstance Game;
+        auto* Stream = EAStudioTests::Isolate(Game);
+        auto* Studio = Game.GetSubsystem<UEAStudioSubsystem>();
+        if (!Stream || !Studio) return false;
+        Policy.Settings->bEnabled = true;
+        Stream->SetConsent(EEFAnalyticsConsent::Granted);
+        if (!TestTrue(TEXT("Host grant"), Studio->BeginInstrumentation())) return false;
+        const int32 Start = Stream->GetRecentEvents().Num();
+        Provider->RecordEvent(TEXT("provider_open"));
+        TestFalse(TEXT("External owner excludes the helper"), Studio->RecordDesignEvent(TEXT("ui"), TEXT("open"), 1, TEXT("count")));
+        TestTrue(TEXT("Other helpers remain active"), Studio->RecordDesignEvent(TEXT("ui"), TEXT("close"), 1, TEXT("count")));
+        Stream->Flush();
+        TestTrue(TEXT("No provider interception"), Stream->GetRecentEvents().Num() == Start + 1 &&
+            Stream->GetRecentEvents().Last().Name == TEXT("design_event"));
+    }
+    Provider->RecordEvent(TEXT("provider_after"));
+    Provider->EndSession();
+    Provider.Reset();
+    FString Data;
+    TestTrue(TEXT("Provider outlives Studio and receives only its own calls"), FFileHelper::LoadFileToString(Data, *File) &&
+        Data.Contains(TEXT("provider_before")) && Data.Contains(TEXT("provider_open")) &&
+        Data.Contains(TEXT("provider_after")) && !Data.Contains(TEXT("design_event")));
+    TestTrue(TEXT("Default provider selection unchanged"), FAnalytics::ConfigFromIni::GetDefaultProviderModuleName() == Original);
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAStudioInstrumentationTest, "UnrealExtendedAnalytics.Runtime.Instrumentation",
@@ -352,7 +498,17 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
     });
     A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("test")}, {TEXT("attempt_id"), TEXT("a")}});
     A->OnEventRecorded.Remove(Nested);
-    Studio->StopLocalRecording();
+    // Exercise just this instance. Broadcasting the process-wide delegates would affect other editor sessions.
+    Settings->MaxBatchSize = 50;
+    A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("still_batched")}});
+    Studio->HandleRecordingBackground();
+    TestTrue(TEXT("Background closes the local gate"), Studio->GetRecordingStatus().Phase != TEXT("Recording"));
+    TestFalse(TEXT("No grants while suspended"), Studio->StartLocalRecording(Account).IsValid());
+    TestEqual(TEXT("Background leaves other sinks' batch alone"), A->GetPendingEventCount(), 1);
+    Studio->HandleRecordingForeground();
+    TestTrue(TEXT("Foreground cannot renew the host grant"), Studio->GetRecordingStatus().Phase != TEXT("Recording"));
+    A->RecordEvent(TEXT("design_event"), {{TEXT("category"), TEXT("after_resume")}});
+    A->Flush();
     ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("journal seal"), [State]()
     {
         const auto Status = State->Studio->GetRecordingStatus();
@@ -362,6 +518,7 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
     {
         const auto Result = State->Studio->GetRecordingStatus();
         TestEqual(TEXT("Clean seal"), Result.Phase, FString(TEXT("Sealed")));
+        TestTrue(TEXT("Delivered rows reached a checkpoint"), Result.LastFlushUnix > 0);
         TestEqual(TEXT("Normal delivery plus both out-of-order sequences"), Result.Recorded, int64(3));
         TestEqual(TEXT("Late writer cleanup succeeded"), Result.FailedErasures.Num(), 0);
         const auto RevokedFolder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealExtendedAnalytics"),
@@ -375,6 +532,7 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
         TestTrue(TEXT("No account, secret or pre-grant fields"), !Data.Contains(TEXT("synthetic")) &&
             !Data.Contains(TEXT("SENSITIVE")) && !Data.Contains(TEXT("before_grant")) &&
             !Data.Contains(TEXT("revoked")) && !Data.Contains(TEXT("pending_revoke")) &&
+            !Data.Contains(TEXT("still_batched")) && !Data.Contains(TEXT("after_resume")) &&
             !Data.Contains(TEXT("session_start")) && !Data.Contains(TEXT("session_end")) &&
             Data.Contains(TEXT("after_grant")) && Data.Contains(TEXT("level_started")) &&
             Data.Contains(TEXT("level_completed")));
