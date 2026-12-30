@@ -18,8 +18,8 @@ class UActorComponent;
 class FESaveWriter
 {
 public:
-	/** Names: the ones of the save that the records go into. */
-	FESaveWriter(IESaveDirectory& InDirectory, FESaveNames& InNames);
+	/** Names: the ones of the save that the records go into. bTells: the objects that live in others hear On Before Save. */
+	FESaveWriter(IESaveDirectory& InDirectory, FESaveNames& InNames, bool bInTells = true);
 
 	/**
 	 * Writes Object, its Components, and the objects that live in them and that a saved variable points to.
@@ -53,6 +53,7 @@ private:
 	IESaveDirectory& Directory;
 	FESaveNames& Names;
 	FESaveLayouts Layouts;
+	bool bTells;
 
 	// The record being written
 	UObject* Subject = nullptr;

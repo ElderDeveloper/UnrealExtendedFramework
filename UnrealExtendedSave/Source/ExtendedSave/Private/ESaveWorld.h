@@ -8,10 +8,20 @@
 #include "ESaveWriter.h"
 
 class AActor;
+class FESaveRestore;
 class UESaveableComponent;
 class UESaveGameData;
 class UESaveSubsystem;
 class UWorld;
+
+/** Tells objects about a save or a load, if they have events for it. */
+namespace ESaveEvents
+{
+	void BeforeSave(UObject* Object);
+
+	/** bFromSave: the values come from a save, and are not the defaults of a new game. */
+	void AfterLoad(UObject* Object, bool bFromSave);
+}
 
 /**
  * The saved actors and objects of the running game, by the id they are saved under.
@@ -21,7 +31,8 @@ class UWorld;
 class FESaveWorldDirectory : public IESaveDirectory
 {
 public:
-	explicit FESaveWorldDirectory(UESaveSubsystem& InSave);
+	/** Restore: the load that asks, null for a capture. A save object that it is the first to ask for joins it. */
+	FESaveWorldDirectory(UESaveSubsystem& InSave, FESaveRestore* InRestore);
 
 	virtual FName GetId(const UObject& Object) override;
 	virtual UObject* Find(FName Id) override;
@@ -38,6 +49,7 @@ private:
 	AActor* FindPlaced(const FString& Id) const;
 
 	UESaveSubsystem& Save;
+	FESaveRestore* Restore;
 	TMap<FName, TWeakObjectPtr<UObject>> Known;
 	TMap<FName, TWeakObjectPtr<AActor>> Spawning;
 	/** What was live when it looked, as UESaveSubsystem::LiveSerial. */
@@ -48,8 +60,8 @@ private:
 class FESaveCapture
 {
 public:
-	/** Data is where the records will go. */
-	FESaveCapture(UESaveSubsystem& InSave, UESaveGameData& Data);
+	/** Data is where the records will go. bTells: objects hear On Before Save. */
+	FESaveCapture(UESaveSubsystem& InSave, UESaveGameData& Data, bool bInTells = true);
 
 	/** Tells the actor and its components that they are saved, and writes them. They may destroy themselves meanwhile. */
 	void Capture(UESaveableComponent& Component, FESaveRecord& OutRecord);
@@ -63,6 +75,7 @@ private:
 	FESaveWorldDirectory Directory;
 	FESaveWriter Writer;
 	int32 Build;
+	bool bTells;
 };
 
 /**
@@ -85,6 +98,12 @@ public:
 	/** bWhole for a save object: everything in it is saved. */
 	void Add(UObject& Object, const FESaveRecord& Record, bool bWhole);
 
+	/** An object that has its defaults because the save knows nothing about it. It is told together with the others. */
+	void AddFresh(UObject& Object);
+
+	/** Whether this load is from Data. */
+	bool IsFrom(const UESaveGameData& Data) const { return Source == &Data; }
+
 	/**
 	 * Creates the actors of World that the save has and the level has not. They begin to exist here, so that others can
 	 * point to them, and are finished in FinishSpawning. If the world has begun play they begin play there as well.
@@ -101,8 +120,10 @@ public:
 	void ReadValues();
 	/** Reads what pointed to something that was not there the first time. */
 	void ReadMissing();
-	/** Calls On After Load and On Loaded. */
+	/** Calls On Upgrade, On After Load and On Loaded. */
 	void Notify();
+	/** Calls On Upgrade only, for objects that exist just to be compared with others. */
+	void Upgrade();
 
 private:
 	struct FTold
@@ -111,8 +132,11 @@ private:
 		/** Set for actors. */
 		TWeakObjectPtr<UESaveableComponent> Component;
 		TArray<FName> SavedComponents;
-		/** Its place in the reader. */
+		/** Its place in the reader; none for an object with its defaults. */
 		int32 Subject = INDEX_NONE;
+		/** The version of its class that saved it. */
+		int32 SavedVersion = 0;
+		bool bUpgraded = false;
 	};
 
 	struct FSpawned
@@ -124,6 +148,7 @@ private:
 	};
 
 	UESaveSubsystem& Save;
+	const UESaveGameData* Source;
 	FESaveWorldDirectory Directory;
 	FESaveReader Reader;
 	TArray<FTold> ToTell;

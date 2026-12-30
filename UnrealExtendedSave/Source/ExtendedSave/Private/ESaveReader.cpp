@@ -857,26 +857,31 @@ int32 FESaveReader::Add(UObject& Object, const FESaveRecord& Record, const bool 
 
 void FESaveReader::ReadValues()
 {
-	TArray<FSubject*> Added;
-	for (const TUniquePtr<FSubject>& Subject : Subjects)
+	// Looking up what a variable points to may bring in more: a save object is made when it is needed first.
+	int32 Next = 0;
+	while (Next < Subjects.Num())
 	{
-		if (!Subject->bRead)
+		TArray<FSubject*> Added;
+		for (; Next < Subjects.Num(); ++Next)
 		{
-			Added.Add(Subject.Get());
+			if (!Subjects[Next]->bRead)
+			{
+				Added.Add(Subjects[Next].Get());
+			}
 		}
-	}
-	// An object that lives in another saved one comes from that one's record if it is there, so those go first.
-	for (FSubject* Subject : Added)
-	{
-		MakeInnerObjects(*Subject, /*bOthers*/ false, /*bLast*/ false);
-	}
-	for (FSubject* Subject : Added)
-	{
-		MakeInnerObjects(*Subject, /*bOthers*/ true, /*bLast*/ false);
-	}
-	for (FSubject* Subject : Added)
-	{
-		ReadSubject(*Subject);
+		// An object that lives in another saved one comes from that one's record if it is there, so those go first.
+		for (FSubject* Subject : Added)
+		{
+			MakeInnerObjects(*Subject, /*bOthers*/ false, /*bLast*/ false);
+		}
+		for (FSubject* Subject : Added)
+		{
+			MakeInnerObjects(*Subject, /*bOthers*/ true, /*bLast*/ false);
+		}
+		for (FSubject* Subject : Added)
+		{
+			ReadSubject(*Subject);
+		}
 	}
 }
 
@@ -949,18 +954,24 @@ void FESaveReader::ReadWaiting(FSubject& Subject)
 
 void FESaveReader::ReadMissing()
 {
-	for (const TUniquePtr<FSubject>& Subject : Subjects)
+	int32 Known = INDEX_NONE;
+	while (Known != Subjects.Num())  // as in ReadValues, this may bring in more
 	{
-		ReadWaiting(*Subject);
-	}
-	const TArray<FMissing> Again = MoveTemp(Missing);
-	Missing.Reset();
-	for (const FMissing& Entry : Again)
-	{
-		if (UObject* Holder = Entry.Holder.Get())
+		Known = Subjects.Num();
+		for (int32 Index = 0; Index < Known; ++Index)
 		{
-			FValues(*this, Entry.Subject, *Entry.Values, Holder, Entry.Subject->Record.Build).ReadVariableAt(Entry.Start, Entry.Subject->bWhole);
+			ReadWaiting(*Subjects[Index]);
 		}
+		const TArray<FMissing> Again = MoveTemp(Missing);
+		Missing.Reset();
+		for (const FMissing& Entry : Again)
+		{
+			if (UObject* Holder = Entry.Holder.Get())
+			{
+				FValues(*this, Entry.Subject, *Entry.Values, Holder, Entry.Subject->Record.Build).ReadVariableAt(Entry.Start, Entry.Subject->bWhole);
+			}
+		}
+		ReadValues();
 	}
 }
 

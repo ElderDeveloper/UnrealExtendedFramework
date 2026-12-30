@@ -6,6 +6,7 @@
 #include "ESaveableComponent.h"
 #include "ESaveableInterface.h"
 #include "ESaveInternal.h"
+#include "ESaveObject.h"
 #include "ESaveSettings.h"
 #include "ESaveWorld.h"
 #include "ESaveWriter.h"
@@ -30,31 +31,10 @@
 
 namespace ESaveWorldPrivate
 {
-	void NotifyBeforeSave(UObject* Object)
-	{
-		if (Object && Object->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
-		{
-			IESaveable::Execute_OnBeforeSave(Object);
-		}
-	}
-
-	void NotifyAfterLoad(UObject* Object)
-	{
-		if (IsValid(Object) && Object->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
-		{
-			IESaveable::Execute_OnAfterLoad(Object);
-		}
-	}
-
 	bool ShouldSaveComponent(const UActorComponent* Component)
 	{
 		return Component && !Component->IsA<UESaveableComponent>()
 			&& (FESaveLayouts::HasMarks(Component->GetClass()) || Component->GetClass()->ImplementsInterface(UESaveable::StaticClass()));
-	}
-
-	FName GetObjectSaveId(const UObject* Object)
-	{
-		return (Object && Object->GetClass()->ImplementsInterface(UESaveable::StaticClass())) ? IESaveable::Execute_GetSaveId(Object) : NAME_None;
 	}
 
 	FName MakePlayerSaveId(const FString& PlayerKey, const TCHAR* Role)
@@ -86,8 +66,9 @@ FString UESaveSubsystem::GetLevelKey(const ULevel* Level, const UWorld* World)
 	return UWorld::RemovePIEPrefix(Level->GetPackage()->GetName());
 }
 
-FESaveWorldDirectory::FESaveWorldDirectory(UESaveSubsystem& InSave)
+FESaveWorldDirectory::FESaveWorldDirectory(UESaveSubsystem& InSave, FESaveRestore* InRestore)
 	: Save(InSave)
+	, Restore(InRestore)
 {
 }
 
@@ -96,7 +77,7 @@ FName FESaveWorldDirectory::GetId(const UObject& Object)
 	const AActor* Actor = Cast<AActor>(&Object);
 	if (!Actor)
 	{
-		return Save.GetRegisteredId(Object);
+		return Save.GetObjectId(Object);
 	}
 	UESaveableComponent* Component = Actor->FindComponentByClass<UESaveableComponent>();
 	if (Component && Component->CanBeRestored())
@@ -120,9 +101,9 @@ void FESaveWorldDirectory::Collect()
 	{
 		Known.Add(Component->GetResolvedSaveId(), Component->GetOwner());
 	}
-	for (const TWeakObjectPtr<UObject>& Object : Save.LiveSaveables)
+	for (const UESaveSubsystem::FLiveSaveable& Saveable : Save.LiveSaveables)
 	{
-		Known.Add(ESaveWorldPrivate::GetObjectSaveId(Object.Get()), Object);
+		Known.Add(UESaveSubsystem::GetOwnSaveId(Saveable.Object.Get()), Saveable.Object);
 	}
 }
 
@@ -141,6 +122,10 @@ UObject* FESaveWorldDirectory::Find(const FName Id)
 	if (Object && Object->IsValid())
 	{
 		return Object->Get();
+	}
+	if (UObject* SaveObject = Save.FindSaveObject(Id, Restore))
+	{
+		return SaveObject;
 	}
 	AActor* Placed = FindPlaced(Id.ToString());
 	return Placed ? Placed : Save.FindPlayerActor(Id);
@@ -187,10 +172,11 @@ void FESaveWorldDirectory::Report(const FString& Subject, const FString& Problem
 
 // Taking state
 
-FESaveCapture::FESaveCapture(UESaveSubsystem& InSave, UESaveGameData& Data)
-	: Directory(InSave)
-	, Writer(Directory, Data.Names)
+FESaveCapture::FESaveCapture(UESaveSubsystem& InSave, UESaveGameData& Data, const bool bInTells)
+	: Directory(InSave, nullptr)
+	, Writer(Directory, Data.Names, bInTells)
 	, Build(Data.FindOrAddCurrentBuild())
+	, bTells(bInTells)
 {
 }
 
@@ -198,7 +184,7 @@ void FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRec
 {
 	AActor* Owner = Component.GetOwner();
 	Component.OnSaving.Broadcast();
-	ESaveWorldPrivate::NotifyBeforeSave(Owner);
+	ESaveEvents::BeforeSave(Owner);
 
 	OutRecord = FESaveRecord();
 	OutRecord.Id = Component.GetResolvedSaveId();
@@ -218,7 +204,7 @@ void FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRec
 		{
 			if (ESaveWorldPrivate::ShouldSaveComponent(Other))
 			{
-				ESaveWorldPrivate::NotifyBeforeSave(Other);
+				ESaveEvents::BeforeSave(Other);
 				Saved.Add(Other);
 			}
 		}
@@ -228,9 +214,15 @@ void FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRec
 
 void FESaveCapture::Capture(UObject& Object, const FName Id, const bool bWhole, FESaveRecord& OutRecord)
 {
-	ESaveWorldPrivate::NotifyBeforeSave(&Object);
+	if (bTells)
+	{
+		ESaveEvents::BeforeSave(&Object);
+	}
+	const UESaveObject* SaveObject = Cast<UESaveObject>(&Object);
 	OutRecord = FESaveRecord();
 	OutRecord.Id = Id;
+	OutRecord.ActorClass = FSoftClassPath(Object.GetClass());
+	OutRecord.Version = SaveObject ? SaveObject->DataVersion : 0;
 	OutRecord.Build = Build;
 	Writer.Write(Object, {}, bWhole, OutRecord);
 }
@@ -239,7 +231,8 @@ void FESaveCapture::Capture(UObject& Object, const FName Id, const bool bWhole, 
 
 FESaveRestore::FESaveRestore(UESaveSubsystem& InSave, const UESaveGameData& Data)
 	: Save(InSave)
-	, Directory(InSave)
+	, Source(&Data)
+	, Directory(InSave, this)
 	, Reader(Directory, Data)
 {
 }
@@ -306,6 +299,12 @@ void FESaveRestore::Add(UObject& Object, const FESaveRecord& Record, const bool 
 	FTold& Told = ToTell.AddDefaulted_GetRef();
 	Told.Object = &Object;
 	Told.Subject = Reader.Add(Object, Record, bWhole);
+	Told.SavedVersion = Record.Version;
+}
+
+void FESaveRestore::AddFresh(UObject& Object)
+{
+	ToTell.AddDefaulted_GetRef().Object = &Object;
 }
 
 void FESaveRestore::SpawnMissing(UWorld& World)
@@ -409,9 +408,25 @@ void FESaveRestore::ReadMissing()
 	Reader.ReadMissing();
 }
 
+void FESaveRestore::Upgrade()
+{
+	for (int32 Index = 0; Index < ToTell.Num(); ++Index)  // this runs game code, which may ask for more save objects
+	{
+		FTold& Entry = ToTell[Index];
+		UESaveObject* Object = Entry.Subject == INDEX_NONE || Entry.bUpgraded ? nullptr : Cast<UESaveObject>(Entry.Object.Get());
+		const int32 SavedVersion = Entry.SavedVersion;
+		Entry.bUpgraded = true;
+		if (Object && SavedVersion < Object->DataVersion)
+		{
+			Object->OnUpgrade(SavedVersion);
+		}
+	}
+}
+
 void FESaveRestore::Notify()
 {
 	// Game code runs from here on. It may destroy actors, and restore more with a restore of its own.
+	Upgrade();
 	const TArray<FTold> Told = MoveTemp(ToTell);
 	ToTell.Reset();
 	TSet<UObject*> ToldInner;  // two actors may point to the same one
@@ -422,13 +437,14 @@ void FESaveRestore::Notify()
 		{
 			continue;
 		}
-		for (UObject* Inner : Reader.GetInnerObjects(Entry.Subject))
+		const bool bFromSave = Entry.Subject != INDEX_NONE;
+		for (UObject* Inner : bFromSave ? Reader.GetInnerObjects(Entry.Subject) : TArray<UObject*>())
 		{
 			bool bToldBefore = false;
 			ToldInner.Add(Inner, &bToldBefore);
 			if (!bToldBefore)
 			{
-				ESaveWorldPrivate::NotifyAfterLoad(Inner);
+				ESaveEvents::AfterLoad(Inner, bFromSave);
 			}
 		}
 		if (AActor* Actor = Cast<AActor>(Object))
@@ -438,11 +454,11 @@ void FESaveRestore::Notify()
 			{
 				if (Component && Entry.SavedComponents.Contains(Component->GetFName()))
 				{
-					ESaveWorldPrivate::NotifyAfterLoad(Component);
+					ESaveEvents::AfterLoad(Component, bFromSave);
 				}
 			}
 		}
-		ESaveWorldPrivate::NotifyAfterLoad(Object);
+		ESaveEvents::AfterLoad(Object, bFromSave);
 		if (UESaveableComponent* Component = Entry.Component.Get())
 		{
 			Component->OnLoaded.Broadcast();
@@ -464,12 +480,6 @@ TArray<UESaveableComponent*> UESaveSubsystem::GetLiveComponents() const
 		}
 	}
 	return Result;
-}
-
-FName UESaveSubsystem::GetRegisteredId(const UObject& Object) const
-{
-	const bool bRegistered = LiveSaveables.ContainsByPredicate([&Object](const TWeakObjectPtr<UObject>& Weak) { return Weak.Get() == &Object; });
-	return bRegistered ? ESaveWorldPrivate::GetObjectSaveId(&Object) : FName();
 }
 
 void UESaveSubsystem::CaptureWorldState()
@@ -517,25 +527,7 @@ void UESaveSubsystem::CaptureWorldState()
 		}
 	}
 
-	const TArray<TWeakObjectPtr<UObject>> Saveables = LiveSaveables;
-	for (const TWeakObjectPtr<UObject>& Weak : Saveables)
-	{
-		if (UObject* Object = Weak.Get())
-		{
-			CaptureObject(*Object, Capture);
-		}
-	}
-}
-
-void UESaveSubsystem::CaptureObject(UObject& Object, FESaveCapture& Capture)
-{
-	const FName Id = ESaveWorldPrivate::GetObjectSaveId(&Object);
-	if (!Id.IsNone())
-	{
-		FESaveRecord Record;
-		Capture.Capture(Object, Id, /*bWhole*/ false, Record);
-		ActiveData->Records.Add(Id, MoveTemp(Record));
-	}
+	CaptureObjects(EESaveTarget::Slot, Capture);
 }
 
 // Giving it back
@@ -679,20 +671,6 @@ void UESaveSubsystem::RestoreWorld(UWorld& World, const bool bLoaded)
 	Restore.Notify();
 }
 
-void UESaveSubsystem::RestoreObjects()
-{
-	ObjectRestore = MakeShared<FESaveRestore>(*this, *ActiveData);
-	for (const TWeakObjectPtr<UObject>& Weak : LiveSaveables)
-	{
-		UObject* Object = Weak.Get();
-		if (const FESaveRecord* Record = Object ? ActiveData->Records.Find(ESaveWorldPrivate::GetObjectSaveId(Object)) : nullptr)
-		{
-			ObjectRestore->Add(*Object, *Record, /*bWhole*/ false);
-		}
-	}
-	ObjectRestore->ReadValues();
-}
-
 void UESaveSubsystem::HandleWorldBeginPlay(UWorld& World)
 {
 	if (ActiveData && World.GetGameInstance() == GetGameInstance())
@@ -814,52 +792,6 @@ void UESaveSubsystem::HandlePreLoadMap(const FWorldContext& Context, const FStri
 		}
 	}
 	LeftWorld = World;
-}
-
-void UESaveSubsystem::RegisterSaveable(UObject* Object)
-{
-	if (!Object)
-	{
-		return;
-	}
-	if (!Object->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
-	{
-		UE_LOG(LogExtendedSave, Warning, TEXT("RegisterSaveable: %s does not implement the Saveable interface."), *Object->GetName());
-		return;
-	}
-	const FName Id = ESaveWorldPrivate::GetObjectSaveId(Object);
-	if (Id.IsNone())
-	{
-		UE_LOG(LogExtendedSave, Warning, TEXT("RegisterSaveable: %s returns no save id; it is not saved."), *Object->GetName());
-		return;
-	}
-
-	ForgetSaveable(Object);
-	LiveSaveables.Add(Object);
-	if (const FESaveRecord* Record = ActiveData->Records.Find(Id))
-	{
-		FESaveRestore Restore(*this, *ActiveData);
-		Restore.Add(*Object, *Record, /*bWhole*/ false);
-		Restore.ReadValues();
-		Restore.ReadMissing();
-		Restore.Notify();
-	}
-}
-
-void UESaveSubsystem::UnregisterSaveable(UObject* Object)
-{
-	if (Object && ActiveData)
-	{
-		FESaveCapture Capture(*this, *ActiveData);
-		CaptureObject(*Object, Capture);
-	}
-	ForgetSaveable(Object);
-}
-
-void UESaveSubsystem::ForgetSaveable(const UObject* Object)
-{
-	LiveSaveables.RemoveAll([Object](const TWeakObjectPtr<UObject>& Weak) { return !Weak.IsValid() || Weak.Get() == Object; });
-	++LiveSerial;
 }
 
 // Players

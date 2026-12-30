@@ -100,7 +100,10 @@ namespace ESaveFile
 	/** Whether Bytes are a save slot or a deleted slot's mark of this plugin, judged without loading them. */
 	bool IsExtendedSave(const TArray<uint8>& Bytes);
 
-	/** Writes a save file off the game thread. OnDone runs on the game thread. */
+	/**
+	 * Writes a save file off the game thread. OnDone runs on the game thread. Two writes of one file must not be under
+	 * way together, and WaitForWrites comes before anything that writes it on the game thread.
+	 */
 	void Write(const FString& FileName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void(bool bWritten)> OnDone);
 
 	/** Reads a save file off the game thread. OnDone runs on the game thread; Bytes is empty when it could not be read. */
@@ -108,4 +111,10 @@ namespace ESaveFile
 
 	/** Deletes a save file off the game thread, after the writes that were asked for before. */
 	void Delete(const FString& FileName);
+
+	/**
+	 * Returns when everything that Write was given is in its file, or after a few seconds. The answers of these writes
+	 * still come on their own, on the game thread that waits here.
+	 */
+	void WaitForWrites();
 }

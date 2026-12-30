@@ -5,7 +5,10 @@
 #include "ESaveGameData.h"
 #include "ESaveInternal.h"
 #include "ESaveSettings.h"
+#include "ExtendedSaveModule.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Compression.h"
 #include "Misc/Crc.h"
@@ -16,6 +19,19 @@
 
 namespace ESaveFilePrivate
 {
+	/** What Write has given to the platform. It exists until the platform has answered. */
+	struct FWriting
+	{
+		FString FileName;
+		TSharedRef<TArray<uint8>> Bytes;
+		bool bOver = false;
+	};
+	/** Only the game thread uses it. */
+	TArray<TWeakPtr<FWriting>> Writing;
+
+	/** How long WaitForWrites waits. Only a write that failed takes this long. */
+	constexpr double MaxWaitSeconds = 3.0;
+
 	constexpr uint32 StartMark = 0x5345534C;
 	constexpr uint32 EndMark = 0x4C534553;
 	constexpr int32 FlagDeleted = 1;
@@ -351,11 +367,41 @@ void ESaveFile::Write(const FString& FileName, const TSharedRef<TArray<uint8>>& 
 		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone)]() { OnDone(false); });
 		return;
 	}
+	const TSharedRef<ESaveFilePrivate::FWriting> Entry = MakeShared<ESaveFilePrivate::FWriting>(ESaveFilePrivate::FWriting{ FileName, Bytes });
+	ESaveFilePrivate::Writing.RemoveAll([](const TWeakPtr<ESaveFilePrivate::FWriting>& Candidate) { return !Candidate.IsValid(); });
+	ESaveFilePrivate::Writing.Add(Entry);
 	SaveSystem->SaveGameAsync(/*bAttemptToUseUI*/ false, *FileName, FPlatformMisc::GetPlatformUserForUserIndex(UESaveSettings::Get()->UserIndex), Bytes,
-		[OnDone = MoveTemp(OnDone)](const FString&, FPlatformUserId, bool bWritten)
+		[Entry, OnDone = MoveTemp(OnDone)](const FString&, FPlatformUserId, bool bWritten)
 		{
+			Entry->bOver = true;
 			OnDone(bWritten);
 		});
+}
+
+void ESaveFile::WaitForWrites()
+{
+	using namespace ESaveFilePrivate;
+
+	const double GiveUp = FPlatformTime::Seconds() + MaxWaitSeconds;
+	for (const TWeakPtr<FWriting>& Weak : Writing)
+	{
+		const TSharedPtr<FWriting> Entry = Weak.Pin();
+		TArray<uint8> Bytes;
+		while (Entry && !Entry->bOver)
+		{
+			// The platform's answer needs the game thread, which is here. The file shows it as well.
+			Entry->bOver = UGameplayStatics::LoadDataFromSlot(Bytes, Entry->FileName, UESaveSettings::Get()->UserIndex) && Bytes == *Entry->Bytes;
+			if (!Entry->bOver && FPlatformTime::Seconds() > GiveUp)
+			{
+				UE_LOG(LogExtendedSave, Warning, TEXT("%s is not written after %.0f seconds; the game goes on without it."), *Entry->FileName, MaxWaitSeconds);
+				break;
+			}
+			if (!Entry->bOver)
+			{
+				FPlatformProcess::Sleep(0.005f);
+			}
+		}
+	}
 }
 
 void ESaveFile::Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone)

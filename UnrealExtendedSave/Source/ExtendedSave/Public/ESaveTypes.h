@@ -20,6 +20,36 @@ enum class EESaveLoadMode : uint8
 	OpenSavedLevel
 };
 
+/** Where an object is saved. */
+UENUM(BlueprintType)
+enum class EESaveTarget : uint8
+{
+	/** In the slot that is being played: money, quests, the state of the world. */
+	Slot,
+	/**
+	 * In the player's profile, beside the slots: unlocks, lifetime stats, settings. It is there before the first
+	 * level opens, and neither a new game nor loading an old slot takes anything away from it.
+	 */
+	Profile
+};
+
+/** What happens when the profile changed both on this machine and in the cloud since the two last matched. */
+UENUM(BlueprintType)
+enum class EESaveProfileConflictPolicy : uint8
+{
+	/**
+	 * Objects that only one side has are kept, and On Merge of an object that changed on both sides puts the two
+	 * together. One that does not implement it is taken from the side that was saved last.
+	 */
+	Merge,
+	/** The profile that was saved most recently. */
+	NewestWins,
+	/** The one on this machine. */
+	PreferLocal,
+	/** The one in the cloud. */
+	PreferCloud
+};
+
 /**
  * Which copy wins a conflict: the slot changed both on this machine and in the cloud since the two
  * last matched. When only one side changed there is nothing to decide, and that side is copied.
@@ -191,6 +221,11 @@ struct EXTENDEDSAVE_API FESaveComponentRecord
 	/** Property name -> value as text, in files of format 1. */
 	UPROPERTY()
 	TMap<FName, FString> Properties;
+
+	friend bool operator==(const FESaveComponentRecord& A, const FESaveComponentRecord& B)
+	{
+		return A.Name == B.Name && A.Values == B.Values;
+	}
 };
 
 /** The saved state of one actor or object. */
@@ -214,7 +249,7 @@ struct EXTENDEDSAVE_API FESaveRecord
 	UPROPERTY()
 	bool bPlayer = false;
 
-	/** The class to spawn again, for spawned actors. */
+	/** The class of a spawned actor, which a load spawns again, or of an object. */
 	UPROPERTY()
 	FSoftClassPath ActorClass;
 
@@ -251,6 +286,9 @@ struct EXTENDEDSAVE_API FESaveRecord
 	/** Name -> value as text, in files of format 1. */
 	UPROPERTY()
 	TMap<FName, FString> Properties;
+
+	/** Whether both hold the same values. They have to be from the same save, for they point to its builds. */
+	bool HasSameState(const FESaveRecord& Other) const;
 };
 
 /** Payload of Extended.Save.* messages. */

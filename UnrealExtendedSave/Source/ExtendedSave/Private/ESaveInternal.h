@@ -34,6 +34,9 @@ namespace ESavePrivate
 	}
 #endif
 
+	/** In the name of a slot's second file. Slot names never hold it. */
+	inline const TCHAR* const BackupSuffix = TEXT("__backup");
+
 	/** Runs Work on the next tick, so callers never see a callback before their call returns. */
 	void NextTick(TFunction<void()> Work);
 
@@ -49,6 +52,37 @@ struct FESaveCopy
 	TArray<uint8> Bytes;
 };
 
+/** A save on its way to a slot's file. */
+struct FESaveSlotWrite
+{
+	FString SlotName;
+	int32 Copy = 0;
+	FGuid Revision;
+	TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>();
+
+	/** What the list said about the slot before. */
+	TOptional<FESaveSlotInfo> Previous;
+	int32 PreviousCopy = 0;
+
+	bool bWritten = false;
+	/** The list of slots was written as well. Without it the save is still good: the slot's files say themselves which is the newer. */
+	bool bListed = false;
+};
+
+/** The original caller and observation live together through queueing, local writes and any Steam wait. */
+struct FESaveWriteRequest
+{
+	TFunction<void(const FEFResult& Result)> OnDone;
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FContinuation Trace;
+
+	/** Kind: Manual, Autosave or Profile. */
+	void Observe(const UObject* Save, bool bQueued, const TCHAR* Kind);
+#endif
+
+	void Complete(const FEFResult& Result) const;
+};
+
 /** What brings a slot on this machine and its cloud copy in line. */
 enum class EESaveSyncAction : uint8
 {
@@ -60,7 +94,9 @@ enum class EESaveSyncAction : uint8
 	/** The slot was deleted on this machine. */
 	DeleteCloud,
 	/** Both sides changed since they last matched. */
-	Conflict
+	Conflict,
+	/** Profiles only: both sides were put together, here and in the cloud. */
+	Merge
 };
 
 /** What is known about a slot when it is compared with the cloud. */
@@ -76,6 +112,25 @@ struct FESaveSyncState
 	/** The slot was deleted here and the cloud has not been told yet. */
 	bool bDeletedHere = false;
 };
+
+#if !UE_BUILD_SHIPPING
+namespace ESavePrivate
+{
+	inline const TCHAR* ActionLabel(EESaveSyncAction Action)
+	{
+		switch (Action)
+		{
+		case EESaveSyncAction::Upload: return TEXT("Upload");
+		case EESaveSyncAction::Download: return TEXT("Download");
+		case EESaveSyncAction::DeleteLocal: return TEXT("DeleteLocal");
+		case EESaveSyncAction::DeleteCloud: return TEXT("DeleteCloud");
+		case EESaveSyncAction::Conflict: return TEXT("Conflict");
+		case EESaveSyncAction::Merge: return TEXT("Merge");
+		default: return TEXT("NoChange");
+		}
+	}
+}
+#endif
 
 namespace ESaveSync
 {

@@ -13,6 +13,7 @@
 #include "Messages/EFGameplayTrace.h"
 #endif
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Templates/SubclassOf.h"
 #include "ESaveSubsystem.generated.h"
 
 class AGameModeBase;
@@ -30,26 +31,36 @@ struct FESaveCopy;
 struct FESaveWriteRequest;
 struct FESaveSeal;
 struct FESaveSlotSync;
+struct FESaveSlotWrite;
 struct FESaveSteamSync;
 struct FStreamableHandle;
 enum class EESaveSyncAction : uint8;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FESaveSlotEvent, const FString&, SlotName, bool, bSuccess);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FESaveSlotsChangedEvent);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FESaveProfileEvent);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FESaveCloudConflictEvent, const FString&, SlotName, const FESaveSlotInfo&, LocalSave, const FESaveSlotInfo&, CloudSave);
 
 /**
  * Save games for one game instance.
  *
- *     UESaveSubsystem::Get(this)->SaveSlot(TEXT("Slot1"), [](const FEFResult& Result) { ... }, TEXT("Chapter 3"));
- *     UESaveSubsystem::Get(this)->LoadSlot(TEXT("Slot1"), EESaveLoadMode::OpenSavedLevel);
+ *     UESaveSubsystem* Save = UESaveSubsystem::Get(this);
+ *     Save->GetSaveObject<UMyProgress>()->Money += 50;
+ *     Save->SaveSlot(TEXT("Slot1"), [](const FEFResult& Result) { ... }, TEXT("Chapter 3"));
+ *     Save->LoadSlot(TEXT("Slot1"), EESaveLoadMode::OpenSavedLevel);
  *
  * What is saved:
+ * - Save objects: the game's own USaveGame classes, with everything in them. One of each class for a slot
+ *   (GetSaveObject), and one for the player's profile (GetProfileObject).
  * - Actors with a UESaveableComponent: their SaveGame properties and their components', their
  *   transform, whether a placed actor was destroyed, and runtime-spawned actors (spawned again on load).
- * - Objects that implement IESaveable and are registered with RegisterSaveable.
+ * - Objects that implement IESaveable and are registered with RegisterSaveable: their SaveGame properties.
  * - A free key/value store (SetValue / GetValue).
  * - Slot metadata for menus: display name, time, play time, level, thumbnail, extra fields.
+ *
+ * The profile is one more save beside the slots, for what belongs to the player and not to one playthrough. It
+ * is there as soon as this subsystem is, and is written after a slot is saved, when SaveProfile asks for it, and
+ * when the game closes.
  *
  * How it is stored:
  * - Through Unreal's save game system (Saved/SaveGames on desktop, the platform's save storage on
@@ -107,7 +118,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	bool DoesSlotExist(const FString& SlotName) const;
 
-	/** Forgets the active save: empty records and values, play time 0. Live objects keep their current state. */
+	/** Forgets the active save: play time 0, save objects with their defaults. Actors and registered objects keep their current state. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void StartNewGame();
 
@@ -160,14 +171,78 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void SetSlotExtra(const FString& Key, const FString& Value);
 
+	// Save objects
+
+	/**
+	 * The save object of that class: in the slot that is being played, or in the profile. There is always one. A new
+	 * game gives it its defaults and a load other values, but it stays the same object, so it can be kept in a
+	 * variable. Everything in it is saved except Transient variables. None only for an abstract class.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Objects", meta = (DeterminesOutputType = "Class"))
+	USaveGame* GetSaveObject(TSubclassOf<USaveGame> Class, EESaveTarget Target = EESaveTarget::Slot);
+
+	template <typename T>
+	T* GetSaveObject()
+	{
+		return Cast<T>(GetSaveObject(T::StaticClass(), EESaveTarget::Slot));
+	}
+
+	template <typename T>
+	T* GetProfileObject()
+	{
+		return Cast<T>(GetSaveObject(T::StaticClass(), EESaveTarget::Profile));
+	}
+
+	/**
+	 * Whether the slot that is being played, or the profile, was saved with an object of that class. False in a new
+	 * game, and for the profile as long as the object has only its defaults.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Objects")
+	bool HasSavedObject(TSubclassOf<USaveGame> Class, EESaveTarget Target = EESaveTarget::Slot) const;
+
+	/**
+	 * Takes over the values of an object that the game loaded with Unreal's own save functions, and returns the save
+	 * object that has them now. For the move of older saves into this plugin: load the old file, adopt what is in it,
+	 * then save. Neither the old object nor its file changes.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Objects")
+	USaveGame* AdoptSaveObject(USaveGame* Object, EESaveTarget Target = EESaveTarget::Slot);
+
+	// The player's profile
+
+	/** Writes the profile, if anything in it changed. OnDone also answers when there was nothing to write. */
+	void SaveProfile(FOnSaved OnDone = nullptr);
+
+	/**
+	 * False when the profile's file is from a newer version of the game, or could not be upgraded. The game then goes
+	 * on with an empty profile, and leaves the file as it is.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Profile")
+	bool CanSaveProfile() const { return !bProfileLocked; }
+
+	/** Gives every object in the profile its defaults, for "delete my progress" in an options menu. Save Profile makes it last. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile")
+	void ResetProfile();
+
+	/**
+	 * Brings the profile in line with the cloud, and merges both when each has something new (ProfileConflictPolicy).
+	 * With Steam saves this happens by itself; for another store call it when the player has signed in.
+	 * bDownloaded says whether the objects in the profile changed.
+	 */
+	void SyncProfileFromCloud(FOnCloudSynced OnDone = nullptr);
+
+	/** The profile got other values: from the cloud, or because another Steam user plays. Not called for the first load, which is done before anything can listen. */
+	UPROPERTY(BlueprintAssignable, Category = "Extended Save|Profile")
+	FESaveProfileEvent OnProfileLoaded;
+
 	// Saveable objects
 
 	/**
 	 * Includes an object that implements IESaveable (and is not an actor with a UESaveableComponent)
-	 * in saves. If the active save holds its state, it is restored at once.
+	 * in saves of the slot, or in the profile. If its state is saved there, it is restored at once.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
-	void RegisterSaveable(UObject* Object);
+	void RegisterSaveable(UObject* Object, EESaveTarget Target = EESaveTarget::Slot);
 
 	/** Stops saving the object. Its current state is kept in the active save. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
@@ -291,16 +366,22 @@ public:
 	/** The world's package name without the editor's PIE prefix. */
 	static FString GetWorldKey(const UWorld* World);
 
-	/** The file a copy (0 or 1) of a slot is written to. A Steam user's files have their id in front of it. */
+	/** The file a copy (0 or 1) of a slot is written to. Some have a user in front of it, see GetFileName. */
 	static FString GetCopyFileName(const FString& SlotName, int32 Copy);
 
-	/** The slot's file for the current Steam user, or GetCopyFileName without one. */
+	/** The same with the current Steam user in front of it, and in play-in-editor with the player it belongs to. */
 	FString GetFileName(const FString& SlotName, int32 Copy) const { return UserPrefix + GetCopyFileName(SlotName, Copy); }
 
 private:
 	friend class FESaveCapture;
 	friend class FESaveRestore;
 	friend class FESaveWorldDirectory;
+
+	struct FLiveSaveable
+	{
+		TWeakObjectPtr<UObject> Object;
+		EESaveTarget Target = EESaveTarget::Slot;
+	};
 
 	struct FOperation
 	{
@@ -333,6 +414,10 @@ private:
 	/** Lets waiting requests run once the level a load opened is there, or could not be opened. */
 	void FinishOpeningLevel();
 	void DoDelete(const FString& SlotName);
+	/** Whether SlotName is one that this subsystem writes: a slot, or the profile. */
+	static bool IsOwnSlotName(const FString& SlotName);
+	static bool IsProfile(const FString& SlotName);
+	/** Follows renamed classes and brings the save to the current schema version. */
 	bool RunMigrations(UESaveGameData* Data, FEFResult& OutFailure) const;
 
 	// Files
@@ -350,6 +435,16 @@ private:
 	bool AddCopy(int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies) const;
 	/** Reads the slot's files off the game thread. Copies holds the readable ones, newest first; bLostCopy: one could not be read. */
 	void ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone);
+	/** The same, and the game waits for it. */
+	TArray<FESaveCopy> ReadCopiesNow(const FString& SlotName) const;
+	/** Gives Data its place among the saves, packs it, and lists it as the slot's newest copy. */
+	TSharedRef<FESaveSlotWrite> PrepareWrite(const FString& SlotName, UESaveGameData& Data);
+	/** The write did not happen: the slot still holds what it held before. */
+	void TakeBackWrite(const FESaveSlotWrite& Write);
+	/** Writes Data off the game thread as the slot's newest copy, together with the list of slots. */
+	void WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone);
+	/** The same, and the game waits for it. */
+	bool WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
 	/**
 	 * Runs Then once the list knows which of the slot's copies is the newer, and with bNeedsRevision also
 	 * which save that is. Reads the copies only when it does not.
@@ -386,25 +481,69 @@ private:
 
 	/** Goes on with another save, or an empty one. Whatever was about the last one is over. */
 	void SetActiveData(UESaveGameData* Data);
-	/** Writes a registered object into the active save. */
-	void CaptureObject(UObject& Object, FESaveCapture& Capture);
 	/** The record the component's actor still has to be restored from. Marks it as restored either way. */
 	bool TakeRecord(UESaveableComponent& Component, FESaveRecord& OutRecord);
 	/** Adds every live actor that still has to be restored. */
 	void AddLiveComponents(FESaveRestore& Restore);
 	/** Restores a level that starts, or with bLoaded one that is running: actors that came after the save go, and missing ones are spawned. */
 	void RestoreWorld(UWorld& World, bool bLoaded);
-	/** Gives objects that belong to no level their state from the active save. RestoreWorld goes on with them when the level is there. */
-	void RestoreObjects();
-	void ForgetSaveable(const UObject* Object);
 	/** Writes the actor's state into the active save because its level goes. */
 	void KeepState(UESaveableComponent& Component, FESaveCapture& Capture);
 	void HandlePreLoadMap(const FWorldContext& Context, const FString& MapName);
-	/** The id of a registered object, or None. */
-	FName GetRegisteredId(const UObject& Object) const;
 	TArray<UESaveableComponent*> GetLiveComponents() const;
 	/** Whether the component is in a level that a load has left: its state is about another game than the active save. */
 	bool IsLeftBehind(const UESaveableComponent& Component) const;
+
+	// Objects (ESaveSubsystemObjects.cpp)
+
+	/** The save that objects of that target go into. */
+	UESaveGameData* GetData(EESaveTarget Target) const { return Target == EESaveTarget::Profile ? ProfileData : ActiveData; }
+	const TMap<TObjectPtr<UClass>, TObjectPtr<USaveGame>>& GetSaveObjects(EESaveTarget Target) const { return Target == EESaveTarget::Profile ? ProfileObjects : SlotObjects; }
+	/** Joining: a load that asks for the object. If it is from the same save, it reads and tells a new one with its others. */
+	USaveGame* FindOrMakeSaveObject(UClass& Class, EESaveTarget Target, FESaveRestore* Joining);
+	/** The same by id; null when that is not one of a save object, or its class is gone. */
+	UObject* FindSaveObject(FName Id, FESaveRestore* Joining);
+	/** The id of a save object or a registered one, or None. */
+	FName GetObjectId(const UObject& Object) const;
+	/** What an object says its id is, or None. */
+	static FName GetOwnSaveId(const UObject* Object);
+	/** Gives To, an object of the same class, the values of From. Neither is told. */
+	void CopyState(UObject& From, UObject& To, bool bWhole);
+	/** Another object of the same class, with its defaults. */
+	static UObject* MakeFresh(const UObject& Object);
+	/** Gives the object's saved variables their defaults. */
+	void ResetState(UObject& Object, bool bWhole);
+	/** Writes the state of the live objects into their save. Returns whether that changed. */
+	bool CaptureObjects(EESaveTarget Target, FESaveCapture& Capture);
+	bool CaptureObject(UObject& Object, FName Id, bool bWhole, EESaveTarget Target, FESaveCapture& Capture);
+	/** Adds the live objects to a load. bResetAll: also registered ones start from their defaults, not only save objects. */
+	void AddObjects(EESaveTarget Target, bool bResetAll, FESaveRestore& Restore);
+	/** Gives the objects of the slot their state from the active save. RestoreWorld goes on with them when the level is there. */
+	void RestoreObjects();
+	void ForgetSaveable(const UObject* Object);
+	/** The files with these objects were written, or not. */
+	void TellSaved(EESaveTarget Target, bool bSuccess);
+
+	// The profile (ESaveSubsystemProfile.cpp)
+
+	/** Reads the current user's profile and gives it to the objects that use it. */
+	void LoadProfile();
+	/** Goes on with another profile. bOfOther: of another player, so that nothing may stay of the last one. */
+	void SetProfileData(UESaveGameData& Data, bool bOfOther);
+	/** Writes the state of the profile's objects into it. Returns whether the profile has something that its file has not. */
+	bool CaptureProfile();
+	void DoSaveProfile(const FESaveWriteRequest& Request);
+	void FinishSaveProfile(const FEFResult& Result, const FESaveWriteRequest& Request);
+	/** Writes the profile, if it changed, and the game waits for it. */
+	void SaveProfileNow();
+	/** Brings the profile and the cloud's in line; the counterpart of CompareSlot. */
+	void CompareProfile(const TSharedRef<FESaveSlotSync>& Sync);
+	/** Puts the cloud's profile and this one together. */
+	void MergeProfile(const UESaveGameData& Cloud, bool bCloudIsNewer);
+	/** An object as a save has it, for a comparison. Live: the game's own object, if there is one. Null when its class is gone. */
+	UObject* MakeTemporary(const UESaveGameData& Data, const FESaveRecord& Record, const UObject* Live);
+	/** Writes the profile as it is now and sends it to the cloud. */
+	void WriteAndUploadProfile(const TSharedRef<FESaveSlotSync>& Sync, EESaveSyncAction Done);
 
 	// Players
 
@@ -439,8 +578,8 @@ private:
 	FString GetCloudFileName(const FString& SlotName) const;
 	/** The slot a cloud file belongs to, or empty when it is not one of this plugin's. */
 	FString GetSlotOfCloudFile(const FString& FileName) const;
-	/** What a Steam user's file names start with. */
-	static FString MakeUserPrefix(const FString& SteamUserId);
+	/** What a Steam user's file names start with; for no user what every file name starts with. */
+	FString MakeUserPrefix(const FString& SteamUserId) const;
 	/** The store and its user, e.g. "Firebase:uid", to tell whose cloud something is about. */
 	static FString GetCloudOwner(const UEFPlatformProviderSubsystem& Provider);
 	/** Forgets what was in line with another store or user. */
@@ -449,6 +588,8 @@ private:
 	void SyncNextSlot(const TSharedRef<FESaveSteamSync>& Sync);
 	void FinishSteamSync(const TSharedRef<FESaveSteamSync>& Sync);
 	void QueueSlotSync(const FString& SlotName, TOptional<bool> KeepLocal);
+	/** The game asks for a sync of a slot, or of the profile. */
+	void RequestSlotSync(const FString& SlotName, FOnCloudSynced OnDone);
 
 	void StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync);
 	void CompareSlot(const TSharedRef<FESaveSlotSync>& Sync);
@@ -479,13 +620,26 @@ private:
 	TObjectPtr<UESaveGameData> ActiveData;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UESaveGameData> ProfileData;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UESaveIndex> SlotIndex;
 
-	/** In front of the current Steam user's file names, so that accounts sharing a machine never share saves. Empty without one. */
+	/** The save objects that the game has asked for, in the slot that is being played. */
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UClass>, TObjectPtr<USaveGame>> SlotObjects;
+
+	/** The same in the profile. */
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UClass>, TObjectPtr<USaveGame>> ProfileObjects;
+
+	/** In front of every file name, for the players of one play-in-editor session. Empty otherwise. */
+	FString InstancePrefix;
+	/** That, and the current Steam user, so that accounts sharing a machine never share saves. */
 	FString UserPrefix;
 
 	TSet<TWeakObjectPtr<UESaveableComponent>> LiveComponents;
-	TArray<TWeakObjectPtr<UObject>> LiveSaveables;
+	TArray<FLiveSaveable> LiveSaveables;
 	/** Counts up whenever one of the two above, or an id in them, changes. */
 	int32 LiveSerial = 0;
 	/** Counts up with every load, so that each actor is restored from it once. */
@@ -528,6 +682,10 @@ private:
 	bool bApplying = false;
 	/** A game was started, loaded or saved, so there is something for the autosave timer to save. */
 	bool bGameInProgress = false;
+	/** ProfileData has something that its file has not. */
+	bool bProfileChanged = false;
+	/** The profile's file must stay as it is; see CanSaveProfile. */
+	bool bProfileLocked = false;
 	bool bAutosaveQueued = false;
 
 	/** Callbacks of the index write that runs, and of the one that has to follow it. */

@@ -43,6 +43,17 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Storage")
 	FString IndexSlotName = TEXT("ExtendedSave_Index");
 
+	/** The file of the player's profile. It is written like a slot, and never shows up as one. */
+	UPROPERTY(config, EditAnywhere, Category = "Storage")
+	FString ProfileSlotName = TEXT("ExtendedSave_Profile");
+
+	/**
+	 * Playing with several players in one editor gives each of them saves of their own; the first one uses the normal
+	 * files. Otherwise they would write over each other.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Storage")
+	bool bSeparateSavesInPIE = true;
+
 	/** Keeps the state of actors in a streaming level that unloads, so it is restored when the level returns. */
 	UPROPERTY(config, EditAnywhere, Category = "World")
 	bool bKeepStateOfUnloadedLevels = true;
@@ -89,6 +100,10 @@ public:
 	/** Which copy wins when a slot changed both here and in the cloud since they last matched. */
 	UPROPERTY(config, EditAnywhere, Category = "Cloud")
 	EESaveCloudConflictPolicy CloudConflictPolicy = EESaveCloudConflictPolicy::NewestWins;
+
+	/** What happens to the profile when it changed both here and in the cloud since they last matched. */
+	UPROPERTY(config, EditAnywhere, Category = "Cloud")
+	EESaveProfileConflictPolicy ProfileConflictPolicy = EESaveProfileConflictPolicy::Merge;
 
 	/** Cloud file name = prefix + slot name + ".sav". */
 	UPROPERTY(config, EditAnywhere, Category = "Cloud")

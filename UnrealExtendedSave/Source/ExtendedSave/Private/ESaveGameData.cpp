@@ -3,6 +3,7 @@
 #include "ESaveGameData.h"
 
 #include "ESaveReader.h"
+#include "ESaveSettings.h"
 #include "ESaveValueArchive.h"
 #include "ESaveValueList.h"
 #include "ESaveValueText.h"
@@ -27,6 +28,17 @@ namespace ESaveGameDataPrivate
 			UE_LOG(LogExtendedSave, Warning, TEXT("%s %s"), *Subject, *Problem);
 		}
 	};
+
+	/** In front of the class in the id of a save object. */
+	const TCHAR* GetPrefix(const EESaveTarget Target)
+	{
+		return Target == EESaveTarget::Profile ? TEXT("Profile:") : TEXT("Object:");
+	}
+}
+
+bool FESaveRecord::HasSameState(const FESaveRecord& Other) const
+{
+	return Values == Other.Values && Components == Other.Components && Inner == Other.Inner && Version == Other.Version && Build == Other.Build && ActorClass == Other.ActorClass;
 }
 
 // The list of slots
@@ -175,7 +187,64 @@ void UESaveGameData::RemoveUnusedBuilds()
 	Builds = MoveTemp(Used);
 }
 
+// Save objects
+
+FName UESaveGameData::GetSaveObjectId(TSubclassOf<USaveGame> Class, EESaveTarget Target)
+{
+	return Class ? FName(*(ESaveGameDataPrivate::GetPrefix(Target) + Class->GetPathName())) : FName();
+}
+
+bool UESaveGameData::ReadSaveObjectId(FName Id, EESaveTarget& OutTarget, FSoftClassPath& OutClass)
+{
+	const FString Text = Id.ToString();
+	for (const EESaveTarget Target : { EESaveTarget::Slot, EESaveTarget::Profile })
+	{
+		const FString Prefix = ESaveGameDataPrivate::GetPrefix(Target);
+		if (Text.StartsWith(Prefix + TEXT("/")))
+		{
+			OutTarget = Target;
+			OutClass = FSoftClassPath(Text.RightChop(Prefix.Len()));
+			return true;
+		}
+	}
+	return false;
+}
+
+void UESaveGameData::FollowRenamedClasses()
+{
+	for (const FName Id : GetRecordIds())
+	{
+		EESaveTarget Target = EESaveTarget::Slot;
+		FSoftClassPath Class;
+		if (ReadSaveObjectId(Id, Target, Class) && Class.FixupCoreRedirects())
+		{
+			const FName NewId(*(ESaveGameDataPrivate::GetPrefix(Target) + Class.ToString()));
+			if (NewId != Id && !Records.Contains(NewId))
+			{
+				RenameRecord(Id, NewId);
+			}
+		}
+	}
+}
+
+bool UESaveGameData::IsProfile() const
+{
+	return Info.SlotName == UESaveSettings::Get()->ProfileSlotName;
+}
+
 // Migrations
+
+bool UESaveGameData::RenameRecord(FName OldId, FName NewId)
+{
+	FESaveRecord Record;
+	if (OldId == NewId || NewId.IsNone() || !Records.RemoveAndCopyValue(OldId, Record))
+	{
+		return false;
+	}
+	Record.Id = NewId;
+	Records.Add(NewId, MoveTemp(Record));
+	return true;
+}
 
 int32 UESaveGameData::RenameSavedProperty(FName OldName, FName NewName)
 {

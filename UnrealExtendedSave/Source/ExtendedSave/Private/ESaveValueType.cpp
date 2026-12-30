@@ -3,6 +3,7 @@
 #include "ESaveValueType.h"
 
 #include "Engine/BlueprintGeneratedClass.h"
+#include "ESaveObject.h"
 #include "StructUtils/InstancedStruct.h"
 #include "UObject/EnumProperty.h"
 #include "UObject/Package.h"
@@ -124,7 +125,8 @@ namespace ESaveValuesPrivate
 		{
 			return false;
 		}
-		return Property->HasAnyPropertyFlags(CPF_SaveGame) || (bWhole && !Property->HasAnyPropertyFlags(CPF_Transient));
+		// The version of a save object says what its class expects today, not what is in a save.
+		return Property->HasAnyPropertyFlags(CPF_SaveGame) || (bWhole && !Property->HasAnyPropertyFlags(CPF_Transient) && Property->GetOwnerClass() != UESaveObject::StaticClass());
 	}
 
 	FString GetSavedName(const FProperty* Property)

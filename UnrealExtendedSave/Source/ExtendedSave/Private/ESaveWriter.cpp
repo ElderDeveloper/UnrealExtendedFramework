@@ -280,10 +280,11 @@ private:
 	FArchive& Ar;
 };
 
-FESaveWriter::FESaveWriter(IESaveDirectory& InDirectory, FESaveNames& InNames)
+FESaveWriter::FESaveWriter(IESaveDirectory& InDirectory, FESaveNames& InNames, const bool bInTells)
 	: Directory(InDirectory)
 	, Names(InNames)
 	, Layouts(&InNames)
+	, bTells(bInTells)
 {
 }
 
@@ -308,7 +309,7 @@ void FESaveWriter::Write(UObject& Object, TConstArrayView<UActorComponent*> Comp
 	for (int32 Index = 0; Index < InnerObjects.Num(); ++Index)
 	{
 		UObject* Inner = InnerObjects[Index];
-		if (Inner->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
+		if (bTells && Inner->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
 		{
 			IESaveable::Execute_OnBeforeSave(Inner);
 		}

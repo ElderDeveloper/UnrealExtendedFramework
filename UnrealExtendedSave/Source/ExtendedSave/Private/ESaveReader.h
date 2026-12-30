@@ -33,7 +33,7 @@ public:
 	/** Object gets the state in Record with the next ReadValues. bWhole as in FESaveWriter::Write. Returns its place, for GetInnerObjects. */
 	int32 Add(UObject& Object, const FESaveRecord& Record, bool bWhole);
 
-	/** Makes the objects that lived in the added ones, unless they are there, and then reads all values. */
+	/** Makes the objects that lived in the added ones, unless they are there, and then reads all values. The directory may add more meanwhile. */
 	void ReadValues();
 
 	/**

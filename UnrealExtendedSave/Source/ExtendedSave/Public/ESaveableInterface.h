@@ -42,4 +42,16 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Extended Save")
 	void OnAfterLoad();
 	virtual void OnAfterLoad_Implementation() {}
+
+	/**
+	 * For objects in the profile: it changed here and on another machine of the player. Other is an object of the same
+	 * class, for this call only, with what the other machine saved. Take over what must not be lost, such as every
+	 * unlock and the larger of two scores, and return true. Without this, the object is taken from the machine that
+	 * saved last.
+	 *
+	 * The same two may meet again, so adding up numbers would count them twice.
+	 */
+	UFUNCTION(BlueprintNativeEvent, Category = "Extended Save")
+	bool OnMerge(UObject* Other);
+	virtual bool OnMerge_Implementation(UObject* Other) { return false; }
 };

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "ESaveTypes.h"
 #include "GameFramework/SaveGame.h"
+#include "Templates/SubclassOf.h"
 #include "ESaveGameData.generated.h"
 
 /**
@@ -31,7 +32,7 @@ struct EXTENDEDSAVE_API FESaveBuild
 
 /**
  * Everything one save slot holds: metadata, the state of every saveable actor and object, and a
- * free key/value store for small games and global flags.
+ * free key/value store for small games and global flags. The player's profile is one as well.
  *
  * Migrations (UESaveMigration) receive this object and may change any of it. In C++, one that has to do more
  * than give a variable another name reads the old variables into a struct and writes new ones from another:
@@ -71,9 +72,24 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "Save")
 	TMap<FName, FString> Values;
 
+	/** Whether this is the player's profile and not a slot. Migrations run on both. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
+	bool IsProfile() const;
+
+	/**
+	 * The id a save object is saved under, for migrations: "Object:" or "Profile:" and the path of its class. For a
+	 * class that is gone write it out, such as Object:/Script/MyGame.OldProgress. Without the U, as in Unreal's paths.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
+	static FName GetSaveObjectId(TSubclassOf<USaveGame> Class, EESaveTarget Target = EESaveTarget::Slot);
+
 	/** Removes the record saved under Id (Values are left alone); for migrations. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
 	void RemoveRecord(FName Id) { Records.Remove(Id); }
+
+	/** Moves a record to another id, e.g. after changing a Save Id; for migrations. It replaces what is there. False when there is none with the old id. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
+	bool RenameRecord(FName OldId, FName NewId);
 
 	/** Renames a property inside every record, e.g. after renaming a SaveGame variable; for migrations. Returns how many were renamed. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
@@ -114,6 +130,12 @@ public:
 
 	bool ReadSavedVariables(FName Id, const UScriptStruct* Struct, void* OutVariables, FName Component) const;
 	bool WriteSavedVariables(FName Id, const UScriptStruct* Struct, const void* Variables, FName Component);
+
+	/** The parts of a save object's id. Returns false for any other id. */
+	static bool ReadSaveObjectId(FName Id, EESaveTarget& OutTarget, FSoftClassPath& OutClass);
+
+	/** Save objects are found by their class. This finds those of classes that have another name today, through the game's core redirects. */
+	void FollowRenamedClasses();
 
 	/** The place in Builds of what runs now. */
 	int32 FindOrAddCurrentBuild();
