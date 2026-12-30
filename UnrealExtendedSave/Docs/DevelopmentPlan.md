@@ -1,8 +1,8 @@
 # Unreal Extended Save development plan
 
-**Status, 30 December 2026.** Steps 0 and 1 are on main and pass their tests against a stand-in for the
-engine. Neither has been built in Unreal yet. [Running the proof](#step-1-the-proof) on the three engines
-comes next: step 2 depends on its answers.
+**Status, 30 December 2026.** Steps 0, 1, 2 and 4 are on main and pass their tests against a stand-in for the
+engine. None of it has been built in Unreal yet: [the check](#step-1-the-check-in-unreal) does that on the
+three engines.
 
 Save objects and marked variables both get full support, in the same slot and through one shared writer,
 the code that turns values into a file.
@@ -13,8 +13,8 @@ the code that turns values into a file.
   ticked variables are saved. It fits things in the level: doors, chests, enemies.
 
 Today the plugin supports only marked variables, and stores them as text. The better way is Unreal's own
-binary format, the one `USaveGame` files already use. It keeps exact values, allows more kinds of
-variables, and lets one writer serve both ways. When the games have moved over, the text goes completely.
+binary values, as `USaveGame` files have. They are exact, allow more kinds of variables, and let one writer
+serve both ways. When the games have moved over, the text goes completely.
 
 A game can use one way or mix them. Crash-safe files, versions, autosave, the load menu and Steam work the
 same for both.
@@ -27,7 +27,7 @@ The plugin saves marked variables with some gaps, and cannot save a game's own `
 |:--|:--|
 | Its own `USaveGame` object in a slot | Not possible |
 | Data of the player, not of one slot: unlocks, lifetime stats | No place for it. Stonehollow uses its only slot as the profile, and its code calls that a workaround |
-| Exact numbers | Rounded to about six decimals ([text values](../Source/ExtendedSave/Private/ESaveSerialization.cpp)) |
+| Exact numbers | Rounded to about six decimals (text values) |
 | A variable that points to another actor | Comes back only for actors placed in the level |
 | Objects inside a variable, such as inventory items | Not saved |
 | Loading only the data | Not possible: a load [restores the world or opens the saved level](../Source/ExtendedSave/Public/ESaveTypes.h) |
@@ -58,29 +58,29 @@ variable is ticked. Both can go into a slot or into the profile.
 
 ### How the writer works
 
-- **One object at a time.** An archive on top of `FObjectAndNameAsStringProxyArchive` calls
-  `SerializeTaggedProperties` for the object's class. The object's own `Serialize` is not called: engine
-  components write more there than the marked variables.
-- **The filter** answers `ShouldSkipProperty`. Of an actor, component or object it takes the variables marked
-  SaveGame. A struct without a marked field is taken whole. So is every struct of Unreal itself: a game
-  cannot change its marks, and they may cover only some of its fields.
-- **Every value is written.** No defaults are passed in, so a value equal to its default is in the file too.
-  `ArNoDelta` has to be set as well, or Unreal leaves out what is zero.
-- **Maps and sets are emptied first.** Unreal adds saved entries to the ones that are there, and an item the
-  player used up after the save would stay. One place is out of reach: a map in a struct that is itself in a
-  list. Entries which that struct has by default come back there, so the writer warns when it saves one.
-- **It keeps its place.** A field is judged by the struct it is in. Inside a list, Unreal only names that
-  struct to an archive that remembers the variable it was told before.
-- **References** are written by what they point to: an actor by its save id, a component by its actor and
-  name, an asset or class by its path, and an object that lives inside the saved one with its own values.
-  Lazy pointers, Unreal's older kind, are not in the proof; step 2 handles them on their own.
-- **Versions.** Unreal needs to know which engine version wrote the bytes. The state of an unloaded level can
-  be older than the rest of the file, so each record names its writer in a small table per file.
-- **The container stays.** A file is still an engine save of `UESaveGameData` with a
-  [seal](../Source/ExtendedSave/Private/ESaveFile.h) behind it. The new format raises `ESaveFormat::Slot`, and
-  older builds then leave such a file alone.
+The plugin walks the variables itself and does not use Unreal's own tagged format. The first idea was to put a
+filter on Unreal's format, but that depends on how each engine version treats the save-game flag, zero values,
+maps and renamed variables. A walk of its own behaves the same in every version, in the editor and in a
+packaged game.
 
-What this says about Unreal's own behaviour is what the [proof](#step-1-the-proof) checks in every version.
+- **A variable is a number, a size and a value.** The number stands for the variable's name and type. One table
+  per file lists them, so 500 doors name each variable once. A variable the game no longer has is skipped by
+  its size.
+- **The filter.** Of an actor, component or object it takes the variables marked SaveGame. A struct without a
+  marked field is taken whole. So is every struct of Unreal itself: a game cannot change its marks.
+- **Every value is written**, also one that equals its default. Lists, sets and maps come back exactly as they
+  were saved.
+- **Changed types.** A number may change its size or kind, a name may become a string, an enum is kept by the
+  name of its value.
+- **References** are kept by what they point to: an actor or registered object by its save id, a component by
+  its actor and name, an asset or class by its path. An object that lives inside the saved one is written with
+  its own values, once, and created again on load.
+- **Renames.** The reader follows Unreal's redirects for C++ variables and classes, and the ids that Blueprint
+  gives its variables.
+- **Versions.** A struct that Unreal writes in its own way may look different in another engine version. Each
+  record names the build that wrote it, from a small table per file.
+
+[ESaveValueType.h](../Source/ExtendedSave/Private/ESaveValueType.h) has the exact format.
 
 ## Save objects
 
@@ -124,7 +124,7 @@ The checkbox stays. What changes is how a value is stored, and which values can 
 
 | | Version 0.2 | Plan |
 |:--|:--|:--|
-| Stored as | Text | Unreal's binary format, compressed |
+| Stored as | Text | Binary, compressed |
 | Numbers | About six decimals | Exact |
 | A struct | Saved whole | Saved whole; if some of its fields are marked, only those |
 | A reference to an actor | Placed actors only | Placed and spawned actors, and their components |
@@ -190,7 +190,7 @@ Every step ends with a check in Unreal itself, on 5.6, 5.8 and 5.9. The games ch
 | Step | What it adds | Done when |
 |:--|:--|:--|
 | 0. Format number | Part of version 0.2, before the format changes | 0.2 builds and passes its tests on all three engines. A file marked as newer is refused and stays untouched |
-| 1. Proof | No feature, only answers | In the editor and in a packaged game, structs, maps, renamed variables and references come back right, and a save made in an older engine loads in a newer one. Size and save time are measured against text with 500 actors |
+| 1. Check | A script that tries every kind of value in Unreal | In the editor and in a packaged game, structs, maps, renamed variables and references come back right, and a save made in one engine loads in the others |
 | 2. Shared writer | Marked variables in the new format | Saves from 0.1 and 0.2 load with the same values, also through a migration |
 | 3. Save objects and profile | The `USaveGame` way, complete | One slot holds both kinds, and loading an old slot leaves the profile alone |
 | 4. References and inner objects | Targets and inventory items | They come back after a restart, also between spawned actors |
@@ -202,41 +202,28 @@ Every step ends with a check in Unreal itself, on 5.6, 5.8 and 5.9. The games ch
 Later, when a game needs them: separate files for large data such as Quarry's photos, and a ready-made
 screen for choosing between two saves.
 
-### Step 1: the proof
+### Step 1: the check in Unreal
 
-One question makes this step necessary. In a packaged game, Unreal seems to follow renamed variables only
-when its save-game flag is on, and that flag also skips unmarked struct fields. The proof has a first version
-of the [writer](../Source/ExtendedSave/Private/Proof/ESaveProofArchive.h) and tries four ways to get both:
-
-| Way | What it does |
-|:--|:--|
-| own | Leaves the flag off and decides alone. The simplest, if packaged games follow renames without it |
-| unreal | Leaves everything to the flag. Known to lose struct fields, and there to compare with |
-| switched | Turns the flag off only while Unreal asks about a variable the plugin takes |
-| marked | Marks the fields of such structs for as long as it writes |
-
-One command runs it on every engine, in the editor and as a packaged Development game. It uses a small
-project of its own, so no game is touched. It also runs the plugin's other tests, which is what step 0 still
-needs.
+One command builds the plugin on every engine, runs all of its tests, packages a small game and lets it save
+and load every kind of value. Each engine also reads the saves of the others. It uses a small project of its
+own, so no game is touched.
 
 ```sh
-python UnrealExtendedSave/Scripts/run_proof.py --work D:/SaveProof --engine D:/UE_5.6 --engine D:/UE_5.8 --engine D:/UE_5.9
+python UnrealExtendedSave/Scripts/check_engines.py --work D:/SaveCheck --engine D:/UE_5.6 --engine D:/UE_5.8 --engine D:/UE_5.9
 ```
 
 Give the folders where the engines are, and a short work folder outside the repository. Python 3.9 or newer
 is enough. The result is in `<work>/Results/<time>`:
 
 - `summary.txt` says which tests passed and how each run ended.
-- `Report_<version>_<editor or packaged>.txt` has a table of every check, what failed and why, what Unreal
-  does without the plugin's help, and size and time against text with 500 actors.
-- `*.proof` are saves. Each run also loads the ones of older engines and of the other kind of build.
+- `Report_<version>_<editor or packaged>.txt` lists every check, what failed and why, and size and time with
+  500 actors.
 
-**The step is done** when every report ends with `RESULT: PASSED` and one way passes in all of them. Step 2
-uses the simplest such way.
+**The step is done** when every report ends with `RESULT: PASSED`.
 
-The same proof also runs inside a game: as the test `UnrealExtendedSave.Proof` in the editor, and with
-`-ExecCmds="Extended.Save.Proof"` in a packaged Development game. It then writes to
-`Saved/ExtendedSave/Proof`, or to a folder given with `-ProofDir=`.
+The same check also runs inside a game: as the test `UnrealExtendedSave.Values` in the editor, and with
+`-ExecCmds="Extended.Save.Check"` in a packaged Development game. It then writes to
+`Saved/ExtendedSave/Check`, or to a folder given with `-SaveCheckDir=`.
 
 ## Clean-up
 
@@ -244,7 +231,7 @@ Nothing of the text experiment stays once the three games have moved.
 
 | Goes | Where it is |
 |:--|:--|
-| The text writer and reader | [ESaveSerialization](../Source/ExtendedSave/Private/ESaveSerialization.cpp) |
+| The text reader | [ESaveOldFormat](../Source/ExtendedSave/Private/ESaveOldFormat.cpp) |
 | Text values in the records | `Properties` of `FESaveRecord` and `FESaveComponentRecord` in [ESaveTypes.h](../Source/ExtendedSave/Public/ESaveTypes.h) |
 | Reading files of plugin 0.1, which have no checksum and one slot list | `Unsealed` and `MakeRevision` in [ESaveFile](../Source/ExtendedSave/Private/ESaveFile.h), `bSealed`, and the merge of two lists in `ReadIndex` |
 | The text key/value store: Set Save Int, Float, Bool, String | `Values` in [ESaveGameData.h](../Source/ExtendedSave/Public/ESaveGameData.h). A save object does the same with real types. No game's C++ uses it; Blueprints have to be checked first |

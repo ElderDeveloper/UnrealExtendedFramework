@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 
+struct FESaveSlotInfo;
+
 /**
  * The format numbers this build writes. It reads every format up to them.
  *
@@ -13,23 +15,26 @@
  */
 namespace ESaveFormat
 {
-	/** A slot. 1: the engine's save of a UESaveGameData, with the values of SaveGame properties as text. */
-	inline constexpr int32 Slot = 1;
+	/**
+	 * A slot. 1: Unreal's save of a UESaveGameData, with the values of SaveGame variables as text.
+	 * 2: the slot info, and behind it the rest of the save, compressed. ESaveFile.cpp writes it, and
+	 * ESaveValueType.h describes the values in it.
+	 */
+	inline constexpr int32 Slot = 2;
 
 	/** The list of slots. A new format of the slots does not change it. */
 	inline constexpr int32 List = 1;
 }
 
 /**
- * What the plugin writes behind the engine's data in every save file.
+ * What the plugin writes at the end of every save file.
  *
- * The engine's save format has no checksum: a file cut short by a crash or a full disk still loads,
- * holding whatever came before the cut. The seal records how long the save is and its checksum, so
- * such a file is recognized and the slot's other copy is used instead. It also names the save, so
- * two copies can be compared without loading them.
+ * A file cut short by a crash or a full disk may still load, holding whatever came before the cut. The
+ * seal records how long the save is and its checksum, so such a file is recognized and the slot's other
+ * copy is used instead. It also names the save, so two copies can be compared without loading them.
  *
- * It sits after the engine's data, which the engine's reader ignores. Builds of the plugin without
- * seals can therefore still read sealed files, and the files they wrote simply have no seal.
+ * It sits behind the data, where a reader of the data ignores it. Builds of the plugin without seals can
+ * therefore still read sealed files of the first format, and the files they wrote simply have no seal.
  *
  * Its own layout never changes: every build has to be able to ask a file for its format.
  */
@@ -51,8 +56,19 @@ struct FESaveSeal
 	bool bDeleted = false;
 };
 
+class UESaveGameData;
+
 namespace ESaveFile
 {
+	/** The save as a slot's file in the current format, without a seal. */
+	TArray<uint8> Pack(UESaveGameData& Data);
+
+	/** The save in a file of the current format, or null when it cannot be read. Ask Check first: it knows whether the bytes are whole. */
+	UESaveGameData* Unpack(const TArray<uint8>& Bytes);
+
+	/** Reads what a file of the current format tells a load menu, and not the save itself. */
+	bool UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo);
+
 	enum class EState : uint8
 	{
 		/** Sealed, and the bytes are the ones that were sealed. */

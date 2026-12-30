@@ -1,9 +1,9 @@
-"""Runs the Save plugin's tests and the proof of its new save format in real Unreal versions.
+"""Builds and tests the Save plugin in real Unreal versions.
 
-    python UnrealExtendedSave/Scripts/run_proof.py --work D:/Trials/SaveProof --engine D:/UE_5.6 --engine D:/UE_5.9
+    python UnrealExtendedSave/Scripts/check_engines.py --work D:/Trials/SaveCheck --engine D:/UE_5.6 --engine D:/UE_5.9
 
 For every engine it makes a small project of its own in the work folder, so no game is touched. It builds the
-editor, runs the tests UnrealExtendedSave.*, packages a Development game and runs the proof in that too.
+editor, runs the tests UnrealExtendedSave.*, packages a Development game and runs Extended.Save.Check in that too.
 
 The engines go from the oldest to the newest, whatever order they are given in: every run also loads the saves
 of the runs before it, and a save only ever moves to a newer Unreal. The reports go to a new folder in
@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 
-NAME = "SaveProof"
+NAME = "SaveCheck"
 PLUGINS = ("UnrealExtendedFoundation", "UnrealExtendedSave")
 GENERATED = shutil.ignore_patterns("Binaries", "Intermediate", "Saved", "__pycache__")
 
@@ -34,7 +34,7 @@ public class {name}Target : TargetRules
 		Type = TargetType.{type};
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.Add("SaveProof");
+		ExtraModuleNames.Add("SaveCheck");
 	}}
 }}
 """
@@ -48,11 +48,11 @@ PROJECT = {
                                 "GameDefaultMap=/Engine/Maps/Entry\nEditorStartupMap=/Engine/Maps/Entry\n",
     f"Source/{NAME}.Target.cs": TARGET.format(name=NAME, type="Game"),
     f"Source/{NAME}Editor.Target.cs": TARGET.format(name=NAME + "Editor", type="Editor"),
-    f"Source/{NAME}/{NAME}.Build.cs": "using UnrealBuildTool;\n\npublic class SaveProof : ModuleRules\n{\n"
-                                      "\tpublic SaveProof(ReadOnlyTargetRules Target) : base(Target)\n\t{\n"
+    f"Source/{NAME}/{NAME}.Build.cs": "using UnrealBuildTool;\n\npublic class SaveCheck : ModuleRules\n{\n"
+                                      "\tpublic SaveCheck(ReadOnlyTargetRules Target) : base(Target)\n\t{\n"
                                       "\t\tPrivateDependencyModuleNames.AddRange(new[] { \"Core\", \"CoreUObject\", \"Engine\" });\n\t}\n}\n",
     f"Source/{NAME}/{NAME}.cpp": "#include \"Modules/ModuleManager.h\"\n\n"
-                                 "IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, SaveProof, \"SaveProof\");\n",
+                                 "IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, SaveCheck, \"SaveCheck\");\n",
 }
 
 # What is called what on the machine that builds.
@@ -141,10 +141,10 @@ def read_tests(folder):
 
 
 def read_result(results, version, kind):
-    """The last line of the proof's own report."""
+    """The last line of the report that Extended.Save.Check writes."""
     report = results / f"Report_{'.'.join(map(str, version))}_{kind}.txt"
     if not report.is_file():
-        raise StepFailed(f"the proof wrote no {report.name}")
+        raise StepFailed(f"the check wrote no {report.name}")
     return next((line for line in reversed(report.read_text(encoding="utf-8-sig").splitlines()) if line.startswith("RESULT")), "no result")
 
 
@@ -154,7 +154,7 @@ def run_engine(engine, version, args, host, results, note):
     project = folder / f"{NAME}.uproject"
     logs = results / "Logs" / label
     batch = engine / "Build" / "BatchFiles"
-    unreal = ["-unattended", "-nop4", "-nosplash", "-NullRHI", "-NoSound", f"-ProofDir={results}"]
+    unreal = ["-unattended", "-nop4", "-nosplash", "-NullRHI", "-NoSound", f"-SaveCheckDir={results}"]
     make_project(args.repository, folder)
 
     execute([str(batch / host["build"]), f"{NAME}Editor", host["platform"], "Development", f"-Project={project}", "-WaitMutex", "-NoHotReloadFromIDE"],
@@ -184,7 +184,7 @@ def run_engine(engine, version, args, host, results, note):
              "-build", "-cook", "-stage", "-pak", "-archive", f"-archivedirectory={packaged}", "-skipbuildeditor", "-nop4", "-unattended", "-utf8output"],
             logs / "package.log", args.timeout)
     note(f"{label} packaged: built")
-    execute([str(packaged / host["game"]), "-ExecCmds=Extended.Save.Proof, Quit", f"-abslog={logs / 'game.log'}", *unreal],
+    execute([str(packaged / host["game"]), "-ExecCmds=Extended.Save.Check, Quit", f"-abslog={logs / 'game.log'}", *unreal],
             logs / "game_output.log", args.timeout, is_unreal=True)
     result = read_result(results, version, "packaged")
     note(f"{label} packaged: {result}")
@@ -215,7 +215,7 @@ def main(argv=None):
             parser.error(f"no Unreal in {path}")
     engines.sort()
 
-    # A new folder every time: the proof checks every save file it finds next to its own.
+    # A new folder every time: the check reads every save file it finds next to its own.
     results = args.work / "Results" / time.strftime("%Y-%m-%d_%H-%M-%S")
     results.mkdir(parents=True)
     summary = []

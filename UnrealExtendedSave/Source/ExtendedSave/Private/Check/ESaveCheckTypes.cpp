@@ -1,17 +1,17 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
-#include "ESaveProofTypes.h"
+#include "ESaveCheckTypes.h"
 
 #include "Components/SceneComponent.h"
 #include "ESaveTypes.h"
 
-#define LOCTEXT_NAMESPACE "ESaveProof"
+#define LOCTEXT_NAMESPACE "ESaveCheck"
 
-namespace ESaveProofPrivate
+namespace ESaveCheckPrivate
 {
-	FESaveProofStack MakeStack(const FName Item, const int32 Amount)
+	FESaveCheckStack MakeStack(const FName Item, const int32 Amount)
 	{
-		FESaveProofStack Stack;
+		FESaveCheckStack Stack;
 		Stack.Item = Item;
 		Stack.Amount = Amount;
 		Stack.Weight = Amount / 3.0;
@@ -25,9 +25,9 @@ namespace ESaveProofPrivate
 		return Stack;
 	}
 
-	FESaveProofEntry MakeEntry(const int32 Value)
+	FESaveCheckEntry MakeEntry(const int32 Value)
 	{
-		FESaveProofEntry Entry;
+		FESaveCheckEntry Entry;
 		Entry.Marked = Value;
 		Entry.Unmarked = Value + 1;
 		Entry.Inherited = Value + 2;
@@ -35,12 +35,12 @@ namespace ESaveProofPrivate
 	}
 }
 
-FESaveProofPouch::FESaveProofPouch()
+FESaveCheckPouch::FESaveCheckPouch()
 {
 	Ammo.Add(TEXT("Arrow"), 5);
 }
 
-UESaveProofValues::UESaveProofValues()
+UESaveCheckValues::UESaveCheckValues()
 {
 	Fixed[0] = 1;
 	Fixed[1] = 2;
@@ -49,15 +49,15 @@ UESaveProofValues::UESaveProofValues()
 	Ammo.Add(TEXT("Arrow"), 5);
 }
 
-void UESaveProofValues::Fill(const int32 Set)
+void UESaveCheckValues::Fill(const int32 Set)
 {
-	using namespace ESaveProofPrivate;
+	using namespace ESaveCheckPrivate;
 	const bool bFirst = Set == 1;
 
 	// The first set has zeros and empty values where the defaults have none.
 	bFlag = !bFirst;
 	Byte = static_cast<uint8>(200 + Set);
-	Kind = bFirst ? EESaveProofKind::None : EESaveProofKind::Potion;
+	Kind = bFirst ? EESaveCheckKind::None : EESaveCheckKind::Potion;
 	Number = bFirst ? 0 : -42;
 	// More than a double can hold.
 	Big = 9007199254740993LL + Set;
@@ -83,13 +83,13 @@ void UESaveProofValues::Fill(const int32 Set)
 
 	Tags.Reset();
 	Tags.AddTag(bFirst ? ESaveMessages::Saved.GetTag() : ESaveMessages::Loaded.GetTag());
-	Path = FSoftObjectPath(FString::Printf(TEXT("/Game/Proof/Map%d.Map%d"), Set, Set));
+	Path = FSoftObjectPath(FString::Printf(TEXT("/Game/Check/Map%d.Map%d"), Set, Set));
 	SoftObject = TSoftObjectPtr<UObject>(Path);
-	SoftClass = bFirst ? UESaveProofItem::StaticClass() : UESaveProofScope::StaticClass();
-	AnyClass = bFirst ? UESaveProofScope::StaticClass() : UESaveProofItem::StaticClass();
+	SoftClass = bFirst ? UESaveCheckItem::StaticClass() : UESaveCheckScope::StaticClass();
+	AnyClass = bFirst ? UESaveCheckScope::StaticClass() : UESaveCheckItem::StaticClass();
 
 	Stack = MakeStack(TEXT("Potion"), Set * 7);
-	FESaveProofLetter Letter;
+	FESaveCheckLetter Letter;
 	Letter.Text = bFirst ? TEXT("Come home.") : TEXT("Stay away!");
 	Letter.Page = bFirst ? 0 : 2;
 	Instanced = FInstancedStruct::Make(Letter);
@@ -116,63 +116,72 @@ void UESaveProofValues::Fill(const int32 Set)
 		Ammo.Add(Key, Index);
 		Slots.Add(Key, MakeStack(Key, Set * 3 + Index));
 	}
-	ByKind.Add(bFirst ? EESaveProofKind::None : EESaveProofKind::Potion, 0.1f * Set);
+	ByKind.Add(bFirst ? EESaveCheckKind::None : EESaveCheckKind::Potion, 0.1f * Set);
 
 	MarkedTransient = bFirst ? 0 : 9;
 	Entry = MakeEntry(Set * 5);
 	Pouch.Ammo.Reset();
 	Pouch.Ammo.Add(TEXT("Bolt"), Set);
-	Pouches = { Pouch };
+	Pouches = { Pouch, Pouch };
+	Maybe = bFirst ? TOptional<int32>() : TOptional<int32>(8);
+	Flags = static_cast<EESaveCheckKind>(4 + Set);
 	NotMarked = Set * 8;
 }
 
-UESaveProofItem::UESaveProofItem()
+UESaveCheckItem::UESaveCheckItem()
 {
 	Parts.Add(TEXT("Handle"), nullptr);
 }
 
-AESaveProofActor::AESaveProofActor()
+AESaveCheckActor::AESaveCheckActor()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	Pouch = CreateDefaultSubobject<UESaveProofComponent>(TEXT("Pouch"));
-	BuiltIn = CreateDefaultSubobject<UESaveProofItem>(TEXT("BuiltIn"));
+	Pouch = CreateDefaultSubobject<UESaveCheckComponent>(TEXT("Pouch"));
+	BuiltIn = CreateDefaultSubobject<UESaveCheckItem>(TEXT("BuiltIn"));
 }
 
-void AESaveProofActor::FillValues(const int32 Number)
+void AESaveCheckActor::FillValues(const int32 Number)
 {
 	Health = Number % 100;
 	Title = FString::Printf(TEXT("Actor %d"), Number);
 	Waypoint = FVector(Number * 0.1, Number, 0.0);
-	Held = ESaveProofPrivate::MakeStack(TEXT("Torch"), Number % 10);
+	Held = ESaveCheckPrivate::MakeStack(TEXT("Torch"), Number % 10);
 	Stats.Reset();
 	Stats.Add(TEXT("Strength"), Number % 7);
 	Stats.Add(TEXT("Speed"), Number % 11);
 	Stats.Add(TEXT("Luck"), Number % 13);
 }
 
-void UESaveProofProgress::Fill()
+void UESaveCheckProgress::Fill()
 {
 	Money = 0;
 	Unlocks = { TEXT("Bridge"), TEXT("SecretEnding") };
 	Chests.Reset();
-	Chests.Add(TEXT("Harbour"), ESaveProofPrivate::MakeStack(TEXT("Gold"), 12));
-	Entry = ESaveProofPrivate::MakeEntry(20);
-	Keepsake = NewObject<UESaveProofItem>(this);
+	Chests.Add(TEXT("Harbour"), ESaveCheckPrivate::MakeStack(TEXT("Gold"), 12));
+	Entry = ESaveCheckPrivate::MakeEntry(20);
+	Keepsake = NewObject<UESaveCheckItem>(this);
 	Keepsake->Item = TEXT("Ring");
 	Keepsake->Charges = 0;
 	Keepsake->NotMarked = 30;
 	Cached = 40;
 }
 
-void UESaveProofOld::Fill()
+void UESaveCheckOld::Fill()
 {
 	Health = 42;
 	IntToFloat = 7;
 	FloatToDouble = 0.5f;
 	IntToBig = -3;
 	NameToString = TEXT("Door_3");
+	StringToInt = TEXT("12");
+	IntToByte = 300;
+	NameToKind = TEXT("Potion");
+	bBoolToInt = true;
+	IntsToFloats = { 1, 2 };
+	NamesToSet = { TEXT("Cave"), TEXT("Cave"), TEXT("Tower") };
+	ListToInt = { 1, 2 };
 
-	RemovedItem = NewObject<UESaveProofItem>(this);
+	RemovedItem = NewObject<UESaveCheckItem>(this);
 	RemovedItem->Item = TEXT("Rope");
 	RemovedItem->Charges = 1;
 	KeptItem = RemovedItem;
@@ -181,7 +190,7 @@ void UESaveProofOld::Fill()
 
 	const auto MakePack = [](const FName Item, const int32 Amount)
 	{
-		FESaveProofOldPack NewPack;
+		FESaveCheckOldPack NewPack;
 		NewPack.Item = Item;
 		NewPack.Amount = Amount;
 		NewPack.bLocked = true;
@@ -197,13 +206,13 @@ void UESaveProofOld::Fill()
 	Crate.ByName.Add(TEXT("Top"), MakePack(TEXT("Straw"), 12));
 
 	MarkedTransient = 3;
-	SoftClass = UESaveProofOldScope::StaticClass();
-	AnyClass = UESaveProofOldScope::StaticClass();
-	UESaveProofOldScope* OldScope = NewObject<UESaveProofOldScope>(this);
+	SoftClass = UESaveCheckOldScope::StaticClass();
+	AnyClass = UESaveCheckOldScope::StaticClass();
+	UESaveCheckOldScope* OldScope = NewObject<UESaveCheckOldScope>(this);
 	OldScope->Item = TEXT("Scope");
 	OldScope->Zoom = 4.f;
 	Scope = OldScope;
-	Trap = NewObject<UESaveProofOldTrap>(this);
+	Trap = NewObject<UESaveCheckOldTrap>(this);
 
 	Last = 99;
 }

@@ -144,7 +144,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 | [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md). |
 | [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading analysis, memory and network evidence, [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md). |
 
-The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It has [a test run of its own](UnrealExtendedSave/Docs/DevelopmentPlan.md#step-1-the-proof) for UE 5.6, 5.8 and 5.9.
+The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It has [a test run of its own](UnrealExtendedSave/Docs/DevelopmentPlan.md#step-1-the-check-in-unreal) for UE 5.6, 5.8 and 5.9.
 
 ## 🚀 Feature Highlights
 

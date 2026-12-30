@@ -361,9 +361,9 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		Other->Info.SchemaVersion = 1;
 		Other->Info.bSealed = true;
 		Other->Values.Add(TEXT("Step"), TEXT("there"));
-		TArray<uint8> Bytes;
-		TestTrue(TEXT("the other save is written"), UGameplayStatics::SaveGameToMemory(Other, Bytes));
+		TArray<uint8> Bytes = ESaveFile::Pack(*Other);
 		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
 		Seal.Sequence = 1;
 		Seal.Revision = FGuid::NewGuid();
 		Seal.TimeUtc = Other->Info.SaveTimeUtc;

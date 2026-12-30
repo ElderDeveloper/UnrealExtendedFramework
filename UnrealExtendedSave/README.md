@@ -47,10 +47,16 @@ check with the Local provider.
 **On Before Save** and **On After Load** (on the interface and the component) let objects copy
 runtime state into SaveGame variables and rebuild from them.
 
-Values are stored as text per property name. Removing or renaming a variable never breaks a
-save: unknown entries are skipped and new variables keep their defaults. Structs are saved whole
-(their fields need no SaveGame flag). Object references survive only for objects with a stable
-path (assets, placed actors).
+Every kind of variable can be saved, with its exact value: structs, lists, sets, maps, instanced structs,
+soft and weak references.
+
+- **A struct** is saved whole. If some of its fields are ticked, only those are.
+- **A reference** to another saveable actor, its component or a registered object comes back, also when that
+  actor was spawned at run time. Before **On After Load** runs, every actor of the level has its values.
+- **An object inside a variable**, such as an item in an inventory, is saved with its ticked variables and
+  created again on load.
+- **Changing your variables** never breaks a save: entries that are gone are skipped and new variables keep
+  their defaults. A number may change its type, and a renamed C++ variable follows its core redirect.
 
 ### Players and co-op
 
@@ -212,9 +218,9 @@ place of Steam, and cover:
 - slot-name rules;
 - Steam saves: another computer, deletes, saving without Steam, a conflict the player resolves.
 
-`UnrealExtendedSave.Proof` belongs to the next version. It finds out how the
-[planned save format](Docs/DevelopmentPlan.md#step-1-the-proof) has to work in the Unreal it runs in, and no
-save uses that format yet.
+`UnrealExtendedSave.Values` saves and loads every kind of value in the Unreal it runs in, and reads the saves
+that other engine versions left next to it. [One command](Docs/DevelopmentPlan.md#step-1-the-check-in-unreal)
+does that on several engines, also in a packaged game.
 
 ## Conventions
 

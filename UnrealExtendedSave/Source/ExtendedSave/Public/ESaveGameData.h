@@ -8,10 +8,44 @@
 #include "ESaveGameData.generated.h"
 
 /**
+ * The versions of Unreal and its plugins that wrote saved values. A struct with a Serialize of its own can only
+ * be read with them, and the state of a level that was not visited for long may be older than the rest of a save.
+ */
+USTRUCT()
+struct EXTENDEDSAVE_API FESaveBuild
+{
+	GENERATED_BODY()
+
+	/** Package version, engine version and custom versions. */
+	UPROPERTY()
+	TArray<uint8> Versions;
+
+	/** The one that runs now. */
+	static FESaveBuild GetCurrent();
+
+	/** Makes Reader read what Build wrote; null for the one that runs now. Returns Reader. */
+	static FArchive& Prepare(FArchive& Reader, const FESaveBuild* Build);
+
+	friend bool operator==(const FESaveBuild& A, const FESaveBuild& B) { return A.Versions == B.Versions; }
+};
+
+/**
  * Everything one save slot holds: metadata, the state of every saveable actor and object, and a
  * free key/value store for small games and global flags.
  *
- * Migrations (UESaveMigration) receive this object and may change any of it.
+ * Migrations (UESaveMigration) receive this object and may change any of it. In C++, one that has to do more
+ * than give a variable another name reads the old variables into a struct and writes new ones from another:
+ *
+ *     USTRUCT() struct FOldDoor { GENERATED_BODY() UPROPERTY() int32 State = 0; };
+ *     USTRUCT() struct FNewDoor { GENERATED_BODY() UPROPERTY() bool bOpen = false; };
+ *
+ *     FOldDoor Old;
+ *     if (Data->ReadSavedVariables(Id, Old))
+ *     {
+ *         FNewDoor New;
+ *         New.bOpen = Old.State == 2;
+ *         Data->WriteSavedVariables(Id, New);
+ *     }
  */
 UCLASS(BlueprintType)
 class EXTENDEDSAVE_API UESaveGameData : public USaveGame
@@ -25,6 +59,13 @@ public:
 	/** Saved actors and objects by save id. */
 	UPROPERTY()
 	TMap<FName, FESaveRecord> Records;
+
+	/** The names of the variables in the records. */
+	FESaveNames Names;
+
+	/** What wrote the values in the records; see FESaveRecord::Build. */
+	UPROPERTY()
+	TArray<FESaveBuild> Builds;
 
 	/** Free key/value store (Set Save Value / Get Save Value). */
 	UPROPERTY(BlueprintReadWrite, Category = "Save")
@@ -41,6 +82,48 @@ public:
 	/** Every record id, for migrations. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
 	TArray<FName> GetRecordIds() const;
+
+	/**
+	 * The value of a saved variable as text, for migrations: 42, True, Sword, or (X=1.0,Y=2.0) for a struct.
+	 * Component: the component the variable belongs to; None for the actor's or object's own.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
+	bool GetSavedVariable(FName Id, FName Variable, FString& OutValue, FName Component = NAME_None) const;
+
+	/** Sets a saved variable, new or not, from text as Get Saved Variable gives it. A variable of any type can read it. False when there is no such record. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
+	bool SetSavedVariable(FName Id, FName Variable, const FString& Value, FName Component = NAME_None);
+
+	/** Removes a saved variable, so that a load leaves it at its default; for migrations. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
+	bool RemoveSavedVariable(FName Id, FName Variable, FName Component = NAME_None);
+
+	/** Fills the fields of a struct from the saved variables with the same names; for migrations. False when there is no such record. */
+	template <typename T>
+	bool ReadSavedVariables(FName Id, T& OutVariables, FName Component = NAME_None) const
+	{
+		return ReadSavedVariables(Id, T::StaticStruct(), &OutVariables, Component);
+	}
+
+	/** Writes each field of a struct as a saved variable of that name and leaves the others as they are; for migrations. */
+	template <typename T>
+	bool WriteSavedVariables(FName Id, const T& Variables, FName Component = NAME_None)
+	{
+		return WriteSavedVariables(Id, T::StaticStruct(), &Variables, Component);
+	}
+
+	bool ReadSavedVariables(FName Id, const UScriptStruct* Struct, void* OutVariables, FName Component) const;
+	bool WriteSavedVariables(FName Id, const UScriptStruct* Struct, const void* Variables, FName Component);
+
+	/** The place in Builds of what runs now. */
+	int32 FindOrAddCurrentBuild();
+
+	/** Forgets builds that no record comes from any more. */
+	void RemoveUnusedBuilds();
+
+private:
+	/** The values of the actor, object or component, or null. */
+	TArray<uint8>* FindValues(FName Id, FName Component);
 };
 
 /**

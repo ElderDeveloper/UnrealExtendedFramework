@@ -21,12 +21,34 @@ UESaveableComponent::UESaveableComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
+namespace ESaveableComponentPrivate
+{
+	bool IsPlaced(const AActor& Actor)
+	{
+		// The first is set for every actor that came with its level, before BeginPlay, except those that
+		// clients do not load (Net Load On Client off); those still carry the flag of a loaded object.
+		return Actor.IsNetStartupActor() || Actor.HasAnyFlags(RF_WasLoaded);
+	}
+}
+
 bool UESaveableComponent::IsPlacedInLevel() const
 {
-	// The first is set for every actor that came with its level, before BeginPlay, except those that
-	// clients do not load (Net Load On Client off); those still carry the flag of a loaded object.
 	const AActor* Owner = GetOwner();
-	return Owner && (Owner->IsNetStartupActor() || Owner->HasAnyFlags(RF_WasLoaded));
+	return Owner && ESaveableComponentPrivate::IsPlaced(*Owner);
+}
+
+FName UESaveableComponent::GetFixedSaveId(const AActor& Actor)
+{
+	if (ESaveableComponentPrivate::IsPlaced(Actor))
+	{
+		return FName(*FString::Printf(TEXT("%s:%s"), *UESaveSubsystem::GetLevelKey(&Actor), *Actor.GetName()));
+	}
+	if (Actor.IsA<AGameModeBase>() || Actor.IsA<AGameStateBase>())
+	{
+		// One of each per level.
+		return FName(*FString::Printf(TEXT("%s:%s"), *UESaveSubsystem::GetLevelKey(&Actor), Actor.IsA<AGameModeBase>() ? TEXT("GameMode") : TEXT("GameState")));
+	}
+	return FName();
 }
 
 bool UESaveableComponent::IsRespawnedOnLoad() const
@@ -92,28 +114,21 @@ FName UESaveableComponent::GetResolvedSaveId()
 		return NAME_None;
 	}
 
-	if (IsPlacedInLevel())
+	CachedSaveId = GetFixedSaveId(*Owner);
+	if (!CachedSaveId.IsNone())
 	{
-		CachedSaveId = FName(*FString::Printf(TEXT("%s:%s"), *UESaveSubsystem::GetLevelKey(Owner), *Owner->GetName()));
+		return CachedSaveId;
 	}
-	else if (Owner->IsA<AGameModeBase>() || Owner->IsA<AGameStateBase>())
-	{
-		// One of each per level.
-		CachedSaveId = FName(*FString::Printf(TEXT("%s:%s"), *UESaveSubsystem::GetLevelKey(Owner), Owner->IsA<AGameModeBase>() ? TEXT("GameMode") : TEXT("GameState")));
-	}
-	else if (UESaveableComponent* Parent = Owner->GetParentActor() ? Owner->GetParentActor()->FindComponentByClass<UESaveableComponent>() : nullptr)
+	if (UESaveableComponent* Parent = Owner->GetParentActor() ? Owner->GetParentActor()->FindComponentByClass<UESaveableComponent>() : nullptr)
 	{
 		// Created by its parent, under the parent's id. Not cached: the parent may still get its saved id.
 		return FName(*FString::Printf(TEXT("%s.%s"), *Parent->GetResolvedSaveId().ToString(), *GetNameSafe(Owner->GetParentComponent())));
 	}
-	else
+	if (RuntimeSaveId.IsNone())
 	{
-		if (RuntimeSaveId.IsNone())
-		{
-			RuntimeSaveId = FName(*FGuid::NewGuid().ToString(EGuidFormats::Digits));
-		}
-		CachedSaveId = RuntimeSaveId;
+		RuntimeSaveId = FName(*FGuid::NewGuid().ToString(EGuidFormats::Digits));
 	}
+	CachedSaveId = RuntimeSaveId;
 	return CachedSaveId;
 }
 
@@ -182,13 +197,6 @@ void UESaveableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		switch (EndPlayReason)
 		{
 		case EEndPlayReason::Destroyed:
-			if (GetWorld() && GetWorld()->bIsTearingDown)
-			{
-				// Opening another level destroys the pawn a local player controls, such as a vehicle, while
-				// every other actor merely ends play. The game did not destroy it.
-				Save->NotifyComponentUnloaded(this);
-				break;
-			}
 			Save->NotifyComponentDestroyed(this);
 			break;
 		case EEndPlayReason::RemovedFromWorld:

@@ -7,19 +7,17 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/SaveGame.h"
 #include "GameplayTagContainer.h"
+#include "ESaveableInterface.h"
 #include "Math/RandomStream.h"
 #include "StructUtils/InstancedStruct.h"
-#include "ESaveProofTypes.generated.h"
+#include "ESaveCheckTypes.generated.h"
 
 /**
- * Types for the proof of the new save format, step 1 of Docs/DevelopmentPlan.md. Not for use in games.
- *
- * Together they hold every kind of variable a game may save. The tests of the new writer take them over
- * in step 2.
+ * Examples for FESaveCheck, not for use in games. Together they hold every kind of variable a game may save.
  */
 
 UENUM()
-enum class EESaveProofKind : uint8
+enum class EESaveCheckKind : uint8
 {
 	None,
 	Sword,
@@ -28,7 +26,7 @@ enum class EESaveProofKind : uint8
 
 /** No field is marked, like Unreal's own structs: saved whole. */
 USTRUCT()
-struct FESaveProofStack
+struct FESaveCheckStack
 {
 	GENERATED_BODY()
 
@@ -53,7 +51,7 @@ struct FESaveProofStack
 };
 
 USTRUCT()
-struct FESaveProofEntryBase
+struct FESaveCheckEntryBase
 {
 	GENERATED_BODY()
 
@@ -64,7 +62,7 @@ struct FESaveProofEntryBase
 
 /** One field is marked: only that one is saved. */
 USTRUCT()
-struct FESaveProofEntry : public FESaveProofEntryBase
+struct FESaveCheckEntry : public FESaveCheckEntryBase
 {
 	GENERATED_BODY()
 
@@ -77,7 +75,7 @@ struct FESaveProofEntry : public FESaveProofEntryBase
 
 /** Only ever inside an instanced struct, where no variable's type leads to it. */
 USTRUCT()
-struct FESaveProofLetter
+struct FESaveCheckLetter
 {
 	GENERATED_BODY()
 
@@ -88,13 +86,13 @@ struct FESaveProofLetter
 	int32 Page = 1;
 };
 
-/** Its map has an entry by default. Every map is emptied before a load, except where Unreal makes the struct itself. */
+/** Its map has an entry by default. A load has to empty it wherever the struct is, also when it is made anew in a list. */
 USTRUCT()
-struct FESaveProofPouch
+struct FESaveCheckPouch
 {
 	GENERATED_BODY()
 
-	FESaveProofPouch();
+	FESaveCheckPouch();
 
 	UPROPERTY()
 	TMap<FName, int32> Ammo;
@@ -102,7 +100,7 @@ struct FESaveProofPouch
 
 /** Points to an actor from inside a struct. */
 USTRUCT()
-struct FESaveProofBond
+struct FESaveCheckBond
 {
 	GENERATED_BODY()
 
@@ -115,12 +113,12 @@ struct FESaveProofBond
 
 /** Every kind of value, all of them marked. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofValues : public UObject
+class UESaveCheckValues : public UObject
 {
 	GENERATED_BODY()
 
 public:
-	UESaveProofValues();
+	UESaveCheckValues();
 
 	/** Other values than the defaults, everywhere. Another Set gives other values, and other entries in lists. */
 	void Fill(int32 Set);
@@ -132,7 +130,7 @@ public:
 	uint8 Byte = 1;
 
 	UPROPERTY(SaveGame)
-	EESaveProofKind Kind = EESaveProofKind::Sword;
+	EESaveCheckKind Kind = EESaveCheckKind::Sword;
 
 	UPROPERTY(SaveGame)
 	int32 Number = 100;
@@ -208,7 +206,7 @@ public:
 	TSubclassOf<UObject> AnyClass;
 
 	UPROPERTY(SaveGame)
-	FESaveProofStack Stack;
+	FESaveCheckStack Stack;
 
 	/** Holds a letter. */
 	UPROPERTY(SaveGame)
@@ -221,7 +219,7 @@ public:
 	TArray<int32> Numbers;
 
 	UPROPERTY(SaveGame)
-	TArray<FESaveProofStack> Stacks;
+	TArray<FESaveCheckStack> Stacks;
 
 	/** Has an entry by default. */
 	UPROPERTY(SaveGame)
@@ -232,30 +230,37 @@ public:
 	TMap<FName, int32> Ammo;
 
 	UPROPERTY(SaveGame)
-	TMap<FName, FESaveProofStack> Slots;
+	TMap<FName, FESaveCheckStack> Slots;
 
 	UPROPERTY(SaveGame)
-	TMap<EESaveProofKind, float> ByKind;
+	TMap<EESaveCheckKind, float> ByKind;
 
-	/** Unreal leaves a Transient variable out of what it writes to a disk. The mark has to win. */
+	/** The mark wins. */
 	UPROPERTY(SaveGame, Transient)
 	int32 MarkedTransient = 1;
 
 	UPROPERTY(SaveGame)
-	FESaveProofEntry Entry;
+	FESaveCheckEntry Entry;
 
 	UPROPERTY(SaveGame)
-	TArray<FESaveProofEntry> Entries;
+	TArray<FESaveCheckEntry> Entries;
 
 	UPROPERTY(SaveGame)
-	TMap<FName, FESaveProofEntry> EntriesByName;
+	TMap<FName, FESaveCheckEntry> EntriesByName;
 
 	UPROPERTY(SaveGame)
-	FESaveProofPouch Pouch;
+	FESaveCheckPouch Pouch;
 
-	/** Not part of a check. The report says what Unreal does with it. */
 	UPROPERTY(SaveGame)
-	TArray<FESaveProofPouch> Pouches;
+	TArray<FESaveCheckPouch> Pouches;
+
+	/** Unreal's property writes this one; the plugin knows no more about it than its size. */
+	UPROPERTY(SaveGame)
+	TOptional<int32> Maybe;
+
+	/** Several flags at once have no name. */
+	UPROPERTY(SaveGame)
+	EESaveCheckKind Flags = EESaveCheckKind::None;
 
 	UPROPERTY()
 	int32 NotMarked = 1;
@@ -263,19 +268,21 @@ public:
 
 /** An object that lives inside the saved one, like an item in an inventory. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofItem : public UObject
+class UESaveCheckItem : public UObject, public IESaveable
 {
 	GENERATED_BODY()
 
 public:
-	UESaveProofItem();
+	UESaveCheckItem();
 
-	/**
-	 * More items in the item. The first variable on purpose, and with an entry by default: when an item is read as
-	 * part of this map, its own map is the next thing to empty.
-	 */
+	virtual void OnBeforeSave_Implementation() override { ++BeforeSaveCalls; }
+
+	/** Not a variable of Unreal, and not saved. */
+	int32 BeforeSaveCalls = 0;
+
+	/** More items in the item, with an entry by default. */
 	UPROPERTY(SaveGame)
-	TMap<FName, TObjectPtr<UESaveProofItem>> Parts;
+	TMap<FName, TObjectPtr<UESaveCheckItem>> Parts;
 
 	UPROPERTY(SaveGame)
 	FName Item;
@@ -285,7 +292,7 @@ public:
 
 	/** An item in the item. */
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> Attachment;
+	TObjectPtr<UESaveCheckItem> Attachment;
 
 	/** Points back to the actor. */
 	UPROPERTY(SaveGame)
@@ -296,7 +303,7 @@ public:
 };
 
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofScope : public UESaveProofItem
+class UESaveCheckScope : public UESaveCheckItem
 {
 	GENERATED_BODY()
 
@@ -305,9 +312,9 @@ public:
 	float Zoom = 1.f;
 };
 
-/** What UESaveProofScope was called in an older version of the game. */
+/** What UESaveCheckScope was called in an older version of the game. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofOldScope : public UESaveProofItem
+class UESaveCheckOldScope : public UESaveCheckItem
 {
 	GENERATED_BODY()
 
@@ -318,19 +325,19 @@ public:
 
 /** An item of an older version, and what became of it: a base class that no object can have. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofOldTrap : public UESaveProofItem
+class UESaveCheckOldTrap : public UESaveCheckItem
 {
 	GENERATED_BODY()
 };
 
 UCLASS(Abstract, NotBlueprintable, HideDropdown)
-class UESaveProofTrap : public UESaveProofItem
+class UESaveCheckTrap : public UESaveCheckItem
 {
 	GENERATED_BODY()
 };
 
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofComponent : public UActorComponent
+class UESaveCheckComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
@@ -341,12 +348,12 @@ public:
 
 /** An actor with what actors in a game save: a few values, other actors, and objects of its own. */
 UCLASS(NotBlueprintable, NotPlaceable, HideDropdown)
-class AESaveProofActor : public AActor
+class AESaveCheckActor : public AActor
 {
 	GENERATED_BODY()
 
 public:
-	AESaveProofActor();
+	AESaveCheckActor();
 
 	/** Values only, the same for every number. */
 	void FillValues(int32 Number);
@@ -361,7 +368,7 @@ public:
 	FVector Waypoint = FVector::ZeroVector;
 
 	UPROPERTY(SaveGame)
-	FESaveProofStack Held;
+	FESaveCheckStack Held;
 
 	UPROPERTY(SaveGame)
 	TMap<FName, int32> Stats;
@@ -379,11 +386,21 @@ public:
 	TMap<FName, TObjectPtr<AActor>> Seats;
 
 	UPROPERTY(SaveGame)
-	FESaveProofBond Bond;
+	FESaveCheckBond Bond;
 
 	/** A component of another actor. */
 	UPROPERTY(SaveGame)
 	TObjectPtr<UActorComponent> Socket;
+
+	/** One of its own. */
+	UPROPERTY(SaveGame)
+	TWeakObjectPtr<UActorComponent> OwnSocket;
+
+	UPROPERTY(SaveGame)
+	TScriptInterface<IESaveable> Speaker;
+
+	UPROPERTY(SaveGame)
+	TSet<TObjectPtr<AActor>> Known;
 
 	UPROPERTY(SaveGame)
 	TObjectPtr<UObject> Asset;
@@ -392,22 +409,26 @@ public:
 	TSubclassOf<AActor> Shape;
 
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> Weapon;
+	TObjectPtr<UESaveCheckItem> Weapon;
 
 	UPROPERTY(SaveGame)
-	TArray<TObjectPtr<UESaveProofItem>> Bag;
+	TArray<TObjectPtr<UESaveCheckItem>> Bag;
+
+	/** Something the game makes itself when it needs it. A load leaves the variable alone. */
+	UPROPERTY(SaveGame)
+	TObjectPtr<UObject> Glow;
 
 	/** Made by the constructor, so a load must fill it and not make another. */
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> BuiltIn;
+	TObjectPtr<UESaveCheckItem> BuiltIn;
 
 	UPROPERTY()
-	TObjectPtr<UESaveProofComponent> Pouch;
+	TObjectPtr<UESaveCheckComponent> Pouch;
 };
 
 /** A game's own save object: nothing is marked, and everything is saved. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofProgress : public USaveGame
+class UESaveCheckProgress : public USaveGame
 {
 	GENERATED_BODY()
 
@@ -421,14 +442,14 @@ public:
 	TArray<FName> Unlocks;
 
 	UPROPERTY()
-	TMap<FName, FESaveProofStack> Chests;
+	TMap<FName, FESaveCheckStack> Chests;
 
 	/** Whole here, although one field is marked. */
 	UPROPERTY()
-	FESaveProofEntry Entry;
+	FESaveCheckEntry Entry;
 
 	UPROPERTY()
-	TObjectPtr<UESaveProofItem> Keepsake;
+	TObjectPtr<UESaveCheckItem> Keepsake;
 
 	UPROPERTY(Transient)
 	int32 Cached = 1;
@@ -436,7 +457,7 @@ public:
 
 /** The struct of an older version of the game. */
 USTRUCT()
-struct FESaveProofOldPack
+struct FESaveCheckOldPack
 {
 	GENERATED_BODY()
 
@@ -447,14 +468,13 @@ struct FESaveProofOldPack
 	UPROPERTY()
 	int32 Amount = 1;
 
-	/** Last on purpose. Unreal reads a bool in another way than everything else, and the next pack in a list follows. */
 	UPROPERTY()
 	bool bLocked = false;
 };
 
-/** FESaveProofOldPack today: the struct and one field have new names. */
+/** FESaveCheckOldPack today: the struct and one field have new names. */
 USTRUCT()
-struct FESaveProofNewPack
+struct FESaveCheckNewPack
 {
 	GENERATED_BODY()
 
@@ -470,39 +490,39 @@ struct FESaveProofNewPack
 
 /** Packs inside another struct, in variables without a mark. */
 USTRUCT()
-struct FESaveProofOldCrate
+struct FESaveCheckOldCrate
 {
 	GENERATED_BODY()
 
 	UPROPERTY()
-	FESaveProofOldPack Inside;
+	FESaveCheckOldPack Inside;
 
 	UPROPERTY()
-	TArray<FESaveProofOldPack> Row;
+	TArray<FESaveCheckOldPack> Row;
 
 	UPROPERTY()
-	TMap<FName, FESaveProofOldPack> ByName;
+	TMap<FName, FESaveCheckOldPack> ByName;
 };
 
-/** FESaveProofOldCrate today. */
+/** FESaveCheckOldCrate today. */
 USTRUCT()
-struct FESaveProofNewCrate
+struct FESaveCheckNewCrate
 {
 	GENERATED_BODY()
 
 	UPROPERTY()
-	FESaveProofNewPack Inside;
+	FESaveCheckNewPack Inside;
 
 	UPROPERTY()
-	TArray<FESaveProofNewPack> Row;
+	TArray<FESaveCheckNewPack> Row;
 
 	UPROPERTY()
-	TMap<FName, FESaveProofNewPack> ByName;
+	TMap<FName, FESaveCheckNewPack> ByName;
 };
 
 /** A class as it was when the save was made. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofOld : public UObject
+class UESaveCheckOld : public UObject
 {
 	GENERATED_BODY()
 
@@ -525,30 +545,50 @@ public:
 	UPROPERTY(SaveGame)
 	FName NameToString;
 
+	UPROPERTY(SaveGame)
+	FString StringToInt;
+
+	UPROPERTY(SaveGame)
+	int32 IntToByte = 0;
+
+	UPROPERTY(SaveGame)
+	FName NameToKind;
+
+	UPROPERTY(SaveGame)
+	bool bBoolToInt = false;
+
+	UPROPERTY(SaveGame)
+	TArray<int32> IntsToFloats;
+
+	UPROPERTY(SaveGame)
+	TArray<FName> NamesToSet;
+
+	UPROPERTY(SaveGame)
+	TArray<int32> ListToInt;
+
 	/** These two are gone today. */
 	UPROPERTY(SaveGame)
 	TArray<FString> Removed;
 
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> RemovedItem;
+	TObjectPtr<UESaveCheckItem> RemovedItem;
 
 	/** The same item once more, so that the first place it is saved in is one that is gone today. */
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> KeptItem;
+	TObjectPtr<UESaveCheckItem> KeptItem;
 
 	UPROPERTY(SaveGame)
-	FESaveProofOldPack Pack;
+	FESaveCheckOldPack Pack;
 
 	UPROPERTY(SaveGame)
-	TArray<FESaveProofOldPack> Packs;
+	TArray<FESaveCheckOldPack> Packs;
 
 	UPROPERTY(SaveGame)
-	TMap<FName, FESaveProofOldPack> PacksByName;
+	TMap<FName, FESaveCheckOldPack> PacksByName;
 
 	UPROPERTY(SaveGame)
-	FESaveProofOldCrate Crate;
+	FESaveCheckOldCrate Crate;
 
-	/** In front of the soft class on purpose. What lets this one through must not change how the next one is read. */
 	UPROPERTY(SaveGame, Transient)
 	int32 MarkedTransient = 0;
 
@@ -558,13 +598,13 @@ public:
 	UPROPERTY(SaveGame)
 	TSubclassOf<UObject> AnyClass;
 
-	/** An item of a class that is called UESaveProofScope today. */
+	/** An item of a class that is called UESaveCheckScope today. */
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> Scope;
+	TObjectPtr<UESaveCheckItem> Scope;
 
 	/** An item of a class that is abstract today. */
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> Trap;
+	TObjectPtr<UESaveCheckItem> Trap;
 
 	/** An item, while today only a component fits. */
 	UPROPERTY(SaveGame)
@@ -574,9 +614,9 @@ public:
 	int32 Last = 0;
 };
 
-/** UESaveProofOld today. */
+/** UESaveCheckOld today. */
 UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofNew : public UObject
+class UESaveCheckNew : public UObject
 {
 	GENERATED_BODY()
 
@@ -596,24 +636,46 @@ public:
 	UPROPERTY(SaveGame)
 	FString NameToString;
 
+	UPROPERTY(SaveGame)
+	int32 StringToInt = 0;
+
+	UPROPERTY(SaveGame)
+	uint8 IntToByte = 0;
+
+	UPROPERTY(SaveGame)
+	EESaveCheckKind NameToKind = EESaveCheckKind::None;
+
+	UPROPERTY(SaveGame)
+	int32 bBoolToInt = 0;
+
+	UPROPERTY(SaveGame)
+	TArray<float> IntsToFloats;
+
+	UPROPERTY(SaveGame)
+	TSet<FName> NamesToSet;
+
+	/** Nothing sensible can become of this one. */
+	UPROPERTY(SaveGame)
+	int32 ListToInt = 5;
+
 	/** Not in the old class. */
 	UPROPERTY(SaveGame)
 	int32 Added = 7;
 
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> KeptItem;
+	TObjectPtr<UESaveCheckItem> KeptItem;
 
 	UPROPERTY(SaveGame)
-	FESaveProofNewPack Pack;
+	FESaveCheckNewPack Pack;
 
 	UPROPERTY(SaveGame)
-	TArray<FESaveProofNewPack> Packs;
+	TArray<FESaveCheckNewPack> Packs;
 
 	UPROPERTY(SaveGame)
-	TMap<FName, FESaveProofNewPack> PacksByName;
+	TMap<FName, FESaveCheckNewPack> PacksByName;
 
 	UPROPERTY(SaveGame)
-	FESaveProofNewCrate Crate;
+	FESaveCheckNewCrate Crate;
 
 	UPROPERTY(SaveGame, Transient)
 	int32 MarkedTransient = 0;
@@ -625,10 +687,10 @@ public:
 	TSubclassOf<UObject> AnyClass;
 
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> Scope;
+	TObjectPtr<UESaveCheckItem> Scope;
 
 	UPROPERTY(SaveGame)
-	TObjectPtr<UESaveProofItem> Trap;
+	TObjectPtr<UESaveCheckItem> Trap;
 
 	UPROPERTY(SaveGame)
 	TObjectPtr<UActorComponent> OtherType;
@@ -637,23 +699,28 @@ public:
 	int32 Last = 0;
 };
 
-/** The saved values of one object. */
+/** Reads two variables of UESaveCheckOld in a migration. */
 USTRUCT()
-struct FESaveProofBlob
+struct FESaveCheckReadVariables
 {
 	GENERATED_BODY()
 
 	UPROPERTY()
-	TArray<uint8> Bytes;
+	int32 IntToFloat = 0;
+
+	UPROPERTY()
+	FESaveCheckOldPack Pack;
 };
 
-/** What size and time are measured with. */
-UCLASS(NotBlueprintable, HideDropdown)
-class UESaveProofFile : public USaveGame
+/** Writes variables of UESaveCheckNew in a migration. */
+USTRUCT()
+struct FESaveCheckWrittenVariables
 {
 	GENERATED_BODY()
 
-public:
 	UPROPERTY()
-	TMap<FName, FESaveProofBlob> Records;
+	int32 Added = 0;
+
+	UPROPERTY()
+	FESaveCheckNewPack Pack;
 };

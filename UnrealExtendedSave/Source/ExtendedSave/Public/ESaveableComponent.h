@@ -25,6 +25,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FESaveableComponentEvent);
  * - When a streaming level unloads, its actors' state is kept in memory, so it is back when the
  *   level streams in again and is included in the next save.
  *
+ * When a level starts, its actors have their saved state before the first of them begins play. In a
+ * load into the running level, On After Load is called when all of them have it.
+ *
  * Mark the variables to keep with SaveGame (the "SaveGame" checkbox in a Blueprint variable's
  * advanced details, or UPROPERTY(SaveGame) in C++). Implement IESaveable on the actor or its
  * components for OnBeforeSave and OnAfterLoad callbacks.
@@ -99,6 +102,9 @@ public:
 	/** Ties the actor to a player. Called by the save subsystem once it knows whose the actor is. */
 	void SetPlayerSaveId(FName InId) { PlayerSaveId = InId; }
 
+	/** The id of an actor that needs no Saveable component to be the same in every run: one placed in a level, or the game mode or game state. None for others. */
+	static FName GetFixedSaveId(const AActor& Actor);
+
 protected:
 	virtual void OnRegister() override;
 	virtual void OnUnregister() override;
@@ -106,6 +112,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class UESaveSubsystem;
+
 	/** Pawns only: a player's pawn is recognized when the player takes control of it. */
 	UFUNCTION()
 	void HandleControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
@@ -118,4 +126,7 @@ private:
 
 	/** Resolved on first use, once the actor knows whether it was placed. */
 	FName CachedSaveId;
+
+	/** The load whose state the actor has, counted by the save subsystem. */
+	int32 RestoredLoad = INDEX_NONE;
 };

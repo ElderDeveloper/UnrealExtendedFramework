@@ -18,9 +18,14 @@
 class AGameModeBase;
 class APawn;
 class APlayerController;
+class FESaveCapture;
+class FESaveRestore;
+class FESaveWorldDirectory;
 class UEFPlatformProviderSubsystem;
 class UESaveableComponent;
+class ULevel;
 class UWorld;
+struct FWorldContext;
 struct FESaveCopy;
 struct FESaveWriteRequest;
 struct FESaveSeal;
@@ -261,12 +266,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Extended Save|Cloud")
 	FESaveCloudConflictEvent OnCloudConflict;
 
-	// Called by UESaveableComponent
+	// Called by UESaveableComponent and UESaveWorldSubsystem
 
 	void RegisterComponent(UESaveableComponent* Component);
 	void UnregisterComponent(UESaveableComponent* Component);
-	/** Restores the component's actor from the active save; called at BeginPlay. */
+	/** Restores the component's actor from the active save, unless that was done before; called at BeginPlay. The first one of a level restores the whole level. */
 	void ApplyToComponent(UESaveableComponent* Component);
+	/** Restores the level that starts, before any of its actors begins play. */
+	void HandleWorldBeginPlay(UWorld& World);
 	void NotifyComponentDestroyed(UESaveableComponent* Component);
 	void NotifyComponentUnloaded(UESaveableComponent* Component);
 	/**
@@ -279,6 +286,7 @@ public:
 
 	/** The key placed actors are saved under: their level's package, or the world's for World Partition. */
 	static FString GetLevelKey(const AActor* Actor);
+	static FString GetLevelKey(const ULevel* Level, const UWorld* World);
 
 	/** The world's package name without the editor's PIE prefix. */
 	static FString GetWorldKey(const UWorld* World);
@@ -290,6 +298,10 @@ public:
 	FString GetFileName(const FString& SlotName, int32 Copy) const { return UserPrefix + GetCopyFileName(SlotName, Copy); }
 
 private:
+	friend class FESaveCapture;
+	friend class FESaveRestore;
+	friend class FESaveWorldDirectory;
+
 	struct FOperation
 	{
 		FString Description;
@@ -370,13 +382,29 @@ private:
 	static bool SealIndex(UESaveIndex* Index, TArray<uint8>& OutBytes);
 	void NotifySlotsChanged(const FString& SlotName);
 
-	void CaptureComponent(UESaveableComponent* Component, FESaveRecord& OutRecord);
-	void CaptureObject(UObject* Object, FESaveRecord& OutRecord);
-	void ApplyRecordToComponent(UESaveableComponent* Component, const FESaveRecord& Record);
-	void ApplyRecordToObject(UObject* Object, const FESaveRecord& Record);
-	void ApplyToCurrentWorld();
-	void RespawnMissingActors(UWorld* World);
+	// Actors and objects (ESaveSubsystemWorld.cpp)
+
+	/** Goes on with another save, or an empty one. Whatever was about the last one is over. */
+	void SetActiveData(UESaveGameData* Data);
+	/** Writes a registered object into the active save. */
+	void CaptureObject(UObject& Object, FESaveCapture& Capture);
+	/** The record the component's actor still has to be restored from. Marks it as restored either way. */
+	bool TakeRecord(UESaveableComponent& Component, FESaveRecord& OutRecord);
+	/** Adds every live actor that still has to be restored. */
+	void AddLiveComponents(FESaveRestore& Restore);
+	/** Restores a level that starts, or with bLoaded one that is running: actors that came after the save go, and missing ones are spawned. */
+	void RestoreWorld(UWorld& World, bool bLoaded);
+	/** Gives objects that belong to no level their state from the active save. RestoreWorld goes on with them when the level is there. */
+	void RestoreObjects();
+	void ForgetSaveable(const UObject* Object);
+	/** Writes the actor's state into the active save because its level goes. */
+	void KeepState(UESaveableComponent& Component, FESaveCapture& Capture);
+	void HandlePreLoadMap(const FWorldContext& Context, const FString& MapName);
+	/** The id of a registered object, or None. */
+	FName GetRegisteredId(const UObject& Object) const;
 	TArray<UESaveableComponent*> GetLiveComponents() const;
+	/** Whether the component is in a level that a load has left: its state is about another game than the active save. */
+	bool IsLeftBehind(const UESaveableComponent& Component) const;
 
 	// Players
 
@@ -384,6 +412,9 @@ private:
 	FString GetPlayerKey(const APlayerController* Player) const;
 	/** The player's saveable actors: controller, player state and pawn. */
 	TArray<UESaveableComponent*> GetPlayerComponents(const APlayerController* Player, const APawn* NewPawn) const;
+	/** The id of a player's controller, state or pawn, saveable or not; None for other actors. */
+	FName GetPlayerActorId(const AActor& Actor) const;
+	AActor* FindPlayerActor(FName Id) const;
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* Player);
 
 	void HandlePostLoadMap(UWorld* LoadedWorld);
@@ -455,6 +486,21 @@ private:
 
 	TSet<TWeakObjectPtr<UESaveableComponent>> LiveComponents;
 	TArray<TWeakObjectPtr<UObject>> LiveSaveables;
+	/** Counts up whenever one of the two above, or an id in them, changes. */
+	int32 LiveSerial = 0;
+	/** Counts up with every load, so that each actor is restored from it once. */
+	int32 NumLoads = 0;
+	/** Set while a level is restored. */
+	FESaveRestore* WorldRestore = nullptr;
+	/** Serves all actors that unload in the same frame. */
+	TSharedPtr<FESaveCapture> UnloadCapture;
+	uint64 UnloadFrame = 0;
+	/** Objects outside of the level that were restored before it was there: what they point to in it is read when it starts. */
+	TSharedPtr<FESaveRestore> ObjectRestore;
+	/** The level that the game has left. Its actors are still there, but their state has been kept, or is not about the active save. */
+	TWeakObjectPtr<UWorld> LeftWorld;
+	/** The level that was restored as it started. */
+	TWeakObjectPtr<UWorld> StartedWorld;
 	TArray<FOperation> PendingOperations;
 	/** The slot the running operation saves, or empty. */
 	FString SavingSlot;
@@ -465,14 +511,12 @@ private:
 	TSet<FName> AutosaveBlockers;
 	TArray<uint8> NextThumbnail;
 	FString ActiveSlotName;
-	/**
-	 * Set from a load that opens a level until that level has loaded: the old level's actors must not
-	 * overwrite the loaded state, neither as they unload nor in a save, so other requests wait.
-	 */
+	/** Set from a load that opens a level until that level has loaded; other requests wait meanwhile. */
 	FString LevelToOpen;
 	double PlayTimeBaseSeconds = 0.0;
 	double PlayTimeStartSeconds = 0.0;
 	FTSTicker::FDelegateHandle AutosaveTickerHandle;
+	FDelegateHandle PreLoadMapHandle;
 	FDelegateHandle PostLoadMapHandle;
 	FDelegateHandle PostLoginHandle;
 	FDelegateHandle TravelFailureHandle;

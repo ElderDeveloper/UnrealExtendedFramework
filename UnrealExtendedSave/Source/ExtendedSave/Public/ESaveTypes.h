@@ -118,7 +118,65 @@ struct EXTENDEDSAVE_API FESaveSlotInfo
 	TMap<FString, FString> Extra;
 };
 
-/** One component's saved properties. */
+/**
+ * The names and types of the variables in a save.
+ *
+ * The values only hold a number for each. It is made from the name and the type, so the same variable has the same
+ * number in every save, and values can be moved from one save to another.
+ */
+struct EXTENDEDSAVE_API FESaveNames
+{
+	struct FVariable
+	{
+		FString Name;
+
+		/** The plugin's ESaveValueType.h lists the types. */
+		FString Type;
+	};
+
+	/** Returns the variable's number, which is never 0. */
+	uint64 Add(const FString& Name, const FString& Type);
+
+	const FVariable* Find(uint64 Number) const { return Variables.Find(Number); }
+
+	/** Adds the variables of another save. */
+	void Append(const FESaveNames& Other);
+
+	void Serialize(FArchive& Ar);
+
+	static uint64 GetNumber(const FString& Name, const FString& Type);
+
+private:
+	TMap<uint64, FVariable> Variables;
+};
+
+/** An object that is not an actor or component and lives inside a saved one, such as an item in an inventory. */
+USTRUCT()
+struct EXTENDEDSAVE_API FESaveInnerObject
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FSoftClassPath Class;
+
+	/** Where it lived: the names on the way to it, such as "Inventory.Sword_3". */
+	UPROPERTY()
+	FString Path;
+
+	/** The save id of the actor or object the path starts in; none for the one the record is about. */
+	UPROPERTY()
+	FName Owner;
+
+	UPROPERTY()
+	TArray<uint8> Values;
+
+	friend bool operator==(const FESaveInnerObject& A, const FESaveInnerObject& B)
+	{
+		return A.Class == B.Class && A.Path == B.Path && A.Owner == B.Owner && A.Values == B.Values;
+	}
+};
+
+/** One component's saved variables. */
 USTRUCT()
 struct EXTENDEDSAVE_API FESaveComponentRecord
 {
@@ -127,7 +185,10 @@ struct EXTENDEDSAVE_API FESaveComponentRecord
 	UPROPERTY()
 	FName Name;
 
-	/** Property name -> value as text. */
+	UPROPERTY()
+	TArray<uint8> Values;
+
+	/** Property name -> value as text, in files of format 1. */
 	UPROPERTY()
 	TMap<FName, FString> Properties;
 };
@@ -167,13 +228,29 @@ struct EXTENDEDSAVE_API FESaveRecord
 	UPROPERTY()
 	FTransform Transform;
 
-	/** The actor's or object's SaveGame properties: name -> value as text. */
+	/** The version its own class gave the data, for save objects. */
 	UPROPERTY()
-	TMap<FName, FString> Properties;
+	int32 Version = 0;
 
-	/** SaveGame properties of the actor's components. */
+	/** Which of UESaveGameData::Builds wrote the values. */
+	UPROPERTY()
+	int32 Build = INDEX_NONE;
+
+	/** The actor's or object's saved variables. The plugin's ESaveValueType.h describes how they are written. */
+	UPROPERTY()
+	TArray<uint8> Values;
+
+	/** The saved variables of the actor's components. */
 	UPROPERTY()
 	TArray<FESaveComponentRecord> Components;
+
+	/** Objects that the values above point to and that live in no other record. */
+	UPROPERTY()
+	TArray<FESaveInnerObject> Inner;
+
+	/** Name -> value as text, in files of format 1. */
+	UPROPERTY()
+	TMap<FName, FString> Properties;
 };
 
 /** Payload of Extended.Save.* messages. */

@@ -224,8 +224,8 @@ bool FESaveMigrationTest::RunTest(const FString& Parameters)
 	// A save from "version 1" of the game, where the object's score was called OldScore.
 	FESaveRecord Record;
 	Record.Id = TEXT("ESaveTestObject");
-	Record.Properties.Add(TEXT("OldScore"), TEXT("9"));
 	Save->GetActiveData()->Records.Add(Record.Id, Record);
+	Save->GetActiveData()->SetSavedVariable(Record.Id, TEXT("OldScore"), TEXT("9"));
 	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->OldSave = Result; });
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the version 1 save"), [State]() { return State->OldSave.IsSet(); }));

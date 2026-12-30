@@ -6,6 +6,8 @@
 #include "ESaveInternal.h"
 #include "ESaveSettings.h"
 #include "HAL/PlatformMisc.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/Compression.h"
 #include "Misc/Crc.h"
 #include "PlatformFeatures.h"
 #include "SaveGameSystem.h"
@@ -41,6 +43,188 @@ namespace ESaveFilePrivate
 
 	/** The checksum covers everything but itself and the end mark. */
 	constexpr int32 ChecksummedSize = SealSize - 8;
+
+	// A slot in format 2. Whoever adds something here raises the format, and reads the older one without it.
+	// The test UnrealExtendedSave.SlotFile fails when a variable of these structs is not written.
+
+	void Serialize(FArchive& Ar, FDateTime& Time)
+	{
+		int64 Ticks = Time.GetTicks();
+		Ar << Ticks;
+		Time = FDateTime(Ticks);
+	}
+
+	void Serialize(FArchive& Ar, FTransform& Transform)
+	{
+		FQuat Rotation = Transform.GetRotation();
+		FVector Location = Transform.GetLocation();
+		FVector Scale = Transform.GetScale3D();
+		double* const Numbers[] = { &Rotation.X, &Rotation.Y, &Rotation.Z, &Rotation.W, &Location.X, &Location.Y, &Location.Z, &Scale.X, &Scale.Y, &Scale.Z };
+		for (double* Number : Numbers)
+		{
+			Ar << *Number;
+		}
+		if (Ar.IsLoading())
+		{
+			Transform = FTransform(Rotation, Location, Scale);
+		}
+	}
+
+	void Serialize(FArchive& Ar, FSoftClassPath& Class)
+	{
+		FString Path = Class.ToString();
+		Ar << Path;
+		if (Ar.IsLoading())
+		{
+			Class = FSoftClassPath(Path);
+		}
+	}
+
+	void Serialize(FArchive& Ar, FESaveSlotInfo& Info)
+	{
+		Ar << Info.bSealed << Info.SlotName << Info.DisplayName;
+		Serialize(Ar, Info.SaveTimeUtc);
+		Ar << Info.PlayTimeSeconds << Info.LevelName << Info.SchemaVersion << Info.FileFormat << Info.BuildVersion;
+		Ar << Info.SaveSequence << Info.Revision << Info.Thumbnail << Info.Extra;
+	}
+
+	void Serialize(FArchive& Ar, FESaveBuild& Build)
+	{
+		Ar << Build.Versions;
+	}
+
+	void Serialize(FArchive& Ar, FESaveComponentRecord& Component)
+	{
+		Ar << Component.Name << Component.Values;
+	}
+
+	void Serialize(FArchive& Ar, FESaveInnerObject& Inner)
+	{
+		Serialize(Ar, Inner.Class);
+		Ar << Inner.Path << Inner.Owner << Inner.Values;
+	}
+
+	template <typename T>
+	void SerializeList(FArchive& Ar, TArray<T>& List)
+	{
+		int32 Count = List.Num();
+		Ar << Count;
+		if (Ar.IsLoading())
+		{
+			if (Count < 0 || Count > Ar.TotalSize() - Ar.Tell())
+			{
+				Ar.SetError();
+				return;
+			}
+			List.SetNum(Count);
+		}
+		for (T& Item : List)
+		{
+			Serialize(Ar, Item);
+		}
+	}
+
+	void Serialize(FArchive& Ar, FESaveRecord& Record)
+	{
+		Ar << Record.Id << Record.World;
+		Serialize(Ar, Record.ActorClass);
+		Ar << Record.bSpawned << Record.bPlayer << Record.bDestroyed << Record.bHasTransform;
+		Serialize(Ar, Record.Transform);
+		Ar << Record.Version << Record.Build << Record.Values;
+		SerializeList(Ar, Record.Components);
+		SerializeList(Ar, Record.Inner);
+	}
+
+	/** Everything but the info. */
+	void Serialize(FArchive& Ar, UESaveGameData& Data)
+	{
+		Data.Names.Serialize(Ar);
+		SerializeList(Ar, Data.Builds);
+		Ar << Data.Values;
+		int32 Count = Data.Records.Num();
+		Ar << Count;
+		if (Ar.IsLoading())
+		{
+			for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
+			{
+				FESaveRecord Record;
+				Serialize(Ar, Record);
+				const FName Id = Record.Id;
+				Data.Records.Add(Id, MoveTemp(Record));
+			}
+			return;
+		}
+		for (TPair<FName, FESaveRecord>& Pair : Data.Records)
+		{
+			Serialize(Ar, Pair.Value);
+		}
+	}
+}
+
+TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
+{
+	using namespace ESaveFilePrivate;
+
+	TArray<uint8> Plain;
+	FMemoryWriter PlainWriter(Plain, /*bIsPersistent*/ true);
+	Serialize(PlainWriter, Data);
+
+	// Zlib is there on every platform and in every build. Fast rather than small: the game waits for this.
+	int32 PackedSize = FCompression::CompressMemoryBound(NAME_Zlib, Plain.Num());
+	TArray<uint8> Packed;
+	Packed.SetNumUninitialized(PackedSize);
+	const bool bPacked = FCompression::CompressMemory(NAME_Zlib, Packed.GetData(), PackedSize, Plain.GetData(), Plain.Num(), COMPRESS_BiasSpeed) && PackedSize < Plain.Num();
+	Packed.SetNum(bPacked ? PackedSize : 0);
+
+	TArray<uint8> Bytes;
+	FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
+	FString Compression = bPacked ? TEXT("Zlib") : TEXT("");
+	int32 PlainSize = Plain.Num();
+	Serialize(Writer, Data.Info);
+	Writer << Compression << PlainSize << (bPacked ? Packed : Plain);
+	return Bytes;
+}
+
+UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
+{
+	using namespace ESaveFilePrivate;
+
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
+	FString Compression;
+	int32 PlainSize = 0;
+	TArray<uint8> Packed;
+	Serialize(Reader, Data->Info);
+	Reader << Compression << PlainSize << Packed;
+	if (Reader.IsError() || PlainSize < 0)
+	{
+		return nullptr;
+	}
+
+	TArray<uint8> Plain;
+	if (Compression.IsEmpty())
+	{
+		Plain = MoveTemp(Packed);
+	}
+	else
+	{
+		const FName Format(*Compression);
+		Plain.SetNumUninitialized(PlainSize);
+		if (!FCompression::IsFormatValid(Format) || !FCompression::UncompressMemory(Format, Plain.GetData(), Plain.Num(), Packed.GetData(), Packed.Num()))
+		{
+			return nullptr;
+		}
+	}
+	FMemoryReader PlainReader(Plain, /*bIsPersistent*/ true);
+	Serialize(PlainReader, *Data);
+	return PlainReader.IsError() ? nullptr : Data;
+}
+
+bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo)
+{
+	FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
+	ESaveFilePrivate::Serialize(Reader, OutInfo);
+	return !Reader.IsError();
 }
 
 void ESaveFile::Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal)
