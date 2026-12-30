@@ -1,7 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "CoreMinimal.h"
-#include "EFEditorMenu.h"
 #include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+#include "Assets/EFAssetAuditSources.h"
+#include "EFEditorMenu.h"
 #include "EMetaSettings.h"
 #include "Framework/Commands/UIAction.h"
 #include "HAL/FileManager.h"
@@ -13,17 +17,42 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/MessageDialog.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Platform/EFPlatformSettings.h"
 #include "PluginReferenceDescriptor.h"
 #include "ProjectDescriptor.h"
 #include "ToolMenu.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedMeta");
 DEFINE_LOG_CATEGORY_STATIC(LogExtendedMetaDoctor, Log, All);
 
 namespace EMetaDoctor
 {
+    // Foundation expands saved registry metadata. Keep the catalog itself unloaded.
+    static void AddCatalog(EFAssetAudit::FSources& Sources, const FSoftObjectPath& Path)
+    {
+        if (Path.IsNull()) return; // The platform catalog is optional.
+        const FString Package = Path.GetLongPackageName();
+        if (!Path.IsValid() || Path.IsSubobject() || Path.GetAssetPath().GetAssetName().IsNone() ||
+            !FPackageName::IsValidObjectPath(Path.ToString()) || FPackageName::IsScriptPackage(Package) ||
+            !FPackageName::IsValidLongPackageName(Package, true))
+        {
+            Sources.Gaps.AddUnique(TEXT("Check the catalog asset path in Extended Platform settings and mount its content before scanning."));
+            return;
+        }
+        Sources.Add(FName(*Package), TEXT("Meta / Extended Platform catalog"));
+    }
+
+    static void GatherSources(EFAssetAudit::FSources& Sources)
+    {
+        AddCatalog(Sources, UEFPlatformSettings::Get()->Catalog.ToSoftObjectPath());
+        Sources.Notes.AddUnique(TEXT("Meta uses the active Extended Platform catalog. Include any additional Quest target catalogs with -Roots=."));
+    }
+
     // Report locations only. Avoid echoing a secret in the console, cook log or dialog.
     static TArray<FString> CheckSecrets()
     {
@@ -179,6 +208,10 @@ namespace EMetaDoctor
             if (!IPluginManager::Get().FindPlugin(TEXT("OculusPlatform")).IsValid())
                 Messages.Add(TEXT("Install a single compatible Meta XR Platform SDK for this engine."));
             if (Facebook || Flag(Meta,TEXT("bAds"))) Messages.Add(TEXT("Disable phone features for Quest."));
+            if (UEFPlatformSettings::Get()->bQueueWritesWhileUnavailable)
+                Messages.Add(TEXT("Extended Platform currently queues writes. An achievement or score queued before sign-in may reach another account or store. ")
+                    TEXT("For strict routing, wait for Quest.Ready and send a direct Quest request with ExpectedUser. ")
+                    TEXT("To drop unavailable writes across all stores, disable Queue Writes While Unavailable in Extended Platform settings."));
             const int32 Min = FCString::Atoi(*Read(Android, TEXT("MinSDKVersion")));
             if (Min < 29 || Min > 34) Messages.Add(TEXT("Review Quest MinSDKVersion. The sample uses 32."));
             if (Api != 34) Messages.Add(TEXT("Check the Horizon target API rule. The immersive profile expects 34."));
@@ -216,6 +249,10 @@ class FExtendedMetaEditorModule final : public IModuleInterface
 public:
     virtual void StartupModule() override
     {
+        // Register for editor scans and the EFAssetAudit commandlet. Only -Providers
+        // (or the matching editor option) invokes this delegate.
+        if (!IsRunningCookCommandlet())
+            AuditHandle = EFAssetAudit::OnGatherSources().AddStatic(&EMetaDoctor::GatherSources);
         if (IsRunningCommandlet())
         {
             if (IsRunningCookCommandlet())
@@ -245,9 +282,48 @@ public:
 
     virtual void ShutdownModule() override
     {
+        if (AuditHandle.IsValid() && FModuleManager::Get().IsModuleLoaded(TEXT("ExtendedFoundationEditor")))
+            EFAssetAudit::OnGatherSources().Remove(AuditHandle);
+        AuditHandle.Reset();
         if (bRegistered) FEFEditorMenu::Unregister(this);
     }
 private:
+    FDelegateHandle AuditHandle;
     bool bRegistered = false;
 };
 IMPLEMENT_MODULE(FExtendedMetaEditorModule, ExtendedMetaEditor)
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaCatalogAuditTest, "UnrealExtendedMeta.Editor.CatalogAudit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEMetaCatalogAuditTest::RunTest(const FString&)
+{
+    TestTrue(TEXT("External audit providers registered"), EFAssetAudit::OnGatherSources().IsBound());
+    EFAssetAudit::FSources Sources;
+    EMetaDoctor::AddCatalog(Sources, FSoftObjectPath());
+    TestTrue(TEXT("Optional catalog may be unset"), Sources.Roots.IsEmpty() && Sources.Gaps.IsEmpty());
+
+    const FSoftObjectPath Catalog(TEXT("/Game/EMetaTests/MissingCatalog.MissingCatalog"));
+    const FName Package(TEXT("/Game/EMetaTests/MissingCatalog"));
+    Sources.Add(Package, TEXT("Explicit"));
+    EMetaDoctor::AddCatalog(Sources, Catalog);
+    EMetaDoctor::AddCatalog(Sources, Catalog);
+    TestEqual(TEXT("One package across repeated scans"), Sources.Roots.Num(), 1);
+    TestEqual(TEXT("Preserved and deduplicated sources"), Sources.Roots.FindRef(Package),
+        FString(TEXT("Explicit, Meta / Extended Platform catalog")));
+    TestTrue(TEXT("No object required to gather a package"), Sources.Gaps.IsEmpty());
+
+    EMetaDoctor::AddCatalog(Sources, FSoftObjectPath(TEXT("/Script/CoreUObject.Object")));
+    TestTrue(TEXT("Script package signals incomplete coverage"),
+        Sources.Roots.Num() == 1 && Sources.Gaps.Num() == 1);
+    Sources.Gaps.Reset();
+    EMetaDoctor::AddCatalog(Sources, FSoftObjectPath(TEXT("/Game/EMetaTests/Other.Other:PrivateSample")));
+    TestTrue(TEXT("Subobject signals incomplete coverage"),
+        Sources.Roots.Num() == 1 && Sources.Gaps.Num() == 1);
+    for (const FString& Gap : Sources.Gaps)
+        TestFalse(TEXT("Omit rejected input from reports"), Gap.Contains(TEXT("PrivateSample")));
+    return true;
+}
+#endif
+#endif // EF_FOUNDATION_VERSION_AT_LEAST(1, 9)

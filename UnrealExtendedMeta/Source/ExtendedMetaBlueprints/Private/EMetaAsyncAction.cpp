@@ -36,6 +36,17 @@ UEMetaAsyncAction* UEMetaAsyncAction::MetaSharePhoto(UObject* WorldContextObject
     return Node;
 }
 
+UEMetaAsyncAction* UEMetaAsyncAction::MetaQuestUnlockFromCatalog(UObject* WorldContextObject, FName GameId)
+{
+    return MetaRequest(WorldContextObject, TEXT("Quest.Unlock"), {{TEXT("CatalogId"), GameId.ToString()}});
+}
+
+UEMetaAsyncAction* UEMetaAsyncAction::MetaQuestSubmitCatalogScore(UObject* WorldContextObject, FName GameId, int64 Score)
+{
+    return MetaRequest(WorldContextObject, TEXT("Quest.SubmitScore"),
+        {{TEXT("CatalogId"), GameId.ToString()}, {TEXT("Score"), LexToString(Score)}});
+}
+
 void UEMetaAsyncAction::ExecuteAction()
 {
     FEMetaArgs Inputs = MoveTemp(Values);

@@ -27,6 +27,12 @@ def extract_requests(out):
         line = source.count("\n", 0, first) + 1
         blocks.append(f'#line {line} "EMetaSubsystem.cpp"\n' + source[first:end])
     (out/"Requests.inl").write_text("".join(blocks), encoding="utf-8")
+    # Use Foundation's actual kind selection, lookup and provider-id fallback.
+    provider = FOUNDATION.parent/"Private"/"Platform"/"EFPlatformProvider.cpp"
+    source = provider.read_text(encoding="utf-8")
+    start = source.index("const TArray<FEFPlatformCatalogEntry>& UEFPlatformCatalog::GetEntries")
+    end = source.index("FName UEFPlatformCatalog::FromProviderId", start)
+    (out/"Catalog.inl").write_text(source[start:end], encoding="utf-8")
 
 
 def main():
@@ -36,18 +42,24 @@ def main():
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="emeta-runtime-") as directory:
         out = Path(directory)
-        for header in ("EFAnalyticsTypes","EFResult","EMetaTypes"):
+        for header in ("EFAnalyticsTypes","EFResult","EMetaTypes","EFAssetLoadTypes","EFPlatformCatalog"):
             (out/(header+".generated.h")).touch()
+        # CatalogFixture.h supplies the small part of the engine and loader used by this test.
+        for name in ("EMetaSubsystem", "Assets/EFAssetLoadSubsystem", "Engine/GameInstance", "Engine/DataAsset",
+                     "Platform/EFPlatformSettings", "Platform/EFPlatformTypes", "UObject/SoftObjectPath"):
+            header = out/(name+".h")
+            header.parent.mkdir(parents=True, exist_ok=True)
+            header.touch()
         extract_requests(out)
         flags = ["-std=c++20","-Wall","-Wextra","-Werror","-Wno-unused-parameter"]
         if options.sanitize:
             flags += ["-fsanitize=address,undefined","-fno-sanitize-recover=all","-no-pie"]
         flags += ["-I"+str(path) for path in (out, FIXTURES, CORE/"Private", CORE/"Public", FOUNDATION)]
-        for test in ("Sink","Lifecycle"):
-            exe = out/test
-            subprocess.run([options.cxx,*flags,FIXTURES/(test+".cpp"),"-o",exe], check=True)
+        for test, shipping in (("Sink",0),("Lifecycle",0),("Lifecycle",1)):
+            exe = out/(test+str(shipping))
+            subprocess.run([options.cxx,*flags,f"-DUE_BUILD_SHIPPING={shipping}",FIXTURES/(test+".cpp"),"-o",exe], check=True)
             subprocess.run([exe],check=True)
-            print(test, "production code passed with standalone test doubles",flush=True)
+            print(test, f"UE_BUILD_SHIPPING={shipping} passed with standalone test doubles",flush=True)
 
 
 if __name__ == "__main__":

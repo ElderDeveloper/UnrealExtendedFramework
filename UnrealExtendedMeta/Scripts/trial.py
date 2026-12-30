@@ -10,9 +10,15 @@ import shutil
 import subprocess
 import sys
 
+if __package__:
+    from .check_foundation import require_foundation
+else:
+    from check_foundation import require_foundation
+
 PLUGIN = Path(__file__).resolve().parents[1]
 TESTS = {"UnrealExtendedMeta.Runtime.Lifecycle", "UnrealExtendedMeta.Analytics.PermissionWindow",
-         "UnrealExtendedMeta.Quest.InputBoundaries"}
+         "UnrealExtendedMeta.Quest.InputBoundaries", "UnrealExtendedMeta.Editor.CatalogAudit",
+         "UnrealExtendedMeta.Runtime.Catalog", "UnrealExtendedMeta.Runtime.Trace"}
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -22,10 +28,10 @@ def prepare(folder, profile, root=PLUGIN.parent):
     folder = folder.resolve()
     if folder.exists() or root.resolve() in folder.parents:
         raise ValueError("Use a new trial directory outside the repository.")
+    require_foundation(root)
     plugins = ("UnrealExtendedFoundation","UnrealExtendedMeta")
-    for name in plugins:
-        if not (root/name/(name+".uplugin")).is_file():
-            raise ValueError("Provide a full checkout with both plugin descriptors.")
+    if not (root/"UnrealExtendedMeta/UnrealExtendedMeta.uplugin").is_file():
+        raise ValueError("Provide a full checkout with both plugin descriptors.")
     for name in plugins:
         shutil.copytree(root/name,folder/"Plugins"/name,
                         ignore=shutil.ignore_patterns("Binaries","Intermediate","Saved",".git","__pycache__"))
@@ -149,7 +155,11 @@ def main():
     args.add_argument("--print-only",action="store_true",help="Print commands without running the engine")
     opt = args.parse_args()
     folder = opt.directory.resolve()
-    project = folder/"MetaTrial.uproject" if opt.existing else prepare(folder,opt.profile)
+    if opt.existing:
+        require_foundation(folder/"Plugins")
+        project = folder/"MetaTrial.uproject"
+    else:
+        project = prepare(folder,opt.profile)
     print(project)
     if opt.engine:
         output = folder/"Saved"/"MetaReport"

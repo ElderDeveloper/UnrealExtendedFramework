@@ -19,6 +19,14 @@ namespace EMetaFacebook
         return true;
     }
 
+    inline bool FirebaseUserMatches(const FString& ReplyUid, const FString& CurrentUid,
+                                    bool bLink, const FString& ExpectedUid)
+    {
+        // Firebase UIDs are opaque and case-sensitive, including during an account switch.
+        return !ReplyUid.IsEmpty() && ReplyUid.Equals(CurrentUid, ESearchCase::CaseSensitive)
+            && (!bLink || ReplyUid.Equals(ExpectedUid, ESearchCase::CaseSensitive));
+    }
+
     /** Capture ExpectedGeneration before opening the Facebook dialog. */
     inline void Firebase(UEFBAuthSubsystem* Auth, int64 ExpectedGeneration, EIntent Intent,
                          const FEMetaReply& Reply, FDone Done)
@@ -42,8 +50,7 @@ namespace EMetaFacebook
                     Done(FEFResult::Cancelled(TEXT("MetaIdentity")));
                     return;
                 }
-                if (!Error.IsOk() || User.Uid.IsEmpty() || User.Uid != Weak->GetCurrentUid()
-                    || (bLink && ExpectedUid != User.Uid))
+                if (!Error.IsOk() || !FirebaseUserMatches(User.Uid, Weak->GetCurrentUid(), bLink, ExpectedUid))
                 {
                     Done(Failure(Error.HasCode(EFBResultCodes::CredentialAlreadyInUse)
                         || Error.HasCode(EFBResultCodes::EmailAlreadyInUse)));

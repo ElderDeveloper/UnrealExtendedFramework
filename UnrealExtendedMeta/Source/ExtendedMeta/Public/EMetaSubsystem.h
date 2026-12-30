@@ -39,7 +39,9 @@ public:
     UPROPERTY(BlueprintAssignable, Category="Extended Framework|Meta")
     FEMetaStateEvent OnStateChanged;
 
-    /** Game thread only. Disabled and invalid requests may complete inline. */
+    /** Game thread only. Disabled and invalid requests may complete inline.
+     * Quest.Unlock and Quest.SubmitScore accept either Id (native) or CatalogId (configured game id).
+     */
     FGuid Execute(FName Operation, const FEMetaArgs& Args, FEMetaDone Done);
 
     UFUNCTION(BlueprintCallable, Category="Extended Framework|Meta")
@@ -60,6 +62,7 @@ private:
         double Deadline;
         uint64 Generation;
         float TimeoutSeconds;
+        TFunction<void()> CancelLoad;
     };
 
     UFUNCTION()
@@ -68,6 +71,8 @@ private:
     void Attach(TSharedPtr<IEMetaBridge> InBridge);
     void Receive(FName Kind);
     bool Tick(float Delta);
+    void StartCatalogWrite(FGuid RequestId, FName Operation, const FEMetaArgs& Args, float Limit);
+    void Dispatch(FGuid RequestId, FName Operation, const FEMetaArgs& Args);
     void Complete(FGuid RequestId, FEMetaReply Reply);
     void Abort(FGuid RequestId, const FEFResult& Failure);
     void InvalidateAccount();

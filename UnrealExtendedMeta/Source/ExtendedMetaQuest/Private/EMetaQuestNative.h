@@ -8,6 +8,8 @@
 #include "Containers/Ticker.h"
 #include "OVRPlatformSubsystem.h"
 
+class UEMetaQuestProvider;
+
 namespace EMetaQuest
 {
     inline FString String(const char* Text)
@@ -96,6 +98,7 @@ namespace EMetaQuest
         void Resume();
         void Revoke();
         void CheckOwnership();
+        void ObserveQueueUser(ovrID User, EQueueObservation Observation);
         void SetReady(bool bAdult = false);
         void Block(const TCHAR* Reason);
         void Emit(FName Event, FEMetaReply Reply);
@@ -122,6 +125,7 @@ namespace EMetaQuest
 
         const TSharedRef<FSession> Session = MakeShared<FSession>();
         TWeakObjectPtr<UOvrPlatformSubsystem> Platform;
+        TWeakObjectPtr<UEMetaQuestProvider> Store;
         FEMetaNotify Notify;
         FTSTicker::FDelegateHandle Ticker;
         FDelegateHandle Background, Foreground, Intent, Launch, Leave;

@@ -75,13 +75,13 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 | [**UnrealExtendedEOS**](UnrealExtendedEOS/) | Epic Online Services integration | Auth/connect, sessions, lobbies, matchmaking, social, stats, achievements, storage, voice, anti-cheat, e-commerce | `1.0` |
 | [**UnrealExtendedSteam**](UnrealExtendedSteam/) | Steamworks, OSS, sockets, and Web API | Client/server APIs, custom online subsystem, networking, async Blueprint nodes, Web API, publishing tools | `0.1.0` |
 | [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
-| [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation status](META_PLAN.md) | `0.1.0` experimental |
+| [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, catalog-based unlocks and scores, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation status](META_PLAN.md) | `0.2.0` experimental |
 | [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.9 or later in the 1.x series for Framework, Gameplay and Debug. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.9 or later in the 1.x series for Framework, Gameplay, Debug and Meta. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -89,9 +89,9 @@ Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins w
 | Atlassian | Backlot, Jira and Confluence commands, standalone tabs, bug reports and settings |
 | EOS | Open Dev Auth Tool, Sync PIE Logins from Dev Auth Tool, Show PIE Sign-In Plan |
 | Firebase | Firebase Doctor |
-| Foundation | [Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) |
+| Foundation | [Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md), [Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md) |
 | Framework | Localization Workbench, Extended Log |
-| Meta | Phone and Quest configuration checks, project settings |
+| Meta | Meta Doctor for phone and Quest targets, project settings |
 | PerfSentinel | Capture profiles, trace recording, analysis, reports and settings |
 | Quest | Quest Browser, Quest Data Display, Find in Quests 1–4, Save All Quests, Delete All Quests Text Files |
 | SQL | SQL Workbench |

@@ -11,6 +11,7 @@ IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMetaTesting)
 #include "Misc/AutomationTest.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "Analytics/EFAnalyticsSettings.h"
+#include "Messages/EFGameplayTrace.h"
 
 namespace EMetaTest
 {
@@ -125,6 +126,41 @@ bool FEMetaLifecycleTest::RunTest(const FString&)
     TestEqual(TEXT("Cancel, user transition and shutdown"),Cancelled,3);
     return true;
 }
+
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaTraceTest, "UnrealExtendedMeta.Runtime.Trace",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEMetaTraceTest::RunTest(const FString&)
+{
+    TGuardValue<bool> NoAnalytics(GetMutableDefault<UEFAnalyticsSettings>()->bEnabled, false);
+    TArray<FEFGameplayTraceEntry> Rows;
+    uint64 DuringReply = 0;
+    EFTest::FScopedGameInstance Game;
+    auto* Meta = Game.GetSubsystem<UEMetaSubsystem>();
+    auto Fake = MakeShared<EMetaTest::FFake>();
+    if (!Meta || !Meta->AttachTestBridge(Fake)) return false;
+    const auto Handle = EFGameplayTrace::OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Row)
+    {
+        if (Owner == Game.Get() && Row.Stage.StartsWith(TEXT("Meta."))) Rows.Add(Row);
+    });
+    const auto Before = EFGameplayTrace::CurrentId();
+    const FGuid First = Meta->Execute(TEXT("synthetic-operation"), {{TEXT("private"), TEXT("synthetic-argument")}},
+        [&DuringReply](FEMetaReply) { DuringReply = EFGameplayTrace::CurrentId(); });
+    const FGuid Second = Meta->Execute(TEXT("Quest.State"), {}, {});
+    Meta->CancelRequest(Second);
+    Fake->Reply(First);
+    Fake->Reply(Second);
+    const auto After = EFGameplayTrace::CurrentId();
+    EFGameplayTrace::OnRecord().Remove(Handle);
+    if (!TestEqual(TEXT("One start and terminal row per request"), Rows.Num(), 4)) return false;
+    TestTrue(TEXT("Correlated by operation"), Rows[0].Operation && Rows[0].Operation == Rows[3].Operation &&
+        Rows[1].Operation == Rows[2].Operation && Rows[1].Operation != Rows[0].Operation);
+    TestTrue(TEXT("Submission scope restored for completion only"), DuringReply && DuringReply == Rows[0].Id && Before == After);
+    TestTrue(TEXT("Outcomes"), Rows[2].Outcome == EEFTraceOutcome::Skipped && Rows[3].Outcome == EEFTraceOutcome::Accepted);
+    TestFalse(TEXT("No operation, arguments or reply data"), EFGameplayTrace::ToJson(Rows, 0).Contains(TEXT("synthetic-")));
+    return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaConsentTest, "UnrealExtendedMeta.Analytics.PermissionWindow",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

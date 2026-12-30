@@ -24,6 +24,14 @@ bool FEMetaFirebaseExampleTest::RunTest(const FString&)
         && Credential.AccessToken.IsEmpty() && !Credential.Token.IsEmpty() && !Credential.RawNonce.IsEmpty());
     Reply.Result = FEFResult::Success(TEXT("MetaQuest"));
     TestFalse(TEXT("Reject other sources"), EMetaFacebook::FirebaseCredential(Reply, Credential));
+    TestTrue(TEXT("Link stays on the exact account"),
+        EMetaFacebook::FirebaseUserMatches(TEXT("Ab1"), TEXT("Ab1"), true, TEXT("Ab1")));
+    TestFalse(TEXT("Link rejects a case-only switch from the original account"),
+        EMetaFacebook::FirebaseUserMatches(TEXT("Ab1"), TEXT("Ab1"), true, TEXT("ab1")));
+    TestFalse(TEXT("Sign-in rejects a case-only difference from the active account"),
+        EMetaFacebook::FirebaseUserMatches(TEXT("Ab1"), TEXT("ab1"), false, FString()));
+    TestFalse(TEXT("An empty UID never confirms sign-in"),
+        EMetaFacebook::FirebaseUserMatches(FString(), FString(), false, FString()));
     return true;
 }
 #endif

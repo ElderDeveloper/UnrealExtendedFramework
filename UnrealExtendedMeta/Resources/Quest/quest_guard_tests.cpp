@@ -53,12 +53,53 @@ static void TestSDK()
 }
 #endif
 
+static void TestQueuedAccounts()
+{
+    using EMetaQuest::FQueueOwner;
+    using Event = EMetaQuest::EQueueObservation;
+    constexpr std::uint64_t A = UINT64_MAX - 1;
+    constexpr std::uint64_t B = UINT64_MAX;
+    FQueueOwner Queue;
+    // No published ID means no queue owner, even across provisional changes.
+    assert(!Queue.Observe(A, Event::Checking));
+    assert(!Queue.Observe(B, Event::Checking));
+    assert(!Queue.Observe(0, Event::SignedOut));
+    assert(!Queue.Observe(A, Event::Ready));
+
+    // A background pause itself emits no observation. Unknown identities and a
+    // failed startup are inconclusive. Same-user recovery preserves bound writes.
+    assert(!Queue.Observe(0, Event::Checking));
+    assert(!Queue.Observe(0, Event::Ready));
+    assert(!Queue.Observe(A, Event::Checking));
+    assert(!Queue.Observe(A, Event::Ready));
+    assert(Queue.Observe(B, Event::Active) == A);
+    assert(!Queue.Observe(B, Event::Active)); // cancellation runs only once
+    assert(!Queue.Observe(0, Event::SignedOut)); // B was never made ready
+
+    assert(!Queue.Observe(A, Event::Ready));
+    assert(Queue.Observe(0, Event::Active) == A);
+    assert(!Queue.Observe(0, Event::Active));
+    assert(!Queue.Observe(B, Event::Ready));
+    assert(!Queue.Observe(0, Event::Checking));
+    assert(Queue.Observe(0, Event::SignedOut) == B);
+    assert(!Queue.Observe(0, Event::SignedOut));
+
+    // Return from pause as a different user, before the new account passes its age gate.
+    assert(!Queue.Observe(A, Event::Ready));
+    assert(Queue.Observe(B, Event::Checking) == A);
+    assert(!Queue.Observe(B, Event::Ready));
+    assert(Queue.Observe(A, Event::Ready) == B);
+    assert(Queue.Observe(0, Event::SignedOut) == A);
+    std::cout << "Quest queued account transitions passed.\n";
+}
+
 int main()
 {
 #ifdef NDEBUG
 #error "Quest checks must run with assertions enabled"
 #endif
     using namespace EMetaQuest;
+    TestQueuedAccounts();
     FSubmission Pending{9, 12};
     assert(Pending.Accepts({9, 12}, 9));
     assert(!Pending.Accepts({9, 12}, 10)); // completed under a new account

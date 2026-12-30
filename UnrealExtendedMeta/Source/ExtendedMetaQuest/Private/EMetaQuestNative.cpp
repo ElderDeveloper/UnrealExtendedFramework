@@ -3,6 +3,7 @@
 
 #if WITH_EMETA_QUEST
 #include "EMetaQuestIdentity.h"
+#include "EMetaQuestProvider.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Misc/ConfigCacheIni.h"
@@ -43,6 +44,7 @@ void FQuestBridge::BeginPump()
 {
     bPumping = true;
     UGameInstance* Game = Session->Game.Get();
+    Store = Game ? Game->GetSubsystem<UEMetaQuestProvider>() : nullptr;
     Platform = Game ? Game->GetSubsystem<UOvrPlatformSubsystem>() : nullptr;
     UOvrPlatformSubsystem* SDK = Platform.Get();
     if (!SDK) return Block(TEXT("QuestSubsystemMissing"));
@@ -80,8 +82,10 @@ bool FQuestBridge::Tick(float)
     // Ownership may still be in flight when the headset user changes. Never publish
     // the previous user's entitlement while waiting for the new identity lookup.
     const ovrID Expected = Account ? Account : VerifiedAtLaunch;
-    if (Expected && ovr_GetLoggedInUserID() != Expected)
+    const ovrID Observed = Expected ? ovr_GetLoggedInUserID() : 0;
+    if (Expected && Observed != Expected)
     {
+        ObserveQueueUser(Observed, Session->Status.bAccountReady ? EQueueObservation::Active : EQueueObservation::Checking);
         Revoke();
         bCheckRequested = true;
     }
@@ -99,8 +103,10 @@ bool FQuestBridge::Tick(float)
         if (!Pending || bStopping || bSuspended) continue;
         FCall Call = *Pending;
         if (!Call->Submission.Accepts(Answer.Submission, Generation)) continue;
-        if (Account && !SameAccount(Account, ovr_GetLoggedInUserID()))
+        const ovrID Viewer = Account ? ovr_GetLoggedInUserID() : 0;
+        if (Account && !SameAccount(Account, Viewer))
         {
+            ObserveQueueUser(Viewer, Session->Status.bAccountReady ? EQueueObservation::Active : EQueueObservation::Checking);
             Revoke();
             bCheckRequested = true;
             break;
@@ -196,6 +202,7 @@ void FQuestBridge::Stop()
 {
     if (bStopping) return;
     bStopping = true;
+    Store.Reset();
     if (Ticker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
     FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Remove(Background);
     FCoreDelegates::ApplicationHasEnteredForegroundDelegate.Remove(Foreground);
@@ -212,10 +219,19 @@ void FQuestBridge::Stop()
     Notify = nullptr;
 }
 
+void FQuestBridge::ObserveQueueUser(ovrID User, EQueueObservation Observation)
+{
+    // Never discard from Revoke itself: suspend, a lost SDK and shutdown all use it.
+    if (bStopping || bSuspended || !Session->Game.IsValid() || !Platform.IsValid()
+        || !Session->Status.bInitialized || !ovr_IsPlatformInitialized()) return;
+    if (auto* Provider = Store.Get()) Provider->ObserveQueueUser(User, Observation);
+}
+
 void FQuestBridge::CheckOwnership()
 {
     bCheckRequested = false;
     VerifiedAtLaunch = ovr_GetLoggedInUserID();
+    ObserveQueueUser(VerifiedAtLaunch, EQueueObservation::Checking);
     Session->StillOwner = [Bound = VerifiedAtLaunch, SDK = Platform]()
     {
         return SDK.IsValid() && Bound == ovr_GetLoggedInUserID();
@@ -237,6 +253,7 @@ void FQuestBridge::SetReady(bool bAdult)
     Deadline = 0;
     Session->Status.bAccountReady = true;
     Session->User = LexToString(static_cast<uint64>(Account));
+    ObserveQueueUser(Account, EQueueObservation::Ready);
     Emit(TEXT("Quest.Ready"), Success());
 }
 
@@ -340,7 +357,12 @@ void FQuestBridge::Receive(FCall Call, const FAnswer& Answer)
     {
         switch (VerifyIdentity(Message, VerifiedAtLaunch, Account))
         {
-        case EIdentity::Missing: return Block(TEXT("QuestUserUnavailable"));
+        case EIdentity::Missing:
+            // A zero during a resume can also mean startup. Require a successful
+            // empty user response as well. An SDK error alone is inconclusive.
+            if (!VerifiedAtLaunch && !ovr_GetLoggedInUserID())
+                ObserveQueueUser(0, EQueueObservation::SignedOut);
+            return Block(TEXT("QuestUserUnavailable"));
         case EIdentity::Changed:
             Session->Status.bEntitled = false;
             return Block(TEXT("QuestUserChanged"));

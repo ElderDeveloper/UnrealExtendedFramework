@@ -30,6 +30,28 @@ namespace EMetaQuest
         return Entitled && (!RequiresAgeCheck || Adult) && SameAccount(Owner, Current);
     }
 
+    // A game instance may lose SDK access without logging out. Keep the last
+    // account exposed by this provider across pauses and inconclusive retries.
+    enum class EQueueObservation { Checking, Active, Ready, SignedOut };
+
+    struct FQueueOwner
+    {
+        // Return the single former account to cancel. Zero means do nothing.
+        std::uint64_t Observe(std::uint64_t Current, EQueueObservation Observation)
+        {
+            const bool bSignedOut = Observation == EQueueObservation::SignedOut
+                || Observation == EQueueObservation::Active;
+            if (!Current && !bSignedOut) return 0;
+            const std::uint64_t Previous = Owner;
+            if (Current != Owner) Owner = 0;
+            if (Current && Observation == EQueueObservation::Ready) Owner = Current;
+            return Previous != Current ? Previous : 0;
+        }
+
+    private:
+        std::uint64_t Owner = 0;
+    };
+
     // Keep the desired session while a set is outstanding. A leave for an old
     // destination cannot clear a new one, even if the replies arrive out of order.
     template<class KeyType>

@@ -4,7 +4,11 @@
 #include "CoreMinimal.h"
 #include "Platform/EFPlatformProvider.h"
 #include "EMetaBridge.h"
+#include "EMetaQuestGuards.h"
 #include "EMetaQuestProvider.generated.h"
+
+class UEFPlatformSubsystem;
+class UEMetaSubsystem;
 
 UCLASS()
 class UEMetaQuestProvider final : public UEFPlatformProviderSubsystem
@@ -26,7 +30,12 @@ public:
     virtual void QueryLeaderboard(const FString& Id, EEFLeaderboardRange Range, int32 Count, FOnLeaderboard OnDone) override;
     virtual void SetPresence(const FString& Status, const TMap<FString,FString>& Properties, FOnResult OnDone) override;
 
+    void ObserveQueueUser(uint64 Current, EMetaQuest::EQueueObservation Observation);
+
 private:
+    EMetaQuest::FQueueOwner QueuedOwner;
+    TWeakObjectPtr<UEFPlatformSubsystem> WriteQueue;
+    TWeakObjectPtr<UEMetaSubsystem> Requests;
     void Run(FName Operation, FEMetaArgs Args, FEMetaDone Done);
     TSet<FGuid> Outstanding;
     bool bStopping = false;

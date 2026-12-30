@@ -81,7 +81,30 @@ void RecordFirstWin()
 
 Bind **On State Changed** and also query **Get Quest Status** immediately in case the event already ran. Access to protected game content requires a successful entitlement result. Account operations additionally require an active nonzero user and the age policy check. Close protected content on loss of entitlement, backgrounding or account transition. The game determines whether to show a demo, retry or exit. **Quest.Retry** repeats verification after a failed check. Failed SDK initialization needs a fresh launch. Test the [entitlement](https://developers.meta.com/vr/documentation/unreal/ps-entitlement-check/) request within **10 seconds from process launch**, including Unreal load time. The internal timeout cannot prove that deadline. If the headset initially reports an unknown user and then resolves a valid user, ownership is checked again for that identity before account access opens.
 
-In Blueprint after **Quest.Ready**, select `MetaQuest` in Foundation for achievements and leaderboards. Map the game IDs once in the Platform Catalog, call **Unlock Achievement** and **Submit Score**, then read back through **Query Achievements** and **Query Leaderboard**. Foundation can choose another available provider and replay anonymous queued writes after sign-in. For a strict destination, submit directly through the Meta request node while ready, using the case-sensitive Horizon API name. Pass `ExpectedUser` for requests spanning a game account boundary. No generic store result grants access to content or purchases.
+In Blueprint after **Quest.Ready**, select `MetaQuest` in Foundation for achievements and leaderboards. Map the game IDs once in the Platform Catalog, call **Unlock Achievement** and **Submit Score**, then read back through **Query Achievements** and **Query Leaderboard**. Foundation can choose another available provider and replay anonymous queued writes after sign-in. For a strict destination, submit directly through the Meta request node while ready, using the case-sensitive Horizon API name or the catalog option below. Pass `ExpectedUser` for requests spanning a game account boundary. No generic store result grants access to content or purchases.
+
+### Queued writes and account changes
+
+Foundation 1.9 binds a queued write to its original provider and user when a supported, signed-in provider identifies the account. When a live, initialized headset reports a different user or a sign-out, the Quest adapter calls `DiscardQueuedWritesForProvider` for **MetaQuest** and the exact previous user ID. Foundation completes those callbacks with `Cancelled`. Another provider with the same user ID, another Quest account and pre-login writes without a provider or user remain untouched.
+
+A pause, SDK failure, retry or same-account refresh alone never triggers this discard. The adapter retains the previously published account while it verifies the returning user. A zero at resume is inconclusive until a successful empty user response confirms the absence of a signed-in user. Dispatched Quest requests have separate cancellation behavior. They are invalidated on suspension or an account change so late replies cannot affect a new session. On teardown Foundation drains its own queue.
+
+## Direct catalog writes
+
+1. In **Project Settings → Extended Framework → Extended Platform**, assign an `UEFPlatformCatalog` asset. Add the game's achievement or leaderboard ID. Set the `MetaQuest` provider override to the exact Horizon API name if it differs. The name must be in **both** target lists for that feature. For the example below, map `WeeklyWins` to `TopScores` in the sample configuration. Include the asset in the cooked Quest build.
+2. After `Quest.Ready`, use **Meta Quest Unlock From Catalog** for simple achievements or **Meta Quest Submit Catalog Score** for leaderboards. In C++ or **Meta Request**, supply `CatalogId` instead of `Id`. Use the generic node with `ExpectedUser` to enforce a specific signed-in user.
+3. Inspect the `Meta.Quest.Catalog` group in Foundation's Asset Inspector. In **Dependencies**, enable **Dynamic roots** or run `UnrealEditor-Cmd Game.uproject -run=EFAssetAudit -Providers -unattended -NullRHI -RequireComplete` in a trusted project. This scans the active settings. Pass extra target-only packages with `-Roots=/Game/Data/QuestCatalog`. Check the staged build separately.
+
+```cpp
+if (UEMetaSubsystem* Meta = UEMetaSubsystem::Get(this))
+{
+    Meta->Execute(TEXT("Quest.SubmitScore"),
+        {{TEXT("CatalogId"), TEXT("WeeklyWins")}, {TEXT("Score"), TEXT("82")}},
+        [](FEMetaReply Reply) { /* Update UI using Reply.Result. */ });
+}
+```
+
+Direct catalog writes never enter the generic store queue. They read the asset in project settings, independently of per-instance platform test overrides. A registered entry without a provider override uses its own ID. Unknown IDs, ambiguous mappings, conflicting input forms, failed loads and account changes prevent dispatch. Catalog loading and the native callback share one request ID and deadline. Cancellation stops pending work locally. The loader releases its lease before the native write. Native `Id` calls skip this lookup.
 
 ## Direct requests
 
@@ -90,9 +113,9 @@ Each operation below is prefixed with `Quest.`. Arguments and fields are strings
 | Operation | Arguments and behavior |
 |---|---|
 | State, Retry | State returns Initialized, Entitled, Ready and Failure. Retry starts a fresh check and reports the outcome asynchronously through Quest.Ready or Quest.Error. |
-| Achievements, Unlock | Query configured definitions and progress, or unlock a simple achievement using Id. Rows include Id, Type, Target, Progress and Unlocked. |
+| Achievements, Unlock | Query configured definitions and progress, or unlock a simple achievement using Id or CatalogId. Rows include Id, Type, Target, Progress and Unlocked. |
 | AddCount, AddFields | Use Id and a positive Count delta, or Id and a binary Bits string matching the configured width. After a timeout read progress and reconcile against game state before a further delta. Never automatically retry an increment. |
-| SubmitScore, Leaderboard | Use Id and signed 64-bit Score. For queries use Id, Count between 1 and 100, and Range of Top, AroundUser or Friends. Friends filters mutual followers. For the next page use Id and the returned one-use Cursor. Only eight live cursors are retained. |
+| SubmitScore, Leaderboard | Use Id or CatalogId and signed 64-bit Score. For queries use Id, Count between 1 and 100, and Range of Top, AroundUser or Friends. Friends filters mutual followers. For the next page use Id and the returned one-use Cursor. Only eight live cursors are retained. |
 | SetPresence, ClearPresence, Invite | Set Destination, Lobby, optional Match and Joinable. For Foundation leave Status empty and use those property keys. Empty properties clear presence. Check Sent after the invite panel closes. It does not prove a recipient joined. |
 | TakeJoin | After Quest.Join, drain the queue using this call or the **Take Quest Join** Blueprint function. Destination, Lobby and Match are untrusted. Authorize the session with your game service before travel. Update Group Presence after acceptance. Quest.Leave requests a departure only for the active destination, lobby and match. Stale leave notifications cannot close a newer lobby. Clear presence on normal leave. |
 | Products, Checkout | Specify one approved Sku. Display FormattedPrice from the live product query. Use checkout only after a user action. Cancellation returns Cancelled. Subscriptions are excluded pending separate approval and renewals. |
@@ -108,7 +131,9 @@ Start with Unreal's OpenXR tracking interfaces. Use OpenXRHandTracking for hand 
 
 ## Release checks
 
+- [ ] Run `UnrealExtendedMeta.Runtime.Catalog` and `UnrealExtendedMeta.Editor.CatalogAudit`. Test a cold catalog load in a cooked build, cancel during loading, change accounts, verify store readback and confirm no lingering leases.
 - [ ] Run `UnrealExtendedMeta.Quest.InputBoundaries` in Editor. Build a second project without the vendor SDK and confirm no Quest provider registers.
+- [ ] Run `ExtendedFoundation.Platform.QueuedWriteAccounts` alongside `UnrealExtendedMeta.Quest.InputBoundaries`. Check mixed-provider and anonymous writes, a same-user suspend/resume, and switching users while suspended. Only writes for the departing Quest account should receive cancellation.
 - [ ] Verify signed Android ARM64 launch, channel entitlement success and denial, offline start, stalled initialization and retry. Inspect merged manifest and packaged loader. Confirm phone app IDs, ad permissions and login providers are absent.
 - [ ] Confirm zero user, missing grants, restricted ages, account changes and late completions leave protected operations closed. Check a Foundation fallback provider and conflicting catalogs.
 - [ ] Exercise each achievement type, rejected server-only writes, interrupted increment, 64-bit scores, partial user fields, ties and bounded pages.

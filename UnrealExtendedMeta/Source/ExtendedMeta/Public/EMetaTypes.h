@@ -10,7 +10,7 @@ struct EXTENDEDMETA_API FEMetaRow
 {
     GENERATED_BODY()
 
-    UPROPERTY(BlueprintReadOnly, Category="Meta")
+    UPROPERTY(Transient, BlueprintReadOnly, Category="Meta")
     TMap<FString, FString> Fields;
 };
 
@@ -22,10 +22,10 @@ struct EXTENDEDMETA_API FEMetaReply
     UPROPERTY(BlueprintReadOnly, Category="Meta")
     FEFResult Result;
 
-    UPROPERTY(BlueprintReadOnly, Category="Meta")
+    UPROPERTY(Transient, BlueprintReadOnly, Category="Meta")
     TMap<FString, FString> Data;
 
-    UPROPERTY(BlueprintReadOnly, Category="Meta")
+    UPROPERTY(Transient, BlueprintReadOnly, Category="Meta")
     TArray<FEMetaRow> Rows;
 };
 

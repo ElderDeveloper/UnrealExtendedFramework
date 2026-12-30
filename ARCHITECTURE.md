@@ -98,7 +98,7 @@ its original notice.
   introduced the provider-scoped queue, asynchronous trace API and optional performance report link.
   Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require 1.8. GAS uses the
   [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
-  Foundation 1.9 adds tracked loading for Gameplay and Framework, and asset events for Debug.
+  Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
@@ -223,7 +223,11 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
 
 ### Meta profiles
 
-[UnrealExtendedMeta](UnrealExtendedMeta/README.md) selects native bridges in target rules. The mobile sink forwards only allowed events inside a separate measurement consent window. The Quest provider offers supported store features through Foundation. Use direct Quest calls for entitlement, commerce and identity-sensitive writes because provider preferences can change while a generic write is queued. The dedicated server client is a separate module in the same descriptor.
+[UnrealExtendedMeta](UnrealExtendedMeta/README.md) selects native bridges in target rules. The mobile sink forwards only allowed events inside a separate measurement consent window. The dedicated server client is a separate module in the same descriptor.
+
+Foundation binds queued platform writes to a provider and opaque user ID when a signed-in provider supports the feature. Unbound writes follow normal provider selection on retry. The Quest provider discards only writes for its departing user. Use direct Quest calls for entitlement, commerce and writes that must reach the current headset account.
+
+For direct unlocks and scores, an optional [catalog lookup](UnrealExtendedMeta/Resources/Quest/README.md#direct-catalog-writes) uses Foundation 1.9 tracked loading. It shares the request's deadline and cancellation, releases the asset lease before SDK dispatch and retains the Quest write allowlists. The editor contributes the active catalog to explicit Foundation dependency scans. Non-Shipping traces carry timing and fixed outcomes without request or reply fields.
 
 ## Settings and secrets
 

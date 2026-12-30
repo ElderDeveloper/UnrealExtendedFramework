@@ -7,13 +7,16 @@
 #include "Async/Async.h"
 #include "Engine/GameInstance.h"
 #include "Messages/EFMessageSubsystem.h"
+#if !UE_BUILD_SHIPPING
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "Misc/CoreDelegates.h"
 #include "Modules/ModuleManager.h"
 #include "NativeGameplayTags.h"
 #include "Status/EFServiceStatus.h"
 #include "Subsystems/EFSubsystems.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedMeta");
+EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
 IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMeta)
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EMeta_State, "Extended.Meta.State");
 
@@ -180,12 +183,35 @@ EEMetaCapability UEMetaSubsystem::GetCapability(FName Operation) const
 FGuid UEMetaSubsystem::Execute(FName Operation, const FEMetaArgs& Args, FEMetaDone Done)
 {
     check(IsInGameThread());
+#if !UE_BUILD_SHIPPING
+    // Operation, arguments, replies and SDK diagnostics can all contain caller data.
+    const auto Origin = EFGameplayTrace::Capture(this);
+    if (Origin.Id)
+    {
+        Origin.Emit(TEXT("Meta.Request"), EEFTraceOutcome::Info, TEXT("Started"));
+        Done = [Origin, Callback = MoveTemp(Done)](FEMetaReply Reply) mutable
+        {
+            EFGameplayTrace::FScope Scope(Origin);
+            const FEFResult& R = Reply.Result;
+            Origin.Emit(TEXT("Meta.Result"),
+                R.IsSuccess() ? EEFTraceOutcome::Accepted : R.IsCancelled() ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected,
+                R.IsSuccess() ? TEXT("Completed") : R.IsCancelled() ? TEXT("Cancelled") : R.IsTimedOut() ? TEXT("Timed out") : TEXT("Failed"));
+            if (Callback) Callback(MoveTemp(Reply));
+        };
+    }
+#endif
     if (bStopping || bChangingAccount || !Bridge || EMeta::MeasurementOperation(Operation)
         || (IdentityRequest.IsValid() && Operation != TEXT("Mobile.Logout"))
         || !Bridge->Supports(Operation))
     {
         if (Done) Done(EMeta::Failure(FEFResult::NotAvailable(TEXT("Meta"), TEXT("Operation unavailable in this profile"))));
         return FGuid();
+    }
+    const bool bCatalog = Args.Contains(TEXT("CatalogId"));
+    if (bCatalog && (Args.Contains(TEXT("Id")) || (Operation != TEXT("Quest.Unlock") && Operation != TEXT("Quest.SubmitScore"))))
+    {
+        if (Done) Done(EMeta::Failure(FEFResult::InvalidArgument(TEXT("Meta"), TEXT("CatalogId requires a Quest unlock or score without Id"))));
+        return {};
     }
     const bool bIdentity = Operation == TEXT("Mobile.Logout") || Operation == TEXT("Mobile.Login") || Operation == TEXT("Mobile.Restore");
     if (bIdentity) InvalidateAccount();
@@ -198,14 +224,20 @@ FGuid UEMetaSubsystem::Execute(FName Operation, const FEMetaArgs& Args, FEMetaDo
     if (bIdentity) IdentityRequest = RequestId;
     const float Configured = GetDefault<UEMetaSettings>()->RequestTimeoutSeconds;
     const float Limit = FMath::IsFinite(Configured) ? FMath::Clamp(Configured, 1.f, 600.f) : 90.f;
-    Requests.Add(RequestId, FRequest{Pending.Add(MoveTemp(Done)), FPlatformTime::Seconds() + Limit, Generation, Limit});
+    Requests.Add(RequestId, FRequest{Pending.Add(MoveTemp(Done)), FPlatformTime::Seconds() + Limit, Generation, Limit, {}});
+    if (bCatalog) StartCatalogWrite(RequestId, Operation, Args, Limit);
+    else Dispatch(RequestId, Operation, Args);
+    return RequestId;
+}
+
+void UEMetaSubsystem::Dispatch(FGuid RequestId, FName Operation, const FEMetaArgs& Args)
+{
     const TSharedPtr<IEMetaBridge> Owner = Bridge;
     Owner->Execute(RequestId, Operation, Args, [Weak = TWeakObjectPtr<UEMetaSubsystem>(this), RequestId](FEMetaReply Reply)
     {
         check(IsInGameThread());
         if (Weak.IsValid()) Weak->Complete(RequestId, MoveTemp(Reply));
     });
-    return RequestId;
 }
 
 void UEMetaSubsystem::Complete(FGuid RequestId, FEMetaReply Reply)
@@ -227,7 +259,8 @@ void UEMetaSubsystem::Abort(FGuid RequestId, const FEFResult& Failure)
     if (!Requests.RemoveAndCopyValue(RequestId, Request)) return;
     if (IdentityRequest == RequestId) IdentityRequest.Invalidate();
     const TSharedPtr<IEMetaBridge> Owner = Bridge;
-    if (Owner) Owner->Cancel(RequestId);
+    if (Request.CancelLoad) Request.CancelLoad();
+    else if (Owner) Owner->Cancel(RequestId);
     Pending.Complete(Request.Id, EMeta::Failure(Failure));
 }
 

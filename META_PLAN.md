@@ -1,6 +1,10 @@
 # UnrealExtendedMeta readiness before device testing
 
-**Status on 2026-12-30** · The local verification pass is complete. `UnrealExtendedMeta` is one experimental, disabled-by-default plugin for mobile Facebook services and standalone Meta Quest. The next milestone is the first real Unreal build. There is no release or device certification implied by this checklist.
+**2026-12-30 · Meta 0.2.0 · Foundation 1.9.0 · UE 5.8**
+
+The local verification pass is complete. The next milestone is the first Unreal build. The plugin remains experimental and disabled by default. One descriptor serves mobile Facebook services and standalone Meta Quest.
+
+Merged [main at 070a90d](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/070a90d2b0f6a118c36489dcd0c436fd45389622) into [the Meta branch at 8d57122](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/8d57122025c19acc416aaa1869fbb3273e58b075) in [0c52fcd](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/0c52fcd6113b042a18193fbddce104b99626faf4). The upgrade requires **Foundation 1.9 or newer in the 1.x series**. Update both plugin folders together and generate fresh trial snapshots. Existing native `Id` requests need no catalog.
 
 [Setup and examples](UnrealExtendedMeta/README.md) · [Mobile](UnrealExtendedMeta/Resources/Mobile/README.md) · [Quest](UnrealExtendedMeta/Resources/Quest/README.md) · [Identity](UnrealExtendedMeta/Resources/Identity/README.md) · [Server](UnrealExtendedMeta/Resources/Server/README.md)
 
@@ -11,13 +15,23 @@ The checkboxes below cover work possible in this Linux workspace. The labels map
 | Evidence | Result | What it establishes |
 |---|---|---|
 | [Module rules](UnrealExtendedMeta/Tests/Rules/Profile.cs) | 7 C# constructors compiled with .NET 8.0.428, 422 assertions passed | Conditional dependencies, feature combinations, rejection cases and receipt generation with simulated UnrealBuildTool inputs. Actual iOS frameworks were supplied. |
-| [Runtime](UnrealExtendedMeta/Tests/Runtime/) | C++17 policy and C++20 sink and lifecycle fixtures passed. AddressSanitizer and UBSan reported no failures in the runtime fixtures. | Production event mapping and selected request methods ran against Foundation headers with small Unreal substitutes. UObject reflection and world lifetime still need Unreal. |
+| [Runtime](UnrealExtendedMeta/Tests/Runtime/) | C++17 policy and C++20 runtime fixtures passed under the expanded validation command. ASan and UBSan reported no runtime fixture failures. | The lifecycle and catalog fixtures ran with `UE_BUILD_SHIPPING` set to both 0 and 1, using Foundation headers, provider ID lookup and Unreal substitutes. UObject reflection and world lifetime still need Unreal. |
 | [Mobile](UnrealExtendedMeta/Resources/Mobile/verify_sdk.py) | 11 AAR digests checked, 5 Java combinations compiled, JVM startup queue assertions passed. 5 Apple device frameworks inspected. | Java signatures, selected Objective-C declarations, imports and privacy manifests match the pinned SDK inputs. |
 | [Quest](UnrealExtendedMeta/Resources/Quest/check_sdk.py) | Platform 210.0 archive digest matched, 99 API names declared and exported for ARM64, 132 C++ assertions passed | C header checks and local responses exercise the actual identity, age, callback and group guards. No platform library was executed. |
-| [Python](UnrealExtendedMeta/Scripts/validate.py) | 20 package and project tests, 25 backend tests and 9 identity tests passed | The package fixtures use simulated manifests. Backend requests use local HTTP doubles, SQLite and temporary credentials. |
+| [Python](UnrealExtendedMeta/Scripts/validate.py) | 57 tests passed across 23 package and trial tests, 25 backend tests and 9 identity tests | The package fixtures use simulated manifests. Backend requests use local HTTP doubles, SQLite and temporary credentials. |
 | [Trial projects](UnrealExtendedMeta/Scripts/trial.py) | Off, Mobile, Quest and Server projects generated in separate directories. All four config scans passed. | Target files, overlays, command generation and basic secret scanning work without a game or vendor accounts. The engine commands were printed only. |
 
 ## Local checklist
+
+### Foundation 1.9 upgrade
+
+- [x] Compare all 140 Foundation files used for verification with the Git blobs from the merged main revision. Check version guards in the runtime, server and editor. Reject old, mixed and unsupported major versions in [validation and trial setup](UnrealExtendedMeta/Scripts/check_foundation.py).
+- [x] Exercise [direct catalog writes](UnrealExtendedMeta/Source/ExtendedMeta/Private/EMetaCatalog.cpp) for simple achievements and signed 64-bit scores. Verify separate kinds, exact store spelling, implicit IDs, collisions, unknown IDs, mixed input forms and unchanged native calls. The [fixture](UnrealExtendedMeta/Tests/Runtime/CatalogChecks.inl) uses Foundation's provider lookup and a simulated loader.
+- [x] Exercise cancellation, account changes, changed settings, failed or late loads, reverse delivery and release of every simulated lease. Check that no rejected lookup reaches the bridge. The load and store callback share a deadline and request ID.
+- [x] Inspect [Asset Inspector integration](UnrealExtendedMeta/Source/ExtendedMetaEditor/Private/ExtendedMetaEditor.cpp). Run the catalog source collector with stand-ins for unset, duplicate, script and subobject paths. Register only for explicit provider scans outside cook. See [Quest setup](UnrealExtendedMeta/Resources/Quest/README.md#direct-catalog-writes) for additional target roots.
+- [x] Exercise non-Shipping request tracing with simulated observers. Check separate operation numbers, restored callback scope, nested requests, timeouts, cancellation and fixed labels. Keep sensitive reply maps and rows transient. The Shipping fixture runs without any trace API.
+- [x] Exercise [Quest account transitions](UnrealExtendedMeta/Resources/Quest/quest_guard_tests.cpp) and review the exact provider and user filter against Foundation. Confirm same-user resume, anonymous writes and unrelated providers survive. Check case-sensitive UID matching in the [Firebase example](UnrealExtendedMeta/Resources/Identity/EMetaFirebaseExample.h).
+- [x] Prepare six required Editor tests, including [catalog writes](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/EMetaCatalogTests.cpp), trace privacy and audit roots. Validate synthetic reports with each required test omitted in turn. Unreal execution remains pending.
 
 ### A · Build profiles
 
@@ -36,7 +50,7 @@ The checkboxes below cover work possible in this Linux workspace. The labels map
 
 ### B · Foundation and Blueprint integration
 
-- [x] **B1, B2** Review Foundation 1.6 dependencies, developer settings, portable result and capability types, [subsystem](UnrealExtendedMeta/Source/ExtendedMeta/Private/EMetaSubsystem.cpp) ownership and disabled responses.
+- [x] **B1, B2** Review Foundation 1.9 dependencies, developer settings, portable result and capability types, [subsystem](UnrealExtendedMeta/Source/ExtendedMeta/Private/EMetaSubsystem.cpp) ownership and disabled responses.
 - [x] **B3, B4** Exercise inline, repeated, cancelled, late and account-invalidated completions using [real request method bodies](UnrealExtendedMeta/Scripts/check_runtime.py) and Foundation pending calls. Reject success at the deadline even if the timeout ticker has not fired.
 - [x] **B4, B5** Review [Blueprint actions](UnrealExtendedMeta/Source/ExtendedMetaBlueprints/Private/EMetaAsyncAction.cpp) and prevent direct measurement commands from bypassing the sink. Block competing identity transitions. Logout can supersede a pending login.
 - [x] **B6, B7** Inspect the status and notification fields and prepare [Unreal automation](UnrealExtendedMeta/Source/ExtendedMetaTesting/Private/ExtendedMetaTesting.cpp) for two game instances, parent-channel forwarding, account changes and consent transitions. Keep tokens, proofs and social payloads on the owning callback. Engine automation was authored and reviewed only.
@@ -80,7 +94,7 @@ The checkboxes below cover work possible in this Linux workspace. The labels map
 
 ## Reproduce the local pass
 
-Run from the repository root with both plugins present. The basic pass uses Linux, Python 3.11+ and a C++20 compiler. The expanded pass uses a .NET 8 SDK, Java 17, GNU readelf, local vendor files and the optional [identity dependencies](UnrealExtendedMeta/Resources/Identity/requirements.txt). See the [mobile cache guide](UnrealExtendedMeta/Resources/Mobile/README.md) for filenames. The checks never need dashboard credentials.
+Run from the repository root with both plugins present at the same revision. The basic pass uses Linux, Python 3.11+ and a C++20 compiler. The expanded pass uses a .NET 8 SDK, Java 17, GNU readelf, local vendor files and the optional [identity dependencies](UnrealExtendedMeta/Resources/Identity/requirements.txt). See the [mobile cache guide](UnrealExtendedMeta/Resources/Mobile/README.md) for filenames. The checks never need dashboard credentials.
 
 ```sh
 python3 -B UnrealExtendedMeta/Scripts/validate.py
@@ -91,12 +105,12 @@ python3 -B UnrealExtendedMeta/Scripts/validate.py --identity --rules --sanitize 
 
 work=$(mktemp -d)
 for profile in Off Mobile Quest Server; do
-  python3 -B UnrealExtendedMeta/Scripts/trial.py "$work/$profile" --profile "$profile"
+  python3 -B UnrealExtendedMeta/Scripts/trial.py "$work/$profile" --profile "$profile" --engine "$work/UE" --print-only
   python3 -B UnrealExtendedMeta/Scripts/audit.py --config "$work/$profile/Config"
 done
 ```
 
-The [C# fixtures](UnrealExtendedMeta/Tests/Rules/Fixture.cs) supply target settings and collect dependencies and receipt files. They do not discover Unreal plugins or merge INI files. [Runtime fixtures](UnrealExtendedMeta/Tests/Runtime/) substitute containers, settings and a clock for selected engine types. They compile production logic but cannot validate UHT, reflection, the game thread, UObject destruction or real OS callbacks.
+The placeholder engine path exercises command generation only. The [C# fixtures](UnrealExtendedMeta/Tests/Rules/Fixture.cs) supply target settings and collect dependencies and receipt files. They do not discover Unreal plugins or merge INI files. [Runtime fixtures](UnrealExtendedMeta/Tests/Runtime/) substitute containers, settings and a clock for selected engine types. They compile production logic but cannot validate UHT, reflection, the game thread, UObject destruction or real OS callbacks.
 
 ## External validation deferred
 
@@ -104,9 +118,9 @@ These checks are outside this local pass. The [previous plan](https://github.com
 
 | First real run | Conditions that still matter |
 |---|---|
-| UE 5.8 Editor, Off and Server | Compile with UBT and UHT. Run the Editor suites, two PIE instances and the server HTTP mock. Check Blueprint assets, alternate provider routing and disabling the plugin. |
+| UE 5.8 Editor, Off and Server | Compile with UBT and UHT. Run all six `UnrealExtendedMeta` Editor tests and `ExtendedFoundation.Platform.QueuedWriteAccounts`, two PIE instances and the server HTTP mock. Inspect gameplay trace exports for private data. Run `EFAssetAudit -Providers` on saved assets. Check Blueprint proxies and disabling the plugin. |
 | Android and iOS | Build signed phone artifacts. Inspect merged permissions, shrinker rules, embedded frameworks, callbacks and staged IDs. Measure pre-consent traffic and vendor queue replay after offline revocation and restart. A native dialog whose result is lost can leave new dialogs busy. |
-| Quest | Confirm ownership begins within ten seconds of process launch, including splash time. Exercise channel, grant, offline, denial, age, account change, pause and resume paths. Check scores, unlock readback, invitations and stale sessions with real users. |
+| Quest | Confirm ownership begins within ten seconds of process launch, including splash time. Exercise channel, grant, offline, denial, age, account change, pause and resume paths. Check native and catalog-based scores and unlocks, cooked catalog availability, lease release on cancellation, account transitions with two providers, invitations and stale sessions. |
 | Store, identity and backend | Review redistribution terms, validate store submissions, provider redirects and guest recovery, test sandbox receipts and verify conversions in Events Manager. Deploy the reference ledger only with a trusted session, retention rules and operator recovery. SQLite locks are single-host. The sample identity attempt cache is single-process. |
 | Optional functionality | Ads remain test-only. XR exposes diagnostics. Subscriptions, automatic account linking and overlapping SDK/server attribution remain outside the implemented scope. No Quest identifiers or store events may enter mobile marketing. |
 
@@ -156,11 +170,13 @@ Candidate Facebook SDKs are [Android 19.1.0](https://github.com/meta/facebook-an
 
 ### Foundation contracts
 
-- [Analytics implementation](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Analytics/EFAnalyticsSubsystem.cpp) can start with consent granted when optional. It delivers held events before announcing a grant and buffers events for unready sinks. The [public interface](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Analytics/EFAnalyticsSubsystem.h) exposes session ID and recent sequence metadata for the cutoff in M1.4.
-- [Provider selection and queue](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Platform/EFPlatformSubsystem.cpp#L244-L467) treat the selected provider as a preference. A queued write can lack a user ID and can select a different provider on retry. The adapter cannot restore missing caller identity. Keep strict operations outside this queue. Generic leaderboard queries clamp counts to 1–100 and expose no cursor.
+- [Analytics implementation](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Analytics/EFAnalyticsSubsystem.cpp) can start with consent granted when optional. It delivers held events before announcing a grant and buffers events for unready sinks. The [public interface](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Analytics/EFAnalyticsSubsystem.h) exposes session ID and recent sequence metadata for the cutoff in M1.4.
+- [Provider selection and queue](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Platform/EFPlatformSubsystem.cpp#L244-L501) use preferences for initial selection. A queued write binds to a supporting, signed-in store with a known user. Bound writes cannot migrate to another provider. A different user cancels the write. Pre-login or otherwise unbound writes still follow normal routing on retry. Use direct Quest requests for a required store and `ExpectedUser` for an explicit account. Generic leaderboard queries clamp counts to 1–100 and expose no cursor.
+- [Tracked loading](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Assets/EFAssetLoadSubsystem.h) defers accepted requests, including resident data. The [asset guide](UnrealExtendedFoundation/Docs/AssetManagement.md) covers leases, explicit dependency scans and their limits. An audit root alone cannot guarantee that the cooked package contains the catalog.
+- [Gameplay traces](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Messages/EFGameplayTrace.h) correlate asynchronous work within a game instance. Meta emits only fixed stages and outcomes while an observer is active. Trace IDs are local diagnostics.
 
 ### Later integrations
 
-- [Limited Login](https://developers.facebook.com/documentation/facebook-login/ios/limited-login) supplies an OIDC credential. [Firebase](https://firebase.google.com/docs/auth/ios/facebook-login) documents the nonce flow. [PlayFab](https://learn.microsoft.com/en-us/rest/api/playfab/client/authentication/login-with-facebook?view=playfab-rest) distinguishes `AccessToken` from `AuthenticationToken` and returns an empty friend list for the latter. The suite's [PlayFab auth](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedPlayFab/Source/UnrealExtendedPlayFab/Auth/EPFAuthSubsystem.h) and [linking](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedPlayFab/Source/UnrealExtendedPlayFab/AccountLinking/EPFAccountLinkingSubsystem.h) headers lack Facebook methods. Generic [Firebase native](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedFirebase/Source/ExtendedFirebase/Private/Native/EFBNativeAuthBackend.cpp) and [REST](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/92fd13bc11c957eddd1d530867d30be84e7d29d4/UnrealExtendedFirebase/Source/ExtendedFirebase/Private/Rest/EFBRestAuthBackend.cpp) credential support needs end-to-end testing.
+- [Limited Login](https://developers.facebook.com/documentation/facebook-login/ios/limited-login) supplies an OIDC credential. [Firebase](https://firebase.google.com/docs/auth/ios/facebook-login) documents the nonce flow. [PlayFab](https://learn.microsoft.com/en-us/rest/api/playfab/client/authentication/login-with-facebook?view=playfab-rest) distinguishes `AccessToken` from `AuthenticationToken` and returns an empty friend list for the latter. The suite's [PlayFab auth](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedPlayFab/Source/UnrealExtendedPlayFab/Auth/EPFAuthSubsystem.h) and [linking](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedPlayFab/Source/UnrealExtendedPlayFab/AccountLinking/EPFAccountLinkingSubsystem.h) headers lack Facebook methods. Generic [Firebase native](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedFirebase/Source/ExtendedFirebase/Private/Native/EFBNativeAuthBackend.cpp) and [REST](https://github.com/ElderDeveloper/UnrealExtendedFramework/blob/070a90d2b0f6a118c36489dcd0c436fd45389622/UnrealExtendedFirebase/Source/ExtendedFirebase/Private/Rest/EFBRestAuthBackend.cpp) credential support needs end-to-end testing.
 - [App Conversions API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/app-events) requires an app-linked dataset, `app_data.advertiser_tracking_enabled` and ordered `extinfo` with platform marker `a2` or `i2`. Preserve empty optional positions. Do not invent missing values. A generic Foundation event lacks this context. Dual delivery uses matching name and event ID for non-install events.
 - [Audience Network](https://developers.facebook.com/documentation/audience-network/setting-up/platform-setup/android/add-sdk) has separate dependencies. The AdMob [Android](https://developers.google.com/admob/android/mediation/meta) and [iOS](https://developers.google.com/admob/ios/mediation/meta) guides document bidding-only integration. No account eligibility or ad inventory has been assumed.

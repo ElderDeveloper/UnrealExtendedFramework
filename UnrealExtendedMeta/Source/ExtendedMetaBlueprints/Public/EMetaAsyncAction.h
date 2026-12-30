@@ -31,6 +31,14 @@ public:
     UFUNCTION(BlueprintCallable, meta=(BlueprintInternalUseOnly="true", WorldContext="WorldContextObject"), Category="Extended Framework|Meta")
     static UEMetaAsyncAction* MetaSharePhoto(UObject* WorldContextObject, const TArray<uint8>& ImageBytes);
 
+    /** Resolve a simple achievement from the configured Foundation catalog. Requires a ready Quest session. */
+    UFUNCTION(BlueprintCallable, meta=(BlueprintInternalUseOnly="true", WorldContext="WorldContextObject"), Category="Extended Framework|Meta|Quest")
+    static UEMetaAsyncAction* MetaQuestUnlockFromCatalog(UObject* WorldContextObject, FName GameId);
+
+    /** Resolve a client-writable leaderboard from the configured Foundation catalog. Never queues a store write. */
+    UFUNCTION(BlueprintCallable, meta=(BlueprintInternalUseOnly="true", WorldContext="WorldContextObject"), Category="Extended Framework|Meta|Quest")
+    static UEMetaAsyncAction* MetaQuestSubmitCatalogScore(UObject* WorldContextObject, FName GameId, int64 Score);
+
 protected:
     virtual void ExecuteAction() override;
     virtual void BroadcastFailure(const FEFResult& Result) override { OnFailure.Broadcast(Result); }

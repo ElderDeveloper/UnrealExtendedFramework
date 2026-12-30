@@ -10,6 +10,8 @@ bool IsInGameThread()
     return true;
 }
 using uint64 = uint64_t;
+#include "CatalogFixture.h"
+#include "TraceFixture.h"
 struct FPlatformTime
 {
     static inline double clock = 0;
@@ -69,14 +71,25 @@ FEFResult FEFResult::NotAvailable(FName, const FString &)
     R.Code = "NotAvailable";
     return R;
 }
-struct UEMetaSubsystem
+FEFResult FEFResult::InvalidArgument(FName, const FString &)
 {
+    FEFResult R;
+    R.Code = "InvalidArgument";
+    return R;
+}
+struct UEMetaSubsystem : UObject
+{
+    UGameInstance Game;
+    UGameInstance* GetGameInstance() { return &Game; }
+    void StartCatalogWrite(FGuid, FName, const FEMetaArgs&, float);
+    void Dispatch(FGuid, FName, const FEMetaArgs&);
     struct FRequest
     {
         int64 Id;
         double Deadline;
         uint64 Generation;
         float TimeoutSeconds;
+        TFunction<void()> CancelLoad;
     };
     struct Map : TArray<TPair<FGuid, FRequest>>
     {
@@ -135,9 +148,12 @@ struct UEMetaSubsystem
     }
 };
 #include "Requests.inl"
+#include "EMetaCatalog.cpp"
 struct Fake : IEMetaBridge
 {
     std::map<FGuid, FEMetaDone> Replies;
+    std::map<FGuid, FEMetaArgs> Sent;
+    bool Ready = true;
     void Start(UGameInstance *, FEMetaNotify) override
     {
     }
@@ -145,12 +161,10 @@ struct Fake : IEMetaBridge
     {
         return true;
     }
-    bool IsReady() const override
+    bool IsReady() const override { return Ready; }
+    void Execute(FGuid id, FName Operation, const FEMetaArgs &Args, FEMetaDone Done) override
     {
-        return true;
-    }
-    void Execute(FGuid id, FName Operation, const FEMetaArgs &, FEMetaDone Done) override
-    {
+        Sent[id] = Args;
         if (Operation == "inline")
         {
             Done({});
@@ -167,8 +181,14 @@ struct Fake : IEMetaBridge
     {
     }
 };
+#include "CatalogChecks.inl"
 int main()
 {
+    TestCatalog();
+#if !UE_BUILD_SHIPPING
+    TestTraces();
+#endif
+    FPlatformTime::clock = 0;
     UEMetaSubsystem meta;
     auto fake = std::make_shared<Fake>();
     meta.Bridge = fake;

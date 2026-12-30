@@ -4,6 +4,8 @@
 #include "EMetaQuestSession.h"
 #include "EMetaSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Platform/EFPlatformSubsystem.h"
+#include "Subsystems/SubsystemCollection.h"
 
 bool UEMetaQuestProvider::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -17,18 +19,33 @@ bool UEMetaQuestProvider::ShouldCreateSubsystem(UObject* Outer) const
 void UEMetaQuestProvider::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
-    Collection.InitializeDependency<UEMetaSubsystem>();
+    WriteQueue = GetGameInstance()->GetSubsystem<UEFPlatformSubsystem>();
+    Requests = Collection.InitializeDependency<UEMetaSubsystem>();
 }
 
 void UEMetaQuestProvider::Deinitialize()
 {
     bStopping = true;
-    if (UEMetaSubsystem* Runtime = GetGameInstance()->GetSubsystem<UEMetaSubsystem>())
+    WriteQueue.Reset();
+    if (UEMetaSubsystem* Runtime = Requests.Get())
     {
         const TSet<FGuid> Calls = MoveTemp(Outstanding);
         for (const FGuid& Id : Calls) Runtime->CancelRequest(Id);
     }
+    Requests.Reset();
     Super::Deinitialize();
+}
+
+void UEMetaQuestProvider::ObserveQueueUser(uint64 Current, EMetaQuest::EQueueObservation Observation)
+{
+    check(IsInGameThread());
+    UEFPlatformSubsystem* Queue = WriteQueue.Get();
+    if (bStopping || !Queue || Queue->FindProvider(GetProviderName()) != this) return;
+
+    // Foundation 1.9 matches both fields. Never pass NAME_None or an empty user.
+    const uint64 Departed = QueuedOwner.Observe(Current, Observation);
+    if (Departed)
+        Queue->DiscardQueuedWritesForProvider(GetProviderName(), LexToString(Departed));
 }
 
 bool UEMetaQuestProvider::SupportsFeature(EEFPlatformFeature Feature) const
@@ -67,7 +84,7 @@ FEFPlatformUser UEMetaQuestProvider::GetLocalUser() const
 
 void UEMetaQuestProvider::Run(FName Operation, FEMetaArgs Args, FEMetaDone Done)
 {
-    UEMetaSubsystem* Runtime = GetGameInstance()->GetSubsystem<UEMetaSubsystem>();
+    UEMetaSubsystem* Runtime = Requests.Get();
     const auto Session = EMetaQuest::SessionFor(GetGameInstance());
     if (bStopping || !Runtime || !Session || !Session->CanUse())
     {

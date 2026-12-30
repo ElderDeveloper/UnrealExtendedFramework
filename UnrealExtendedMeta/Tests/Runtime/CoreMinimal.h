@@ -10,6 +10,7 @@
 #include <cstring>
 #include <cassert>
 #include <cstdint>
+#include <cctype>
 #define EXTENDEDFOUNDATION_API
 #define EXTENDEDMETA_API
 #define UENUM(...)
@@ -69,9 +70,20 @@ struct FString : std::string
     {
         return size();
     }
-    bool Equals(const FString &v, ESearchCase) const
+    bool Equals(const FString &v, ESearchCase mode) const
     {
-        return compare(v) == 0;
+        if (mode == ESearchCase::CaseSensitive) return compare(v) == 0;
+        if (size() != v.size()) return false;
+        for (size_t i = 0; i < size(); ++i)
+            if (std::tolower((unsigned char)at(i)) != std::tolower((unsigned char)v.at(i))) return false;
+        return true;
+    }
+    bool IsNone() const { return empty() || Equals("None", ESearchCase::IgnoreCase); }
+    FString ToString() const { return *this; }
+    FString TrimStartAndEnd() const
+    {
+        const auto first = find_first_not_of(" \r\n\t");
+        return first == npos ? FString() : FString(data()+first, find_last_not_of(" \r\n\t")-first+1);
     }
     const char *operator*() const
     {
@@ -89,7 +101,9 @@ template <class T> using TSharedRef = std::shared_ptr<T>;
 template <class T> using TSharedPtr = std::shared_ptr<T>;
 template <class T> struct TWeakObjectPtr
 {
-    T *ptr;
+    T *ptr = nullptr;
+    TWeakObjectPtr() = default;
+    T *Get() const { return ptr; }
     TWeakObjectPtr(T *p) : ptr(p)
     {
     }
@@ -105,6 +119,12 @@ template <class T> struct TWeakObjectPtr
 template <class T> struct TArray : std::vector<T>
 {
     using std::vector<T>::vector;
+    int Num() const { return this->size(); }
+    template<class P> const T* FindByPredicate(P p) const
+    {
+        for (const auto& v : *this) if (p(v)) return &v;
+        return nullptr;
+    }
     void Add(T v)
     {
         this->push_back(v);
@@ -145,6 +165,8 @@ template <class K, class V> struct TPair
 template <class K, class V> struct TMap : std::map<K, V>
 {
     using std::map<K, V>::map;
+    bool Contains(const K& k) const { return this->count(k); }
+    const V* Find(const K& k) const { return Contains(k) ? &this->at(k) : nullptr; }
     void Add(K k, V v)
     {
         (*this)[k] = std::move(v);

@@ -1,6 +1,6 @@
 # Unreal Extended Meta
 
-**Experimental · UE 5.8 · Foundation 1.6**
+**Experimental 0.2.0 · UE 5.8 · Foundation 1.9 or newer in the 1.x series**
 
 One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. This branch contains source and offline test evidence. Packaged builds, store approval, live identity, ad eligibility and device behavior remain unverified.
 
@@ -75,11 +75,17 @@ if (UEMetaSubsystem* Meta = UEMetaSubsystem::Get(this))
 }
 ```
 
-For Quest, wire **OvrPlatformSubsystemStarted** on GameInstance to **Platform Started** before testing. Bind **On State Changed** and wait for `Quest.Ready` before using account APIs. The direct Quest operations bind to the signed-in user. Generic Foundation writes may queue or choose another provider. Use direct calls for operations that must reach this store. The title handles blocked access, retries and invitations. Gate protected content on verified ownership. See [Quest](Resources/Quest/README.md) for the full flow.
+For Quest, wire **OvrPlatformSubsystemStarted** on GameInstance to **Platform Started** before testing. Bind **On State Changed** and wait for `Quest.Ready` before using account APIs. The direct Quest operations bind to the signed-in user. Foundation binds queued writes to a provider and account when a suitable signed-in provider is known. Unbound writes can reach a different account or provider on retry. Use direct calls for operations that must reach this store. The title handles blocked access, retries and invitations. Gate protected content on verified ownership. See [Quest](Resources/Quest/README.md) for the full flow.
+
+### Foundation 1.9 tools
+
+- To use game IDs directly on the headset, choose **Meta Quest Unlock From Catalog** or **Meta Quest Submit Catalog Score**. Both use the configured [Extended Platform catalog](Resources/Quest/README.md#direct-catalog-writes). Existing calls with native `Id` keep their behavior.
+- In **Extended Framework → Foundation → Asset Inspector**, look for `Meta.Quest.Catalog` under **Requests** or **Live leases**. On **Dependencies**, select **Dynamic roots** to include the configured catalog. Check additional target overlays separately.
+- With gameplay tracing enabled in a non-Shipping game, pair `Meta.Request` and `Meta.Result` by operation number. These stages cover the public request API, including immediate rejections. Their labels omit operation names, arguments, user IDs, SDK messages and replies. A successful call describes its SDK result. Verify the actual grant, purchase or server decision separately.
 
 ## Automation
 
-From this folder on Linux, use Python 3.11+ and a C++20 compiler with the Foundation plugin in the same parent directory. The basic pass compiles the portable policies and uses [small Unreal substitutes](Tests/Runtime/) to run the real sink and selected request methods. The optional checks use .NET 8 for the actual module rule constructors, Java 17 for the mobile variants and GNU readelf for the Quest binary.
+From this folder on Linux, use Python 3.11+ and a C++20 compiler with the Foundation plugin in the same parent directory. The basic pass compiles the portable policies and uses [small Unreal substitutes](Tests/Runtime/) to run the real sink, request lifecycle, catalog resolution and trace wrapper. The lifecycle fixture also compiles with `UE_BUILD_SHIPPING=1`. The optional checks use .NET 8 for the actual module rule constructors, Java 17 for the mobile variants and GNU readelf for the Quest binary.
 
 ```sh
 python3 -B Scripts/validate.py
@@ -90,9 +96,9 @@ python3 -B Scripts/validate.py --quest-archive /path/to/Unreal5PlatformSDKPlugin
 python3 -B Scripts/trial.py /outside/repo/MetaTrial --profile Off
 ```
 
-The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all four trial profiles without credentials. See the [verification record](../META_PLAN.md#reproduce-the-local-pass) for a single command that includes the local vendor inputs. The trial generator snapshots both plugins into a fresh directory. Generate separate snapshots with `--profile Mobile`, `--profile Quest` and `--profile Server`. The dedicated server trial uses `MetaTrialServer` and leaves both remote operations disabled.
+The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all four trial profiles without credentials. See the [verification record](../META_PLAN.md#reproduce-the-local-pass) for a single command that includes the local vendor inputs. The validator and trial generator check Foundation's descriptor against its version header. The generator snapshots both plugins into a fresh directory. Replace older trials with fresh snapshots to pick up source changes. Generate separate snapshots with `--profile Mobile`, `--profile Quest` and `--profile Server`. The dedicated server trial uses `MetaTrialServer` and leaves both remote operations disabled.
 
-When an engine is available, pass `--existing --engine /path/to/UE_5.8` to the same trial directory. Add `--print-only` to preview commands. This builds the host Editor plus Development and Shipping game or server targets, then runs the Editor suite with NullRHI. The dedicated server mock has [separate instructions](Resources/Server/README.md#checks). Configure the client overlay before running UAT. The Entry map is a minimal host. Use a configured XR map for headset certification.
+When an engine is available, pass `--existing --engine /path/to/UE_5.8` to the same trial directory. Add `--print-only` to preview commands. This builds the host Editor plus Development and Shipping game or server targets, then runs the Editor suite with NullRHI. The report must include all six [required tests](Scripts/trial.py), including catalog handling, trace privacy and audit roots. The dedicated server mock has [separate instructions](Resources/Server/README.md#checks). Configure the client overlay before running UAT. The Entry map is a minimal host. Use a configured XR map for headset certification.
 
 Run the following from distinct generated trial directories. Configure packaging format, signing and distribution settings in the project first. Use `RunUAT.bat` on Windows. Run Mobile → Quest → Mobile and retain each receipt, manifest, package hash, audit output and device log separately.
 

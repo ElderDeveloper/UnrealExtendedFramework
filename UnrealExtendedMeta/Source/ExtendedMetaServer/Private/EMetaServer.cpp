@@ -8,7 +8,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedMeta");
+EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
 IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMetaServer)
 
 void FEMetaServerCall::Cancel() const

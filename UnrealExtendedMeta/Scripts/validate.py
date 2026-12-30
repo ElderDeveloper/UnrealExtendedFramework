@@ -11,6 +11,11 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+if __package__:
+    from .check_foundation import require_foundation
+else:
+    from check_foundation import require_foundation
+
 root=Path(__file__).resolve().parents[1]
 def run(*cmd):
     subprocess.run([str(c) for c in cmd],check=True,cwd=root)
@@ -20,6 +25,7 @@ def require(ok, msg):
         raise ValueError(msg)
 
 def structure():
+    print("Using UnrealExtendedFoundation", require_foundation(root.parent), flush=True)
     descriptor=json.loads((root/"UnrealExtendedMeta.uplugin").read_text())
     mods={m["Name"]:m for m in descriptor["Modules"]}
     require(not descriptor["EnabledByDefault"] and descriptor["IsExperimentalVersion"],"release gate changed")
@@ -30,6 +36,7 @@ def structure():
     require(len(mods)==7 and len(descriptor["Modules"])==7,"unexpected module set")
     dependencies={p["Name"]:p for p in descriptor["Plugins"]}
     require(set(dependencies)=={"UnrealExtendedFoundation","OculusPlatform"},"unexpected dependency")
+    require(dependencies["UnrealExtendedFoundation"].get("Enabled") is True, "Foundation dependency disabled")
     oculus=dependencies["OculusPlatform"]
     require(oculus["Optional"] and oculus["PlatformAllowList"]==["Android"]
             and set(oculus["TargetAllowList"])=={"Game","Client"},"vendor dependency isolation")
