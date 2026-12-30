@@ -268,6 +268,12 @@ public class UnrealExtendedFramework : ModuleRules
 				"Voice"
 			});
 
+		// The optional game-view probe reads the pre-upscale scene color rect through public renderer APIs.
+		if (Target.Type != TargetType.Server)
+		{
+			PrivateDependencyModuleNames.Add("Renderer");
+		}
+
 		// ─────────────────────────────────────────────────────────────────────
 		//  Compile-time upscaler plugin detection (DLSS, FSR, XeSS)
 		//  Every WITH_* macro is defined in every configuration, so code can

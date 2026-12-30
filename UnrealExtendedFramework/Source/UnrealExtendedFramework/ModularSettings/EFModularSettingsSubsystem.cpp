@@ -20,6 +20,7 @@
 #include "Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "Settings/EFModularSettingsBase.h"
 #include "Settings/Examples/EFGraphicsSettings.h"
+#include "Rendering/EFRenderSettings.h"
 #include "Async/Async.h"
 #include "Algo/StableSort.h"
 #include "DeviceProfiles/DeviceProfileManager.h"
@@ -218,6 +219,9 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 			}
 		}
 
+		if (!GetGameInstance()->IsDedicatedServerInstance())
+			UEFRenderSettingsLibrary::Install(*this, ProjectSettings->bEnableRenderSettings);
+
 		if (!GetGameInstance()->IsDedicatedServerInstance() && !ProjectSettings->AudioMixProfile.IsNull())
 		{
 			auto* Profile = ProjectSettings->AudioMixProfile.LoadSynchronous();
@@ -289,6 +293,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 
 void UEFModularSettingsSubsystem::Deinitialize()
 {
+	UEFRenderSettingsLibrary::Shutdown(*this);
 	if (DeviceProfileChangedHandle.IsValid() && UDeviceProfileManager::DeviceProfileManagerSingleton)
 	{
 		UDeviceProfileManager::Get().OnActiveDeviceProfileChanged().Remove(DeviceProfileChangedHandle);
@@ -992,6 +997,11 @@ void UEFModularSettingsSubsystem::RegisterConsoleCommands()
 		TEXT("Settings.Device.Refresh"),
 		TEXT("Resolve the device rules again and re-apply every local setting (after editing DeviceProfiles.ini in a running editor, or a dp.Override)."),
 		FConsoleCommandWithArgsDelegate::CreateWeakLambda(this, [this](const TArray<FString>&) { RefreshDeviceRules(); }));
+
+	RegisterConsoleCommand(
+		TEXT("Settings.Render"),
+		TEXT("Settings.Render Status | Preview <width>x<height> [seconds] | Confirm | Cancel"),
+		FConsoleCommandWithArgsDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleRenderCommand));
 
 	RegisterConsoleCommand(
 		TEXT("Settings.Display.TestAspect"),
@@ -1904,6 +1914,39 @@ void UEFModularSettingsSubsystem::HandleUpscalerFrameGenerationCommand(const TAr
 	ApplyConsoleSettingValue(EFModularSettingsConsole::MakeTag(TEXT("Settings.Graphics.Upscaler.FrameGeneration")), EFModularSettingsConsole::JoinArgs(Args), TEXT("Settings.Upscaler.FrameGeneration"));
 }
 
+
+void UEFModularSettingsSubsystem::HandleRenderCommand(const TArray<FString>& Args)
+{
+	if (Args.IsEmpty() || (Args.Num() == 1 && Args[0] == TEXT("Status")))
+	{
+		const FEFRenderStatus S = UEFRenderSettingsLibrary::GetRenderStatus(this);
+		UE_LOG(LogTemp, Display, TEXT("Rendering %s / %s -> %s / %s. Output %dx%d, estimated %dx%d, r.ScreenPercentage %.3f, dynamic %d, preview %.1fs. %s"),
+			*S.RequestedMode, *S.RequestedUpscaler, *S.EffectiveMode, *S.EffectiveUpscaler,
+			S.OutputSize.X, S.OutputSize.Y, S.EstimatedRenderSize.X, S.EstimatedRenderSize.Y,
+			S.ScreenPercentage, static_cast<int32>(S.bDynamicResolution), S.PreviewSecondsRemaining, *S.Notice.ToString());
+		if (S.bHasMeasurement)
+		{
+			UE_LOG(LogTemp, Display, TEXT("First view measured %dx%d -> %dx%d"),
+				S.MeasuredRenderSize.X, S.MeasuredRenderSize.Y, S.MeasuredOutputSize.X, S.MeasuredOutputSize.Y);
+		}
+		else UE_LOG(LogTemp, Display, TEXT("No fresh view sample. Query again after a rendered frame."));
+		return;
+	}
+	bool bAccepted = false;
+	if (Args.Num() == 1 && Args[0] == TEXT("Confirm")) bAccepted = UEFRenderSettingsLibrary::ConfirmRenderPreview(this);
+	else if (Args.Num() == 1 && Args[0] == TEXT("Cancel")) bAccepted = UEFRenderSettingsLibrary::CancelRenderPreview(this);
+	else if ((Args.Num() == 2 || Args.Num() == 3) && Args[0] == TEXT("Preview"))
+	{
+		FString Width, Height;
+		FIntPoint Target = FIntPoint::ZeroValue;
+		float Seconds = 15.f;
+		if (Args[1].Split(TEXT("x"), &Width, &Height) && FDefaultValueHelper::ParseInt(Width, Target.X) &&
+			FDefaultValueHelper::ParseInt(Height, Target.Y) && (Args.Num() == 2 || FDefaultValueHelper::ParseFloat(Args[2], Seconds)))
+			bAccepted = UEFRenderSettingsLibrary::PreviewRenderResolution(this, Target, Seconds);
+	}
+	if (!bAccepted)
+		UE_LOG(LogTemp, Warning, TEXT("Render request rejected. Settings.Render Status | Preview <width>x<height> [seconds] | Confirm | Cancel"));
+}
 
 void UEFModularSettingsSubsystem::HandleUpscalerResolutionScaleCommand(const TArray<FString>& Args)
 {

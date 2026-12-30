@@ -13,6 +13,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "UnrealExtendedFramework/ModularSettings/EFModularSettingsSubsystem.h"
 #include "Internationalization/StringTableRegistry.h"
+#include "ModularSettings/Rendering/EFRenderSettings.h"
 #include "EFDisplaySettings.generated.h"
 
 // Display Mode Setting (formerly Fullscreen)
@@ -445,8 +446,15 @@ public:
 		SelectedIndex = DefaultIndex != INDEX_NONE ? DefaultIndex : 0;
 	}
 	
+	virtual bool IsOptionSupported(const FString& OptionValue) const override
+	{
+		return OptionValue != TEXT("TSR") || !UEFRenderSettingsLibrary::IsManaged(ModularSettingsSubsystem.Get())
+			|| UEFRenderSettingsLibrary::SupportsTSR();
+	}
+
 	virtual void Apply_Implementation() override
 	{
+		if (UEFRenderSettingsLibrary::QueueApply(this)) return;
 		if (Values.IsValidIndex(SelectedIndex))
 		{
 			FString AAType = Values[SelectedIndex];

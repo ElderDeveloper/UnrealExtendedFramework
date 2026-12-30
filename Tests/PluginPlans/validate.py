@@ -21,6 +21,7 @@ SUITES = {
         "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
         "Preferences Calibration Devices DeviceProfileSave ControlsPerformance EditorValidation InspectorReflection"
     ),
+    "UnrealExtendedFramework.Rendering": "ResolutionMath Recommendations ModePolicy ModularRows Inspector",
     "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (
@@ -75,6 +76,7 @@ def prepare_trial(root, directory, chest=False, controls=False):
     if controls:
         with (directory / "Config" / "DefaultGame.ini").open("a", encoding="utf-8") as settings:
             settings.write("\n[/Script/UnrealExtendedFramework.EFModularProjectSettings]\n"
+                           "bEnableRenderSettings=True\n"
                            "+LocalSettingsContainers=/Game/Controls/DA_TrialSettings.DA_TrialSettings\n"
                            "AudioMixProfile=/Game/Controls/DA_TrialAudio.DA_TrialAudio\n"
                            "\n[/Script/UnrealEd.ProjectPackagingSettings]\n"

@@ -588,6 +588,8 @@ void UMyLeaderboardClient::FetchTop(UObject* WorldContext)
 4. Assign containers to the local, world, or player scope.
 5. Use `UEFModularSettingsSubsystem` or its Blueprint nodes to load, apply, revert, and save settings.
 
+For independent scene and output sizes, enable **Render Settings** in Extended Settings. See [Render modes and supersampling](UnrealExtendedFramework/Docs/RenderSettings.md) for a 4K scene on a 1080p display, UMG preview and rollback, dynamic resolution and the PIE Render Inspector.
+
 ### Start authoring quests
 
 1. Enable `UnrealExtendedQuest` and restart the editor.

@@ -231,6 +231,7 @@ class DriverTest(unittest.TestCase):
 
         self.assertIn("-Controls", report["steps"][3]["command"])
         self.assertIn("-RequireAudio", report["steps"][-3]["command"])
+        self.assertIn("bEnableRenderSettings=True", (trial / "Config/DefaultGame.ini").read_text())
         self.assertIn("DA_TrialAudio.DA_TrialAudio", (trial / "Config/DefaultGame.ini").read_text())
         for step in report["steps"][-2:]:
             self.assertEqual(set(step["packaged_controls"]), validate.CONTROL_ASSETS)

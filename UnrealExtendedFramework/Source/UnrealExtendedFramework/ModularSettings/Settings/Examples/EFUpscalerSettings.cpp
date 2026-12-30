@@ -6,6 +6,7 @@
 // All vendor API calls are behind compile-time guards defined in UnrealExtendedFramework.Build.cs.
 
 #include "EFUpscalerSettings.h"
+#include "ModularSettings/Rendering/EFRenderSettings.h"
 
 #include "DynamicRHI.h"
 #include "Interfaces/IPluginManager.h"
@@ -85,6 +86,11 @@ namespace EFUpscalerInternal
 	static FString GetActiveUpscalerFromSubsystem(const UObject* WorldContext)
 	{
 		if (!WorldContext) return TEXT("None");
+		if (const auto* Row = Cast<UEFModularSettingsBase>(WorldContext))
+		{
+			if (UEFRenderSettingsLibrary::IsManaged(Row->ModularSettingsSubsystem.Get()))
+				return UEFRenderSettingsLibrary::ActiveUpscaler(Row->ModularSettingsSubsystem.Get());
+		}
 
 		UEFModularSettingsBase* Setting = UEFModularSettingsLibrary::GetModularSetting(
 			WorldContext,
@@ -96,7 +102,8 @@ namespace EFUpscalerInternal
 		{
 			if (MultiSelect->Values.IsValidIndex(MultiSelect->SelectedIndex))
 			{
-				return MultiSelect->Values[MultiSelect->SelectedIndex];
+				const FString& Selected = MultiSelect->Values[MultiSelect->SelectedIndex];
+				return (!AreUpscalerModulesLoaded() || UEFUpscalerSelectSetting::IsUpscalerAvailable(Selected)) ? Selected : TEXT("None");
 			}
 		}
 		return TEXT("None");
@@ -263,6 +270,7 @@ namespace EFUpscalerInternal
 // ─────────────────────────────────────────────────────────────────────────────
 bool UEFUpscalerSelectSetting::IsUpscalerAvailable(const FString& UpscalerName)
 {
+	if (UpscalerName == TEXT("TSR")) return UEFRenderSettingsLibrary::SupportsTSR();
 	// Before the vendor modules load nothing can be known about them, so only "None" is available.
 	if (!EFUpscalerInternal::AreUpscalerModulesLoaded())
 	{
@@ -461,6 +469,7 @@ void UEFUpscalerSelectSetting::SetValueFromString(const FString& Value)
 
 void UEFUpscalerSelectSetting::Apply_Implementation()
 {
+	if (UEFRenderSettingsLibrary::QueueApply(this)) return;
 	if (!Values.IsValidIndex(SelectedIndex))
 	{
 		return;
@@ -492,8 +501,14 @@ void UEFUpscalerSelectSetting::Apply_Implementation()
 		UE_LOG(LogTemp, Log, TEXT("Applying Upscaler: %s (requested: %s)"), *AppliedUpscaler, *RequestedUpscaler);
 	}
 
-	// Step 1: Reset screen percentage to 100% (upscalers will set their own)
-	EFUpscalerInternal::SetScreenPercentage(100.0f);
+	ApplyEffectiveUpscaler(AppliedUpscaler);
+}
+
+void UEFUpscalerSelectSetting::ApplyEffectiveUpscaler(const FString& AppliedUpscaler)
+{
+	// Managed scale is a tagged override that must be removable when modes change.
+	if (!UEFRenderSettingsLibrary::IsManaged(ModularSettingsSubsystem.Get()))
+		EFUpscalerInternal::SetScreenPercentage(100.0f);
 
 	// Step 2: Enable the selected upscaler and disable the others.
 	EFUpscalerInternal::SetDLSSEnabled(this, AppliedUpscaler == TEXT("DLSS"));
@@ -504,6 +519,8 @@ void UEFUpscalerSelectSetting::Apply_Implementation()
 	// This ensures the upscaler is fully initialized before we configure it.
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, AppliedUpscaler](float)
 	{
+		// Ignore late callbacks after a mode change, preview timeout or device switch.
+		if (AppliedUpscaler != EFUpscalerInternal::GetActiveUpscalerFromSubsystem(this)) return false;
 		if (AppliedUpscaler == TEXT("DLSS"))
 		{
 			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.DLSS.RayReconstruction"));
@@ -518,7 +535,7 @@ void UEFUpscalerSelectSetting::Apply_Implementation()
 		{
 			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.XeSS.QualityMode"));
 		}
-		else
+		else if (!UEFRenderSettingsLibrary::IsManaged(ModularSettingsSubsystem.Get()))
 		{
 			// The manual resolution scale counts while no upscaler is active.
 			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.ResolutionScale"));
@@ -578,12 +595,14 @@ void UEFUpscalerDLSSModeSetting::Apply_Implementation()
 
 	if (bIsSupported)
 	{
-		EFUpscalerInternal::SetScreenPercentage(OptimalScreenPercentage);
+		if (!UEFRenderSettingsLibrary::SetVendorPercentage(ModularSettingsSubsystem.Get(), OptimalScreenPercentage))
+			EFUpscalerInternal::SetScreenPercentage(OptimalScreenPercentage);
 		UE_LOG(LogTemp, Log, TEXT("Applied DLSS Mode: %s (r.ScreenPercentage = %.1f)"),
 			*Values[SelectedIndex], OptimalScreenPercentage);
 	}
 	else
 	{
+		UEFRenderSettingsLibrary::VendorReady(ModularSettingsSubsystem.Get(), TEXT("DLSS"), false);
 		UE_LOG(LogTemp, Warning, TEXT("DLSS Mode %s is not supported on this hardware"), *Values[SelectedIndex]);
 	}
 #endif
@@ -646,9 +665,12 @@ void UEFUpscalerFSRModeSetting::Apply_Implementation()
 	CVarQualityMode = IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FSR3.QualityMode"));
 #endif
 
-	if (CVarQualityMode)
+	if (!CVarQualityMode)
+		UEFRenderSettingsLibrary::VendorReady(ModularSettingsSubsystem.Get(), TEXT("FSR"), false);
+	else
 	{
 		CVarQualityMode->Set(QualityMode);
+		UEFRenderSettingsLibrary::VendorReady(ModularSettingsSubsystem.Get(), TEXT("FSR"), CVarQualityMode->GetInt() == QualityMode);
 		UE_LOG(LogTemp, Log, TEXT("Applied FSR Quality Mode: %s (CVar = %d, r.ScreenPercentage = %.1f)"),
 			*Values[SelectedIndex], QualityMode, EFUpscalerInternal::GetScreenPercentage());
 	}
@@ -704,6 +726,7 @@ void UEFUpscalerXeSSQualityModeSetting::Apply_Implementation()
 	const EXeSSQualityMode PluginMode = static_cast<EXeSSQualityMode>(QualityModeValue);
 
 	UXeSSBlueprintLibrary::SetXeSSQualityMode(PluginMode);
+	UEFRenderSettingsLibrary::VendorReady(ModularSettingsSubsystem.Get(), TEXT("XeSS"), true);
 	UE_LOG(LogTemp, Log, TEXT("Applied XeSS Quality Mode: %s (r.ScreenPercentage = %.1f)"),
 		*Values[SelectedIndex], EFUpscalerInternal::GetScreenPercentage());
 #endif
@@ -860,6 +883,7 @@ bool UEFUpscalerFrameGenSetting::IsFrameGenerationHeld()
 // ─────────────────────────────────────────────────────────────────────────────
 void UEFUpscalerResolutionScaleSetting::Apply_Implementation()
 {
+	if (UEFRenderSettingsLibrary::QueueApply(this)) return;
 	// An upscaler manages r.ScreenPercentage itself. One that is selected but cannot run on this machine leaves it to this
 	// setting, which the upscaler selection applies again once the vendor modules have loaded and that is known.
 	const FString ActiveUpscaler = EFUpscalerInternal::GetActiveUpscalerFromSubsystem(this);

@@ -101,3 +101,8 @@ Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unitt
 - Yeni bir `--trial-dir` ile `--controls`, `--require-controls` veya `--package-controls` seçersen dört temel varlığa ek olarak `/Game/Controls` altında `IA_Trial`, `IMC_Trial`, `DA_TrialSettings`, `DA_TrialAudio`, `SC_Trial` ve `Mix_Trial` oluşturulur. Denetleyici bu projede hem Extended modifier hem de ses profili arar.
 - `--input-budget-us` ve `--audio-budget-us` hedef donanımın ölçümlerinden türetilen p95 sınırlarını uygular.
 - `--package-controls` yeni bir `--trial-dir` ile Development ve Shipping arşivleri üretir. Her arşivde oyun dosyası ve altı örnek varlığın tümü aranır. Sürücü deneme projesinde IoStore ayarını kapatır ve `UnrealPak -List` çıktısını okur. Mevcut projelerin ayarlarına dokunmaz. Gerçek oyun içeriğini ve IoStore paketlerini ayrıca test et.
+
+
+## Render çözünürlüğü
+
+[Render Settings](../../UnrealExtendedFramework/Docs/RenderSettings.md) testleri, varsayılan otomasyon listesinde `UnrealExtendedFramework.Rendering` grubundadır. `--controls`, `--require-controls` ve `--package-controls` ile kurulan yeni PlanTrial projelerinde render modları etkinleştirilir. NullRHI testleri gerçek sahne boyutunu, sağlayıcı desteğini veya GPU maliyetini ölçmez. Bu kontrolleri Standalone Game ve hedef donanımda ayrıca çalıştır.

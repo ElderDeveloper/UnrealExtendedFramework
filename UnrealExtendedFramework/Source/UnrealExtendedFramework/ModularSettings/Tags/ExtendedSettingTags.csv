@@ -60,3 +60,7 @@ Settings.Graphics.Upscaler.FSR.Sharpness,Settings.Graphics.Upscaler.FSR.Sharpnes
 Settings.Graphics.Upscaler.XeSS.QualityMode,Settings.Graphics.Upscaler.XeSS.QualityMode,XeSS quality mode (UltraPerf/.../AntiAliasing)
 Settings.Graphics.Upscaler.FrameGeneration,Settings.Graphics.Upscaler.FrameGeneration,Frame Generation mode (NVIDIA DLSS-FG Auto/Dynamic/2X-6X; On for FSR FFI / XeSS XeFG)
 Settings.Graphics.Upscaler.ResolutionScale,Settings.Graphics.Upscaler.ResolutionScale,Manual resolution scale percentage (r.ScreenPercentage)
+Settings.Graphics.Rendering.Mode,Settings.Graphics.Rendering.Mode,Scene rendering mode
+Settings.Graphics.Rendering.Supersampling,Settings.Graphics.Rendering.Supersampling,Supersampling preset
+Settings.Graphics.Rendering.TSRScale,Settings.Graphics.Rendering.TSRScale,Temporal Super Resolution input percentage
+Settings.Graphics.Rendering.TargetFPS,Settings.Graphics.Rendering.TargetFPS,Dynamic resolution frame rate target

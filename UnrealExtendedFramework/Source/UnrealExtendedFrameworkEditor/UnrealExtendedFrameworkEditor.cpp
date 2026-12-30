@@ -18,6 +18,7 @@
 #include "EFEditorMenu.h"
 #include "Input/SEFInputInspector.h"
 #include "Audio/SEFAudioInspector.h"
+#include "Rendering/SEFRenderInspector.h"
 #include "Framework/Docking/TabManager.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "ToolMenu.h"
@@ -110,6 +111,7 @@ namespace EFSettingsInspectors
 {
     static const FName Input(TEXT("EF.InputInspector"));
     static const FName Audio(TEXT("EF.AudioInspector"));
+    static const FName Render(TEXT("EF.RenderInspector"));
 
     static void Register(FName Name, const FText& Title, const FText& Tip, TSharedRef<SWidget> (*Create)())
     {
@@ -149,9 +151,12 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
     EFSettingsInspectors::Register(EFSettingsInspectors::Audio,
         LOCTEXT("AudioTitle", "Audio Inspector"), LOCTEXT("AudioTip", "Inspect live routing, mix controls, ducking and levels in PIE."),
         []() -> TSharedRef<SWidget> { return SNew(SEFAudioInspector); });
+    EFSettingsInspectors::Register(EFSettingsInspectors::Render,
+        LOCTEXT("RenderTitle", "Render Inspector"), LOCTEXT("RenderTip", "Compare requested scaling, estimated resolution and measured scene pixels in PIE."),
+        []() -> TSharedRef<SWidget> { return SNew(SEFRenderInspector); });
 
     FEFEditorMenu::Register(this, TEXT("Framework"), LOCTEXT("Framework", "Framework"),
-        LOCTEXT("FrameworkTip", "Open localization, logging, input and audio tools."),
+        LOCTEXT("FrameworkTip", "Open localization, logging, input, audio and rendering tools."),
         FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
         {
             FToolMenuSection& Tools = Menu->AddSection(TEXT("Tools"));
@@ -159,6 +164,7 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
             FEFEditorMenu::AddTab(Tools, FEELogViewerFeature::TabId);
             FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Input);
             FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Audio);
+            FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Render);
         }));
 }
 
@@ -170,6 +176,7 @@ void FUnrealExtendedFrameworkEditorModule::UnregisterEditorFeatures()
     {
         EFSettingsInspectors::Unregister(EFSettingsInspectors::Input);
         EFSettingsInspectors::Unregister(EFSettingsInspectors::Audio);
+        EFSettingsInspectors::Unregister(EFSettingsInspectors::Render);
     }
     if (FSlateApplication::IsInitialized() && InputProcessor)
         FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor.ToSharedRef());

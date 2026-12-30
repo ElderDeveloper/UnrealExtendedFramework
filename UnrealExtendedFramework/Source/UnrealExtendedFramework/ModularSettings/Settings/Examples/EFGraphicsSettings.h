@@ -15,6 +15,7 @@
 #include "HAL/ThreadingBase.h"
 #include "Internationalization/StringTableRegistry.h"
 #include "Misc/EngineVersionComparison.h"
+#include "ModularSettings/Rendering/EFRenderSettings.h"
 #include "EFGraphicsSettings.generated.h"
 
 namespace EFGraphicsSettingsInternal
@@ -185,6 +186,7 @@ public:
 
 		if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
 		{
+			UEFRenderSettingsLibrary::QueueApply(this);
 			UserSettings->SetScreenResolution(FIntPoint(Width, Height));
 			UserSettings->ApplySettings(false);
 			UserSettings->SaveSettings();
