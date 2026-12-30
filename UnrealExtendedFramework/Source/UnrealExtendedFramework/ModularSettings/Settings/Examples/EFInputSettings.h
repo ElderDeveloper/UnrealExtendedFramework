@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/PlayerState.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
@@ -25,16 +27,19 @@ class UInputMappingContext;
 
 namespace EFInputSettingsHelper
 {
-	inline APlayerController* GetFirstLocalPlayerController(const UObject* WorldContextObject)
+	/** Player-scoped settings must never apply a remote player's controls to the host. */
+	inline APlayerController* GetFirstLocalPlayerController(const UObject* Context)
 	{
-		UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
-		if (!World)
+		if (!Context || Context->IsTemplate()) return nullptr;
+		if (const auto* State = Context->GetTypedOuter<APlayerState>())
 		{
-			return nullptr;
+			auto* PC = Cast<APlayerController>(State->GetOwner());
+			return PC && PC->IsLocalController() ? PC : nullptr;
 		}
-
-		APlayerController* FirstController = World->GetFirstPlayerController();
-		return FirstController && FirstController->IsLocalController() ? FirstController : nullptr;
+		if (auto* PC = Context->GetTypedOuter<APlayerController>()) return PC->IsLocalController() ? PC : nullptr;
+		if (auto* Player = Context->GetTypedOuter<ULocalPlayer>()) return Player->GetPlayerController(Player->GetWorld());
+		if (auto* Game = Context->GetTypedOuter<UGameInstance>()) return Game->GetFirstLocalPlayerController();
+		return nullptr;
 	}
 
 	inline UEnhancedInputLocalPlayerSubsystem* GetEnhancedInputSubsystem(const UObject* WorldContextObject)
@@ -72,26 +77,32 @@ public:
 
 	UFUNCTION(BlueprintCallable,BlueprintNativeEvent, Category = "Settings")
 	void SetKey(FKey NewKey);
-	virtual void SetKey_Implementation(FKey NewKey) 
-	{ 
-		if (!NewKey.IsValid())
+	virtual void SetKey_Implementation(FKey NewKey)
+	{
+		// An unset default is a valid configuration while authoring a container. Do not
+		// call ResetToDefault here: a second invalid key must never recurse.
+		const FKey Next = NewKey.IsValid() ? NewKey : DefaultKey;
+		if (CurrentKey != Next)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[UEFModularSettingsInput] Loaded key is invalid for %s. Resetting to default."), 
-				*SettingTag.ToString());
-			ResetToDefault();
-			return;
-		}
-
-		if (CurrentKey != NewKey)
-		{
-			CurrentKey = NewKey;
+			CurrentKey = Next;
 			MarkDirty();
 		}
 	}
 
-	virtual void SaveCurrentValue() override { SavedKey = CurrentKey; Super::SaveCurrentValue(); }
-	virtual void RevertToSavedValue() override { CurrentKey = SavedKey; Apply_Implementation(); Super::RevertToSavedValue(); }
-	
+	virtual bool Validate_Implementation(const FString& InValue) const override { return IsKnownValue(InValue); }
+	virtual bool IsKnownValue(const FString& InValue) const override
+	{
+		return !InValue.IsEmpty() && FKey(FName(*InValue)).IsValid();
+	}
+	virtual bool CanTakeValueOnThisDevice(const FString& InValue) const override { return IsKnownValue(InValue); }
+	virtual FString GetDefaultValueAsString() const override { return DefaultKey.ToString(); }
+	virtual bool SetDefaultValueFromString(const FString& InValue) override
+	{
+		if (!IsKnownValue(InValue)) return false;
+		DefaultKey = FKey(FName(*InValue));
+		return true;
+	}
+
 	virtual void Apply_Implementation() override 
 	{
 		if (!InputAction || !CurrentKey.IsValid()) return;
@@ -140,18 +151,11 @@ public:
 		SetKey(FKey(*Value));
 	}
 
-	virtual FString GetSavedValueAsString() const override
-	{
-		return SavedKey.ToString();
-	}
-	
 	virtual void ResetToDefault() override
 	{
 		SetKey(DefaultKey);
 	}
 
-protected:
-	FKey SavedKey;
 };
 
 
