@@ -359,6 +359,7 @@ void FESaveRestore::SpawnMissing(UWorld& World)
 		if (UESaveableComponent* Component = Actor->FindComponentByClass<UESaveableComponent>())
 		{
 			Component->SetRuntimeSaveId(Record.Id);
+			++Save.LiveSerial;
 		}
 	}
 }

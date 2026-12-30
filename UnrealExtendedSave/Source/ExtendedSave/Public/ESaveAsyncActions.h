@@ -91,6 +91,42 @@ private:
 };
 
 UCLASS()
+class EXTENDEDSAVE_API UESaveAsyncSaveProfile : public UESaveAsyncActionBase
+{
+	GENERATED_BODY()
+
+public:
+	/** Also when nothing in it had changed. */
+	UPROPERTY(BlueprintAssignable)
+	FESaveSucceededPin OnSaved;
+
+	/** Writes the player's profile, if anything in it changed. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Save Player Profile (Extended)"))
+	static UESaveAsyncSaveProfile* SavePlayerProfile(UObject* WorldContextObject, float TimeoutSeconds = 0.f);
+
+protected:
+	virtual void ExecuteAction() override;
+};
+
+UCLASS()
+class EXTENDEDSAVE_API UESaveAsyncSyncProfile : public UESaveAsyncActionBase
+{
+	GENERATED_BODY()
+
+public:
+	/** Downloaded: the objects in the profile have other values now. */
+	UPROPERTY(BlueprintAssignable)
+	FESaveCloudSyncedPin OnSynced;
+
+	/** Brings the profile in line with the cloud, after the player has signed in. With Steam saves it happens by itself. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Sync Player Profile From Cloud"))
+	static UESaveAsyncSyncProfile* SyncPlayerProfile(UObject* WorldContextObject, float TimeoutSeconds = 60.f);
+
+protected:
+	virtual void ExecuteAction() override;
+};
+
+UCLASS()
 class EXTENDEDSAVE_API UESaveAsyncSyncWithSteam : public UESaveAsyncActionBase
 {
 	GENERATED_BODY()

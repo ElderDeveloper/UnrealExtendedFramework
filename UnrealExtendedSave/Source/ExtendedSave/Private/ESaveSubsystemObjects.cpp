@@ -186,6 +186,36 @@ void UESaveSubsystem::TellSaved(const EESaveTarget Target, const bool bSuccess)
 	}
 }
 
+// References
+
+FESaveReference UESaveSubsystem::MakeReference(const UObject* Object)
+{
+	FESaveReference Reference;
+	if (IsValid(Object))
+	{
+		Reference.Id = FESaveWorldDirectory(*this, nullptr).GetId(*Object);
+		if (Reference.Id.IsNone())
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("No save could find %s again, so there is no reference to it. Give an actor a Saveable component; register any other object."), *Object->GetName());
+		}
+	}
+	return Reference;
+}
+
+UObject* UESaveSubsystem::FindReferenced(const FESaveReference& Reference, TSubclassOf<UObject> Class)
+{
+	if (!Reference.IsSet())
+	{
+		return nullptr;
+	}
+	if (!References)
+	{
+		References = MakeShared<FESaveWorldDirectory>(*this, nullptr);
+	}
+	UObject* Object = References->Find(Reference.Id);
+	return IsValid(Object) && (!Class || Object->IsA(Class)) ? Object : nullptr;
+}
+
 // All objects of a target
 
 bool UESaveSubsystem::CaptureObjects(const EESaveTarget Target, FESaveCapture& Capture)

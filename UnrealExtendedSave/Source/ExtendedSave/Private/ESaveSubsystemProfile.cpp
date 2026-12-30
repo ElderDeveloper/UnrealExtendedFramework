@@ -149,12 +149,14 @@ void UESaveSubsystem::SaveProfile(FOnSaved OnDone)
 			This->DoSaveProfile(*Request);
 		}
 	};
-	Operation.Cancel = [WeakThis, Request](const FEFResult&)
+	Operation.Finish = [WeakThis, Request]()
 	{
-		// The game quits before it was its turn, and writes the profile then.
-		const UESaveSubsystem* This = WeakThis.Get();
-		Request->Complete(This && This->CanSaveProfile() ? FEFResult::Success(ESavePrivate::Source) : FEFResult::Cancelled(ESavePrivate::Source));
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			Request->Complete(This->SaveProfileNow());
+		}
 	};
+	Operation.Cancel = [Request](const FEFResult& Result) { Request->Complete(Result); };
 	RunOrQueue(MoveTemp(Operation));
 }
 
@@ -164,24 +166,19 @@ void UESaveSubsystem::DoSaveProfile(const FESaveWriteRequest& Request)
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	const auto FinishLater = [WeakThis, Request](const FEFResult& Result)
 	{
+		// The caller of Save Profile may still be in that call.
 		ESavePrivate::NextTick([WeakThis, Request, Result]()
 		{
+			Request.Complete(Result);
 			if (UESaveSubsystem* This = WeakThis.Get())
 			{
-				This->FinishSaveProfile(Result, Request);
-			}
-			else
-			{
-				Request.Complete(Result);
+				This->FinishOperation();
 			}
 		});
 	};
 	if (!CanSaveProfile())
 	{
-		const FESaveSlotInfo* Held = SlotIndex->FindSlot(SlotName);
-		FinishLater(Held && IsFromNewerVersion(*Held)
-			? ESavePrivate::MakeNewerVersionResult(TEXT("the profile"), *Held)
-			: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed, TEXT("the saved profile could not be upgraded and is left as it is")));
+		FinishLater(MakeProfileLockedResult());
 		return;
 	}
 	if (!CaptureProfile())
@@ -201,9 +198,7 @@ void UESaveSubsystem::DoSaveProfile(const FESaveWriteRequest& Request)
 				!Write.bWritten ? TEXT("WriteFailed") : Write.bListed ? TEXT("Profile and index written") : TEXT("Profile written, index failed"), WeakThis.Get());
 		}
 #endif
-		const FEFResult Result = Write.bWritten
-			? FEFResult::Success(ESavePrivate::Source)
-			: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, TEXT("the profile could not be written"));
+		const FEFResult Result = Write.GetResult();
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This)
 		{
@@ -216,7 +211,6 @@ void UESaveSubsystem::DoSaveProfile(const FESaveWriteRequest& Request)
 			This->FinishSaveProfile(Result, Request);
 			return;
 		}
-		UE_LOG(LogExtendedSave, Log, TEXT("Saved the profile."));
 		This->SyncAfterSave(SlotName, Write.Bytes, [WeakThis, Result, Request]()
 		{
 			if (UESaveSubsystem* Self = WeakThis.Get())
@@ -233,18 +227,46 @@ void UESaveSubsystem::DoSaveProfile(const FESaveWriteRequest& Request)
 
 void UESaveSubsystem::FinishSaveProfile(const FEFResult& Result, const FESaveWriteRequest& Request)
 {
-	TellSaved(EESaveTarget::Profile, Result.IsSuccess());
+	ReportProfileSaved(Result);
 	Request.Complete(Result);
 	FinishOperation();
 }
 
-void UESaveSubsystem::SaveProfileNow()
+void UESaveSubsystem::ReportProfileSaved(const FEFResult& Result)
 {
-	if (CaptureProfile())
+	if (Result.IsSuccess())
 	{
-		bProfileChanged = !WriteSlotNow(UESaveSettings::Get()->ProfileSlotName, *ProfileData);
-		TellSaved(EESaveTarget::Profile, !bProfileChanged);
+		UE_LOG(LogExtendedSave, Log, TEXT("Saved the profile."));
 	}
+	else
+	{
+		UE_LOG(LogExtendedSave, Warning, TEXT("Saving the profile failed: %s"), *Result.ToString());
+	}
+	TellSaved(EESaveTarget::Profile, Result.IsSuccess());
+}
+
+FEFResult UESaveSubsystem::MakeProfileLockedResult() const
+{
+	const FESaveSlotInfo* Held = SlotIndex->FindSlot(UESaveSettings::Get()->ProfileSlotName);
+	return Held && IsFromNewerVersion(*Held)
+		? ESavePrivate::MakeNewerVersionResult(TEXT("the profile"), *Held)
+		: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed, TEXT("the saved profile could not be upgraded and is left as it is"));
+}
+
+FEFResult UESaveSubsystem::SaveProfileNow()
+{
+	if (!CanSaveProfile())
+	{
+		return MakeProfileLockedResult();
+	}
+	if (!CaptureProfile())
+	{
+		return FEFResult::Success(ESavePrivate::Source);
+	}
+	const FEFResult Result = WriteSlotNow(UESaveSettings::Get()->ProfileSlotName, *ProfileData).GetResult();
+	bProfileChanged = !Result.IsSuccess();
+	ReportProfileSaved(Result);
+	return Result;
 }
 
 // Bringing it in line with the cloud
@@ -467,7 +489,7 @@ void UESaveSubsystem::WriteAndUploadProfile(const TSharedRef<FESaveSlotSync>& Sy
 				This->bProfileChanged = true;
 			}
 			Sync->OnDone(This
-				? FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, TEXT("the profile could not be written"))
+				? Write.GetResult()
 				: FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 			return;
 		}

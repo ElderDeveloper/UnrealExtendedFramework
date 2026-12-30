@@ -67,6 +67,13 @@ struct FESaveSlotWrite
 	bool bWritten = false;
 	/** The list of slots was written as well. Without it the save is still good: the slot's files say themselves which is the newer. */
 	bool bListed = false;
+
+	FEFResult GetResult() const
+	{
+		return bWritten
+			? FEFResult::Success(ESavePrivate::Source)
+			: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be written"), *SlotName));
+	}
 };
 
 /** The original caller and observation live together through queueing, local writes and any Steam wait. */
@@ -76,7 +83,7 @@ struct FESaveWriteRequest
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FContinuation Trace;
 
-	/** Kind: Manual, Autosave or Profile. */
+	/** Kind: Manual, Autosave, Now or Profile. */
 	void Observe(const UObject* Save, bool bQueued, const TCHAR* Kind);
 #endif
 

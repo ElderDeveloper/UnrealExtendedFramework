@@ -204,7 +204,11 @@ void UESaveableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Save->NotifyComponentUnloaded(this);
 			break;
 		default:
-			// Quitting or leaving PIE: nothing to keep.
+			// Quitting, or play-in-editor stops.
+			if (UWorld* World = GetWorld())
+			{
+				Save->HandleGameEnding(*World);
+			}
 			Save->UnregisterComponent(this);
 			break;
 		}

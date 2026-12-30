@@ -291,10 +291,16 @@ EESaveSteamState UESaveSubsystem::GetSteamState() const
 	return bSteamSynced && !HasSlotsToSync() ? EESaveSteamState::UpToDate : EESaveSteamState::Waiting;
 }
 
-bool UESaveSubsystem::IsInLineWithCloud(const FString& SlotName) const
+FGuid UESaveSubsystem::GetListedRevision(const FString& SlotName) const
 {
 	const FESaveSlotInfo* Info = SlotIndex->FindSlot(SlotName);
-	return Info && Info->Revision.IsValid() && SlotIndex->SyncedRevisions.FindRef(SlotName) == Info->Revision;
+	return Info ? Info->Revision : FGuid();
+}
+
+bool UESaveSubsystem::IsInLineWithCloud(const FString& SlotName) const
+{
+	const FGuid Revision = GetListedRevision(SlotName);
+	return Revision.IsValid() && SlotIndex->SyncedRevisions.FindRef(SlotName) == Revision;
 }
 
 bool UESaveSubsystem::HasSlotsToSync() const
@@ -797,7 +803,8 @@ EESaveSyncAction UESaveSubsystem::ResolveConflict(FESaveSlotSync& Sync, const FE
 
 void UESaveSubsystem::UploadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 {
-	if (Sync->LocalBytes.IsValid())
+	FESaveSeal Seal;
+	if (Sync->LocalBytes.IsValid() && ESaveFile::Check(*Sync->LocalBytes, Seal) == ESaveFile::EState::Intact && Seal.Revision == GetListedRevision(Sync->SlotName))
 	{
 		UploadBytes(Sync, Sync->LocalBytes.ToSharedRef());
 		return;
@@ -889,8 +896,9 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 
 	// Over the older local copy, like a save.
 	const int32 Copy = GetCopyToWrite(Info.SlotName);
+	const FGuid Replaced = GetListedRevision(Info.SlotName);
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	ESaveFile::Write(GetFileName(Info.SlotName, Copy), Bytes, [WeakThis, Sync, Info, Copy](bool bWritten)
+	ESaveFile::Write(GetFileName(Info.SlotName, Copy), Bytes, [WeakThis, Sync, Info, Copy, Replaced](bool bWritten)
 	{
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This || !bWritten)
@@ -898,6 +906,13 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 			Sync->OnDone(This
 				? FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("the cloud copy of %s could not be written"), *Info.SlotName))
 				: FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::Download);
+			return;
+		}
+		if (This->GetListedRevision(Info.SlotName) != Replaced)
+		{
+			// Save Now did not wait for this, and what it wrote is in that file. The next sync finds both saves.
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::CloudConflict,
+				FString::Printf(TEXT("%s was saved while the save from the cloud was being written"), *Info.SlotName)), EESaveSyncAction::Download);
 			return;
 		}
 
@@ -1005,6 +1020,22 @@ void UESaveSubsystem::SyncAfterSave(const FString& SlotName, const TSharedRef<TA
 		return false;
 	}), ESaveCloudPrivate::MaxSteamWaitSeconds);
 	StartSlotSync(Sync);
+}
+
+void UESaveSubsystem::SendToSteamNow(const FESaveSlotWrite& Write)
+{
+	const UEFPlatformProviderSubsystem* Steam = IsSteamSaveEnabled() ? GetComparedProvider() : nullptr;
+	if (!Steam || MakeUserPrefix(Steam->GetLocalUser().UserId) != UserPrefix)
+	{
+		return;  // the slot goes there the next time the game runs
+	}
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = Write.SlotName;
+	Sync->OnDone = [](const FEFResult&, EESaveSyncAction) {};
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, TEXT("After save, without waiting"));
+#endif
+	UploadBytes(Sync, Write.Bytes);
 }
 
 void UESaveSubsystem::NoteUploadDue(const FString& SlotName)

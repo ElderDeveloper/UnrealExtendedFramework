@@ -97,9 +97,34 @@ public:
 	void SaveSlot(const FString& SlotName, FOnSaved OnDone = nullptr, const FString& DisplayName = FString());
 
 	/**
+	 * Saves soon: into the slot that is being played, or into the autosave slot when none is yet. Requests that come
+	 * while one waits are answered by the same save, so call it whenever something worth saving has changed.
+	 * WithinSeconds is the longest it may wait; -1 takes Request Save Delay of the project settings.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save")
+	void RequestSave(float WithinSeconds = -1.f);
+
+	/**
+	 * Saves at once and returns when the files are written, together with the profile. The game stands still
+	 * meanwhile, so use it only where nothing may come after it; Save When Game Closes in the project settings does
+	 * this by itself. Without a name it saves where RequestSave would.
+	 */
+	FEFResult SaveNow(const FString& SlotName = FString());
+
+	/**
+	 * Blocks every save while any reason is set, such as a cutscene or the final fight. Save Slot fails with Blocked, a
+	 * requested save waits, and autosaves are left out. The profile is still saved, and loading works as always.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save")
+	void SetSavingBlocked(FName Reason, bool bBlocked);
+
+	UFUNCTION(BlueprintPure, Category = "Extended Save")
+	bool IsSavingBlocked() const { return SaveBlockers.Num() > 0; }
+
+	/**
 	 * Reads SlotName, upgrades it to the current schema version and makes it the active save. With
 	 * ApplyToCurrentWorld the world is restored now; with OpenSavedLevel the saved level opens and
-	 * restores itself as it loads (the callback runs before the level has opened).
+	 * restores itself as it loads (the callback runs before the level has opened). DataOnly leaves the level to the game.
 	 */
 	void LoadSlot(const FString& SlotName, EESaveLoadMode Mode = EESaveLoadMode::ApplyToCurrentWorld, FOnLoaded OnDone = nullptr);
 
@@ -118,9 +143,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	bool DoesSlotExist(const FString& SlotName) const;
 
-	/** Forgets the active save: play time 0, save objects with their defaults. Actors and registered objects keep their current state. */
+	/**
+	 * Forgets the active save: play time 0, save objects with their defaults. Actors and registered objects keep their
+	 * current state. To leave a level for the new game, use StartNewGameInLevel: otherwise the level that is left still
+	 * counts as a part of the new game, and is the same as before when the player comes back to it.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void StartNewGame();
+
+	/**
+	 * Starts a new game and opens its first level, which may be the one that is running. Save objects have their
+	 * defaults as soon as this returns. False, and nothing happens, when there is no such level.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save")
+	bool StartNewGameInLevel(TSoftObjectPtr<UWorld> Level);
 
 	/** The slot last saved or loaded, or empty. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
@@ -213,6 +249,10 @@ public:
 	/** Writes the profile, if anything in it changed. OnDone also answers when there was nothing to write. */
 	void SaveProfile(FOnSaved OnDone = nullptr);
 
+	/** Writes the profile soon; requests that come close together become one. As RequestSave. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile")
+	void RequestProfileSave(float WithinSeconds = -1.f);
+
 	/**
 	 * False when the profile's file is from a newer version of the game, or could not be upgraded. The game then goes
 	 * on with an empty profile, and leaves the file as it is.
@@ -248,6 +288,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void UnregisterSaveable(UObject* Object);
 
+	/** A reference to a saved actor or object that can be kept while its level is gone. Not set for one without a Saveable component or save id. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|References")
+	FESaveReference MakeReference(const UObject* Object);
+
+	/** What the reference names, or None while it is not there: its level is not loaded, or it was destroyed. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|References", meta = (DeterminesOutputType = "Class"))
+	UObject* FindReferenced(const FESaveReference& Reference, TSubclassOf<UObject> Class = nullptr);
+
+	template <typename T>
+	T* FindReferenced(const FESaveReference& Reference)
+	{
+		return Cast<T>(FindReferenced(Reference, T::StaticClass()));
+	}
+
 	/** Copies the state of every live saveable into the active save without writing to disk. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void CaptureWorldState();
@@ -269,8 +323,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Autosave")
 	void SetAutosaveBlocked(FName Reason, bool bBlocked);
 
+	/** Also true while all saving is blocked. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Autosave")
-	bool IsAutosaveBlocked() const { return AutosaveBlockers.Num() > 0; }
+	bool IsAutosaveBlocked() const { return AutosaveBlockers.Num() > 0 || SaveBlockers.Num() > 0; }
 
 	// Cloud: Steam with Save to Steam, otherwise whichever store serves the platform layer's cloud storage
 
@@ -351,6 +406,8 @@ public:
 	void HandleWorldBeginPlay(UWorld& World);
 	void NotifyComponentDestroyed(UESaveableComponent* Component);
 	void NotifyComponentUnloaded(UESaveableComponent* Component);
+	/** The game quits, or play-in-editor stops. Called for each actor of the level as it goes; the first one means that all are still there. */
+	void HandleGameEnding(UWorld& World);
 	/**
 	 * Gives the player's saveable actors ids that are the same every run. Does nothing for a null player.
 	 * NewPawn: the pawn they are just taking over, which their controller does not name yet.
@@ -389,9 +446,20 @@ private:
 		/** The slot it saves or deletes; empty for anything else. */
 		FString ChangedSlot;
 		bool bDeletes = false;
+		/** A load, or a new level: a save that stands behind it is about another game than the one that runs now. */
+		bool bChangesGame = false;
 		TFunction<void()> Run;
+		/** For a save or a delete: does it at once, while the game waits, and answers the caller. */
+		TFunction<void()> Finish;
 		/** Answers the operation's caller when it never got to run. */
 		TFunction<void(const FEFResult&)> Cancel;
+	};
+
+	/** Requests that wait for others of their kind. */
+	struct FRequested
+	{
+		FTSTicker::FDelegateHandle Ticker;
+		double Due = 0.0;
 	};
 
 	void RunOrQueue(FOperation&& Operation);
@@ -401,19 +469,43 @@ private:
 	/** Whether the slot counts as gone already, though its delete still waits. */
 	bool IsAboutToBeDeleted(const FString& SlotName) const;
 
+	// Saving (ESaveSubsystemSaving.cpp)
+
+	/** False when saving is blocked, or the slot holds a save of a newer version. */
+	bool CanSaveSlot(const FString& SlotName, FEFResult& OutProblem) const;
+	/** Takes the state of the game into the active save, as it goes into that slot. */
+	void CaptureSlot(const FString& SlotName, const FString& DisplayName);
+	/** Tells everyone but the caller how a save went. */
+	void ReportSaved(const FString& SlotName, const FEFResult& Result);
 	void DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
 	/** Captures the world into the active save and writes it, together with the list of slots. */
 	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
-	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request);
+	/** bReported: everyone but the caller knows already. */
+	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
+	/** Saves the slot while the game waits. */
+	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName);
+	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
+	void FinishWaitingSaves(bool bForClosing);
+	/** The slot that is being played, or the autosave slot. */
+	FString GetSlotToSave() const;
+	void Schedule(FRequested& Requested, float WithinSeconds, bool (UESaveSubsystem::*Tick)(float));
+	static void Unschedule(FRequested& Requested);
+	bool TickRequestedSave(float DeltaTime);
+	bool TickRequestedProfileSave(float DeltaTime);
+	static void SetBlocked(TSet<FName>& Blockers, FName Reason, bool bBlocked);
+	/** Writes everything that has yet to be written, and the closing save if the project wants one, while the game waits. */
+	void SaveForClosing();
 	/** bRepaired: the slot was just fetched from Steam because no copy here could be read; that is tried once. */
 	void DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLoaded OnDone, bool bRepaired = false);
 	void FinishLoad(const FString& SlotName, EESaveLoadMode Mode, UESaveGameData* Data, bool bRestoredFromBackup, FOnLoaded OnDone);
 	void FailLoad(const FString& SlotName, const FEFResult& Failure, const FOnLoaded& OnDone);
-	void OpenSavedLevel(const FString& LevelName);
+	void OpenLevel(const FString& LevelName);
 	bool IsOpeningLevel() const { return !LevelToOpen.IsEmpty(); }
 	/** Lets waiting requests run once the level a load opened is there, or could not be opened. */
 	void FinishOpeningLevel();
 	void DoDelete(const FString& SlotName);
+	/** Deletes the slot's files and remembers to delete the cloud's. */
+	void DeleteNow(const FString& SlotName);
 	/** Whether SlotName is one that this subsystem writes: a slot, or the profile. */
 	static bool IsOwnSlotName(const FString& SlotName);
 	static bool IsProfile(const FString& SlotName);
@@ -444,7 +536,7 @@ private:
 	/** Writes Data off the game thread as the slot's newest copy, together with the list of slots. */
 	void WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone);
 	/** The same, and the game waits for it. */
-	bool WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
+	FESaveSlotWrite WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
 	/**
 	 * Runs Then once the list knows which of the slot's copies is the newer, and with bNeedsRevision also
 	 * which save that is. Reads the copies only when it does not.
@@ -534,8 +626,11 @@ private:
 	bool CaptureProfile();
 	void DoSaveProfile(const FESaveWriteRequest& Request);
 	void FinishSaveProfile(const FEFResult& Result, const FESaveWriteRequest& Request);
+	void ReportProfileSaved(const FEFResult& Result);
+	/** Why CanSaveProfile says no. */
+	FEFResult MakeProfileLockedResult() const;
 	/** Writes the profile, if it changed, and the game waits for it. */
-	void SaveProfileNow();
+	FEFResult SaveProfileNow();
 	/** Brings the profile and the cloud's in line; the counterpart of CompareSlot. */
 	void CompareProfile(const TSharedRef<FESaveSlotSync>& Sync);
 	/** Puts the cloud's profile and this one together. */
@@ -601,6 +696,8 @@ private:
 
 	/** Sends a save that was just written to the cloud, then runs Then. Waits for Steam, which is quick; not for other stores. */
 	void SyncAfterSave(const FString& SlotName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void()> Then);
+	/** Hands a save to Steam without waiting for an answer. Only for a slot that was in line with Steam's before, so that nothing there is lost. */
+	void SendToSteamNow(const FESaveSlotWrite& Write);
 	/** With bUploadToCloud: remembers that the slot has to be uploaded, until it is. */
 	void NoteUploadDue(const FString& SlotName);
 	/** Uploads what could not be sent before: nobody was signed in, no connection, the store was full. */
@@ -609,6 +706,8 @@ private:
 	void UploadInBackground(const FString& SlotName, const TSharedPtr<TArray<uint8>>& Bytes);
 	/** Gets the slot from Steam because no copy here can be read. Runs Then with false when that is not possible. */
 	void FetchUnreadableSlot(const FString& SlotName, TFunction<void(bool bFetched)> Then);
+	/** Which save the slot holds, as far as the list knows. */
+	FGuid GetListedRevision(const FString& SlotName) const;
 	/** Whether the slot holds the save that the cloud was last known to have. */
 	bool IsInLineWithCloud(const FString& SlotName) const;
 	bool HasSlotsToSync() const;
@@ -658,11 +757,21 @@ private:
 	TArray<FOperation> PendingOperations;
 	/** The slot the running operation saves, or empty. */
 	FString SavingSlot;
+	FString SavingDisplayName;
+	/** The result of the running save, when it was finished on the game thread before it came to write. */
+	TOptional<FEFResult> EarlyResult;
+	FRequested RequestedSave;
+	FRequested RequestedProfileSave;
+	/** Slots that SaveForClosing has saved. */
+	TSet<FString> ClosedSlots;
+	/** Finds what an FESaveReference names. */
+	TSharedPtr<FESaveWorldDirectory> References;
 	/** Save ids of players' actors a load has not restored yet. */
 	TSet<FName> PlayersToRestore;
 	/** Save ids and actors a problem was logged about, so each is logged once. */
 	TSet<FName> ReportedIds;
 	TSet<FName> AutosaveBlockers;
+	TSet<FName> SaveBlockers;
 	TArray<uint8> NextThumbnail;
 	FString ActiveSlotName;
 	/** Set from a load that opens a level until that level has loaded; other requests wait meanwhile. */
@@ -674,10 +783,18 @@ private:
 	FDelegateHandle PostLoadMapHandle;
 	FDelegateHandle PostLoginHandle;
 	FDelegateHandle TravelFailureHandle;
+	FDelegateHandle TerminateHandle;
+	FDelegateHandle ExitCommandHandle;
 	/** Keeps the configured migration classes loaded, so migrating an old save does not hitch. */
 	TSharedPtr<FStreamableHandle> MigrationPreloadHandle;
 	int32 StatusHandle = 0;
 	bool bOperationRunning = false;
+	/** The running operation loads a save or opens a level. */
+	bool bGameChanges = false;
+	/** The running save has taken the state of the game. */
+	bool bStateTaken = false;
+	/** SaveForClosing runs. */
+	bool bClosing = false;
 	/** Set while a load restores the world, so destroying actors it does not need is not recorded. */
 	bool bApplying = false;
 	/** A game was started, loaded or saved, so there is something for the autosave timer to save. */

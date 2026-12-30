@@ -78,6 +78,52 @@ void UESaveAsyncSyncFromCloud::ExecuteAction()
 	}));
 }
 
+UESaveAsyncSaveProfile* UESaveAsyncSaveProfile::SavePlayerProfile(UObject* WorldContextObject, float TimeoutSeconds)
+{
+	UESaveAsyncSaveProfile* Action = NewObject<UESaveAsyncSaveProfile>();
+	Action->InitAsyncAction(WorldContextObject, TimeoutSeconds);
+	return Action;
+}
+
+void UESaveAsyncSaveProfile::ExecuteAction()
+{
+	UESaveSubsystem* Save = RequireGameInstanceSubsystem<UESaveSubsystem>();
+	if (!Save)
+	{
+		return;
+	}
+	Save->SaveProfile(MakeWeakCallback<const FEFResult&>([this](const FEFResult& Result)
+	{
+		if (FinishAction())
+		{
+			Result.IsSuccess() ? OnSaved.Broadcast() : OnFailure.Broadcast(Result);
+		}
+	}));
+}
+
+UESaveAsyncSyncProfile* UESaveAsyncSyncProfile::SyncPlayerProfile(UObject* WorldContextObject, float TimeoutSeconds)
+{
+	UESaveAsyncSyncProfile* Action = NewObject<UESaveAsyncSyncProfile>();
+	Action->InitAsyncAction(WorldContextObject, TimeoutSeconds);
+	return Action;
+}
+
+void UESaveAsyncSyncProfile::ExecuteAction()
+{
+	UESaveSubsystem* Save = RequireGameInstanceSubsystem<UESaveSubsystem>();
+	if (!Save)
+	{
+		return;
+	}
+	Save->SyncProfileFromCloud(MakeWeakCallback<const FEFResult&, bool>([this](const FEFResult& Result, bool bDownloaded)
+	{
+		if (FinishAction())
+		{
+			Result.IsSuccess() ? OnSynced.Broadcast(bDownloaded) : OnFailure.Broadcast(Result);
+		}
+	}));
+}
+
 UESaveAsyncSyncWithSteam* UESaveAsyncSyncWithSteam::SyncSavesWithSteam(UObject* WorldContextObject, float TimeoutSeconds)
 {
 	UESaveAsyncSyncWithSteam* Action = NewObject<UESaveAsyncSyncWithSteam>();

@@ -5,7 +5,11 @@
 #include "CoreMinimal.h"
 #include "ESaveTypes.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Templates/SubclassOf.h"
 #include "ESaveLibrary.generated.h"
+
+class USaveGame;
+class UWorld;
 
 /** Blueprint shortcuts to UESaveSubsystem that work from any world context. */
 UCLASS(meta = (ScriptName = "ESaveLibrary"))
@@ -28,9 +32,52 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static bool DeleteSaveSlot(const UObject* WorldContextObject, const FString& SlotName);
 
-	/** Forgets the active save before starting a new game. */
+	/** Forgets the active save before starting a new game. Use Start New Save Game In Level when the game goes to its first level right away. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static void StartNewSaveGame(const UObject* WorldContextObject);
+
+	/** Starts a new game and opens its first level, which may be the one that is running. False when there is no such level. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
+	static bool StartNewSaveGameInLevel(const UObject* WorldContextObject, TSoftObjectPtr<UWorld> Level);
+
+	/**
+	 * Saves soon, into the slot that is being played or else the autosave slot. Requests close together become one save,
+	 * so call it whenever something has changed. Within Seconds is the longest it may wait; -1 takes the project setting.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
+	static void RequestSave(const UObject* WorldContextObject, float WithinSeconds = -1.f);
+
+	/** Saves while the game waits, and returns whether that worked. For the moment before the game quits; an empty name saves where Request Save does. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
+	static bool SaveGameNow(const UObject* WorldContextObject, const FString& SlotName);
+
+	/** Blocks every save while any reason is set (Cutscene, Final Fight, ...). A requested save waits until none is left. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
+	static void SetSavingBlocked(const UObject* WorldContextObject, FName Reason, bool bBlocked);
+
+	// Save objects: the game's own Save Game classes. Everything in them is saved.
+
+	/** The save object of that class in the slot that is being played. There is always one, and it stays the same when a slot is loaded. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Objects", meta = (WorldContext = "WorldContextObject", DeterminesOutputType = "Class"))
+	static USaveGame* GetSaveObject(const UObject* WorldContextObject, TSubclassOf<USaveGame> Class);
+
+	/** The save object of that class in the player's profile, which no slot changes: unlocks, lifetime stats, settings. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Objects", meta = (WorldContext = "WorldContextObject", DeterminesOutputType = "Class"))
+	static USaveGame* GetProfileObject(const UObject* WorldContextObject, TSubclassOf<USaveGame> Class);
+
+	/** Writes the profile soon. It is also written after each slot, and when the game closes. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile", meta = (WorldContext = "WorldContextObject"))
+	static void RequestProfileSave(const UObject* WorldContextObject, float WithinSeconds = -1.f);
+
+	// References to actors that may not be there
+
+	/** Keep this instead of a variable that points to the actor when the actor's level may be unloaded. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|References", meta = (WorldContext = "WorldContextObject"))
+	static FESaveReference MakeSaveReference(const UObject* WorldContextObject, const UObject* Object);
+
+	/** What the reference names, or None while it is not there. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|References", meta = (WorldContext = "WorldContextObject", DeterminesOutputType = "Class"))
+	static UObject* FindReferencedObject(const UObject* WorldContextObject, const FESaveReference& Reference, TSubclassOf<UObject> Class);
 
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Autosave", meta = (WorldContext = "WorldContextObject"))
 	static void RequestAutosave(const UObject* WorldContextObject);
@@ -39,9 +86,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Autosave", meta = (WorldContext = "WorldContextObject"))
 	static void SetAutosaveBlocked(const UObject* WorldContextObject, FName Reason, bool bBlocked);
 
-	/** Includes an object that implements the Saveable interface in saves. */
+	/** Includes an object that implements the Saveable interface in saves of the slot, or in the player's profile. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject", DefaultToSelf = "Object"))
-	static void RegisterSaveable(const UObject* WorldContextObject, UObject* Object);
+	static void RegisterSaveable(const UObject* WorldContextObject, UObject* Object, EESaveTarget Target = EESaveTarget::Slot);
 
 	// Values: a key/value store inside the active save, for flags and progress that belong to no actor.
 

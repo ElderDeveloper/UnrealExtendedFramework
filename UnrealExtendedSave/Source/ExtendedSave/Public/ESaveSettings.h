@@ -58,6 +58,22 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "World")
 	bool bKeepStateOfUnloadedLevels = true;
 
+	/** The longest that Request Save waits for more requests, which then become one save. Each call can give a time of its own. */
+	UPROPERTY(config, EditAnywhere, Category = "Saving", meta = (ClampMin = "0", Units = "Seconds"))
+	float RequestSaveDelaySeconds = 0.5f;
+
+	/**
+	 * Saves the slot below when the player quits or closes the window, and the game waits until it is written. Only once
+	 * a game was started, loaded or saved, and not in a level that the autosave timer leaves alone, such as the main
+	 * menu. Saves that were asked for and the profile are always written, whatever this says.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Saving")
+	bool bSaveWhenGameCloses = false;
+
+	/** Where Save When Game Closes saves. Empty: the autosave slot. */
+	UPROPERTY(config, EditAnywhere, Category = "Saving", meta = (EditCondition = "bSaveWhenGameCloses"))
+	FString ClosingSlotName;
+
 	/** Seconds between autosaves; 0 turns timed autosaves off. Request Autosave still works. */
 	UPROPERTY(config, EditAnywhere, Category = "Autosave", meta = (ClampMin = "0", Units = "Seconds"))
 	float AutosaveIntervalSeconds = 0.f;

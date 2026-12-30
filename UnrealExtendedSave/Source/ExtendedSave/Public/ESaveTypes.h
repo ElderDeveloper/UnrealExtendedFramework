@@ -17,7 +17,12 @@ enum class EESaveLoadMode : uint8
 	 */
 	ApplyToCurrentWorld,
 	/** Opens the level the save was made in; objects restore themselves as they begin play. */
-	OpenSavedLevel
+	OpenSavedLevel,
+	/**
+	 * Only save objects and registered objects get their state. The game opens a level itself, whichever it wants, and
+	 * the actors there are restored as in any level that starts. What the running level holds is left behind.
+	 */
+	DataOnly
 };
 
 /** Where an object is saved. */
@@ -291,6 +296,28 @@ struct EXTENDEDSAVE_API FESaveRecord
 	bool HasSameState(const FESaveRecord& Other) const;
 };
 
+/**
+ * Names a saved actor or object that may not be there at the moment, such as an actor in a level that is not loaded.
+ *
+ * A variable that points to an actor is empty when its level is gone, and stays empty when the level comes back. This
+ * one keeps the actor's save id, and Find Referenced Object finds it whenever it is there.
+ */
+USTRUCT(BlueprintType)
+struct EXTENDEDSAVE_API FESaveReference
+{
+	GENERATED_BODY()
+
+	/** What it is saved under. None for a reference to nothing. */
+	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite, Category = "Save")
+	FName Id;
+
+	bool IsSet() const { return !Id.IsNone(); }
+
+	friend bool operator==(const FESaveReference& A, const FESaveReference& B) { return A.Id == B.Id; }
+	friend bool operator!=(const FESaveReference& A, const FESaveReference& B) { return A.Id != B.Id; }
+	friend uint32 GetTypeHash(const FESaveReference& Reference) { return GetTypeHash(Reference.Id); }
+};
+
 /** Payload of Extended.Save.* messages. */
 USTRUCT(BlueprintType)
 struct EXTENDEDSAVE_API FESaveMessage
@@ -332,6 +359,8 @@ namespace ESaveResultCodes
 	inline constexpr const TCHAR* MigrationFailed = TEXT("MigrationFailed");
 	/** Writing to disk failed. */
 	inline constexpr const TCHAR* WriteFailed = TEXT("WriteFailed");
+	/** The game does not allow a save now; see Set Saving Blocked. */
+	inline constexpr const TCHAR* Blocked = TEXT("Blocked");
 	/** The level the save was made in no longer exists. */
 	inline constexpr const TCHAR* LevelNotFound = TEXT("LevelNotFound");
 	/** The slot changed both here and in the cloud, and neither copy may replace the other yet. */
