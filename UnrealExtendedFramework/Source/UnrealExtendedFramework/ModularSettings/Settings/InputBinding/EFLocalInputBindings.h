@@ -37,8 +37,8 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFInputRebindConflict
 
     UPROPERTY(BlueprintReadOnly, Category = "Input") FEFInputBindingTarget Target;
     UPROPERTY(BlueprintReadOnly, Category = "Input") FEFInputBindingTarget Existing;
-    UPROPERTY(BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> TargetAction;
-    UPROPERTY(BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> ExistingAction;
+    UPROPERTY(BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> TargetAction = nullptr;
+    UPROPERTY(BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> ExistingAction = nullptr;
     UPROPERTY(BlueprintReadOnly, Category = "Input") FKey OriginalKey;
     UPROPERTY(BlueprintReadOnly, Category = "Input") FKey RequestedKey;
     UPROPERTY(BlueprintReadOnly, Category = "Input") FInputChord OriginalChord;
@@ -135,15 +135,22 @@ public:
 
     const FEFInputRebindConflict& GetPendingConflict() const { return Pending; }
     void NotifyBindingsChanged();
+    /** Invalidates a widget capture if its edit session ends or a different assignment wins first. */
+    uint32 GetBindingRevision() const { return BindingRevision; }
     static EPlayerMappableKeySlot SlotForGroup(int32 Group);
 
 private:
     UEnhancedInputUserSettings* Settings() const;
     friend struct FEFLocalBindingState;
+    friend class UEFInputBindingSubsystem;
+    bool SaveBindingData(bool bAsync);
+    bool ApplyPlainKey(FMapPlayerKeyArgs Args, FGameplayTagContainer& FailureReason, bool bRemove, bool bSave);
+    bool ResetBindings(FMapPlayerKeyArgs Args, FGameplayTagContainer& FailureReason, bool bSave);
     bool FinishChanges(bool bSave);
     TSharedPtr<FEFLocalBindingState> State;
     UPROPERTY(Transient) TSet<FKey> ReservedKeys;
     bool bWriting = false;
+    uint32 BindingRevision = 0;
     FString PendingProfile;
     int32 PendingUserId = INDEX_NONE;
     UPROPERTY(Transient) FEFInputRebindConflict Pending;

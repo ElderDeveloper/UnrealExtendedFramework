@@ -6,6 +6,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EnhancedActionKeyMapping.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
@@ -65,13 +66,25 @@ namespace EFInputInspector
 
 	// Enhanced Player Input's collection accessors are protected. Inspect just this player's
 	// reflected runtime containers, validate their types and never modify or retain their contents.
+	static const FMapProperty* ContextMap()
+	{
+		// Prefer the tracking-aware layout. On older engines only the legacy map is available.
+		for (const TCHAR* Name : { TEXT("AppliedInputContextData"), TEXT("AppliedInputContexts") })
+		{
+			const auto* Property = FindFProperty<FMapProperty>(UEnhancedPlayerInput::StaticClass(), Name);
+			const auto* Key = Property ? CastField<FObjectProperty>(Property->KeyProp) : nullptr;
+			if (Key && Key->PropertyClass && Key->PropertyClass->IsChildOf(UInputMappingContext::StaticClass()))
+				return Property;
+		}
+		return nullptr;
+	}
+
 	static bool Contexts(const UEnhancedPlayerInput* Input, const UEnhancedInputLocalPlayerSubsystem* Subsystem,
 		TArray<FContext>& Out)
 	{
-		const FMapProperty* Property = FindFProperty<FMapProperty>(Input->GetClass(), TEXT("AppliedInputContextData"));
-		if (!Property) Property = FindFProperty<FMapProperty>(Input->GetClass(), TEXT("AppliedInputContexts"));
-		const auto* Key = Property ? CastField<FObjectPropertyBase>(Property->KeyProp) : nullptr;
-		if (!Key || !Key->PropertyClass->IsChildOf(UInputMappingContext::StaticClass())) return false;
+		const auto* Property = ContextMap();
+		if (!Property) return false;
+		const auto* Key = CastFieldChecked<FObjectProperty>(Property->KeyProp);
 		FScriptMapHelper Map(Property, Property->ContainerPtrToValuePtr<void>(Input));
 		for (int32 Index = 0; Index < Map.GetMaxIndex(); ++Index)
 		{
@@ -89,7 +102,7 @@ namespace EFInputInspector
 
 	static const TArray<FEnhancedActionKeyMapping>* Mappings(const UEnhancedPlayerInput* Input)
 	{
-		const auto* Property = FindFProperty<FArrayProperty>(Input->GetClass(), TEXT("EnhancedActionMappings"));
+		const auto* Property = FindFProperty<FArrayProperty>(UEnhancedPlayerInput::StaticClass(), TEXT("EnhancedActionMappings"));
 		const auto* Element = Property ? CastField<FStructProperty>(Property->Inner) : nullptr;
 		if (!Element || Element->Struct != FEnhancedActionKeyMapping::StaticStruct()) return nullptr;
 		return Property->ContainerPtrToValuePtr<TArray<FEnhancedActionKeyMapping>>(Input);
@@ -388,3 +401,18 @@ TSharedRef<ITableRow> SEFInputInspector::MakeRow(FItem Row, const TSharedRef<STa
 }
 
 #undef LOCTEXT_NAMESPACE
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFInputInspectorReflectionTest, "UnrealExtendedFramework.Input.InspectorReflection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFInputInspectorReflectionTest::RunTest(const FString&)
+{
+	TestNotNull(TEXT("Engine exposes a mapping-context keyed map"), EFInputInspector::ContextMap());
+	TestNotNull(TEXT("Engine exposes the runtime key mappings"),
+		EFInputInspector::Mappings(GetDefault<UEnhancedPlayerInput>()));
+	return true;
+}
+#endif

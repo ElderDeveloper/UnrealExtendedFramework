@@ -41,6 +41,12 @@ bool FEFInputBindingIdentityTest::RunTest(const FString&)
     TestEqual(TEXT("Device must disambiguate"), EFInputBinding::Find(Rows, Query), INDEX_NONE);
     Query.Slot = ESlot::Third;
     TestEqual(TEXT("Missing slot cannot fall back to the active key"), EFInputBinding::Find(Rows, Query), INDEX_NONE);
+    const auto& Id = Secondary.Target;
+    TestTrue(TEXT("Exact reset"), EFInputBinding::MatchesReset(Id, Id.ProfileId, Id.MappingName, Id.Slot, Id.HardwareDeviceId));
+    TestFalse(TEXT("Slot reset retains other slot"), EFInputBinding::MatchesReset(Primary.Target, Id.ProfileId, Id.MappingName, Id.Slot, Id.HardwareDeviceId));
+    TestFalse(TEXT("Device reset retains other devices"), EFInputBinding::MatchesReset(OtherHardware.Target, Id.ProfileId, Id.MappingName, Id.Slot, Id.HardwareDeviceId));
+    TestTrue(TEXT("Row reset clears all slots"), EFInputBinding::MatchesReset(Primary.Target, Id.ProfileId, Id.MappingName, ESlot::Unspecified, NAME_None));
+    TestFalse(TEXT("Profile reset retains other profiles"), EFInputBinding::MatchesReset(OtherProfile.Target, Id.ProfileId, NAME_None, ESlot::Unspecified, NAME_None));
     TestTrue(TEXT("Ignore another profile"), EFInputBinding::Conflicts(Rows, 1, EKeys::X).IsEmpty());
     TestTrue(TEXT("Ignore another device"), EFInputBinding::Conflicts(Rows, 1, OtherHardware.Key).IsEmpty());
     TestTrue(TEXT("Same action, different slot still conflicts"), EFInputBinding::Conflicts(Rows, 1, EKeys::J).Contains(0));
@@ -69,6 +75,16 @@ bool FEFInputBindingConflictTest::RunTest(const FString&)
     TestFalse(TEXT("Stale decision refused"), EFInputBinding::Resolve(Rows, Conflict, false));
 
     Rows = Original;
+    Rows[3].Target.HardwareDeviceId = NAME_None;
+    Conflict.Existing = Rows[3].Target;
+    Rows.Add(Make(TEXT("Other"), ESlot::First, EKeys::J, TEXT("SecondDevice")));
+    const auto BeforeSwap = Rows;
+    TestFalse(TEXT("Wildcard destination would collide with second device"), EFInputBinding::Resolve(Rows, Conflict, true));
+    TestTrue(TEXT("Rejected swap leaves both rows untouched"), EFInputBinding::SameSnapshot(Rows, BeforeSwap));
+    Rows = Original;
+    TestFalse(TEXT("A replacement device cannot inherit a pending override"), EFInputBinding::Resolve(Rows, Conflict, false));
+    Conflict.Existing = Rows[3].Target;
+
     TestTrue(TEXT("Override"), EFInputBinding::Resolve(Rows, Conflict, false));
     TestTrue(TEXT("Conflicting row explicitly unbound"), Rows[1].Key == EKeys::K && !Rows[3].Key.IsValid());
     auto Live = Original;
@@ -104,6 +120,17 @@ bool FEFInputBindingChordTest::RunTest(const FString&)
     }
     TestTrue(TEXT("Distinct chords can share a base key"), EFInputBinding::Conflicts(Draft, 0, EKeys::K).IsEmpty());
     TestTrue(TEXT("Same chord conflicts"), EFInputBinding::Conflicts(Draft, 0, EKeys::K, 1).Contains(1));
+    auto Ungated = Make(TEXT("Menu"), ESlot::First, EKeys::J);
+    auto SwapRows = Before;
+    SwapRows.Add(Ungated);
+    FEFInputRebindConflict Swap;
+    Swap.Target = Plain.Target;
+    Swap.Existing = Ungated.Target;
+    Swap.OriginalKey = Plain.Key;
+    Swap.RequestedKey = Ungated.Key;
+    TestFalse(TEXT("Moving K to an ungated row would also consume Shift+K"), EFInputBinding::Resolve(SwapRows, Swap, true));
+    SwapRows[2].bChordAware = true;
+    TestTrue(TEXT("A gated destination allows the swap"), EFInputBinding::Resolve(SwapRows, Swap, true));
     Draft[0].bChordAware = false;
     TestTrue(TEXT("Ungated mapping cannot share a base key"), EFInputBinding::Conflicts(Draft, 0, EKeys::K).Contains(1));
     Draft = Before;

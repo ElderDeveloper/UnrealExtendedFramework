@@ -103,6 +103,8 @@ FVector2D UEFInputModifierInvertAxis::Transform(const FEFInputPreferences& P, FV
 FVector2D UEFInputModifierCalibration::Transform(const FEFInputPreferences& P, FVector2D Input,
 	const UEnhancedPlayerInput*, float)
 {
+	// UE flushes inactive or disconnected mappings to zero. An offset must not wake them back up.
+	if (Input.IsZero()) return Input;
 	auto Calibrate = [](double Value, double Center, double Negative, double Positive)
 	{
 		const double Range = Value < Center ? Negative : Positive;

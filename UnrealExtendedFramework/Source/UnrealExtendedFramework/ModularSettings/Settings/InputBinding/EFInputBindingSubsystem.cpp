@@ -67,48 +67,14 @@ TArray<FEFInputKeyProfileInfo> UEFInputBindingSubsystem::GetAvailableKeyProfiles
 
 bool UEFInputBindingSubsystem::SetActiveKeyProfile(const FString& ProfileId, bool bSaveImmediately)
 {
-    UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem();
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!EnhancedInputSubsystem || !UserSettings || ProfileId.IsEmpty())
-    {
-        return false;
-    }
-
-    const bool bWasSet = UserSettings->SetActiveKeyProfile(ProfileId);
-    if (!bWasSet)
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] Failed to activate key profile '%s'"), *ProfileId);
-        return false;
-    }
-
-    return ApplyAndSave(EnhancedInputSubsystem, UserSettings, bSaveImmediately);
+    auto* Local = GetLocalBindings();
+    return Local && Local->SetActiveKeyProfile(ProfileId, bSaveImmediately);
 }
 
 bool UEFInputBindingSubsystem::CreateKeyProfile(const FString& ProfileId, const FText& DisplayName, bool bSetAsActive, bool bSaveImmediately)
 {
-    UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem();
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    ULocalPlayer* LocalPlayer = GetLocalPlayer();
-    if (!EnhancedInputSubsystem || !UserSettings || !LocalPlayer || ProfileId.IsEmpty())
-    {
-        return false;
-    }
-
-    FPlayerMappableKeyProfileCreationArgs Args;
-    if (const auto* Active = UserSettings->GetActiveKeyProfile()) Args.ProfileType = Active->GetClass();
-    Args.ProfileStringIdentifier = ProfileId;
-    Args.DisplayName = DisplayName;
-    Args.UserId = LocalPlayer->GetPlatformUserId();
-    Args.bSetAsCurrentProfile = bSetAsActive;
-
-    UEnhancedPlayerMappableKeyProfile* NewProfile = UserSettings->CreateNewKeyProfile(Args);
-    if (!NewProfile)
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] Failed to create key profile '%s'"), *ProfileId);
-        return false;
-    }
-
-    return ApplyAndSave(EnhancedInputSubsystem, UserSettings, bSaveImmediately);
+    auto* Local = GetLocalBindings();
+    return Local && Local->CreateKeyProfile(ProfileId, DisplayName, bSetAsActive, bSaveImmediately);
 }
 
 TArray<FPlayerKeyMapping> UEFInputBindingSubsystem::GetPlayerKeyMappings(EPlayerMappableKeySlot Slot, bool bOnlyValidMappings, const FString& ProfileId) const
@@ -300,91 +266,34 @@ bool UEFInputBindingSubsystem::SetPlayerKeyMapping(FName MappingName, FKey NewKe
 bool UEFInputBindingSubsystem::MapPlayerKey(const FMapPlayerKeyArgs& Args, FGameplayTagContainer& FailureReason, bool bSaveImmediately)
 {
     FailureReason.Reset();
-
-    UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem();
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!EnhancedInputSubsystem || !UserSettings || Args.MappingName.IsNone() || !Args.NewKey.IsValid())
-    {
-        return false;
-    }
-
-    UserSettings->MapPlayerKey(Args, FailureReason);
-    if (!FailureReason.IsEmpty())
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] MapPlayerKey failed for '%s': %s"), *Args.MappingName.ToString(), *FailureReason.ToString());
-        return false;
-    }
-
-    return ApplyAndSave(EnhancedInputSubsystem, UserSettings, bSaveImmediately);
+    auto* Local = GetLocalBindings();
+    return Local && Local->ApplyPlainKey(Args, FailureReason, false, bSaveImmediately);
 }
 
 bool UEFInputBindingSubsystem::UnmapPlayerKey(const FMapPlayerKeyArgs& Args, FGameplayTagContainer& FailureReason, bool bSaveImmediately)
 {
     FailureReason.Reset();
-
-    UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem();
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!EnhancedInputSubsystem || !UserSettings || Args.MappingName.IsNone())
-    {
-        return false;
-    }
-
-    UserSettings->UnMapPlayerKey(Args, FailureReason);
-    if (!FailureReason.IsEmpty())
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] UnmapPlayerKey failed for '%s': %s"), *Args.MappingName.ToString(), *FailureReason.ToString());
-        return false;
-    }
-
-    return ApplyAndSave(EnhancedInputSubsystem, UserSettings, bSaveImmediately);
+    auto* Local = GetLocalBindings();
+    return Local && Local->ApplyPlainKey(Args, FailureReason, true, bSaveImmediately);
 }
 
 bool UEFInputBindingSubsystem::ResetPlayerKeyMapping(FName MappingName, FGameplayTagContainer& FailureReason, EPlayerMappableKeySlot Slot, const FString& ProfileId, bool bSaveImmediately)
 {
     FailureReason.Reset();
-
-    UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem();
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!EnhancedInputSubsystem || !UserSettings || MappingName.IsNone())
-    {
-        return false;
-    }
-
+    auto* Local = GetLocalBindings();
+    if (!Local || MappingName.IsNone()) return false;
     FMapPlayerKeyArgs Args;
     Args.MappingName = MappingName;
     Args.Slot = Slot;
     Args.ProfileIdString = ProfileId;
-
-    UserSettings->ResetAllPlayerKeysInRow(Args, FailureReason);
-    if (!FailureReason.IsEmpty())
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] ResetPlayerKeyMapping failed for '%s': %s"), *MappingName.ToString(), *FailureReason.ToString());
-        return false;
-    }
-
-    return ApplyAndSave(EnhancedInputSubsystem, UserSettings, bSaveImmediately);
+    return Local->ResetBindings(Args, FailureReason, bSaveImmediately);
 }
 
 bool UEFInputBindingSubsystem::ResetActiveKeyProfileToDefault(FGameplayTagContainer& FailureReason, bool bSaveImmediately)
 {
     FailureReason.Reset();
-
-    UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem();
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!EnhancedInputSubsystem || !UserSettings)
-    {
-        return false;
-    }
-
-    const FString ActiveProfileId = UserSettings->GetActiveKeyProfileId();
-    UserSettings->ResetKeyProfileIdToDefault(ActiveProfileId, FailureReason);
-    if (!FailureReason.IsEmpty())
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] ResetActiveKeyProfileToDefault failed: %s"), *FailureReason.ToString());
-        return false;
-    }
-
-    return ApplyAndSave(EnhancedInputSubsystem, UserSettings, bSaveImmediately);
+    auto* Local = GetLocalBindings();
+    return Local && Local->ResetBindings(FMapPlayerKeyArgs(), FailureReason, bSaveImmediately);
 }
 
 FEFInputKeyConflict UEFInputBindingSubsystem::FindKeyConflict(FKey Key, UInputAction* ActionToIgnore, EPlayerMappableKeySlot Slot, const FString& ProfileId) const
@@ -558,26 +467,14 @@ void UEFInputBindingSubsystem::ApplyKeyBindings(bool bForceImmediately)
 
 bool UEFInputBindingSubsystem::SaveKeyBindings()
 {
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!UserSettings)
-    {
-        return false;
-    }
-
-    UserSettings->SaveSettings();
-    return true;
+    auto* Local = GetLocalBindings();
+    return Local && Local->SaveBindingData(false);
 }
 
 bool UEFInputBindingSubsystem::AsyncSaveKeyBindings()
 {
-    UEnhancedInputUserSettings* UserSettings = GetUserSettings();
-    if (!UserSettings)
-    {
-        return false;
-    }
-
-    UserSettings->AsyncSaveSettings();
-    return true;
+    auto* Local = GetLocalBindings();
+    return Local && Local->SaveBindingData(true);
 }
 
 FString UEFInputBindingSubsystem::DumpActiveKeyProfileToString() const
@@ -634,15 +531,19 @@ FName UEFInputBindingSubsystem::ResolveMappingNameForAction(UInputAction* InputA
         return NAME_None;
     }
 
+    FName Found = NAME_None;
     if (MappingContext)
     {
         for (const FEnhancedActionKeyMapping& ActionKeyMapping : MappingContext->GetMappings())
         {
             if (ActionKeyMapping.Action == InputAction && ActionKeyMapping.IsPlayerMappable())
             {
-                return ActionKeyMapping.GetMappingName();
+                const FName Candidate = ActionKeyMapping.GetMappingName();
+                if (!Found.IsNone() && Found != Candidate) return NAME_None;
+                Found = Candidate;
             }
         }
+        return Found;
     }
 
     if (const UEnhancedPlayerMappableKeyProfile* KeyProfile = GetKeyProfile())
@@ -653,12 +554,14 @@ FName UEFInputBindingSubsystem::ResolveMappingNameForAction(UInputAction* InputA
             {
                 if (Mapping.GetAssociatedInputAction() == InputAction)
                 {
-                    return Mapping.GetMappingName();
+                    if (!Found.IsNone() && Found != Row.Key) return NAME_None;
+                    Found = Row.Key;
                 }
             }
         }
     }
 
+    if (!Found.IsNone()) return Found;
     if (const UPlayerMappableKeySettings* KeySettings = InputAction->GetPlayerMappableKeySettings())
     {
         const FName MappingName = KeySettings->GetMappingName();
@@ -683,27 +586,10 @@ FMapPlayerKeyArgs UEFInputBindingSubsystem::MakeMapPlayerKeyArgs(FName MappingNa
     return Args;
 }
 
-bool UEFInputBindingSubsystem::ApplyAndSave(UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem, UEnhancedInputUserSettings* UserSettings, bool bSaveImmediately)
+UEFLocalInputBindings* UEFInputBindingSubsystem::GetLocalBindings() const
 {
-    if (!EnhancedInputSubsystem || !UserSettings)
-    {
-        return false;
-    }
-
-    UserSettings->ApplySettings();
-
-    FModifyContextOptions Options;
-    Options.bForceImmediately = true;
-    Options.bIgnoreAllPressedKeysUntilRelease = true;
-    EnhancedInputSubsystem->RequestRebuildControlMappings(Options, EInputMappingRebuildType::RebuildWithFlush);
-
-    if (bSaveImmediately)
-    {
-        UserSettings->SaveSettings();
-    }
-
-    NotifyChanges();
-    return true;
+    auto* Player = GetLocalPlayer();
+    return Player ? Player->GetSubsystem<UEFLocalInputBindings>() : nullptr;
 }
 
 EPlayerMappableKeySlot UEFInputBindingSubsystem::MappingGroupToSlot(int32 MappingGroup)

@@ -53,6 +53,9 @@ private:
 	void DeviceChanged(FName Device);
 	FString Slot() const;
 	int32 OwnerId = INDEX_NONE;
+	int32 AutomaticOwnerId = INDEX_NONE;
+	FName LastAppliedDevice;
+	bool bNotifying = false;
 	UPROPERTY(Transient) TObjectPtr<UEFDeviceControlsSave> Library;
 	TWeakObjectPtr<class UEFInputDeviceSubsystem> Devices;
 	bool bApplying = false;

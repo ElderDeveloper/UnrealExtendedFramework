@@ -23,6 +23,12 @@ bool FEFInputPreferencesTest::RunTest(const FString&)
 	TestFalse(TEXT("Require a custom curve"), Local.IsValid());
 	Local.CustomCurve = NewObject<UCurveFloat>();
 	TestTrue(TEXT("Valid curve"), Local.IsValid());
+	Local.StickPositiveRange = FVector2D(1.6, 1.0);
+	TestFalse(TEXT("Reject a device profile with impossible travel"), Local.IsValid());
+	Local.StickPositiveRange = FVector2D(1, 1);
+	Local.StickCenter = FVector2D(0.7, 0);
+	TestFalse(TEXT("The saved center must also pass calibration start checks"), Local.IsValid());
+	Local.StickCenter = FVector2D::ZeroVector;
 	Local.ControllerOuterDeadzone = 0.1f;
 	TestFalse(TEXT("Invalid outer threshold"), Local.IsValid());
 	return true;

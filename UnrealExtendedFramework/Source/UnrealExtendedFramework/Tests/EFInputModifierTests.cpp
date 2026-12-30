@@ -79,6 +79,8 @@ bool FEFInputModifierShapeTest::RunTest(const FString&)
 	P.StickCenter = FVector2D(0.1, -0.1);
 	P.StickNegativeRange = FVector2D(0.8, 0.6);
 	P.StickPositiveRange = FVector2D(0.5, 0.9);
+	TestTrue(TEXT("A disconnected stick stays neutral despite a non-zero center"),
+		Apply(Calibration, FVector2D::ZeroVector).IsZero());
 	TestTrue(TEXT("Measured resting position"), Apply(Calibration, P.StickCenter).IsZero());
 	TestTrue(TEXT("Asymmetric travel"), Apply(Calibration, FVector2D(-0.3, 0.8)).Equals(FVector2D(-0.5, 1), 0.0001));
 

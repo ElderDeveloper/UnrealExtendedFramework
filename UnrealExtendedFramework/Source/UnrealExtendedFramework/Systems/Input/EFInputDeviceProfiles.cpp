@@ -34,7 +34,7 @@ bool UEFInputDeviceProfiles::SaveDeviceProfile(FName Device, bool bIncludeKeyPro
 	if (bApplying || Device.IsNone() || !ReadLibrary()) return false;
 	auto* Controls = GetLocalPlayer()->GetSubsystem<UEFInputPreferencesSubsystem>();
 	auto* Bindings = GetLocalPlayer()->GetSubsystem<UEFLocalInputBindings>();
-	if (!Controls || (Bindings && Bindings->IsEditingBindings())) return false;
+	if (!Controls || Controls->IsCalibratingStick() || (Bindings && Bindings->IsEditingBindings())) return false;
 	FEFDeviceControls Entry;
 	Entry.Preferences = Controls->GetPreferences();
 	if (Entry.Preferences.ControllerCurve != EEFInputResponseCurve::Custom) Entry.Preferences.CustomCurve = nullptr;
@@ -55,7 +55,9 @@ bool UEFInputDeviceProfiles::SaveDeviceProfile(FName Device, bool bIncludeKeyPro
 
 bool UEFInputDeviceProfiles::LoadDeviceProfile(FName Device)
 {
-	return !bApplying && !Device.IsNone() && ReadLibrary() && ApplyFromMemory(Device);
+	if (bApplying || Device.IsNone() || !ReadLibrary() || !ApplyFromMemory(Device)) return false;
+	LastAppliedDevice = Device;
+	return true;
 }
 
 bool UEFInputDeviceProfiles::ApplyFromMemory(FName Device)
@@ -66,28 +68,46 @@ bool UEFInputDeviceProfiles::ApplyFromMemory(FName Device)
 	const auto* Entry = Library->Devices.Find(Device);
 	auto* Controls = GetLocalPlayer()->GetSubsystem<UEFInputPreferencesSubsystem>();
 	auto* Bindings = GetLocalPlayer()->GetSubsystem<UEFLocalInputBindings>();
-	if (!Entry || !Controls || !Entry->Preferences.IsValid() || (Bindings && Bindings->IsEditingBindings())) return false;
+	if (!Entry || !Controls || Controls->IsCalibratingStick() || !Entry->Preferences.IsValid() ||
+		(Bindings && Bindings->IsEditingBindings())) return false;
+	// An Enhanced Input profile change can broadcast to listeners that remove the local player.
+	const FEFDeviceControls Snapshot = *Entry;
 	// Avoid writing disk from an input callback or replacing a missing key profile.
-	if (!Entry->KeyProfile.IsEmpty() && (!Bindings || (Bindings->GetActiveKeyProfileId() != Entry->KeyProfile &&
-		!Bindings->SetActiveKeyProfile(Entry->KeyProfile, false)))) return false;
-	return Controls->SetInputPreferences(Entry->Preferences);
+	if (!Snapshot.KeyProfile.IsEmpty() && (!Bindings || (Bindings->GetActiveKeyProfileId() != Snapshot.KeyProfile &&
+		!Bindings->SetActiveKeyProfile(Snapshot.KeyProfile, false)))) return false;
+	return Library && GetLocalPlayer()->GetPlatformUserId() == Id &&
+		GetLocalPlayer()->GetSubsystem<UEFInputPreferencesSubsystem>() == Controls &&
+		Controls->SetInputPreferences(Snapshot.Preferences);
 }
 
 void UEFInputDeviceProfiles::DeviceChanged(FName Device)
 {
+	const auto Id = GetLocalPlayer()->GetPlatformUserId();
+	if (!Id.IsValid() || Id.GetInternalId() != AutomaticOwnerId)
+	{
+		SetAutomaticDeviceProfiles(false);
+		return;
+	}
+	// Glyphs can change while both gamepad families share the same profile. Preserve unsaved edits.
+	if (Device == LastAppliedDevice || bNotifying) return;
 	const bool bApplied = ApplyFromMemory(Device);
+	LastAppliedDevice = bApplied ? Device : NAME_None;
+	TGuardValue<bool> Guard(bNotifying, true);
 	OnDeviceProfileResult.Broadcast(Device, bApplied);
 }
 
 bool UEFInputDeviceProfiles::SetAutomaticDeviceProfiles(bool bEnabled)
 {
-	if (bApplying) return false;
+	if (bApplying || (bEnabled && bNotifying)) return false;
 	if (Devices.IsValid()) Devices->OnDeviceChanged.RemoveAll(this);
 	Devices.Reset();
+	AutomaticOwnerId = INDEX_NONE;
+	LastAppliedDevice = NAME_None;
 	if (!bEnabled) return true;
 	if (!ReadLibrary()) return false;
 	Devices = GetLocalPlayer()->GetSubsystem<UEFInputDeviceSubsystem>();
 	if (!Devices.IsValid()) return false;
+	AutomaticOwnerId = OwnerId;
 	Devices->OnDeviceChanged.AddUObject(this, &UEFInputDeviceProfiles::DeviceChanged);
 	DeviceChanged(Devices->GetDeviceProfileKey());
 	return true;
@@ -95,7 +115,9 @@ bool UEFInputDeviceProfiles::SetAutomaticDeviceProfiles(bool bEnabled)
 
 void UEFInputDeviceProfiles::Deinitialize()
 {
-	SetAutomaticDeviceProfiles(false);
+	if (Devices.IsValid()) Devices->OnDeviceChanged.RemoveAll(this);
+	Devices.Reset();
+	OnDeviceProfileResult.Clear();
 	Library = nullptr;
 	Super::Deinitialize();
 }

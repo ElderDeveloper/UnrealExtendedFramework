@@ -105,6 +105,11 @@ private:
     UPROPERTY(Transient) FInputChord SelectedChord;
     TWeakObjectPtr<UEFLocalInputBindings> CaptureOwner;
     FString CaptureProfile;
+    FPlatformUserId CaptureUser;
+    uint32 CaptureRevision = 0;
+
+    bool IsCaptureCurrent(UEFLocalInputBindings* Local) const;
+    bool AcceptsEvent(const FInputEvent& Event) const;
     
     UEFLocalInputBindings* Bindings() const;
     UPROPERTY(Transient) FEFInputRebindConflict PendingConflict;

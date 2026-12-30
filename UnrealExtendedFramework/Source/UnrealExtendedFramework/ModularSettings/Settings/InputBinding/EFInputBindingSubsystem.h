@@ -13,6 +13,8 @@
 #include "UserSettings/EnhancedInputUserSettings.h"
 #include "EFInputBindingSubsystem.generated.h"
 
+class UEFLocalInputBindings;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEFInputBindingsChanged);
 
 USTRUCT(BlueprintType)
@@ -123,6 +125,7 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Input|Enhanced Input", meta = (AutoCreateRefTerm = "FailureReason"))
     bool UnmapPlayerKey(const FMapPlayerKeyArgs& Args, FGameplayTagContainer& FailureReason, bool bSaveImmediately = true);
 
+    /** Reset an unambiguous slot. Pass Unspecified explicitly to reset all slots and devices in the row. */
     UFUNCTION(BlueprintCallable, Category = "Input|Enhanced Input", meta = (AutoCreateRefTerm = "FailureReason"))
     bool ResetPlayerKeyMapping(FName MappingName, FGameplayTagContainer& FailureReason, EPlayerMappableKeySlot Slot = EPlayerMappableKeySlot::First, const FString& ProfileId = TEXT(""), bool bSaveImmediately = true);
 
@@ -173,7 +176,7 @@ private:
     UEnhancedPlayerMappableKeyProfile* GetKeyProfile(const FString& ProfileId = TEXT("")) const;
     FName ResolveMappingNameForAction(UInputAction* InputAction, UInputMappingContext* MappingContext = nullptr) const;
     FMapPlayerKeyArgs MakeMapPlayerKeyArgs(FName MappingName, FKey NewKey, EPlayerMappableKeySlot Slot, const FString& ProfileId, FName HardwareDeviceId, bool bCreateSlotIfNeeded) const;
-    bool ApplyAndSave(UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem, UEnhancedInputUserSettings* UserSettings, bool bSaveImmediately);
+    UEFLocalInputBindings* GetLocalBindings() const;
     static EPlayerMappableKeySlot MappingGroupToSlot(int32 MappingGroup);
     static int32 SlotToMappingGroup(EPlayerMappableKeySlot Slot);
 };

@@ -77,6 +77,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Controls|Calibration")
 	bool BeginStickCalibration(FVector2D Rest) { return Calibration.Start(Rest); }
+	UFUNCTION(BlueprintPure, Category = "Controls|Calibration")
+	bool IsCalibratingStick() const { return Calibration.bRecording; }
 	UFUNCTION(BlueprintCallable, Category = "Controls|Calibration")
 	bool AddStickSample(FVector2D Raw) { return Calibration.Sample(Raw); }
 	UFUNCTION(BlueprintCallable, Category = "Controls|Calibration")

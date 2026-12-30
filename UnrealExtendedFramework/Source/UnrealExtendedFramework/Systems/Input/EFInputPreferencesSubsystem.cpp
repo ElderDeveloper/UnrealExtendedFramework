@@ -172,7 +172,8 @@ bool FEFInputPreferences::IsValid() const
 		ControllerCurve <= EEFInputResponseCurve::Custom &&
 		(ControllerCurve != EEFInputResponseCurve::Custom || ::IsValid(CustomCurve.Get())) &&
 		!StickCenter.ContainsNaN() && !StickNegativeRange.ContainsNaN() && !StickPositiveRange.ContainsNaN() &&
-		StickCenter.GetAbsMax() <= 1.0 && StickNegativeRange.GetMin() >= 0.05 && StickPositiveRange.GetMin() >= 0.05;
+		StickCenter.GetAbsMax() <= 0.5 && StickNegativeRange.GetMin() >= 0.05 && StickPositiveRange.GetMin() >= 0.05 &&
+		StickNegativeRange.GetAbsMax() <= 1.5 && StickPositiveRange.GetAbsMax() <= 1.5;
 }
 
 bool FEFStickCalibration::Start(FVector2D Rest)

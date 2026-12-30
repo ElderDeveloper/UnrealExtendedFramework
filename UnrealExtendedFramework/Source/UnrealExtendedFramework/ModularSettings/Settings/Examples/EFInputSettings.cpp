@@ -19,7 +19,7 @@ bool UEFModularSettingsInput::ApplyToPlayer(ULocalPlayer* Player, const FKey& Ke
 	auto* Input = Player->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
 	auto* User = Input ? Input->GetUserSettings() : nullptr;
 	if (!User || !Bindings || Bindings->IsEditingBindings()) return false;
-	if (MappingContext) User->RegisterInputMappingContext(MappingContext);
+	if (MappingContext && !Bindings->RegisterChordContext(MappingContext)) return false;
 	auto Target = BindingTarget;
 	if (!Bindings->ResolveTarget(InputAction, MappingContext, Target)) return false;
 	const auto Existing = Bindings->GetBindingChord(Target);

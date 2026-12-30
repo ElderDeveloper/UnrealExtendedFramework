@@ -73,6 +73,15 @@ struct FEFLocalBindingState
         return true;
     }
 
+    // Enhanced Input does not know about modifiers kept in the per-player sidecar.
+    void ClearChords(const FMapPlayerKeyArgs& Args)
+    {
+        bChordsDirty |= Chords.RemoveAll([&Args](const FEFStoredInputChord& Entry)
+        {
+            return EFInputBinding::MatchesReset(Entry.Target, Args.ProfileIdString, Args.MappingName, Args.Slot, Args.HardwareDeviceId);
+        }) > 0;
+    }
+
     void Discard()
     {
         Original.Reset();
@@ -130,6 +139,8 @@ struct FEFLocalBindingState
         if (!bApply && !EditingProfile.IsEmpty())
         {
             Draft = After;
+            Owner.Pending = {};
+            ++Owner.BindingRevision;
             return true;
         }
         auto Store = [User](const FRow& Row)
@@ -177,6 +188,8 @@ void UEFLocalInputBindings::Initialize(FSubsystemCollectionBase& Collection)
 void UEFLocalInputBindings::PlayerControllerChanged(APlayerController* NewPlayerController)
 {
     Super::PlayerControllerChanged(NewPlayerController);
+    Pending = {};
+    ++BindingRevision;
     if (State) State->LoadPlayer(GetLocalPlayer());
 }
 
@@ -209,10 +222,76 @@ bool UEFLocalInputBindings::FinishChanges(bool bSave)
 
 bool UEFLocalInputBindings::SaveBindings()
 {
+    return SaveBindingData(false);
+}
+
+bool UEFLocalInputBindings::SaveBindingData(bool bAsync)
+{
     auto* User = Settings();
     if (!User || IsEditingBindings()) return false;
-    User->SaveSettings();
+    if (bAsync) User->AsyncSaveSettings();
+    else User->SaveSettings();
     return State->Save();
+}
+
+// The first-player facade also accepts raw engine args, including slot creation. Reconcile its
+// changes here so a reset cannot resurrect an old chord when the default key happens to match.
+bool UEFLocalInputBindings::ApplyPlainKey(FMapPlayerKeyArgs Args, FGameplayTagContainer& FailureReason,
+    bool bRemove, bool bSave)
+{
+    auto* User = Settings();
+    if (!User || bWriting || IsEditingBindings() || Args.MappingName.IsNone() ||
+        Args.Slot == EPlayerMappableKeySlot::Unspecified || (!bRemove && (!Args.NewKey.IsValid() || IsReservedKey(Args.NewKey)))) return false;
+    if (Args.ProfileIdString.IsEmpty()) Args.ProfileIdString = User->GetActiveKeyProfileId();
+    const auto Rows = State->Read(User, Args.ProfileIdString);
+    int32 Index = INDEX_NONE;
+    for (int32 I = 0; I < Rows.Num(); ++I)
+    {
+        if (!EFInputBinding::MatchesReset(Rows[I].Target, Args.ProfileIdString, Args.MappingName, Args.Slot, Args.HardwareDeviceId)) continue;
+        if (Index != INDEX_NONE || IsReservedKey(Rows[I].Key)) return false;
+        Index = I;
+    }
+    if (Index == INDEX_NONE && (bRemove || !Args.bCreateMatchingSlotIfNeeded)) return false;
+    if (Index != INDEX_NONE) Args.HardwareDeviceId = Rows[Index].Target.HardwareDeviceId;
+    TGuardValue<bool> Guard(bWriting, true);
+    if (bRemove) User->UnMapPlayerKey(Args, FailureReason);
+    else User->MapPlayerKey(Args, FailureReason);
+    if (!FailureReason.IsEmpty()) return false;
+    State->ClearChords(Args);
+    return FinishChanges(bSave);
+}
+
+bool UEFLocalInputBindings::ResetBindings(FMapPlayerKeyArgs Args, FGameplayTagContainer& FailureReason, bool bSave)
+{
+    auto* User = Settings();
+    if (!User || bWriting || IsEditingBindings()) return false;
+    if (Args.ProfileIdString.IsEmpty()) Args.ProfileIdString = User->GetActiveKeyProfileId();
+    if (!Args.MappingName.IsNone() && Args.Slot != EPlayerMappableKeySlot::Unspecified)
+    {
+        // ResetAllPlayerKeysInRow would also reset sibling slots. Restore only the requested one.
+        const auto* Profile = User->GetKeyProfileWithId(Args.ProfileIdString);
+        const auto* Row = Profile ? Profile->FindKeyMappingRow(Args.MappingName) : nullptr;
+        if (!Row) return false;
+        const FPlayerKeyMapping* Match = nullptr;
+        for (const auto& Mapping : Row->Mappings)
+        {
+            if (Mapping.GetSlot() != Args.Slot) continue;
+            if (Match) return false; // This facade has no device argument to disambiguate two matches.
+            Match = &Mapping;
+        }
+        if (!Match) return false;
+        Args.HardwareDeviceId = EFInputBinding::DeviceId(*Match);
+        Args.NewKey = Match->GetDefaultKey();
+        Args.bCreateMatchingSlotIfNeeded = false;
+        return ApplyPlainKey(Args, FailureReason, !Args.NewKey.IsValid(), bSave);
+    }
+    TGuardValue<bool> Guard(bWriting, true);
+    if (Args.MappingName.IsNone()) User->ResetKeyProfileIdToDefault(Args.ProfileIdString, FailureReason);
+    else User->ResetAllPlayerKeysInRow(Args, FailureReason);
+    if (!FailureReason.IsEmpty()) return false;
+    Args.Slot = EPlayerMappableKeySlot::Unspecified;
+    State->ClearChords(Args);
+    return FinishChanges(bSave);
 }
 
 TArray<FEFInputKeyProfileInfo> UEFLocalInputBindings::GetAvailableKeyProfiles() const
@@ -263,6 +342,7 @@ bool UEFLocalInputBindings::BeginBindingEdit()
     State->Original = State->Read(User, Profile);
     State->Draft = State->Original;
     State->EditingProfile = Profile;
+    ++BindingRevision;
     Pending = {};
     return true;
 }
@@ -277,6 +357,7 @@ void UEFLocalInputBindings::DiscardBindingEdit()
     if (bWriting || !State) return;
     State->Discard();
     Pending = {};
+    ++BindingRevision;
 }
 
 bool UEFLocalInputBindings::ApplyBindingEdit(bool bSaveImmediately)
@@ -415,7 +496,7 @@ bool UEFLocalInputBindings::PrepareChordConflict(const FEFInputBindingTarget& Ta
     const FKey Key = Chord.Key;
     Conflict = {};
     Pending = {};
-    if (!State || Target.MappingName.IsNone() || !Key.IsValid() || IsReservedKey(Key)) return false;
+    if (bWriting || !State || Target.MappingName.IsNone() || !Key.IsValid() || IsReservedKey(Key)) return false;
     const auto Rows = State->Read(Settings(), Target.ProfileId);
     const int32 Index = EFInputBinding::Find(Rows, Target);
     if (Index == INDEX_NONE) return false;
@@ -460,6 +541,7 @@ void UEFLocalInputBindings::CancelConflict(const FEFInputRebindConflict& Conflic
 void UEFLocalInputBindings::NotifyBindingsChanged()
 {
     Pending = {};
+    ++BindingRevision;
     OnBindingsChanged.Broadcast();
 }
 

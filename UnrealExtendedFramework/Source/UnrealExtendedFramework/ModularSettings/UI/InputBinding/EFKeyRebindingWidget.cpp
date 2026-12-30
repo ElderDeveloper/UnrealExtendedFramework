@@ -5,6 +5,8 @@
 
 #include "EFKeyRebindingWidget.h"
 #include "Engine/LocalPlayer.h"
+#include "Framework/Application/SlateUser.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 
 
 UEFLocalInputBindings* UEFKeyRebindingWidget::Bindings() const
@@ -13,9 +15,31 @@ UEFLocalInputBindings* UEFKeyRebindingWidget::Bindings() const
     return Player ? Player->GetSubsystem<UEFLocalInputBindings>() : nullptr;
 }
 
+bool UEFKeyRebindingWidget::IsCaptureCurrent(UEFLocalInputBindings* Local) const
+{
+    if (!Local || Local != CaptureOwner.Get() || CaptureUser != Local->GetLocalPlayer()->GetPlatformUserId() ||
+        CaptureRevision != Local->GetBindingRevision() || Local->GetActiveKeyProfileId() != CaptureProfile) return false;
+    auto Query = CapturedTarget;
+    return Local->ResolveTarget(TargetInputAction, nullptr, Query) && Query == CapturedTarget;
+}
+
+bool UEFKeyRebindingWidget::AcceptsEvent(const FInputEvent& Event) const
+{
+    // Pointer paths and focus can cross split-screen widgets owned by different Slate users.
+    auto* Player = GetOwningLocalPlayer();
+    if (!bIsListeningForInput || !Player) return false;
+    const auto User = Player->GetSlateUser();
+    if (!User || User->GetUserIndex() != int32(Event.GetUserIndex())) return false;
+    const FInputDeviceId Device = Event.GetInputDeviceId();
+    if (!Device.IsValid()) return true;
+    const auto Assigned = IPlatformInputDeviceMapper::Get().GetUserForInputDevice(Device);
+    return !Assigned.IsValid() || !Player->GetPlatformUserId().IsValid() || Assigned == Player->GetPlatformUserId();
+}
+
 void UEFKeyRebindingWidget::NativeDestruct()
 {
     bIsListeningForInput = false;
+    CaptureOwner.Reset();
     Super::NativeDestruct();
 }
 
@@ -28,7 +52,8 @@ void UEFKeyRebindingWidget::InitializeForRebinding(UInputAction* ActionToRebind,
 
 void UEFKeyRebindingWidget::InitializeForTarget(UInputAction* ActionToRebind, const FEFInputBindingTarget& Binding)
 {
-    if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
+    if (auto* Owner = CaptureOwner.Get()) Owner->CancelConflict(PendingConflict);
+    CaptureOwner.Reset();
     PendingConflict = {};
     TargetInputAction = ActionToRebind;
     Target = Binding;
@@ -39,7 +64,7 @@ void UEFKeyRebindingWidget::InitializeForTarget(UInputAction* ActionToRebind, co
 void UEFKeyRebindingWidget::StartRebinding()
 {
     auto* Local = Bindings();
-    if (Local) Local->CancelConflict(PendingConflict);
+    if (auto* Owner = CaptureOwner.Get()) Owner->CancelConflict(PendingConflict);
     PendingConflict = {};
     SelectedChord = FInputChord();
     CaptureOwner = Local;
@@ -48,6 +73,8 @@ void UEFKeyRebindingWidget::StartRebinding()
     bIsListeningForInput = Local && Local->ResolveTarget(TargetInputAction, nullptr, CapturedTarget);
     if (bIsListeningForInput)
     {
+        CaptureUser = Local->GetLocalPlayer()->GetPlatformUserId();
+        CaptureRevision = Local->GetBindingRevision();
         SetIsFocusable(true);
         SetFocus();
     }
@@ -56,7 +83,8 @@ void UEFKeyRebindingWidget::StartRebinding()
 
 void UEFKeyRebindingWidget::CancelRebinding()
 {
-    if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
+    if (auto* Owner = CaptureOwner.Get()) Owner->CancelConflict(PendingConflict);
+    CaptureOwner.Reset();
     PendingConflict = {};
     bIsListeningForInput = false;
     SelectedChord = FInputChord();
@@ -67,8 +95,9 @@ void UEFKeyRebindingWidget::ConfirmRebinding()
 {
     bIsListeningForInput = false;
     auto* Local = Bindings();
-    const bool bSuccess = Local && Local == CaptureOwner.Get() && Local->GetActiveKeyProfileId() == CaptureProfile &&
-        SelectedChord.Key.IsValid() && Local->SetBindingChord(CapturedTarget, SelectedChord);
+    const bool bReady = SelectedChord.Key.IsValid() && IsCaptureCurrent(Local);
+    CaptureOwner.Reset();
+    const bool bSuccess = bReady && Local->SetBindingChord(CapturedTarget, SelectedChord);
     OnRebindingComplete.Broadcast(TargetInputAction, SelectedChord.Key, bSuccess);
 }
 
@@ -96,41 +125,27 @@ FText UEFKeyRebindingWidget::GetActionNameText() const
 
 FReply UEFKeyRebindingWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-    if (bIsListeningForInput)
+    if (AcceptsEvent(InKeyEvent))
     {
-        // Get the pressed key
-        FKey PressedKey = InKeyEvent.GetKey();
-        
-        // Handle the key selection
-        if (!InKeyEvent.IsRepeat()) HandleKeySelected(PressedKey, InKeyEvent);
-        
-        // Consume the input
+        if (!InKeyEvent.IsRepeat()) HandleKeySelected(InKeyEvent.GetKey(), InKeyEvent);
         return FReply::Handled();
     }
-    
     return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
 
 FReply UEFKeyRebindingWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-    if (bIsListeningForInput)
+    if (AcceptsEvent(InMouseEvent))
     {
-        // Get the pressed mouse button
-        FKey PressedKey = InMouseEvent.GetEffectingButton();
-        
-        // Handle the key selection
-        HandleKeySelected(PressedKey, InMouseEvent);
-        
-        // Consume the input
+        HandleKeySelected(InMouseEvent.GetEffectingButton(), InMouseEvent);
         return FReply::Handled();
     }
-    
     return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
 FReply UEFKeyRebindingWidget::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-    if (!bIsListeningForInput || FMath::IsNearlyZero(InMouseEvent.GetWheelDelta()))
+    if (!AcceptsEvent(InMouseEvent) || FMath::IsNearlyZero(InMouseEvent.GetWheelDelta()))
         return Super::NativeOnMouseWheel(InGeometry, InMouseEvent);
     HandleKeySelected(InMouseEvent.GetWheelDelta() > 0 ? EKeys::MouseScrollUp : EKeys::MouseScrollDown, InMouseEvent);
     return FReply::Handled();
@@ -140,7 +155,7 @@ void UEFKeyRebindingWidget::HandleKeySelected(const FKey& SelectedKey, const FIn
 {
     if (!SelectedKey.IsValid()) return;
     auto* Local = Bindings();
-    if (!Local || Local != CaptureOwner.Get() || Local->GetActiveKeyProfileId() != CaptureProfile || SelectedKey == CancelKey)
+    if (SelectedKey == CancelKey || !IsCaptureCurrent(Local))
     {
         CancelRebinding();
         return;

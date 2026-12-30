@@ -59,14 +59,14 @@ namespace EFInputBinding
         return Match;
     }
 
-    inline TArray<int32> Conflicts(const TArray<FRow>& Rows, int32 Target, FKey Key, uint8 Requested = 0)
+    inline TArray<int32> Conflicts(const TArray<FRow>& Rows, int32 Target, FKey Key, uint8 Requested = 0, int32 Vacated = INDEX_NONE)
     {
         TArray<int32> Result;
         const auto& Id = Rows[Target].Target;
         for (int32 I = 0; I < Rows.Num(); ++I)
         {
             const auto& Other = Rows[I].Target;
-            if (I == Target || Rows[I].Key != Key || Id.ProfileId != Other.ProfileId) continue;
+            if (I == Target || I == Vacated || Rows[I].Key != Key || Id.ProfileId != Other.ProfileId) continue;
             if (Rows[Target].bChordAware && Rows[I].bChordAware && Requested != Rows[I].Modifiers) continue;
             if (Id.HardwareDeviceId.IsNone() || Other.HardwareDeviceId.IsNone() ||
                 Id.HardwareDeviceId == Other.HardwareDeviceId) Result.Add(I);
@@ -82,17 +82,30 @@ namespace EFInputBinding
         if (A == INDEX_NONE || B == INDEX_NONE || A == B || Rows[A].Key != Pending.OriginalKey ||
             Rows[B].Key != Pending.RequestedKey || !Rows[B].Key.IsValid() ||
             Rows[A].Target.ProfileId != Rows[B].Target.ProfileId || (bSwap && !Rows[A].Key.IsValid())) return false;
+        // Find accepts a wildcard for a query. A conflict is a previously resolved identity.
+        if (!(Rows[A].Target == Pending.Target) || !(Rows[B].Target == Pending.Existing) ||
+            Pending.TargetAction != Rows[A].Action || Pending.ExistingAction != Rows[B].Action) return false;
         if (Mask(Pending.OriginalChord) != Rows[A].Modifiers || Mask(Pending.RequestedChord) != Rows[B].Modifiers ||
             (Rows[B].Modifiers && !Rows[A].bChordAware) || (bSwap && Rows[A].Modifiers && !Rows[B].bChordAware)) return false;
         const auto Found = Conflicts(Rows, A, Rows[B].Key, Rows[B].Modifiers);
         if (Found.Num() != 1 || Found[0] != B) return false;
-        if (bSwap && !Conflicts(Rows, A, Rows[A].Key, Rows[A].Modifiers).IsEmpty()) return false;
+        // B inherits A's old key. Validate it against B's device scope and trigger policy.
+        if (bSwap && !Conflicts(Rows, B, Rows[A].Key, Rows[A].Modifiers, A).IsEmpty()) return false;
         const auto Requested = Rows[B].Modifiers;
         Rows[B].Modifiers = bSwap ? Rows[A].Modifiers : 0;
         Rows[A].Modifiers = Requested;
         Rows[B].Key = bSwap ? Rows[A].Key : FKey();
         Rows[A].Key = Pending.RequestedKey;
         return true;
+    }
+
+    /** The engine's reset APIs cover a whole row or profile. A direct rebind affects one slot. */
+    inline bool MatchesReset(const FEFInputBindingTarget& Entry, const FString& Profile, FName Row,
+        EPlayerMappableKeySlot Slot, FName Hardware)
+    {
+        return Entry.ProfileId == Profile && (Row.IsNone() || Entry.MappingName == Row) &&
+            (Slot == EPlayerMappableKeySlot::Unspecified ||
+                (Entry.Slot == Slot && (Hardware.IsNone() || Entry.HardwareDeviceId == Hardware)));
     }
 
     /** Submit only changed slots. No intermediate framework rebuild, save or notification. */
