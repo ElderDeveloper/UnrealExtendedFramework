@@ -1,0 +1,16 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#pragma once
+
+#include "ModularSettings/Settings/EFModularSettingsBase.h"
+#include "EFControlTestTypes.generated.h"
+
+UCLASS(Transient, NotBlueprintable, HideDropdown)
+class UEFTestDeviceOptions : public UEFModularSettingsMultiSelect
+{
+	GENERATED_BODY()
+
+public:
+	int32 Applies = 0;
+	virtual void Apply_Implementation() override { ++Applies; }
+};

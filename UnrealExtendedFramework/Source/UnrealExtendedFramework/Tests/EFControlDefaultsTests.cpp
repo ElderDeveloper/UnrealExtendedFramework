@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "EFControlTestTypes.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFControlDefaultsTest, "UnrealExtendedFramework.Input.Defaults",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -23,6 +24,15 @@ bool FEFControlDefaultsTest::RunTest(const FString&)
 	TestTrue(TEXT("New value is pending"), Row->IsDirty() && Row->CurrentKey == EKeys::Enter);
 	Row->RevertToSavedValue();
 	TestTrue(TEXT("Saved key restored"), !Row->IsDirty() && Row->CurrentKey == EKeys::SpaceBar);
+	auto* Devices = NewObject<UEFTestDeviceOptions>();
+	Devices->Values = { TEXT("Default"), TEXT("USB") };
+	Devices->SelectedIndex = 1;
+	Devices->SaveCurrentValue();
+	Devices->SetSelectedIndex(0);
+	Devices->Values = { TEXT("Default"), TEXT("HDMI"), TEXT("USB") };
+	Devices->RevertToSavedValue();
+	TestTrue(TEXT("Rollback restores the device ID once after list reorder"),
+		Devices->SelectedIndex == 2 && Devices->Applies == 1 && !Devices->IsDirty());
 	return true;
 }
 #endif

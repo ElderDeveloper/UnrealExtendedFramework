@@ -21,6 +21,12 @@ UWorld *UEFModularSettingsBase::GetWorld() const
     return ModularSettingsSubsystem->GetWorld();
   }
 
+  // Replicated rows can belong to simultaneous PIE or split-screen worlds.
+  if (const auto* Component = GetTypedOuter<UActorComponent>())
+  {
+    return Component->GetWorld();
+  }
+
   if (GEngine)
   {
     for (const FWorldContext& WorldContext : GEngine->GetWorldContexts())

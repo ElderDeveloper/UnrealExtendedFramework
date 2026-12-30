@@ -183,7 +183,7 @@ public:
 	virtual void RevertToSavedValue() 
 	{ 
 		SetValueFromString(PreviousValue);
-		Apply_Implementation();
+		Apply();
 		bIsDirty = false;
 	}
 
@@ -286,7 +286,7 @@ public:
 	}
 
 	virtual void SaveCurrentValue() override { SavedValue = Value; Super::SaveCurrentValue(); }
-	virtual void RevertToSavedValue() override { Value = SavedValue; Apply_Implementation(); Super::RevertToSavedValue(); }
+	virtual void RevertToSavedValue() override { Value = SavedValue; Super::RevertToSavedValue(); }
 	virtual void Apply_Implementation() override {}
 	
 	virtual FString GetValueAsString() const override
@@ -390,7 +390,7 @@ public:
 	
 	virtual void Apply_Implementation() override {}
 	virtual void SaveCurrentValue() override { SavedValue = Value; Super::SaveCurrentValue(); }
-	virtual void RevertToSavedValue() override { Value = SavedValue; Apply_Implementation(); Super::RevertToSavedValue(); }
+	virtual void RevertToSavedValue() override { Value = SavedValue; Super::RevertToSavedValue(); }
 	
 	
 	virtual FString GetValueAsString() const override
@@ -531,8 +531,8 @@ public:
 			SetSelectedIndex(SavedValue);
 		}
 
-		Apply_Implementation();
-		Super::RevertToSavedValue();
+		Apply();
+		ClearDirty();
 	}
 	
 	virtual FString GetValueAsString() const override
