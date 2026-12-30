@@ -6,6 +6,7 @@
 
 #include "Assets/EFAsyncLoadAssetGroup.h"
 #include "EFTestAsyncAction.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -152,6 +153,40 @@ bool FEFAssetLifetimeTest::RunTest(const FString&)
 	F.Tick();
 	TestTrue(TEXT("No outstanding work or retention"), Loader->GetAssetSnapshot().PendingRequests == 0 &&
 		Loader->GetAssetSnapshot().ActiveLeases == 0 && Loader->GetAssetSnapshot().HeldPaths == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetEngineStreamTest, "ExtendedFoundation.Assets.EngineStream",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetEngineStreamTest::RunTest(const FString&)
+{
+	// No test transport or manual pump. A cold run exercises the streamable manager and game-thread ticker.
+	const auto Game = MakeShared<EFTest::FScopedGameInstance>();
+	if (!TestNotNull(TEXT("Test world"), Game->GetWorld())) return false;
+	Game->GetWorld()->SetGameInstance(Game->Get());
+	auto* Loader = Game->GetSubsystem<UEFAssetLoadSubsystem>();
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+
+	FEFAssetItem Cube;
+	Cube.Path = FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Cube.ExpectedClass = UStaticMesh::StaticClass();
+	const auto Results = MakeShared<TArray<FEFAssetBatchResult>>();
+	const auto Ticket = Loader->RequestAssets(Game->Get(), { Cube, Cube }, {},
+		[Results](const FEFAssetBatchResult& Result) { Results->Add(Result); });
+	if (!TestTrue(TEXT("Engine request accepted before delivery"), Ticket.IsValid() && Results->IsEmpty())) return false;
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("tracked engine cube"), [Results] { return !Results->IsEmpty(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Game, Ticket, Results]
+	{
+		if (!TestEqual(TEXT("One engine result"), Results->Num(), 1)) return;
+		const auto& Batch = (*Results)[0];
+		TestTrue(TEXT("Cube available in both rows"), Batch.RequestId == Ticket && Batch.Result.IsSuccess() &&
+			Batch.Items.Num() == 2 && Cast<UStaticMesh>(Batch.Items[0].Object.Get()) &&
+			Batch.Items[0].Object == Batch.Items[1].Object);
+		auto* Service = Game->GetSubsystem<UEFAssetLoadSubsystem>();
+		TestTrue(TEXT("One path retained until release"), Service->GetAssetSnapshot().HeldPaths == 1 &&
+			Service->ReleaseLease(Batch.Lease) && Service->GetAssetSnapshot().HeldPaths == 0);
+	}));
 	return true;
 }
 
