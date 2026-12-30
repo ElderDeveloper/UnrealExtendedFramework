@@ -42,6 +42,7 @@ void UEFLocalPlatformProvider::Initialize(FSubsystemCollectionBase& Collection)
 {
 	StorageRoot = GetStorageRoot();
 	LoadProfile();
+	TakeSeat();
 	Super::Initialize(Collection);
 }
 
@@ -53,9 +54,17 @@ void UEFLocalPlatformProvider::Deinitialize()
 	PendingWork.Reset();
 	for (FPendingWork& Pending : Waiting)
 	{
-		Pending.Work(*this);
+		if (Pending.Cancel)
+		{
+			Pending.Cancel();
+		}
+		else
+		{
+			Pending.Work(*this);
+		}
 	}
 
+	LeaveSeat();
 	SaveProfile();
 	Super::Deinitialize();
 }
@@ -84,7 +93,13 @@ FString UEFLocalPlatformProvider::GetCloudFolder() const
 
 bool UEFLocalPlatformProvider::IsFeatureAvailable(EEFPlatformFeature Feature) const
 {
-	return Feature != EEFPlatformFeature::CloudStorage || UEFPlatformSettings::Get()->bLocalProviderCloudStorage;
+	switch (Feature)
+	{
+	case EEFPlatformFeature::CloudStorage: return UEFPlatformSettings::Get()->bLocalProviderCloudStorage;
+	// Nobody outside this process could ever join, so a packaged game must not think it has lobbies.
+	case EEFPlatformFeature::Lobbies:      return GIsEditor && UEFPlatformSettings::Get()->bLocalProviderLobbies;
+	default:                               return true;
+	}
 }
 
 FEFPlatformUser UEFLocalPlatformProvider::GetLocalUser() const
@@ -94,6 +109,11 @@ FEFPlatformUser UEFLocalPlatformProvider::GetLocalUser() const
 	User.UserId = UserId;
 	User.DisplayName = FPlatformProcess::UserName();
 	User.bSignedIn = true;
+	if (Seat > 0)
+	{
+		User.UserId += FString::Printf(TEXT("-%d"), Seat + 1);
+		User.DisplayName += FString::Printf(TEXT(" %d"), Seat + 1);
+	}
 	return User;
 }
 
@@ -107,12 +127,13 @@ FEFResult UEFLocalPlatformProvider::Fail(const FString& Code, const FString& Mes
 	return FEFResult::Failure(ProviderName, Code, Message);
 }
 
-void UEFLocalPlatformProvider::Later(TFunction<void(UEFLocalPlatformProvider& This)> Work)
+void UEFLocalPlatformProvider::Later(TFunction<void(UEFLocalPlatformProvider& This)> Work, TFunction<void()> Cancel)
 {
 	const int64 WorkId = ++LastWorkId;
 	FPendingWork& Pending = PendingWork.AddDefaulted_GetRef();
 	Pending.Id = WorkId;
 	Pending.Work = MoveTemp(Work);
+	Pending.Cancel = MoveTemp(Cancel);
 
 	TWeakObjectPtr<UEFLocalPlatformProvider> WeakThis(this);
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, WorkId](float)

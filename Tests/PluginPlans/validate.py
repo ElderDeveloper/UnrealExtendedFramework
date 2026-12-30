@@ -15,7 +15,11 @@ import time
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
     "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates",
-    "ExtendedFoundation.Platform": "QueuedWrites QueuedWriteAccounts",
+    "ExtendedFoundation.Platform": (
+        "QueuedWrites QueuedWriteAccounts Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
+        "Lobbies.KickAndPromoteWithoutStoreHelp Lobbies.ClosesWithOwner Lobbies.AnnounceServer Lobbies.Invites "
+        "Lobbies.OverlappingCalls Lobbies.GameEndsInLobby Lobbies.Nodes"
+    ),
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.Input": (
         "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
