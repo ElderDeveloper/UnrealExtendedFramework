@@ -145,7 +145,8 @@ void FUnrealExtendedFrameworkModule::InitializeGameplayTags()
 	for (const FString& Tag : GameplayTags)
 	{
 		FString TagEntry = FString::Printf(TEXT("GameplayTagList=(Tag=\"%s\",DevComment=\"\")"), *Tag);
-		if (!IniContent.Contains(Tag)) // Check for tag name instead of full entry
+		// In quotes: one tag's name can be the beginning of another's (MouseSensitivity, MouseSensitivityX).
+		if (!IniContent.Contains(FString::Printf(TEXT("\"%s\""), *Tag)))
 		{
 			NewTagsToAdd.Add(TagEntry);
 		}
