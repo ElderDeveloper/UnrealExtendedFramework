@@ -19,9 +19,9 @@ SUITES = {
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.Input": (
         "Defaults BindingIdentity BindingConflicts BindingChords ModifierAxes ModifierShape ModifierTime "
-        "Preferences Calibration Devices DeviceProfileSave ControlsPerformance"
+        "Preferences Calibration Devices DeviceProfileSave ControlsPerformance EditorValidation InspectorReflection"
     ),
-    "UnrealExtendedFramework.AudioMix": "Profile Focus",
+    "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),
@@ -56,7 +56,10 @@ CHEST_TESTS = ("PlanTrial.Chest.SingleReward", "UnrealExtendedSave.GameplayTrace
                "QuestPlugin.Actions.Trace", "QuestPlugin.IO.AtomicGraphImport", "QuestPlugin.IO.RejectMalformedEdge")
 
 
-def prepare_trial(root, directory, chest=False):
+CONTROL_ASSETS = {"IA_Trial", "IMC_Trial", "SC_Trial", "Mix_Trial", "DA_TrialAudio", "DA_TrialSettings"}
+
+
+def prepare_trial(root, directory, chest=False, controls=False):
     """Copy the host and selected plugins into a fresh directory. Never build inside the source tree."""
     template = root / "Tests" / "PluginPlans" / "Trial"
     plugins = ("UnrealExtendedFoundation", "UnrealExtendedFramework", "UnrealExtendedDebug", "UnrealExtendedPerfSentinel")
@@ -68,6 +71,14 @@ def prepare_trial(root, directory, chest=False):
         shutil.copytree(template / name, directory / name, ignore=ignore)
     shutil.copy2(template / "PlanTrial.uproject", directory)
     (directory / "Content").mkdir()
+    if controls:
+        with (directory / "Config" / "DefaultGame.ini").open("a", encoding="utf-8") as settings:
+            settings.write("\n[/Script/UnrealExtendedFramework.EFModularProjectSettings]\n"
+                           "+LocalSettingsContainers=/Game/Controls/DA_TrialSettings.DA_TrialSettings\n"
+                           "AudioMixProfile=/Game/Controls/DA_TrialAudio.DA_TrialAudio\n"
+                           "\n[/Script/UnrealEd.ProjectPackagingSettings]\n"
+                           '+DirectoriesToAlwaysCook=(Path="/Game/Controls")\n'
+                           "bUsePakFile=True\nbUseIoStore=False\n")
     if chest:
         plugins += CHEST_PLUGINS
         project = directory / "PlanTrial.uproject"
@@ -172,6 +183,27 @@ def trial_games(project, engine, host, timeout, capture):
         yield ("InventoryHarbor-trace", inventory + ["InventoryHarbor", "--capture"])
 
 
+def check_packaged_controls(step, files, folder):
+    """Inspect the cooked payload itself. An archive containing only engine assets must fail."""
+    found = set()
+    listing = folder / (step["name"] + "-pak.log")
+    step["pak_log"] = str(listing)
+    with listing.open("wb") as out:
+        for pak in sorted(f for f in files if f.suffix.lower() == ".pak"):
+            result = subprocess.run([step["unrealpak"], str(pak), "-List"], stdout=out,
+                                    stderr=subprocess.STDOUT, timeout=120)
+            if result.returncode:
+                raise ValueError(f"UnrealPak could not list {pak.name} ({result.returncode})")
+    with listing.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            match = re.search(r'(?:^|[/ "])Controls/([a-zA-Z0-9_]+)\.uasset(?=["\s]|$)', line.replace("\\", "/"))
+            if match:
+                found.add(match[1])
+    step["packaged_controls"] = sorted(CONTROL_ASSETS & found)
+    if missing := CONTROL_ASSETS - found:
+        raise ValueError("Missing cooked controls: " + ", ".join(sorted(missing)))
+
+
 def execute(step, folder, timeout):
     log = folder / (step["name"] + ".log")
     step.update(status="running", log=str(log), timeout_seconds=timeout)
@@ -209,8 +241,9 @@ def execute(step, folder, timeout):
             step["result"] = found[0]
         if step["name"] == "assets":
             with log.open(encoding="utf-8", errors="replace") as stream:
-                if not any("PlanTrialAssets complete. Created 4, preserved 0." in line for line in stream):
-                    raise ValueError("Missing fresh PlanTrial maps or transition profile")
+                count = 4 + (len(CONTROL_ASSETS) if "-Controls" in step["command"] else 0)
+                if not any(f"PlanTrialAssets complete. Created {count}, preserved 0." in line for line in stream):
+                    raise ValueError("Missing fresh PlanTrial maps or transition profile or controls")
         if step["name"] == "automation":
             step["passed_tests"] = check_report(folder / "automation" / "index.json", step.get("extra_tests", ()))
             if "chest_trace" in step:
@@ -221,6 +254,8 @@ def execute(step, folder, timeout):
                     r"Checked (\d+) rows, (\d+) contexts, (\d+) modifier uses, (\d+) audio profiles, 0 errors\.", line))), None)
             if not checked or ("-RequireInput" in step["command"] and (int(checked[2]) == 0 or int(checked[3]) == 0)):
                 raise ValueError("Missing successful EFValidateControls evidence")
+            if step.get("trial_controls") and not all(map(int, checked)):
+                raise ValueError("The trial is missing rows, mapping contexts, modifiers or audio profiles")
             step["checked"] = dict(zip(("rows", "contexts", "modifiers", "profiles"), map(int, checked)))
         if step.get("archive"):
             archive = Path(step["archive"])
@@ -230,6 +265,7 @@ def execute(step, folder, timeout):
             if not any(f.stem.startswith("PlanTrial") and f.suffix.lower() in ("", ".exe") for f in files):
                 raise ValueError("Missing packaged game executable")
             step["archive_bytes"] = sum(f.stat().st_size for f in files)
+            check_packaged_controls(step, files, folder)
         if step["name"] == "profiles":
             with log.open(encoding="utf-8", errors="replace") as stream:
                 count = next((m[1] for line in stream
@@ -332,10 +368,11 @@ def main(argv=None):
             step["command"] = [str(build), target, host, config, f"-Project={project}", "-WaitMutex", "-NoHotReloadFromIDE"]
         base = [str(editor), str(project), "-unattended", "-nop4", "-NullRHI", "-nosplash",
                 "-NoSaveConfig", "-stdout", "-FullStdOutLogOutput"]
+        trial_controls = bool(args.trial_dir and (args.controls or args.require_controls or args.package_controls))
         if args.trial_dir:
             if not args.dry_run:
-                prepare_trial(Path(__file__).resolve().parents[2], project.parent, args.chest)
-            steps[3]["command"] = base + ["-run=PlanTrialAssets"]
+                prepare_trial(Path(__file__).resolve().parents[2], project.parent, args.chest, trial_controls)
+            steps[3]["command"] = base + ["-run=PlanTrialAssets"] + (["-Controls"] if trial_controls else [])
         extra = CHEST_TESTS if args.chest else ()
         if args.chest:
             steps[-2]["extra_tests"] = extra
@@ -352,17 +389,18 @@ def main(argv=None):
             steps[-1]["command"].append("-RequireProfiles")
         if args.controls or args.require_controls or args.package_controls:
             command = base + ["-run=EFValidateControls"]
-            if args.require_controls:
+            if args.require_controls or trial_controls:
                 command += ["-RequireInput", "-RequireAudio"]
-            steps.append(dict(name="controls", status="skipped", reason="earlier interruption", command=command))
+            steps.append(dict(name="controls", trial_controls=trial_controls, status="skipped", reason="earlier interruption", command=command))
         if args.package_controls:
             uat = engine / "Build/BatchFiles" / ("RunUAT.bat" if host == "Win64" else "RunUAT.sh")
+            unrealpak = engine / "Binaries" / host / ("UnrealPak.exe" if host == "Win64" else "UnrealPak")
             for config in ("Development", "Shipping"):
                 archive = folder / config
                 command = [str(uat), "BuildCookRun", f"-project={project}", "-unattended", "-nop4",
                            f"-platform={host}", f"-clientconfig={config}", "-build", "-cook", "-stage", "-pak",
-                           "-package", "-archive", f"-archivedirectory={archive}"]
-                steps.append(dict(name="package-" + config, archive=str(archive), status="skipped",
+                           "-skipiostore", "-package", "-archive", f"-archivedirectory={archive}"]
+                steps.append(dict(name="package-" + config, archive=str(archive), unrealpak=str(unrealpak), status="skipped",
                                   reason="earlier interruption", command=command))
         if args.playtests:
             report["rendering"] = "NullRHI automation and standalone game viewport"

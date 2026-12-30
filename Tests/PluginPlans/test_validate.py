@@ -23,10 +23,18 @@ if "--scenario" in args:
     sys.exit(int(fault))
 elif "-run=PlanTrialAssets" in args:
     if mode != "no-assets":
-        print("PlanTrialAssets complete. Created 4, preserved 0.")
+        count = 10 if "-Controls" in args and mode != "no-controls-created" else 4
+        print(f"PlanTrialAssets complete. Created {count}, preserved 0.")
 elif "-run=EFValidateControls" in args:
-    if mode != "no-controls":
+    if mode == "empty-controls":
+        print("Checked 0 rows, 0 contexts, 0 modifier uses, 0 audio profiles, 0 errors.")
+    elif mode != "no-controls":
         print("Checked 2 rows, 1 contexts, 3 modifier uses, 1 audio profiles, 0 errors.")
+elif "-List" in args:
+    for asset in ("IA_Trial", "IMC_Trial", "SC_Trial", "Mix_Trial", "DA_TrialAudio", "DA_TrialSettings"):
+        if mode == "uncooked" and asset == "IMC_Trial":
+            continue
+        print(f'LogPakFile: Display: "../../../PlanTrial/Content/Controls/{asset}.uasset" offset 64')
 elif "BuildCookRun" in args:
     folder = pathlib.Path(next(a.split("=", 1)[1] for a in args if a.startswith("-archivedirectory=")))
     folder.mkdir()
@@ -216,10 +224,32 @@ class DriverTest(unittest.TestCase):
         self.invoke("no-controls", "--controls", failed=True)
 
     def test_controls_archive_both(self):
-        self.use_trial()
+        trial = self.use_trial()
         report, _ = self.invoke("success", "--package-controls")
         self.assertEqual([s["name"] for s in report["steps"][-2:]], ["package-Development", "package-Shipping"])
         self.assertTrue(all(s.get("archive_bytes", 0) for s in report["steps"][-2:]))
+
+        self.assertIn("-Controls", report["steps"][3]["command"])
+        self.assertIn("-RequireAudio", report["steps"][-3]["command"])
+        self.assertIn("DA_TrialAudio.DA_TrialAudio", (trial / "Config/DefaultGame.ini").read_text())
+        for step in report["steps"][-2:]:
+            self.assertEqual(set(step["packaged_controls"]), validate.CONTROL_ASSETS)
+
+    def test_controls_reject_archive_without_cooked_mapping(self):
+        self.use_trial()
+        report, _ = self.invoke("uncooked", "--package-controls", failed=True)
+        self.assertIn("IMC_Trial", report["steps"][-2]["reason"])
+
+    def test_controls_reject_an_empty_trial(self):
+        self.use_trial()
+        report, _ = self.invoke("empty-controls", "--package-controls", failed=True)
+        self.assertEqual(report["steps"][-3]["status"], "failed")
+        self.assertEqual(report["steps"][-2]["status"], "skipped")
+
+    def test_controls_reject_missing_generated_fixtures(self):
+        self.use_trial()
+        report, _ = self.invoke("no-controls-created", "--controls", failed=True)
+        self.assertEqual(report["steps"][3]["status"], "failed")
 
     def test_controls_archive_rejects_missing_content(self):
         self.use_trial()

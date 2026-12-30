@@ -13,7 +13,7 @@ python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/T
 
 `--trial-dir` depo dışında, henüz oluşturulmamış bir dizin bekler. [PlanTrial şablonu](Trial/PlanTrial.uproject) ile Foundation, Framework, Debug ve PerfSentinel eklentilerini oraya kopyalar. Kaynak ve test dizinleri kopyalandığı anda sabitlenir. Kod değiştiğinde yeni dizin seç. Bu seçenekle hedefleri ayrıca verme. `--dry-run` yalnızca komutları planlar.
 
-Editor derlemesinden sonra [PlanTrialAssets](Trial/Source/PlanTrialEditor/PlanTrialAssetsCommandlet.cpp) üç boş harita ve bir yükleme profili üretir. Haritaların her birinde iki oyuncu başlangıç noktası bulunur. Kaynak depoda motor sürümüne bağlı ikili harita yoktur. Denetleyici dört yeni varlığın da üretildiğini ve en az bir profilin hatasız olduğunu denetler. Haritalar ve test bağlayıcıları geliştirme içindir. Shipping paketine bu haritaları katma.
+Editor derlemesinden sonra [PlanTrialAssets](Trial/Source/PlanTrialEditor/PlanTrialAssetsCommandlet.cpp) üç boş harita ve bir yükleme profili üretir. Haritaların her birinde iki oyuncu başlangıç noktası bulunur. Kaynak depoda motor sürümüne bağlı ikili harita yoktur. Denetleyici bu dört temel varlığın da üretildiğini ve en az bir profilin hatasız olduğunu denetler. Haritalar ve test bağlayıcıları geliştirme içindir. Shipping paketine bu haritaları katma.
 
 ### Gerçek viewport ile oyun denemeleri
 
@@ -98,5 +98,6 @@ Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unitt
 [Kurulum ve test adımları](../../UnrealExtendedFramework/Docs/InputAndAudio.md) yerel oyuncu profillerini, miksleri, cihaz iznini ve fiziksel testleri kapsar. Otomasyon listesi artık girdi ve ses testlerini de içerir. Etkin çıkışı kesen `OutputRecovers` varsayılan listeye dahil edilmez.
 
 - `--controls` ayar ve eşleme denetimini çalıştırır. `--require-controls` ayrıca kurulu ses profili ve Extended modifier bekler.
+- Yeni bir `--trial-dir` ile `--controls`, `--require-controls` veya `--package-controls` seçersen dört temel varlığa ek olarak `/Game/Controls` altında `IA_Trial`, `IMC_Trial`, `DA_TrialSettings`, `DA_TrialAudio`, `SC_Trial` ve `Mix_Trial` oluşturulur. Denetleyici bu projede hem Extended modifier hem de ses profili arar.
 - `--input-budget-us` ve `--audio-budget-us` hedef donanımın ölçümlerinden türetilen p95 sınırlarını uygular.
-- `--package-controls` yeni bir `--trial-dir` ile Development ve Shipping arşivleri üretir. Pakette oyun dosyası ve içerik aranır. Deneme projesi kendi oyun varlıklarını içermez.
+- `--package-controls` yeni bir `--trial-dir` ile Development ve Shipping arşivleri üretir. Her arşivde oyun dosyası ve altı örnek varlığın tümü aranır. Sürücü deneme projesinde IoStore ayarını kapatır ve `UnrealPak -List` çıktısını okur. Mevcut projelerin ayarlarına dokunmaz. Gerçek oyun içeriğini ve IoStore paketlerini ayrıca test et.
