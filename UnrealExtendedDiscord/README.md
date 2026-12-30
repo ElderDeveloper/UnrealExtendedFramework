@@ -117,7 +117,9 @@ a token. The plugin keeps it out of the log and out of `Extended.Status`.
 - **Steam Deck and Proton:** a Windows build cannot reach the Discord app of the Linux it runs on. A native
   Linux build can.
 - **Not included:** friends lists, chat, voice, and invites sent from inside the game. Those are in Discord's
-  own [Social SDK](https://docs.discord.com/developers/discord-social-sdk/overview).
+  own [Social SDK](https://docs.discord.com/developers/discord-social-sdk/overview). Sign-in, a friends list and
+  invites through it are [planned](Docs/DevelopmentPlan.md) as an optional part, and [the guide](Docs/SocialSDK.md)
+  says what you can prepare already.
 
 ## Tests
 

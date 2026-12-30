@@ -148,6 +148,8 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 
 The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It has [a test run of its own](UnrealExtendedSave/Docs/DevelopmentPlan.md#step-1-the-check-in-unreal) for UE 5.6, 5.8 and 5.9.
 
+The [Discord plan](UnrealExtendedDiscord/Docs/DevelopmentPlan.md) is in English too. It adds sign-in, a friends list and invites in the game through Discord's SDK. [Its guide](UnrealExtendedDiscord/Docs/SocialSDK.md) shows how to get the SDK.
+
 ## 🚀 Feature Highlights
 
 ### 🧩 Extended Foundation

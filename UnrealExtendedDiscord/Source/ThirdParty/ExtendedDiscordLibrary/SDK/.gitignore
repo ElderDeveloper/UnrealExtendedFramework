@@ -1,0 +1,5 @@
+# Discord's SDK must never be committed to this (public) repository: its terms allow it only as part of
+# a game. Everything in this folder except this file and the README is ignored.
+*
+!.gitignore
+!README.md
