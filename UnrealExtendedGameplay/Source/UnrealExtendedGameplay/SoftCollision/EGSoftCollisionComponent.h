@@ -86,6 +86,7 @@ class UNREALEXTENDEDGAMEPLAY_API UEGSoftCollisionComponent : public UActorCompon
 	GENERATED_BODY()
 
 	friend class UEGSoftCollisionSubsystem;
+	friend class FEGSoftCollisionWorldTest;
 
 public:
 	UEGSoftCollisionComponent();
@@ -311,7 +312,7 @@ private:
 	void ProcessServerRequest(const FEGSoftPushRequest& Request, bool bFromMove, float MoveStartTime = 0.0f);
 	void RejectRequest(uint16 Sequence, ERejectReason Reason);
 	void UpdateMovementBinding();
-	void ResetPredictionState();
+	void CancelPendingPushes();
 
 	/** The pawn's own clock: world time scaled by its CustomTimeDilation, advanced every snapshot. */
 	double GetPushClock() const { return LocalClock; }

@@ -598,6 +598,38 @@ bool FEGSoftCollisionWorldTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A pawn that cannot be pushed stays put"), FVector::Dist2D(Fixed->GetActorLocation(), FixedStart) < 1.0);
 	TestTrue(TEXT("...and the other pawn moves away from it alone"), FVector::Dist2D(Free->GetActorLocation(), FreeStart) > 10.0);
 
+	// Seed both transports before their next send, as when OnSoftPush disables the pawn.
+	auto* Component = UEGSoftCollisionComponent::FindSoftCollisionComponent(A);
+	if (TestNotNull(TEXT("Soft collision component"), Component))
+	{
+		FEGSoftPushRequest Request;
+		Request.Sequence = 7;
+		Component->ClientQueue.Add(Request, 0.0);
+		Component->ServerState.MarkProcessed(Request.Sequence);
+		Component->ServerState.Removals.AddDefaulted();
+		Request.Sequence = 8;
+		Component->PendingMovePush = Request;
+		Component->bHasPendingMovePush = true;
+		Component->ClientQueue.Add(Request, 0.0, false, 0.5);
+		Component->UpdateFrameUpdateRegistration();
+		UCharacterMovementComponent* Movement = A->GetCharacterMovement();
+		const bool bAccept = Movement->bServerAcceptClientAuthoritativePosition;
+		const bool bIgnore = Movement->bIgnoreClientMovementErrorChecksAndCorrection;
+		Component->SafetyLease.Acquire(*Movement, EEGSoftCollisionSafetyLevel::ClientAuthoritativeWindow, 10.f);
+
+		Component->SetSoftCollisionEnabled(false);
+		TestFalse(TEXT("No RPC or fallback pending"), Component->ClientQueue.HasPending());
+		TestFalse(TEXT("No frame update pending"), Component->bFrameUpdatesRegistered);
+		TestTrue(TEXT("Scheduled removals drained"), Component->ServerState.Removals.IsEmpty());
+		TestTrue(TEXT("Movement flags restored immediately"), !Component->SafetyLease.IsActive()
+			&& Movement->bServerAcceptClientAuthoritativePosition == bAccept
+			&& Movement->bIgnoreClientMovementErrorChecksAndCorrection == bIgnore);
+		Component->SetSoftCollisionEnabled(true);
+		TestFalse(TEXT("No stale push on next move"), Component->ConsumePendingMovePush(Request));
+		TestTrue(TEXT("Old retransmit stays a duplicate"), Component->ServerState.IsDuplicate(7));
+		TestFalse(TEXT("Next request remains eligible"), Component->ServerState.IsDuplicate(8));
+	}
+
 	World->DestroyWorld(false);
 	return true;
 }

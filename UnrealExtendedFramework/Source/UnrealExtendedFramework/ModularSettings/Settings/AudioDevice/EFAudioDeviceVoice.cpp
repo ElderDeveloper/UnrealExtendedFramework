@@ -117,12 +117,13 @@ FEFVoiceRouteStatus UEFAudioDeviceSubsystem::UpdateVoiceRoute(FEFVoiceRouteStatu
 			? FMath::Min(Snapshot.MaximumInputGain, 2.f) : -1.f;
 
 		// Submit once per choice/session. Deferred choices resume on reconnect. Refusals need an explicit retry.
-		const auto Submit = [this, bNewSession](EState Previous, bool bConfirmed, auto Send)
+		const auto Submit = [this, bNewSession](EState Previous, bool bKnown, bool bConfirmed, auto Send)
 		{
 			if (bConfirmed) return EState::Confirmed;
 			if (!bNewSession)
 			{
-				if (Previous == EState::Submitted) return EState::Submitted;
+				// Missing telemetry cannot establish drift. Keep the request without replaying it.
+				if (Previous == EState::Submitted || (Previous == EState::Confirmed && !bKnown)) return EState::Submitted;
 				if (Previous == EState::Failed) return EState::Failed;
 			}
 			++VoiceSubmissions;
@@ -138,7 +139,7 @@ FEFVoiceRouteStatus UEFAudioDeviceSubsystem::UpdateVoiceRoute(FEFVoiceRouteStatu
 			if (!(bInput ? Route.bCanSelectInput : Route.bCanSelectOutput)) return EState::Unsupported;
 			const FString Id = Request == TEXT("Default") ? FString() : Request;
 			if (!Id.IsEmpty() && !Contains(bInput ? Route.Inputs : Route.Outputs, Id)) return EState::WaitingForDevice;
-			return Submit(Previous, Effective.IsSet() && Effective.GetValue().Equals(Id, ESearchCase::CaseSensitive),
+			return Submit(Previous, Effective.IsSet(), Effective.IsSet() && Effective.GetValue().Equals(Id, ESearchCase::CaseSensitive),
 				[&]() { return Adapter->SubmitDevice(Game, bInput, Id); });
 		};
 		Route.InputState = DeviceState(true, Route.InputState, Route.RequestedInput, Snapshot.EffectiveInput);
@@ -149,8 +150,9 @@ FEFVoiceRouteStatus UEFAudioDeviceSubsystem::UpdateVoiceRoute(FEFVoiceRouteStatu
 		else if (Route.RequestedGain > Route.MaximumInputGain) Route.GainState = EState::Unsupported;
 		else
 		{
-			Route.GainState = Submit(Route.GainState,
-				Snapshot.EffectiveInputGain.IsSet() && FMath::IsNearlyEqual(Snapshot.EffectiveInputGain.GetValue(), Route.RequestedGain),
+			const bool bKnown = Snapshot.EffectiveInputGain.IsSet() && FMath::IsFinite(Snapshot.EffectiveInputGain.GetValue());
+			Route.GainState = Submit(Route.GainState, bKnown,
+				bKnown && FMath::IsNearlyEqual(Snapshot.EffectiveInputGain.GetValue(), Route.RequestedGain),
 				[&]() { return Adapter->SubmitInputGain(Game, Route.RequestedGain); });
 		}
 	}

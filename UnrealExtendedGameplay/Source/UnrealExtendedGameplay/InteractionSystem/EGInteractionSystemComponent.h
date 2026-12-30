@@ -7,6 +7,7 @@
 #include "Engine/HitResult.h"
 #include "Engine/OverlapResult.h"
 #include "GameplayTasksComponent.h"
+#include "Systems/Input/EFInputMappingTypes.h"
 
 struct FCollisionQueryParams;
 
@@ -18,6 +19,7 @@ class UEGInteraction;
 class UEGInteractionProviderComponent;
 class UEnhancedInputComponent;
 class UInputAction;
+class UInputMappingContext;
 class UPrimitiveComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEGInteractionExecutionFailed, int32, ActivationId, FText, Reason);
@@ -260,6 +262,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended|Interaction System")
 	TArray<FEGInteractionPrompt> GetPrompts() const { return Prompts; }
 
+	/** Resolve an interaction slot against the owning player's applied bindings, including modifiers.
+	 * Re-query on prompt, context, device or binding changes. Does not alter focus or hold progress. */
+	UFUNCTION(BlueprintPure, Category = "Extended|Interaction System|Input")
+	bool GetSlotInputPrompt(FGameplayTag InputTag, const UInputMappingContext* MappingContext, FEFInputPromptEntry& OutPrompt) const;
+
 	UFUNCTION(BlueprintPure, Category = "Extended|Interaction System")
 	UEGInteraction* FindGrantedInteraction(FGameplayTag Id) const;
 
@@ -336,6 +343,9 @@ private:
 	UPROPERTY(Transient)
 	TMap<int32, TObjectPtr<UEGInteraction>> PendingActivations;
 
+	// Local activation delegates run before the request is sent. They can start nested activations.
+	TSet<int32> StartingPredictions;
+
 	UPROPERTY(Transient)
 	TArray<FEGInteractionPrompt> Prompts;
 
@@ -348,6 +358,7 @@ private:
 	int32 NextActivationId = 1;
 	float TraceAccumulator = 0.0f;
 	float PromptAccumulator = 0.0f;
+	bool bResettingController = false;
 	bool bInteractionBlocked = false;
 	bool bWantsLocalTick = false;
 	/** Focus or grants changed since the prompts were last rebuilt. */
@@ -399,6 +410,7 @@ private:
 	// Ownership
 	UFUNCTION()
 	void HandleOwnerControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
+	void ResetControllerInteractions();
 	void RefreshOwnerControlState();
 	bool HasAuthority() const;
 	bool IsLocallyControlled() const;

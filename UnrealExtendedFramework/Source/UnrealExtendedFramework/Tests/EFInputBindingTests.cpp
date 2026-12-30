@@ -134,6 +134,31 @@ bool FEFInputBindingChordTest::RunTest(const FString&)
     Draft[0].bChordAware = false;
     TestTrue(TEXT("Ungated mapping cannot share a base key"), EFInputBinding::Conflicts(Draft, 0, EKeys::K).Contains(1));
     Draft = Before;
+    Draft.Add(Make(TEXT("Interact"), ESlot::First, EKeys::J));
+    FEFInputRebindConflict Conflict;
+    Conflict.Target = Plain.Target;
+    Conflict.Existing = Draft.Last().Target;
+    Conflict.OriginalKey = EKeys::K;
+    Conflict.RequestedKey = EKeys::J;
+    const auto BeforeSwap = Draft;
+    TestFalse(TEXT("Ungated destination would consume Shift+K too"), EFInputBinding::Resolve(Draft, Conflict, true));
+    TestTrue(TEXT("Failed chord swap is atomic"), EFInputBinding::SameSnapshot(Draft, BeforeSwap));
+    Draft.Last().bChordAware = true;
+    TestTrue(TEXT("Gated destination preserves Shift+K"), EFInputBinding::Resolve(Draft, Conflict, true));
+
+    FInputChord Sprint;
+    for (const FKey& Shift : {EKeys::LeftShift, EKeys::RightShift})
+    {
+        Sprint.Key = Shift;
+        TestTrue(TEXT("Standalone Shift is its own primary"), EFInputBinding::MatchesHeldModifiers(Sprint, 1));
+        TestFalse(TEXT("Extra Ctrl still blocks standalone Shift"), EFInputBinding::MatchesHeldModifiers(Sprint, 3));
+    }
+    Sprint.Key = EKeys::K;
+    Sprint.bCtrl = true;
+    TestTrue(TEXT("Ctrl+K remains distinct"), EFInputBinding::MatchesHeldModifiers(Sprint, 2));
+    TestFalse(TEXT("Plain K cannot satisfy Ctrl+K"), EFInputBinding::MatchesHeldModifiers(Sprint, 0));
+    TestFalse(TEXT("Ctrl+Shift+K cannot satisfy Ctrl+K"), EFInputBinding::MatchesHeldModifiers(Sprint, 3));
+    Draft = Before;
     Draft[0].Modifiers = 2;
     TestFalse(TEXT("Staged edit differs from runtime"), EFInputBinding::SameSnapshot(Before, Draft));
     TestTrue(TEXT("Discard preserves the original"), Before[0].Modifiers == 0);

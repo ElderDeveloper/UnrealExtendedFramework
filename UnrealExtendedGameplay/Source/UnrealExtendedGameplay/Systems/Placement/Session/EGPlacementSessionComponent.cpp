@@ -65,6 +65,9 @@ bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InS
 	Selection.Scale = FMath::Max(Selection.Scale, 0.01f);
 	ActiveModes = Modes;
 	const uint32 ForGeneration = ++Generation;
+	// The player controller can survive seamless travel on both preview paths.
+	PreviewWorld = GetWorld();
+	PreviewCleanupHandle = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::OnPreviewWorldCleanup);
 	++FEGPlacementStats::ActiveSessions;
 	SpinDegrees = 0.0f;
 	ClearModifiers();
@@ -127,11 +130,7 @@ bool UEGPlacementSessionComponent::RequestPreviewAssets()
 		return false;
 	}
 
-	// A controller can survive seamless travel without EndPlay. Remember the original
-	// world through preparation and preview, even after GetWorld() starts returning another.
 	const uint32 ForGeneration = Generation;
-	PreviewWorld = GetWorld();
-	PreviewCleanupHandle = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::OnPreviewWorldCleanup);
 	TArray<FEFAssetItem> Items;
 	for (const FSoftObjectPath& Path : Selection.Preload)
 	{
@@ -315,13 +314,9 @@ void UEGPlacementSessionComponent::FinishSession(bool bCancelled, bool bSilent)
 	CurrentModeIndex = INDEX_NONE;
 	bHasPose = false;
 	FEGPlacementStats::ActiveSessions = FMath::Max(0, FEGPlacementStats::ActiveSessions - 1);
-	if (bSilent)
+	SetState(EEGPlacementSessionState::Idle, bSilent);
+	if (!bSilent)
 	{
-		State = EEGPlacementSessionState::Idle;
-	}
-	else
-	{
-		SetState(EEGPlacementSessionState::Idle);
 		if (bCancelled) Announce(TAG_EGPlacement_Event_Cancelled, ModeTag, Pose);
 		Announce(TAG_EGPlacement_Event_SessionEnded, ModeTag, Pose);
 	}
@@ -339,12 +334,16 @@ void UEGPlacementSessionComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
 	Super::EndPlay(EndPlayReason);
 }
 
-void UEGPlacementSessionComponent::SetState(EEGPlacementSessionState NewState)
+void UEGPlacementSessionComponent::SetState(EEGPlacementSessionState NewState, bool bSilent)
 {
 	if (State != NewState)
 	{
 		State = NewState;
-		OnStateChanged.Broadcast(State);
+		OnInternalStateChanged.Broadcast(NewState, bSilent);
+		if (!bSilent && State == NewState)
+		{
+			OnStateChanged.Broadcast(NewState);
+		}
 	}
 }
 
@@ -369,8 +368,13 @@ EEGPlacementInputResult UEGPlacementSessionComponent::Confirm()
 	}
 
 	// The cache may be up to RuleResultMaxAge old: commit only a fresh answer.
-	const FEGPlacementMode& Mode = ActiveModes[CurrentModeIndex];
+	const uint32 ForGeneration = Generation;
+	const FEGPlacementMode Mode = ActiveModes[CurrentModeIndex];
 	const FEGPlacementEvaluation Fresh = EGPlacement::Evaluate(Mode.Profile, Selection.Spec, CurrentIntent, MakeContext(EEGPlacementScope::Preview));
+	if (Generation != ForGeneration || State != EEGPlacementSessionState::Previewing)
+	{
+		return EEGPlacementInputResult::Handled;
+	}
 	if (!Fresh.IsValid())
 	{
 		CurrentEvaluation = Fresh;
@@ -381,7 +385,8 @@ EEGPlacementInputResult UEGPlacementSessionComponent::Confirm()
 		OnConfirmRefused.Broadcast(Fresh.Reasons);
 		return EEGPlacementInputResult::Handled;
 	}
-	if (!CommitHandler)
+	UEGPlacementCommitHandler* Handler = CommitHandler.Get();
+	if (!IsValid(Handler))
 	{
 		TArray<FEGPlacementReason> Reasons;
 		Reasons.Emplace(TAG_EGPlacement_Reason_NotConfigured, LOCTEXT("NoHandler", "The placement session has no commit handler."), this);
@@ -403,11 +408,21 @@ EEGPlacementInputResult UEGPlacementSessionComponent::Confirm()
 	Request.MovedActor = Selection.MovedActor;
 	Request.ContextData = Selection.ContextData;
 
-	const uint32 ForGeneration = Generation;
 	const FGameplayTag ModeTag = Mode.ModeTag;
 	SetState(EEGPlacementSessionState::AwaitingOutcome);
+	// State listeners can synchronously cancel, replace the selection or change the handler.
+	// An outcome guard alone would still let the old request spawn or move an actor.
+	if (Generation != ForGeneration || State != EEGPlacementSessionState::AwaitingOutcome)
+	{
+		return EEGPlacementInputResult::Handled;
+	}
+	if (CommitHandler.Get() != Handler || !IsValid(Handler))
+	{
+		SetState(EEGPlacementSessionState::Previewing);
+		return EEGPlacementInputResult::Handled;
+	}
 	TWeakObjectPtr<UEGPlacementSessionComponent> WeakThis(this);
-	const FEGPlacementDispatchResult Dispatch = CommitHandler->Commit(Request, [WeakThis, ForGeneration, ModeTag](const FEGPlacementOutcome& Outcome)
+	const FEGPlacementDispatchResult Dispatch = Handler->Commit(Request, [WeakThis, ForGeneration, ModeTag](const FEGPlacementOutcome& Outcome)
 	{
 		if (UEGPlacementSessionComponent* Session = WeakThis.Get())
 		{
@@ -422,13 +437,19 @@ EEGPlacementInputResult UEGPlacementSessionComponent::Confirm()
 	if (Dispatch.Dispatch == EEGPlacementDispatch::Refused)
 	{
 		SetState(EEGPlacementSessionState::Previewing);
-		OnConfirmRefused.Broadcast(Dispatch.Reasons);
+		if (Generation == ForGeneration) OnConfirmRefused.Broadcast(Dispatch.Reasons);
 		return EEGPlacementInputResult::Handled;
 	}
 
 	OnCommitDispatched.Broadcast(Request);
+	if (Generation != ForGeneration) return EEGPlacementInputResult::Handled;
 	Announce(TAG_EGPlacement_Event_CommitDispatched, ModeTag, Fresh.Pose);
-	if (Generation == ForGeneration && State == EEGPlacementSessionState::AwaitingOutcome && !CommitHandler->ReportsOutcomes())
+	if (Generation != ForGeneration || State != EEGPlacementSessionState::AwaitingOutcome)
+	{
+		return EEGPlacementInputResult::Handled;
+	}
+	const bool bReportsOutcomes = IsValid(Handler) && Handler->ReportsOutcomes();
+	if (!bReportsOutcomes && Generation == ForGeneration && State == EEGPlacementSessionState::AwaitingOutcome)
 	{
 		// Dispatch is final for this handler; no outcome will come and none is invented.
 		if (AfterCommit == EEGPlacementAfterCommit::EndSession)
@@ -451,6 +472,7 @@ void UEGPlacementSessionComponent::HandleOutcome(uint32 ForGeneration, const FEG
 		return;
 	}
 	OnOutcome.Broadcast(Outcome, ModeTag);
+	if (ForGeneration != Generation) return;
 	Announce(TAG_EGPlacement_Event_Outcome, ModeTag, Outcome.AppliedPose, &Outcome, &Outcome.Reasons);
 	if (ForGeneration != Generation || State != EEGPlacementSessionState::AwaitingOutcome)
 	{
@@ -463,6 +485,7 @@ void UEGPlacementSessionComponent::HandleOutcome(uint32 ForGeneration, const FEG
 		return;
 	}
 	SetState(EEGPlacementSessionState::Previewing);
+	if (ForGeneration != Generation) return;
 	Cache.Reset();
 	Cache.SetNum(ActiveModes.Num());
 	UpdatePreview(true);

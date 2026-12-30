@@ -112,6 +112,10 @@ void UEFSubtitleLocalSubsystem::ReceiveSubtitle(const FEFSubtitleEntry& Entry, c
 
 	if (QueuePolicy)
 	{
+		if (QueuePolicy->GetQueueMode() == EEFSubtitleQueueMode::Replace)
+		{
+			QueuedVoiceHandles.Reset();
+		}
 		// Start loading the voice now, so an entry that waits for its Delay or behind another one
 		// finds its sound in memory when it starts.
 		if (AudioPlayer && Request.RequestId != 0)
@@ -143,13 +147,14 @@ void UEFSubtitleLocalSubsystem::CancelSubtitle(int32 RequestId)
 void UEFSubtitleLocalSubsystem::ClearAllSubtitles()
 {
 	EnsurePoliciesReady();
+	// Expiry callbacks may queue a new line, with its own handle and widget.
+	QueuedVoiceHandles.Reset();
 	if (QueuePolicy)
 	{
 		QueuePolicy->ClearAll();
 	}
-	QueuedVoiceHandles.Reset();
 
-	if (DisplayWidget)
+	if (DisplayWidget && (!QueuePolicy || QueuePolicy->IsEmpty()))
 	{
 		DisplayWidget->HideSubtitle();
 	}
@@ -320,7 +325,7 @@ void UEFSubtitleLocalSubsystem::EnsureWidgetReady()
 
 	if (DisplayWidget && !DisplayWidget->IsInViewport())
 	{
-		DisplayWidget->AddToViewport(100);
+		DisplayWidget->AddToPlayerScreen(100);
 	}
 
 	RefreshWidgetPresentation();
@@ -369,7 +374,7 @@ void UEFSubtitleLocalSubsystem::OnSubtitleExpired(int32 RequestId)
 		{
 			DisplayWidget->RemoveStackedSubtitle(RequestId);
 		}
-		else if (QueuePolicy->IsEmpty())
+		else if (QueuePolicy->IsEmpty() || !QueuePolicy->GetActive().bHasStarted)
 		{
 			DisplayWidget->HideSubtitle();
 		}

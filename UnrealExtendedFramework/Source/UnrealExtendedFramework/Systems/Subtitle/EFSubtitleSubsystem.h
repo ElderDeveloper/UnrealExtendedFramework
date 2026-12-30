@@ -111,7 +111,8 @@ private:
 	// ── Dispatch ──
 
 	// Send subtitle to all relevant clients
-	void DispatchToClients(const FEFSubtitleEntry& Entry, const FEFSubtitleRequest& Request);
+	bool HasValidRecipient(EEFSubtitleExecutionType Type, const TWeakObjectPtr<APlayerController>& Player) const;
+	void DispatchToClients(const FEFSubtitleEntry& Entry, const FEFSubtitleRequest& Request, int32 SequenceId = 0);
 
 	// Send subtitle to a specific client
 	void DispatchToClient(APlayerController* PC, const FEFSubtitleEntry& Entry, const FEFSubtitleRequest& Request);
@@ -154,5 +155,7 @@ private:
 	TArray<FActiveSequence> ActiveSequences;
 	int32 NextSequenceId = 1;
 	
+	FActiveSequence* FindSequence(int32 SequenceId);
 	void AdvanceSequence(int32 SequenceId);
+	friend class FEFSubtitleRoutingTest;
 };

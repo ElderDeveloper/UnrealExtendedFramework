@@ -18,10 +18,11 @@ SUITES = {
     "ExtendedFoundation.Platform": "QueuedWrites QueuedWriteAccounts",
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.Input": (
-        "Defaults BindingIdentity BindingConflicts BindingChords ModifierAxes ModifierShape ModifierTime "
+        "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
         "Preferences Calibration Devices DeviceProfileSave ControlsPerformance EditorValidation InspectorReflection"
     ),
     "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
+    "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),

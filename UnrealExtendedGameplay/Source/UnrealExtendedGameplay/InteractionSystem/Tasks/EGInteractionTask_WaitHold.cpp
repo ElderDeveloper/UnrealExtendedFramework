@@ -40,7 +40,7 @@ void UEGInteractionTask_WaitHold::Activate()
 		if (ShouldBroadcast())
 		{
 			OnProgress.Broadcast(1.0f);
-			OnCompleted.Broadcast();
+			if (!IsFinished() && ShouldBroadcast()) OnCompleted.Broadcast();
 		}
 		EndTask();
 	}

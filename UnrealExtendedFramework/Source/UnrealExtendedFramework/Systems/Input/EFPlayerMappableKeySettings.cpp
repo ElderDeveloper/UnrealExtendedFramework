@@ -4,38 +4,49 @@
 
 #include "Algo/StableSort.h"
 #include "EnhancedActionKeyMapping.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "ModularSettings/Settings/InputBinding/EFInputTriggerBindingChord.h"
+#include "Systems/Input/EFInputPromptModel.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
 
-namespace
+namespace EFInputPrompt
 {
-	/** The key the player actually has on this mapping, or the authored one when nothing is remapped. */
-	FKey ResolveCurrentKey(const FEnhancedActionKeyMapping& Mapping, const UEnhancedPlayerMappableKeyProfile* KeyProfile)
+	static bool ResolveBinding(const FEnhancedActionKeyMapping& Mapping, const UEnhancedInputUserSettings* UserSettings,
+		const UEFLocalInputBindings* Bindings, FEFInputPromptBinding& Binding)
 	{
-		if (!KeyProfile)
+		const FName Name = Mapping.IsPlayerMappable() ? Mapping.GetMappingName() : NAME_None;
+		const FEFInputBindingTarget* Gate = nullptr;
+		for (const auto& Trigger : Mapping.Triggers)
 		{
-			return Mapping.Key;
-		}
-
-		const FName MappingName = Mapping.GetMappingName();
-		const FKeyMappingRow* Row = MappingName.IsNone() ? nullptr : KeyProfile->FindKeyMappingRow(MappingName);
-		if (!Row)
-		{
-			return Mapping.Key;
-		}
-
-		// A row holds every slot and device for the name; the authored key is
-		// what ties this particular mapping to its player mapping.
-		for (const FPlayerKeyMapping& PlayerMapping : Row->Mappings)
-		{
-			if (PlayerMapping.GetDefaultKey() == Mapping.Key)
+			if (const auto* Chord = Cast<UEFInputTriggerBindingChord>(Trigger.Get()))
 			{
-				return PlayerMapping.GetCurrentKey();
+				if (Gate || Name.IsNone() || Chord->Target.MappingName != Name || !Chord->Target.ProfileId.IsEmpty()) return false;
+				Gate = &Chord->Target;
 			}
 		}
 
-		return Mapping.Key;
+		Binding.Target.MappingName = Name;
+		const auto* Profile = UserSettings ? UserSettings->GetActiveKeyProfile() : nullptr;
+		const FKeyMappingRow* Row = Profile && !Name.IsNone() ? Profile->FindKeyMappingRow(Name) : nullptr;
+		if (!Row)
+		{
+			Binding.Target.Slot = EPlayerMappableKeySlot::Unspecified;
+			Binding.Chord.Key = Mapping.Key;
+			return true;
+		}
+
+		Binding.Target.ProfileId = UserSettings->GetActiveKeyProfileId();
+		if (!ResolveRow(Row->Mappings, Mapping.Action, Mapping.Key, Gate, Binding)) return false;
+		if (Gate && Bindings)
+		{
+			const auto Applied = Bindings->GetAppliedChord(Binding.Target);
+			if (Applied.Key != Binding.Chord.Key) return false;
+			Binding.Chord = Applied;
+		}
+		return true;
 	}
 }
 
@@ -64,7 +75,8 @@ FName UEFPlayerMappableKeySettings::MakeMappingName(const FEnhancedActionKeyMapp
 	return Action->GetFName();
 }
 
-void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContext* MappingContext, const UEnhancedInputUserSettings* UserSettings, TArray<FEFInputPromptEntry>& OutPrompts)
+void EFInputPrompt::Collect(const UInputMappingContext* MappingContext, const UEnhancedInputUserSettings* UserSettings,
+	ULocalPlayer* LocalPlayer, TArray<FEFInputPromptEntry>& OutPrompts, const FActionFilter* Filter)
 {
 	OutPrompts.Reset();
 
@@ -73,24 +85,25 @@ void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContex
 		return;
 	}
 
-	const UEnhancedPlayerMappableKeyProfile* KeyProfile = UserSettings ? UserSettings->GetActiveKeyProfile() : nullptr;
+	const auto* Bindings = LocalPlayer ? LocalPlayer->GetSubsystem<UEFLocalInputBindings>() : nullptr;
 
 	for (const FEnhancedActionKeyMapping& Mapping : MappingContext->GetMappings())
 	{
-		if (!Mapping.Action || !Mapping.Key.IsValid())
+		if (!Mapping.Action || !Mapping.Key.IsValid() || (Filter && Mapping.Action != Filter->Action))
 		{
 			continue;
 		}
 
 		UEFPlayerMappableKeySettings* Settings = Mapping.GetPlayerMappableKeySettings<UEFPlayerMappableKeySettings>();
-		if (!Settings || !Settings->bShowInPrompts)
+		if (Settings ? !Settings->bShowInPrompts : !Filter)
 		{
 			continue;
 		}
 
-		// An explicit unbind must never resurrect the authored key in the HUD.
-		const FKey Current = ResolveCurrentKey(Mapping, KeyProfile);
-		if (!Current.IsValid()) continue;
+		FEFInputPromptBinding Binding;
+		if (!EFInputPrompt::ResolveBinding(Mapping, UserSettings, Bindings, Binding)) continue;
+		const FKey& Current = Binding.Chord.Key;
+		if (Filter && (!Filter->LiveKeys.Contains(Current) || !MatchesDevice(Current, Filter->Device))) continue;
 
 		FEFInputPromptEntry* Entry = OutPrompts.FindByPredicate(
 			[&Mapping](const FEFInputPromptEntry& Existing)
@@ -102,13 +115,18 @@ void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContex
 		{
 			Entry = &OutPrompts.AddDefaulted_GetRef();
 			Entry->Action = Mapping.Action;
-			Entry->Label = Settings->GetPromptLabel();
-			Entry->Style = Settings->PromptStyle;
-			Entry->Order = Settings->PromptOrder;
+			Entry->Label = Settings ? Settings->GetPromptLabel() : FText::FromName(Mapping.Action->GetFName());
+			Entry->Style = Settings ? Settings->PromptStyle : NAME_None;
+			Entry->Order = Settings ? Settings->PromptOrder : 0;
 			Entry->Settings = Settings;
 		}
 
 		Entry->Keys.AddUnique(Current);
+		if (!Entry->Bindings.ContainsByPredicate([&Binding](const FEFInputPromptBinding& Existing)
+			{ return Existing.Target == Binding.Target && Existing.Chord == Binding.Chord; }))
+		{
+			Entry->Bindings.Add(MoveTemp(Binding));
+		}
 	}
 
 	// Stable, so actions with the same order keep their mapping order.
@@ -116,4 +134,27 @@ void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContex
 	{
 		return Left.Order < Right.Order;
 	});
+}
+
+void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContext* MappingContext,
+	const UEnhancedInputUserSettings* UserSettings, TArray<FEFInputPromptEntry>& OutPrompts, ULocalPlayer* LocalPlayer)
+{
+	EFInputPrompt::Collect(MappingContext, UserSettings, LocalPlayer, OutPrompts);
+}
+
+bool UEFPlayerMappableKeySettings::GetActionInputPrompt(ULocalPlayer* LocalPlayer, const UInputMappingContext* MappingContext,
+	const UInputAction* Action, FEFInputPromptEntry& OutPrompt)
+{
+	OutPrompt = {};
+	if (!IsValid(LocalPlayer) || !IsValid(MappingContext) || !IsValid(Action)) return false;
+	const auto* Input = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
+	const auto* Devices = LocalPlayer->GetSubsystem<UEFInputDeviceSubsystem>();
+	if (!Input || !Devices || !Input->HasMappingContext(MappingContext)) return false;
+	const EFInputPrompt::FActionFilter Filter{Action, Devices->GetCurrentInputDevice(), Input->QueryKeysMappedToAction(Action)};
+	if (Filter.LiveKeys.IsEmpty()) return false;
+	TArray<FEFInputPromptEntry> Prompts;
+	EFInputPrompt::Collect(MappingContext, Input->GetUserSettings(), LocalPlayer, Prompts, &Filter);
+	if (Prompts.IsEmpty()) return false;
+	OutPrompt = MoveTemp(Prompts[0]);
+	return true;
 }

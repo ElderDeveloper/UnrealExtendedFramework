@@ -3,11 +3,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EGTargetingSupport.h"
 #include "UnrealExtendedFramework/Data/EFTraceData.h"
-#include "UObject/Object.h"
+#include "Components/ActorComponent.h"
 #include "EGDynamicTargetingComponent.generated.h"
 
 
+class AController;
 class APlayerController;
 class UEGTargetingWidget;
 class UEGTargetingTargetComponent;
@@ -34,7 +36,7 @@ class UNREALEXTENDEDGAMEPLAY_API UEGDynamicTargetingComponent : public UActorCom
 	UEGDynamicTargetingComponent();
 
 	
-	// The minimum distance to enable target locked on.
+	// Maximum distance from the pawn to an eligible target.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Target System")
 	float MaximumDistanceToEnable = 1200.0f;
 
@@ -136,80 +138,35 @@ class UNREALEXTENDEDGAMEPLAY_API UEGDynamicTargetingComponent : public UActorCom
 
 
 private:
-	
-	UPROPERTY()
-	AActor* OwnerActor;
-	UPROPERTY()
-	APawn* OwnerPawn;
-	UPROPERTY()
-	APlayerController* OwnerPlayerController;
-	
-	UPROPERTY()
-	AActor* TargetedActor;
+	friend class FEGTargetingRegressionTest;
 
-	UPROPERTY()
-	AActor* LocalTargetedActor;
+	UPROPERTY(Transient)
+	APawn* OwnerPawn = nullptr;
 
-	bool IsTargetEnabled = false;
+	UPROPERTY(Transient)
+	AActor* TargetedActor = nullptr;
 
-	UPROPERTY()
-	UEGTargetingTargetComponent* TargetedActorComponent;
-	
-	
-	FTimerHandle LineOfSightBreakTimerHandle;
-	FTimerHandle SwitchingTargetTimerHandle;
+	UPROPERTY(Transient)
+	UEGTargetingTargetComponent* TargetedActorComponent = nullptr;
 
+	FEGTargetingLock Lock;
+	float ObstructedTime = 0.f;
 
-	bool bIsSwitchingTarget = false;
-	float ClosestTargetDistance = 0.0f;
-	bool bDesireToSwitch = false;
-	float StartRotatingStack = 0.0f;
-	float CurrentBreakLineOfSight = 0.f;
-	float CurrentActorTargetingDelay = 0.f;
-
-
-	TArray<AActor*> FindTargetsInRange(TArray<AActor*> ActorsToLook, float RangeMin, float RangeMax) const;
-	AActor* FindNearestTarget(const TArray<AActor*>& Actors);
-
-	
-	bool CheckShouldBreakLineOfSight(float DeltaTime);
-	bool IsInViewport(const AActor* TargetActor) const;
-
-
-	//~ Actor rotation
-	FRotator GetControlRotationOnTarget(const AActor* OtherActor) const;
-	void SetControlRotationOnTarget(AActor* TargetActor) const;
-	void ControlRotation(bool ShouldControlRotation) const;
-
-	float GetAngleUsingCameraRotation(const AActor* ActorToLook) const;
-	float GetAngleUsingCharacterRotation(const AActor* ActorToLook) const;
-
-	
-	
-	//~ Targeting
+	UFUNCTION()
+	void HandleOwnerControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
 	void TargetLockOn(AActor* TargetToLockOn);
-	
-
-	/**
-	 *  Sets up cached Owner PlayerController from Owner Pawn.
-	 *  For local split screen, Pawn's Controller may not have been setup already when this component begins play.
-	 */
-	 void SetupLocalPlayerController();
 
 
-	/*
-	 * Return if We Should Target Actor If Focus Enough
-	 */
-	void CheckActorInFocus();
-	
+	TWeakObjectPtr<AActor> LocalTargetedActor;
+	float FocusTime = 0.f;
+	bool bHasLock = false;
 
-
+	void CheckActorInFocus(float DeltaTime);
 
 protected:
-
 	virtual void BeginPlay() override;
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType,FActorComponentTickFunction* ThisTickFunction) override;
-
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 public:
 

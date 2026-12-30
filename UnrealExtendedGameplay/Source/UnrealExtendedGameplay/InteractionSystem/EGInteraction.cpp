@@ -126,6 +126,13 @@ void UEGInteraction::BeginActivation(int32 InActivationId, bool bInPredicting)
 		ActorInfo.System->NotifyInteractionStarted(this);
 	}
 
+	// A start listener can revoke the grant, change controllers or re-activate.
+	if (!bActive || ActivationId != InActivationId) return;
+	if (ActorInfo.System && !ActorInfo.System->IsInteractionAllowed())
+	{
+		EndInteraction(true);
+		return;
+	}
 	// May end synchronously: an instant interaction does its work and calls EndInteraction here.
 	ActivateInteraction();
 }

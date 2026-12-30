@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
+#include "ModularSettings/Settings/InputBinding/EFLocalInputBindings.h"
 #include "EFInputMappingTypes.generated.h"
 
 class UEFPlayerMappableKeySettings;
@@ -105,6 +106,19 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFInputMappingEntry
 	bool bManaged = false;
 };
 
+/** One applied chord. Authored-only keys have an unspecified slot. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFInputPromptBinding
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category="ExtendedInput|Prompts")
+	FInputChord Chord;
+
+	UPROPERTY(BlueprintReadOnly, Category="ExtendedInput|Prompts")
+	FEFInputBindingTarget Target;
+};
+
 /**
  * One on-screen prompt resolved from a mapping context: an action and the keys
  * that reach it, as authored by UEFPlayerMappableKeySettings. Built by
@@ -140,4 +154,8 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFInputPromptEntry
 	/** The settings Label, Style and Order were read from: the action's first flagged mapping. */
 	UPROPERTY(BlueprintReadOnly, Category="ExtendedInput|Prompts")
 	TObjectPtr<UEFPlayerMappableKeySettings> Settings = nullptr;
+
+	/** Full chords and binding identities. Multiple chords can share one key in Keys. */
+	UPROPERTY(BlueprintReadOnly, Category="ExtendedInput|Prompts")
+	TArray<FEFInputPromptBinding> Bindings;
 };

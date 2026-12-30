@@ -21,6 +21,9 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFSubtitleQueue
 
 public:
 
+	// Shared with the authority sequence timer. Delay precedes this display duration.
+	static float CalculateDuration(const FEFSubtitleEntry& Entry);
+
 	// Set the queue mode
 	void SetQueueMode(EEFSubtitleQueueMode InMode) { QueueMode = InMode; }
 	EEFSubtitleQueueMode GetQueueMode() const { return QueueMode; }
@@ -61,14 +64,12 @@ private:
 	TArray<FEFActiveSubtitle> ActiveSubtitles;
 	TArray<FEFActiveSubtitle> PendingSubtitles;
 
-	// Calculate the effective duration for a subtitle
-	float CalculateDuration(const FEFSubtitleEntry& Entry) const;
-
 	// Try to advance: move from pending to active
 	void TryAdvance();
 
 	// Fires presentation exactly once when an active subtitle's delay has elapsed.
 	void StartIfReady(FEFActiveSubtitle& Subtitle);
+	FEFActiveSubtitle* FindActive(int32 RequestId);
 
 	// Static invalid subtitle for returning references
 	static FEFActiveSubtitle InvalidSubtitle;

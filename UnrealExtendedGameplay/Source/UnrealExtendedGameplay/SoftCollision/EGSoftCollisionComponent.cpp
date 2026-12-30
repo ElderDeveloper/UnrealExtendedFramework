@@ -120,10 +120,9 @@ void UEGSoftCollisionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 	}
 	bFrameUpdatesRegistered = false;
 
-	CancelActivePush();
-	ResetPredictionState();
+	CancelPendingPushes();
+	ServerState.Reset();
 	Modifiers.Reset();
-	bHasPendingMovePush = false;
 
 	if (bMovementBound)
 	{
@@ -156,7 +155,7 @@ void UEGSoftCollisionComponent::SetSoftCollisionEnabled(bool bEnable)
 	bSoftCollisionEnabled = bEnable;
 	if (!bEnable)
 	{
-		CancelActivePush();
+		CancelPendingPushes();
 	}
 }
 
@@ -191,7 +190,10 @@ void UEGSoftCollisionComponent::RefreshFilter()
 
 	if (NewProfile != ResolvedProfile || (!PlayerDriver && !AIDriver))
 	{
-		CancelActivePush();
+		if (ResolvedProfile)
+		{
+			CancelPendingPushes();
+		}
 		ResolvedProfile = NewProfile;
 		ResolveDrivers();
 	}
@@ -328,8 +330,8 @@ void UEGSoftCollisionComponent::UpdateControlState(bool bForce)
 	if (bChanged)
 	{
 		// A different driver takes over: nothing of the old control survives.
-		CancelActivePush();
-		ResetPredictionState();
+		CancelPendingPushes();
+		ServerState.Reset();
 	}
 	UpdateMovementBinding();
 }
@@ -1195,8 +1197,9 @@ void UEGSoftCollisionComponent::UpdateMovementBinding()
 	bMovementBound = bNeeds;
 }
 
-void UEGSoftCollisionComponent::ResetPredictionState()
+void UEGSoftCollisionComponent::CancelPendingPushes()
 {
+	CancelActivePush();
 	ClientQueue.Reset();
 	bHasPendingMovePush = false;
 
@@ -1207,7 +1210,9 @@ void UEGSoftCollisionComponent::ResetPredictionState()
 			Removal.Driver->CancelPush(*this, Removal.Command, Removal.Handle);
 		}
 	}
-	ServerState.Reset();
+	// A temporary disable or profile switch must not let late duplicates through.
+	// Only an ownership change or EndPlay resets the sequence and rate-limit history.
+	ServerState.Removals.Reset();
 
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
@@ -1217,6 +1222,7 @@ void UEGSoftCollisionComponent::ResetPredictionState()
 		}
 	}
 	UpdateMovementBinding();
+	UpdateFrameUpdateRegistration();
 }
 
 // =====================================================================

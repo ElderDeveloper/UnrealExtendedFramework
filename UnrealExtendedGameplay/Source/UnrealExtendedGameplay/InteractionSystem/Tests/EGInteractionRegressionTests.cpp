@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "NativeGameplayTags.h"
+#include "InputCoreTypes.h"
 #include "UObject/UnrealType.h"
 #include "UnrealExtendedGameplay/InteractionSystem/EGInteractionProviderComponent.h"
 #include "UnrealExtendedGameplay/InteractionSystem/EGInteractionSystemComponent.h"
@@ -123,6 +124,42 @@ bool FEGInteractionRegressionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Pending request also retains its original input slot"),
 		Hold->GetActivationInputTag() == TAG_EGTestOriginalInput);
 	Hold->HandleRevoked();
+
+	// Emulate a server-side veto without calling the setter (which cancels immediately).
+	System->bWantsLocalTick = false;
+	Hold->BeginActivation(3, false);
+	TestTrue(TEXT("Remote hold owns a claim"), Provider->IsClaimed(TAG_EGTestInteraction));
+	System->bInteractionBlocked = true;
+	System->TickComponent(11.f, LEVELTICK_All, &System->PrimaryComponentTick);
+	TestFalse(TEXT("Veto beats completion in the same frame"), Hold->IsActive() || Hold->HasHoldCompleted());
+	TestFalse(TEXT("Veto releases the provider"), Provider->IsClaimed(TAG_EGTestInteraction));
+	System->bInteractionBlocked = false;
+
+	Hold->BeginActivation(4, false);
+	UEGInteraction_Hold* Pending = NewObject<UEGInteraction_Hold>(System);
+	Pending->InitInteraction(System, Spec);
+	Pending->BeginServerPending(5);
+	System->PendingActivations.Add(5, Pending);
+	System->ResetControllerInteractions();
+	TestFalse(TEXT("Controller loss releases the active claim"), Hold->IsActive() || Provider->IsClaimed(TAG_EGTestInteraction));
+	TestTrue(TEXT("Revoked pending request is forgotten"), System->PendingActivations.IsEmpty() && !Pending->IsServerPending());
+	Hold->BeginActivation(5, false);
+	System->ClientInteractionEnded_Implementation(5, true);
+	TestTrue(TEXT("Stale end cannot cancel the new hold"), Hold->IsActive());
+	Hold->CancelInteraction();
+
+	System->PendingActivations.Add(6, Hold);
+	System->StartingPredictions.Add(6);
+	Hold->BeginActivation(6, true);
+	Hold->CancelInteraction();
+	System->StartingPredictions.Remove(6);
+	TestFalse(TEXT("Synchronous cancellation prevents sending a stale activation"),
+		System->PendingActivations.Contains(6) || Hold->IsServerPending());
+
+	FEFInputPromptEntry EmptyPrompt;
+	EmptyPrompt.Keys.Add(EKeys::E);
+	TestFalse(TEXT("Unbound slot has no prompt"), System->GetSlotInputPrompt(TAG_EGTestOriginalInput, nullptr, EmptyPrompt));
+	TestTrue(TEXT("Old key is not reused"), EmptyPrompt.Keys.IsEmpty());
 
 	TargetBox->SetRenderCustomDepth(true);
 	TargetBox->SetCustomDepthStencilValue(17);

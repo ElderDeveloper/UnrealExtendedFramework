@@ -9,6 +9,8 @@
 #include "Engine/DataTable.h"
 #include "EFSubtitleData.generated.h"
 
+class APlayerController;
+
 
 // -- Culture Sound Entry (RPC-safe alternative to TMap) --
 
@@ -250,6 +252,10 @@ struct FEFSubtitleRequest
 	// Unique ID for tracking / cancellation (assigned by subsystem)
 	UPROPERTY()
 	int32 RequestId = 0;
+
+	// Required for PlayerOnly. The authority routes to this controller before sending any RPC.
+	UPROPERTY(Transient, NotReplicated, BlueprintReadWrite, Category = "Request")
+	TWeakObjectPtr<APlayerController> TargetPlayer;
 };
 
 
@@ -299,7 +305,7 @@ struct FEFSubtitleSequence
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TArray<FName> SubtitleKeys;
 
-	// If true, wait for audio to finish before next subtitle. If false, use Duration.
+	// Use the selected voice asset's finite duration, falling back to subtitle timing if unavailable.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	bool bWaitForAudio = true;
 
@@ -314,4 +320,8 @@ struct FEFSubtitleSequence
 	// Max distance for spatial subtitles
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float MaxDistance = 0.0f;
+
+	// Required for PlayerOnly. A disconnected player ends the sequence.
+	UPROPERTY(Transient, BlueprintReadWrite, Category = "Subtitle")
+	TWeakObjectPtr<APlayerController> TargetPlayer;
 };

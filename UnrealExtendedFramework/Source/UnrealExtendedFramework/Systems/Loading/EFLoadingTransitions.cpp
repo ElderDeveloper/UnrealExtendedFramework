@@ -234,6 +234,13 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 				RequiredPaths.Add(Path);
 			}
 		}
+		// Lanes control scheduling, not admission. Claim any remaining capacity
+		// for the travel gate before optional visuals can occupy it.
+		if (bTracked && !RequiredPaths.IsEmpty())
+		{
+			StartTrackedGroup(Id, RequiredPaths, true);
+			if (!IsCurrent(Id)) return;
+		}
 		if (CanPresent())
 		{
 			TArray<FSoftObjectPath> Visuals;
@@ -282,11 +289,7 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 		RequiredAssetsLoaded(Id);
 		return;
 	}
-	if (bTracked)
-	{
-		StartTrackedGroup(Id, RequiredPaths, true);
-	}
-	else
+	if (!bTracked)
 	{
 		const TWeakObjectPtr<UEFLoadingScreenSubsystem> WeakThis(this);
 		TSharedPtr<FStreamableHandle> Handle = EFAssets::Preload(RequiredPaths, [WeakThis, Id]()
@@ -400,6 +403,16 @@ void UEFLoadingScreenSubsystem::RequiredAssetsLoaded(int64 Id, const FEFAssetBat
 			|| !IsValid(Path.ResolveObject()))
 		{
 			ActiveTransition.Blockers = { Path.ToString() };
+			if (Batch)
+			{
+				const FEFResult& Reason = Batch->Items.IsValidIndex(Index) ? Batch->Items[Index].Result : Batch->Result;
+				if (Reason.HasCode(EFResultCodes::NotAvailable) || Reason.IsTimedOut())
+				{
+					// A saturated queue or missing handle says nothing about the file.
+					FinishTransition(FEFResult::Failure(TEXT("Loading"), Reason.Code, Reason.Message, Reason.bRetryable));
+					return;
+				}
+			}
 			FinishTransition(FEFResult::Failure(TEXT("Loading"), TEXT("MissingRequiredAsset"),
 				FString::Printf(TEXT("Required asset could not be loaded: %s"), *Path.ToString())));
 			return;

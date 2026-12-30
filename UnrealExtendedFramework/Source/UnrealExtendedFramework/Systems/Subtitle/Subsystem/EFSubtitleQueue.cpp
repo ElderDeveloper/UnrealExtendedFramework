@@ -8,27 +8,12 @@
 FEFActiveSubtitle FEFSubtitleQueue::InvalidSubtitle = FEFActiveSubtitle();
 
 
-float FEFSubtitleQueue::CalculateDuration(const FEFSubtitleEntry& Entry) const
+float FEFSubtitleQueue::CalculateDuration(const FEFSubtitleEntry& Entry)
 {
-	const auto* Settings = GetDefault<UEFSubtitleProjectSettings>();
-	const FEFSubtitleDurationSettings& DurSettings = Settings ? Settings->DurationSettings : FEFSubtitleDurationSettings();
-
-	// If the entry has a duration set and we're forced to use it, return it
-	if (DurSettings.bForceSubtitleDuration && Entry.Duration > 0.0f)
-	{
-		return Entry.Duration;
-	}
-
-	// If the entry has a non-zero duration, use it
-	if (Entry.Duration > 0.0f)
-	{
-		return Entry.Duration;
-	}
-
-	// Auto-calculate from text length
-	const int32 TextLength = Entry.Text.ToString().Len();
-	const float AutoDuration = (TextLength * DurSettings.TimePerLetter) + DurSettings.TimeAfterComplete;
-	return FMath::Max(AutoDuration, 1.0f); // Minimum 1 second
+	if (FMath::IsFinite(Entry.Duration) && Entry.Duration > 0.f) return Entry.Duration;
+	const auto& Timing = GetDefault<UEFSubtitleProjectSettings>()->DurationSettings;
+	const float Seconds = Entry.Text.ToString().Len() * Timing.TimePerLetter + Timing.TimeAfterComplete;
+	return FMath::IsFinite(Seconds) ? FMath::Max(Seconds, 1.f) : 1.f;
 }
 
 
@@ -42,18 +27,24 @@ int32 FEFSubtitleQueue::Enqueue(const FEFSubtitleEntry& Entry, const FEFSubtitle
 	NextRequestId = FMath::Max(NextRequestId, NewSub.RequestId + 1);
 	NewSub.ElapsedTime = 0.0f;
 	NewSub.RemainingTime = CalculateDuration(Entry);
-	NewSub.DelayRemaining = FMath::Max(Entry.Delay, 0.0f);
+	NewSub.DelayRemaining = FMath::IsFinite(Entry.Delay) ? FMath::Max(Entry.Delay, 0.f) : 0.f;
 	NewSub.bHasStarted = false;
 
 	switch (QueueMode)
 	{
 	case EEFSubtitleQueueMode::Replace:
 	{
-		// Clear everything and set this as active
-		ActiveSubtitles.Empty();
-		PendingSubtitles.Empty();
+		// Install the replacement before notifying listeners. A listener may
+		// in turn replace it, including while the new entry is still delayed.
+		const int32 PreviousId = GetActive().RequestId;
+		ActiveSubtitles.Reset();
+		PendingSubtitles.Reset();
 		ActiveSubtitles.Add(NewSub);
-		StartIfReady(ActiveSubtitles.Last());
+		if (PreviousId) OnExpired.ExecuteIfBound(PreviousId);
+		if (FEFActiveSubtitle* Added = FindActive(NewSub.RequestId))
+		{
+			StartIfReady(*Added);
+		}
 		break;
 	}
 
@@ -121,10 +112,12 @@ int32 FEFSubtitleQueue::Enqueue(const FEFSubtitleEntry& Entry, const FEFSubtitle
 			// Remove the oldest, add the new one
 			const int32 OldId = ActiveSubtitles[0].RequestId;
 			ActiveSubtitles.RemoveAt(0);
-			OnExpired.ExecuteIfBound(OldId);
-
 			ActiveSubtitles.Add(NewSub);
-			StartIfReady(ActiveSubtitles.Last());
+			OnExpired.ExecuteIfBound(OldId);
+			if (FEFActiveSubtitle* Added = FindActive(NewSub.RequestId))
+			{
+				StartIfReady(*Added);
+			}
 		}
 		break;
 	}
@@ -162,47 +155,50 @@ void FEFSubtitleQueue::Cancel(int32 RequestId)
 
 void FEFSubtitleQueue::ClearAll()
 {
-	for (const auto& Sub : ActiveSubtitles)
+	TArray<FEFActiveSubtitle> Previous = MoveTemp(ActiveSubtitles);
+	PendingSubtitles.Reset();
+	for (const auto& Sub : Previous)
 	{
 		OnExpired.ExecuteIfBound(Sub.RequestId);
 	}
-	ActiveSubtitles.Empty();
-	PendingSubtitles.Empty();
 }
 
+FEFActiveSubtitle* FEFSubtitleQueue::FindActive(int32 RequestId)
+{
+	return ActiveSubtitles.FindByPredicate([RequestId](const FEFActiveSubtitle& Sub) { return Sub.RequestId == RequestId; });
+}
 
 void FEFSubtitleQueue::Tick(float DeltaTime)
 {
-	// Tick active subtitles
-	for (int32 i = ActiveSubtitles.Num() - 1; i >= 0; --i)
+	// Start and expiry delegates may cancel, replace or append entries. Only
+	// charge time to the subtitles that were active at the start of this tick.
+	TArray<int32, TInlineAllocator<4>> PendingTick;
+	for (const FEFActiveSubtitle& Sub : ActiveSubtitles) PendingTick.Add(Sub.RequestId);
+	for (int32 i = PendingTick.Num() - 1; i >= 0; --i)
 	{
-		FEFActiveSubtitle& Subtitle = ActiveSubtitles[i];
-		float DisplayDelta = FMath::Max(DeltaTime, 0.0f);
-		if (!Subtitle.bHasStarted)
+		const int32 Id = PendingTick[i];
+		FEFActiveSubtitle* Subtitle = FindActive(Id);
+		if (!Subtitle) continue;
+		float DisplayDelta = FMath::Max(DeltaTime, 0.f);
+		if (!Subtitle->bHasStarted)
 		{
-			Subtitle.DelayRemaining -= DisplayDelta;
-			if (Subtitle.DelayRemaining > 0.0f)
-			{
-				continue;
-			}
-
-			DisplayDelta = FMath::Max(-Subtitle.DelayRemaining, 0.0f);
-			Subtitle.DelayRemaining = 0.0f;
-			StartIfReady(Subtitle);
+			Subtitle->DelayRemaining -= DisplayDelta;
+			if (Subtitle->DelayRemaining > 0.f) continue;
+			DisplayDelta = -Subtitle->DelayRemaining;
+			Subtitle->DelayRemaining = 0.f;
+			StartIfReady(*Subtitle);
+			Subtitle = FindActive(Id);
+			if (!Subtitle) continue;
 		}
 
-		Subtitle.ElapsedTime += DisplayDelta;
-		Subtitle.RemainingTime -= DisplayDelta;
-
-		if (Subtitle.RemainingTime <= 0.0f)
+		Subtitle->ElapsedTime += DisplayDelta;
+		Subtitle->RemainingTime -= DisplayDelta;
+		if (Subtitle->RemainingTime <= 0.f)
 		{
-			const int32 ExpiredId = Subtitle.RequestId;
-			ActiveSubtitles.RemoveAt(i);
-			OnExpired.ExecuteIfBound(ExpiredId);
+			ActiveSubtitles.RemoveAt(static_cast<int32>(Subtitle - ActiveSubtitles.GetData()));
+			OnExpired.ExecuteIfBound(Id);
 		}
 	}
-
-	// Try to advance pending to active
 	TryAdvance();
 }
 
@@ -248,6 +244,8 @@ void FEFSubtitleQueue::StartIfReady(FEFActiveSubtitle& Subtitle)
 	if (!Subtitle.bHasStarted && Subtitle.DelayRemaining <= 0.0f)
 	{
 		Subtitle.bHasStarted = true;
-		OnActiveChanged.ExecuteIfBound(Subtitle);
+		// Keep reference parameters alive throughout reentrant Blueprint calls.
+		const FEFActiveSubtitle Snapshot = Subtitle;
+		OnActiveChanged.ExecuteIfBound(Snapshot);
 	}
 }

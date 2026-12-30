@@ -119,8 +119,7 @@ private:
 
 	/**
 	 * Voice sounds started loading when their entry was queued, by request id. Released when the
-	 * entry expires or is cancelled, and all at once whenever the queue runs empty (entries a
-	 * Replace drops never report expiry).
+	 * entry expires or is cancelled, and all at once on replacement or when the queue empties.
 	 */
 	TMap<int32, TSharedPtr<FStreamableHandle>> QueuedVoiceHandles;
 };

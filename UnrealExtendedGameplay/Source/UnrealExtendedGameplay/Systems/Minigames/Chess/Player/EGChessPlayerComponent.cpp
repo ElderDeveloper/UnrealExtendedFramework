@@ -99,9 +99,12 @@ bool UEGChessPlayerComponent::IsLocalPlayer() const
 
 void UEGChessPlayerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (bInBoardMode)
+	ExitBoardMode();
+	// The delayed blend-out callback cannot run once this component is destroyed.
+	if (UWorld* World = GetWorld())
 	{
-		ExitBoardMode();
+		World->GetTimerManager().ClearTimer(CameraDestroyTimer);
+		if (!World->bIsTearingDown) DestroyBoardCamera();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -213,13 +216,22 @@ void UEGChessPlayerComponent::ClientMoveRejected_Implementation()
 
 void UEGChessPlayerComponent::OnRep_ActiveTable()
 {
-	if (bInBoardMode && BoardTable.Get() != ActiveTable)
+	// Destruction can invalidate the weak board before the replicated null arrives.
+	if (bInBoardMode && (!BoardTable.IsValid() || BoardTable.Get() != ActiveTable.Get()))
 	{
 		ExitBoardMode();
 	}
-	if (ActiveTable && !bInBoardMode)
+	if (IsValid(ActiveTable.Get()) && !bInBoardMode)
 	{
 		EnterBoardMode(ActiveTable);
+	}
+}
+
+void UEGChessPlayerComponent::HandleTableEndPlay(AActor* Actor, EEndPlayReason::Type Reason)
+{
+	if (!BoardTable.IsValid() || BoardTable.Get() == Actor)
+	{
+		ExitBoardMode();
 	}
 }
 
@@ -236,6 +248,7 @@ void UEGChessPlayerComponent::EnterBoardMode(AEGChessTableActor* Table)
 	}
 	BoardTable = Table;
 	bInBoardMode = true;
+	Table->OnEndPlay.AddUniqueDynamic(this, &UEGChessPlayerComponent::HandleTableEndPlay);
 
 	bPrevAutoManageCamera = Controller->bAutoManageActiveCameraTarget;
 	Controller->bAutoManageActiveCameraTarget = false;
@@ -255,8 +268,10 @@ void UEGChessPlayerComponent::EnterBoardMode(AEGChessTableActor* Table)
 	LookPitch = 0.0f;
 
 	ApplyBoardInputMode(true);
+	if (!bInBoardMode || BoardTable.Get() != Table) return;
 	BindInput();
 	SetWorldInteractionBlocked(true);
+	if (!bInBoardMode || BoardTable.Get() != Table) return;
 	SetCentreDotVisible(UsesViewCentreAim() && GetLookSettings()->bShowCentreDot);
 
 	const UEGChessSeatComponent* Seat = Table->GetSeat(ActiveSeat);
@@ -301,11 +316,14 @@ void UEGChessPlayerComponent::EnterBoardMode(AEGChessTableActor* Table)
 
 void UEGChessPlayerComponent::ExitBoardMode()
 {
+	if (!bInBoardMode) return;
+	bInBoardMode = false;
 	APlayerController* Controller = GetPlayerController();
 	AEGChessTableActor* Table = BoardTable.Get();
 
 	if (Table)
 	{
+		Table->OnEndPlay.RemoveDynamic(this, &UEGChessPlayerComponent::HandleTableEndPlay);
 		Table->PieceVisuals->SetSelection(INDEX_NONE);
 		Table->PieceVisuals->SetOutlines(TArray<int32>(), 0);
 		Table->PieceVisuals->HideGhost();
@@ -317,6 +335,7 @@ void UEGChessPlayerComponent::ExitBoardMode()
 
 	CloseAllWidgets();
 	UnbindInput();
+	BoardMapping.Remove();
 	ApplyBoardInputMode(false);
 	SetWorldInteractionBlocked(false);
 	SetCentreDotVisible(false);
@@ -346,7 +365,6 @@ void UEGChessPlayerComponent::ExitBoardMode()
 		DestroyBoardCamera();
 	}
 
-	bInBoardMode = false;
 	BoardTable.Reset();
 	SelectedSquare = INDEX_NONE;
 	SelectedMoves.Reset();
@@ -358,7 +376,7 @@ void UEGChessPlayerComponent::ExitBoardMode()
 	SentToSquare = INDEX_NONE;
 	SentFromSquare = INDEX_NONE;
 	LocalHandIntent = FEGChessHandIntent();
-	if (!SentHandIntent.HasSameState(LocalHandIntent))
+	if (Table && Table == ActiveTable.Get() && !Table->IsActorBeingDestroyed() && !SentHandIntent.HasSameState(LocalHandIntent))
 	{
 		ServerSetHandIntent(LocalHandIntent);
 	}
@@ -534,6 +552,7 @@ void UEGChessPlayerComponent::BindInput()
 	{
 		return;
 	}
+	BoundInput = Input;
 	const AEGChessTableActor* Table = BoardTable.Get();
 	const UEGChessInputConfig* Config = Table ? Table->GetInputConfig() : nullptr;
 	const bool bUseConfig = Config && Config->MappingContext;
@@ -582,9 +601,7 @@ void UEGChessPlayerComponent::BindInput()
 
 void UEGChessPlayerComponent::UnbindInput()
 {
-	APlayerController* Controller = GetPlayerController();
-	UEnhancedInputComponent* Input = Controller ? Cast<UEnhancedInputComponent>(Controller->InputComponent) : nullptr;
-	if (Input)
+	if (UEnhancedInputComponent* Input = BoundInput.Get())
 	{
 		for (const uint32 Handle : BindingHandles)
 		{
@@ -592,6 +609,7 @@ void UEGChessPlayerComponent::UnbindInput()
 		}
 	}
 	BindingHandles.Reset();
+	BoundInput.Reset();
 }
 
 void UEGChessPlayerComponent::ApplyBoardInputMode_Implementation(bool bSeated)
@@ -601,20 +619,15 @@ void UEGChessPlayerComponent::ApplyBoardInputMode_Implementation(bool bSeated)
 	{
 		return;
 	}
-	BuildDefaultInput();
-
-	const AEGChessTableActor* Table = BoardTable.Get();
-	const UEGChessInputConfig* Config = Table ? Table->GetInputConfig() : nullptr;
-	UInputMappingContext* Context = GetActiveMappingContext();
-	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller->GetLocalPlayer());
-
 	if (bSeated)
 	{
-		if (Subsystem && Context)
-		{
-			Subsystem->AddMappingContext(Context, Config ? Config->MappingPriority : 10);
-		}
+		BuildDefaultInput();
+		const AEGChessTableActor* Table = BoardTable.Get();
+		const UEGChessInputConfig* Config = Table ? Table->GetInputConfig() : nullptr;
+		auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller->GetLocalPlayer());
 		bPrevShowMouseCursor = Controller->bShowMouseCursor;
+		BoardMapping.AddIfMissing(Subsystem, GetActiveMappingContext(), Config ? Config->MappingPriority : 10);
+		if (!bInBoardMode || BoardTable.Get() != Table) return;
 		if (UsesViewCentreAim())
 		{
 			// First-person play: no cursor, the mouse is captured and turns the camera.
@@ -640,10 +653,6 @@ void UEGChessPlayerComponent::ApplyBoardInputMode_Implementation(bool bSeated)
 	}
 	else
 	{
-		if (Subsystem && Context)
-		{
-			Subsystem->RemoveMappingContext(Context);
-		}
 		Controller->SetShowMouseCursor(bPrevShowMouseCursor);
 		Controller->SetInputMode(FInputModeGameOnly());
 	}
@@ -803,7 +812,12 @@ void UEGChessPlayerComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 	AEGChessTableActor* Table = BoardTable.Get();
 	const UWorld* World = GetWorld();
-	if (!bInBoardMode || !Table || !World)
+	if (!Table)
+	{
+		ExitBoardMode();
+		return;
+	}
+	if (!bInBoardMode || !World)
 	{
 		return;
 	}
@@ -1139,35 +1153,35 @@ void UEGChessPlayerComponent::UpdateHandIntent()
 
 void UEGChessPlayerComponent::SetWorldInteractionBlocked(bool bBlocked)
 {
-	const APlayerController* Controller = GetPlayerController();
-	const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-	UEGInteractionSystemComponent* System = Pawn ? Pawn->FindComponentByClass<UEGInteractionSystemComponent>() : nullptr;
-	UEGInteractionComponent* Legacy = Pawn ? Pawn->FindComponentByClass<UEGInteractionComponent>() : nullptr;
-
 	if (bBlocked)
 	{
+		const APlayerController* Controller = GetPlayerController();
+		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+		UEGInteractionSystemComponent* System = Pawn ? Pawn->FindComponentByClass<UEGInteractionSystemComponent>() : nullptr;
+		UEGInteractionComponent* Legacy = Pawn ? Pawn->FindComponentByClass<UEGInteractionComponent>() : nullptr;
 		if (System && !System->IsInteractionBlocked())
 		{
+			BlockedInteractionSystem = System;
 			System->SetInteractionBlocked(true);
-			bBlockedInteractionSystem = true;
 		}
-		if (Legacy && !Legacy->IsInteractionBlocked())
+		if (bInBoardMode && IsValid(Legacy) && !Legacy->IsInteractionBlocked())
 		{
+			BlockedLegacyInteraction = Legacy;
 			Legacy->SetInteractionBlocked(true);
-			bBlockedLegacyInteraction = true;
 		}
 		return;
 	}
-	if (System && bBlockedInteractionSystem)
+	// The controller can already possess a different pawn when the table disappears.
+	if (UEGInteractionSystemComponent* System = BlockedInteractionSystem.Get())
 	{
 		System->SetInteractionBlocked(false);
 	}
-	if (Legacy && bBlockedLegacyInteraction)
+	if (UEGInteractionComponent* Legacy = BlockedLegacyInteraction.Get())
 	{
 		Legacy->SetInteractionBlocked(false);
 	}
-	bBlockedInteractionSystem = false;
-	bBlockedLegacyInteraction = false;
+	BlockedInteractionSystem.Reset();
+	BlockedLegacyInteraction.Reset();
 }
 
 void UEGChessPlayerComponent::SetCentreDotVisible(bool bVisible)

@@ -387,23 +387,36 @@ bool UEFLocalInputBindings::RegisterChordContext(UInputMappingContext* Context)
 
 uint8 UEFLocalInputBindings::GetAppliedModifiers(const FEFInputBindingTarget& Target) const
 {
-    // Evaluated by the input trigger. Never touch disk or a different user's data here.
     if (!State || State->Chords.IsEmpty()) return 0;
-    const auto Id = GetLocalPlayer()->GetPlatformUserId();
-    if (!Id.IsValid() || Id.GetInternalId() != State->UserId) return 0;
+    return EFInputBinding::Mask(GetAppliedChord(Target));
+}
+
+FInputChord UEFLocalInputBindings::GetAppliedChord(const FEFInputBindingTarget& Target) const
+{
+    // Evaluated by the input trigger. Never touch disk or a different user's data here.
     auto* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
     auto* User = Input ? Input->GetUserSettings() : nullptr;
     const auto* Profile = User ? User->GetActiveKeyProfile() : nullptr;
     const auto* Row = Profile ? Profile->FindKeyMappingRow(Target.MappingName) : nullptr;
-    if (!Row) return 0;
+    if (!Row || (!Target.ProfileId.IsEmpty() && Target.ProfileId != User->GetActiveKeyProfileId())) return {};
+    const FPlayerKeyMapping* Match = nullptr;
     for (const auto& Mapping : Row->Mappings)
     {
         if (Mapping.GetSlot() != Target.Slot || EFInputBinding::DeviceId(Mapping) != Target.HardwareDeviceId) continue;
-        FEFInputBindingTarget Active = Target;
-        Active.ProfileId = User->GetActiveKeyProfileId();
-        return State->Modifiers(Active, Mapping.GetCurrentKey());
+        if (Match) return {};
+        Match = &Mapping;
     }
-    return 0;
+    if (!Match) return {};
+    EFInputBinding::FRow Applied;
+    Applied.Key = Match->GetCurrentKey();
+    const auto Id = GetLocalPlayer()->GetPlatformUserId();
+    if (State && !State->Chords.IsEmpty() && Id.IsValid() && Id.GetInternalId() == State->UserId)
+    {
+        Applied.Target = Target;
+        Applied.Target.ProfileId = User->GetActiveKeyProfileId();
+        Applied.Modifiers = State->Modifiers(Applied.Target, Applied.Key);
+    }
+    return EFInputBinding::Chord(Applied);
 }
 
 UEnhancedInputUserSettings* UEFLocalInputBindings::Settings() const

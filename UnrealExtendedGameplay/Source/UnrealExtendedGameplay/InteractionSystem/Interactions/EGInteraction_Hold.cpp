@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGInteraction_Hold.h"
+#include "UnrealExtendedGameplay/InteractionSystem/EGInteractionSystemComponent.h"
 
 #include "UnrealExtendedGameplay/InteractionSystem/EGInteractionProviderComponent.h"
 #include "UnrealExtendedGameplay/InteractionSystem/Tasks/EGInteractionTask_WaitHold.h"
@@ -52,7 +53,9 @@ void UEGInteraction_Hold::ActivateInteraction_Implementation()
 		}
 		if (bSendProviderEvents)
 		{
+			const int32 StartedId = GetActivationId();
 			SendProviderEvent(EEGInteractionEventPhase::Started);
+			if (!IsActive() || GetActivationId() != StartedId) return;
 		}
 	}
 
@@ -76,8 +79,16 @@ void UEGInteraction_Hold::HandleHoldProgress(float Progress)
 
 void UEGInteraction_Hold::HandleHoldCompleted()
 {
-	bHoldCompleted = true;
+	const int32 CompletingId = GetActivationId();
 	SetHoldProgress(1.0f);
+	// Progress listeners can unpossess, veto or restart this interaction.
+	if (!IsActive() || GetActivationId() != CompletingId) return;
+	if (!GetInteractionSystem() || !GetInteractionSystem()->IsInteractionAllowed())
+	{
+		EndInteraction(true);
+		return;
+	}
+	bHoldCompleted = true;
 
 	// The hold task is still mid-completion while this runs (it ends itself right after the
 	// broadcast), so it must not count as "still running" when deciding whether to end.
@@ -87,7 +98,7 @@ void UEGInteraction_Hold::HandleHoldCompleted()
 	OnHoldCompleted();
 
 	// Nothing latent was started by the subclass, so the interaction is done.
-	if (IsActive() && !HasActiveTasksOtherThan(CompletingTask))
+	if (IsActive() && GetActivationId() == CompletingId && !HasActiveTasksOtherThan(CompletingTask))
 	{
 		EndInteraction(false);
 	}

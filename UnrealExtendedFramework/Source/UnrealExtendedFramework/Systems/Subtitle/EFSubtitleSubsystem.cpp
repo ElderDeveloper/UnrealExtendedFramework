@@ -3,6 +3,7 @@
 // EFSubtitleSubsystem.cpp
 
 #include "EFSubtitleSubsystem.h"
+#include "Subsystem/EFSubtitleQueue.h"
 #include "Assets/EFAssetLoading.h"
 #include "UnrealExtendedFramework/Systems/Subtitle/Data/EFSubtitleProjectSettings.h"
 #include "UnrealExtendedFramework/Systems/Subtitle/Data/EFSubtitleDataAsset.h"
@@ -129,27 +130,25 @@ void UEFSubtitleSubsystem::ExecuteSubtitleAttached(const UObject* WorldContextOb
 
 void UEFSubtitleSubsystem::ExecuteSubtitleForPlayer(APlayerController* Player, FName SubtitleKey)
 {
-	FEFSubtitleEntry Entry;
-	if (!ResolveSubtitleEntry(SubtitleKey, Entry))
-	{
-		UE_LOG(LogEFSubtitle, Warning, TEXT("Subtitle key '%s' not found in any data source"), *SubtitleKey.ToString());
-		return;
-	}
-
 	FEFSubtitleRequest Request;
 	Request.SubtitleKey = SubtitleKey;
 	Request.ExecutionType = EEFSubtitleExecutionType::PlayerOnly;
-	Request.RequestId = NextRequestId++;
-
-	DispatchToClient(Player, Entry, Request);
-	OnSubtitleExecuted.Broadcast(Entry, Request.RequestId);
+	Request.TargetPlayer = Player;
+	RequestSubtitle(Request);
 }
 
+bool UEFSubtitleSubsystem::HasValidRecipient(EEFSubtitleExecutionType Type, const TWeakObjectPtr<APlayerController>& Player) const
+{
+	if (Type != EEFSubtitleExecutionType::PlayerOnly) return true;
+	const APlayerController* PC = Player.Get();
+	return PC && !PC->IsActorBeingDestroyed() && GetWorld() && PC->GetWorld() == GetWorld();
+}
 
 // ── Advanced API ──
 
 int32 UEFSubtitleSubsystem::RequestSubtitle(const FEFSubtitleRequest& InRequest)
 {
+	if (!HasValidRecipient(InRequest.ExecutionType, InRequest.TargetPlayer)) return 0;
 	FEFSubtitleEntry Entry;
 	if (!ResolveSubtitleEntry(InRequest.SubtitleKey, Entry))
 	{
@@ -201,7 +200,7 @@ void UEFSubtitleSubsystem::CancelSubtitle(int32 RequestId)
 
 int32 UEFSubtitleSubsystem::ExecuteSubtitleSequence(const FEFSubtitleSequence& Sequence)
 {
-	if (Sequence.SubtitleKeys.Num() == 0)
+	if (!GetWorld() || Sequence.SubtitleKeys.IsEmpty() || !HasValidRecipient(Sequence.ExecutionType, Sequence.TargetPlayer))
 	{
 		return 0;
 	}
@@ -237,73 +236,76 @@ void UEFSubtitleSubsystem::CancelSubtitleSequence(int32 SequenceId)
 }
 
 
+UEFSubtitleSubsystem::FActiveSequence* UEFSubtitleSubsystem::FindSequence(int32 SequenceId)
+{
+	return ActiveSequences.FindByPredicate([SequenceId](const FActiveSequence& Item) { return Item.SequenceId == SequenceId; });
+}
+
 void UEFSubtitleSubsystem::AdvanceSequence(int32 SequenceId)
 {
-	FActiveSequence* Seq = nullptr;
-	for (auto& S : ActiveSequences)
+	// Iterate missing entries without recursing. Loading a source, broadcasting
+	// a subtitle or calling a custom voice resolver can mutate ActiveSequences.
+	while (FActiveSequence* Seq = FindSequence(SequenceId))
 	{
-		if (S.SequenceId == SequenceId)
+		if (!GetWorld() || !HasValidRecipient(Seq->Sequence.ExecutionType, Seq->Sequence.TargetPlayer))
 		{
-			Seq = &S;
-			break;
+			CancelSubtitleSequence(SequenceId);
+			return;
 		}
-	}
+		if (!Seq->Sequence.SubtitleKeys.IsValidIndex(Seq->CurrentIndex))
+		{
+			CancelSubtitleSequence(SequenceId);
+			OnSubtitleSequenceFinished.Broadcast(SequenceId);
+			return;
+		}
 
-	if (!Seq)
-	{
-		return;
-	}
-
-	if (Seq->CurrentIndex >= Seq->Sequence.SubtitleKeys.Num())
-	{
-		// Sequence complete
-		OnSubtitleSequenceFinished.Broadcast(SequenceId);
-		CancelSubtitleSequence(SequenceId);
-		return;
-	}
-
-	// Execute current subtitle
-	FName Key = Seq->Sequence.SubtitleKeys[Seq->CurrentIndex];
-	FEFSubtitleEntry Entry;
-	if (ResolveSubtitleEntry(Key, Entry))
-	{
 		FEFSubtitleRequest Request;
-		Request.SubtitleKey = Key;
+		Request.SubtitleKey = Seq->Sequence.SubtitleKeys[Seq->CurrentIndex++];
 		Request.ExecutionType = Seq->Sequence.ExecutionType;
+		Request.TargetPlayer = Seq->Sequence.TargetPlayer;
 		Request.WorldLocation = Seq->Sequence.WorldLocation;
 		Request.MaxDistance = Seq->Sequence.MaxDistance;
+		const bool bWaitForAudio = Seq->Sequence.bWaitForAudio;
+		FEFSubtitleEntry Entry;
+		if (!ResolveSubtitleEntry(Request.SubtitleKey, Entry))
+		{
+			UE_LOG(LogEFSubtitle, Warning, TEXT("Sequence: subtitle key '%s' not found, skipping"), *Request.SubtitleKey.ToString());
+			continue;
+		}
+
+		const auto* Settings = GetDefault<UEFSubtitleProjectSettings>();
+		const bool bForceDuration = Settings->DurationSettings.bForceSubtitleDuration && Entry.Duration > 0.f;
+		if (bWaitForAudio && !bForceDuration && (!Entry.VoiceSound.IsNull() || !Entry.CultureSounds.IsEmpty()))
+		{
+			const UEFSubtitleAudioPlayer* Resolver = Settings->AudioPlayerClass
+				? Settings->AudioPlayerClass.GetDefaultObject() : GetDefault<UEFSubtitleAudioPlayer_Default>();
+			if (const USoundBase* Sound = Resolver ? Resolver->ResolveCultureSound(Entry) : nullptr)
+			{
+				const float Seconds = Sound->GetDuration();
+				if (FMath::IsFinite(Seconds) && Seconds > 0.f && Seconds < INDEFINITELY_LOOPING_DURATION)
+				{
+					// Send the same timing to the display queue and the sequence timer.
+					Entry.Duration = Seconds;
+				}
+			}
+		}
+		if (!FindSequence(SequenceId)) return;
 		Request.RequestId = NextRequestId++;
+		DispatchToClients(Entry, Request, SequenceId);
 
-		DispatchToClients(Entry, Request);
-
-		// Calculate delay for next subtitle
-		float Delay = Entry.Duration;
-		if (Delay <= 0.0f)
+		FActiveSequence* Current = FindSequence(SequenceId);
+		if (!Current) return;
+		UWorld* World = GetWorld();
+		if (!World || !HasValidRecipient(Request.ExecutionType, Request.TargetPlayer))
 		{
-			// Auto-calculate
-			const auto* Settings = GetDefault<UEFSubtitleProjectSettings>();
-			const FEFSubtitleDurationSettings& DurSettings = Settings ? Settings->DurationSettings : FEFSubtitleDurationSettings();
-			Delay = (Entry.Text.ToString().Len() * DurSettings.TimePerLetter) + DurSettings.TimeAfterComplete;
-			Delay = FMath::Max(Delay, 1.0f);
+			CancelSubtitleSequence(SequenceId);
+			return;
 		}
-
-		// Schedule next subtitle
-		Seq->CurrentIndex++;
-		if (GetWorld())
-		{
-			GetWorld()->GetTimerManager().SetTimer(
-				Seq->TimerHandle,
-				FTimerDelegate::CreateUObject(this, &UEFSubtitleSubsystem::AdvanceSequence, SequenceId),
-				Delay,
-				false
-			);
-		}
-	}
-	else
-	{
-		UE_LOG(LogEFSubtitle, Warning, TEXT("Sequence: subtitle key '%s' not found, skipping"), *Key.ToString());
-		Seq->CurrentIndex++;
-		AdvanceSequence(SequenceId);
+		const float Delay = FMath::IsFinite(Entry.Delay) ? FMath::Max(0.f, Entry.Delay) : 0.f;
+		World->GetTimerManager().SetTimer(Current->TimerHandle,
+			FTimerDelegate::CreateUObject(this, &UEFSubtitleSubsystem::AdvanceSequence, SequenceId),
+			Delay + FEFSubtitleQueue::CalculateDuration(Entry), false);
+		return;
 	}
 }
 
@@ -467,15 +469,32 @@ bool UEFSubtitleSubsystem::ResolveSubtitleEntry(FName SubtitleKey, FEFSubtitleEn
 
 // ── Dispatch ──
 
-void UEFSubtitleSubsystem::DispatchToClients(const FEFSubtitleEntry& Entry, const FEFSubtitleRequest& Request)
+void UEFSubtitleSubsystem::DispatchToClients(const FEFSubtitleEntry& Entry, const FEFSubtitleRequest& Request, int32 SequenceId)
 {
 	UWorld* World = GetWorld();
 	if (!World) return;
 
+	// Never fall through to broadcast, even if the selected controller has left.
+	if (Request.ExecutionType == EEFSubtitleExecutionType::PlayerOnly)
+	{
+		if (HasValidRecipient(Request.ExecutionType, Request.TargetPlayer))
+		{
+			DispatchToClient(Request.TargetPlayer.Get(), Entry, Request);
+		}
+		return;
+	}
+
+	// A local listener can destroy controllers or cancel the sequence on delivery.
+	TArray<TWeakObjectPtr<APlayerController>, TInlineAllocator<4>> Players;
 	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
-		APlayerController* PC = It->Get();
-		if (!PC) continue;
+		Players.Emplace(It->Get());
+	}
+	for (const TWeakObjectPtr<APlayerController>& Player : Players)
+	{
+		if (SequenceId && !FindSequence(SequenceId)) return;
+		APlayerController* PC = Player.Get();
+		if (!PC || PC->GetWorld() != World) continue;
 
 		// Distance filtering for spatial subtitles
 		if (Request.MaxDistance > 0.0f &&

@@ -111,6 +111,7 @@ public:
     bool PrepareChordConflict(const FEFInputBindingTarget& Target, const FInputChord& Chord, FEFInputRebindConflict& Conflict);
 
     /** Runtime ignores pending edits until Apply. */
+    FInputChord GetAppliedChord(const FEFInputBindingTarget& Target) const;
     uint8 GetAppliedModifiers(const FEFInputBindingTarget& Target) const;
 
     /** Fill in the unique profile, mapping name and device. Ambiguous rows must be specified explicitly. */

@@ -57,7 +57,7 @@ USceneComponent* UEGMeleeTraceComponent::ResolveSource(const FEGMeleeHitShape& S
 	int32 BestDepth = -1;
 	for (const TPair<FGameplayTag, TWeakObjectPtr<USceneComponent>>& Override : SourceOverrides)
 	{
-		if (Override.Value.IsValid() && Shape.Tag.MatchesTag(Override.Key))
+		if (Shape.Tag.MatchesTag(Override.Key))
 		{
 			const int32 Depth = Override.Key.GetGameplayTagParents().Num();
 			if (Depth > BestDepth)
@@ -67,14 +67,19 @@ USceneComponent* UEGMeleeTraceComponent::ResolveSource(const FEGMeleeHitShape& S
 			}
 		}
 	}
-	if (Best)
+	// A destroyed weapon must not silently redirect a shape to the character mesh.
+	if (BestDepth >= 0)
 	{
 		return Best;
 	}
 
 	AActor* const Owner = GetOwner();
-	if (Owner && !Shape.SourceComponentName.IsNone())
+	if (!Shape.SourceComponentName.IsNone())
 	{
+		if (!IsValid(Owner))
+		{
+			return nullptr;
+		}
 		TArray<AActor*> Actors;
 		Owner->GetAttachedActors(Actors, true, true);
 		Actors.Insert(Owner, 0);
@@ -83,12 +88,13 @@ USceneComponent* UEGMeleeTraceComponent::ResolveSource(const FEGMeleeHitShape& S
 			TInlineComponentArray<USceneComponent*> Components(Actor);
 			for (USceneComponent* Component : Components)
 			{
-				if (Component && Component->GetFName() == Shape.SourceComponentName)
+				if (IsValid(Component) && Component->GetFName() == Shape.SourceComponentName)
 				{
 					return Component;
 				}
 			}
 		}
+		return nullptr;
 	}
 
 	if (DefaultSource)
@@ -102,15 +108,27 @@ USceneComponent* UEGMeleeTraceComponent::ResolveSource(const FEGMeleeHitShape& S
 	return Owner ? Owner->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
 }
 
-void UEGMeleeTraceComponent::SamplePoints(const FEGMeleeHitShape& Shape, const USceneComponent* Source, TArray<FVector>& OutPoints) const
+bool UEGMeleeTraceComponent::SamplePoints(const FEGMeleeHitShape& Shape, const USceneComponent* Source, TArray<FVector>& OutPoints) const
 {
-	const FVector Start = Source->GetSocketLocation(Shape.StartSocket);
+	// GetSocketLocation falls back to the component transform when a named socket is missing.
+	for (const FName Socket : {Shape.StartSocket, Shape.EndSocket})
+	{
+		if (!Socket.IsNone() && !Source->DoesSocketExist(Socket))
+		{
+			EGAnimDebug::WarnOnce(this, FString::Printf(TEXT("Melee shape %s skipped: socket %s is missing on %s."),
+				*Shape.Tag.ToString(), *Socket.ToString(), *GetNameSafe(Source)));
+			return false;
+		}
+	}
+
+	const FVector Start = Shape.StartSocket.IsNone() ? Source->GetComponentLocation() : Source->GetSocketLocation(Shape.StartSocket);
 	if (Shape.EndSocket.IsNone())
 	{
 		EGMelee::SampleSegment(Start, Start, 1, OutPoints);
-		return;
+		return true;
 	}
 	EGMelee::SampleSegment(Start, Source->GetSocketLocation(Shape.EndSocket), Shape.PointCount, OutPoints);
+	return true;
 }
 
 int32 UEGMeleeTraceComponent::OpenWindow(FGameplayTag WindowTag, USkeletalMeshComponent* DefaultSource, const FGameplayTagContainer& AttackTags, float DamageMultiplier)
@@ -120,21 +138,23 @@ int32 UEGMeleeTraceComponent::OpenWindow(FGameplayTag WindowTag, USkeletalMeshCo
 
 int32 UEGMeleeTraceComponent::OpenWindowWithId(int32 WindowId, FGameplayTag WindowTag, USkeletalMeshComponent* DefaultSource, float DamageMultiplier, const FGameplayTagContainer& AttackTags)
 {
-	if (!WindowTag.IsValid())
+	if (bEndingPlay || !WindowTag.IsValid())
 	{
 		return INDEX_NONE;
 	}
 
 	// Called from inside a sweep (a Blueprint CanHit): adding a window now would move the window
 	// the sweep is working on, so open it once the sweep is done.
-	if (bSweeping)
+	if (bSweeping || bNotifying)
 	{
 		const TWeakObjectPtr<USkeletalMeshComponent> WeakSource(DefaultSource);
-		DeferredOperations.Add([this, WindowId, WindowTag, WeakSource, DamageMultiplier, AttackTags]()
+		return DeferOperation([this, WindowId, WindowTag, WeakSource, DamageMultiplier, AttackTags]()
 		{
-			OpenWindowWithId(WindowId, WindowTag, WeakSource.Get(), DamageMultiplier, AttackTags);
-		});
-		return WindowId;
+			if (!WeakSource.IsStale())
+			{
+				OpenWindowWithId(WindowId, WindowTag, WeakSource.Get(), DamageMultiplier, AttackTags);
+			}
+		}) ? WindowId : INDEX_NONE;
 	}
 
 	FWindow Window;
@@ -152,16 +172,20 @@ int32 UEGMeleeTraceComponent::OpenWindowWithId(int32 WindowId, FGameplayTag Wind
 		}
 
 		USceneComponent* const Source = ResolveSource(Shape, DefaultSource);
-		if (!Source)
+		if (!IsValid(Source))
 		{
-			EGAnimDebug::WarnOnce(this, FString::Printf(TEXT("Melee shape %s has no component to read sockets from."), *Shape.Tag.ToString()));
+			EGAnimDebug::WarnOnce(this, FString::Printf(TEXT("Melee shape %s skipped: source %s is unavailable."),
+				*Shape.Tag.ToString(), *Shape.SourceComponentName.ToString()));
 			continue;
 		}
 
 		FActiveShape& Active = Window.ActiveShapes.AddDefaulted_GetRef();
 		Active.ShapeIndex = ShapeIndex;
 		Active.Source = Source;
-		SamplePoints(Shape, Source, Active.PreviousPoints);
+		if (!SamplePoints(Shape, Source, Active.PreviousPoints))
+		{
+			Window.ActiveShapes.Pop();
+		}
 	}
 
 	if (Window.ActiveShapes.Num() == 0)
@@ -173,7 +197,10 @@ int32 UEGMeleeTraceComponent::OpenWindowWithId(int32 WindowId, FGameplayTag Wind
 	UpdateTickEnabled();
 
 	// Opened before any of its hits are delivered, so listeners see Opened, hits, Closed in order.
-	OnWindowOpened.Broadcast(WindowTag, WindowId);
+	{
+		TGuardValue<bool> NotifyGuard(bNotifying, true);
+		OnWindowOpened.Broadcast(WindowTag, WindowId);
+	}
 
 	// Catch what the shapes overlap the moment the window opens (unless a listener closed it).
 	if (ShouldDetect())
@@ -189,8 +216,8 @@ int32 UEGMeleeTraceComponent::OpenWindowWithId(int32 WindowId, FGameplayTag Wind
 			return INDEX_NONE;
 		}
 		DeliverHits(Hits);
-		FlushDeferredOperations();
 	}
+	FlushDeferredOperations();
 
 	return FindWindow(WindowId) ? WindowId : INDEX_NONE;
 }
@@ -200,8 +227,31 @@ UEGMeleeTraceComponent::FWindow* UEGMeleeTraceComponent::FindWindow(int32 Window
 	return Windows.FindByPredicate([WindowId](const FWindow& Window) { return Window.Id == WindowId; });
 }
 
+bool UEGMeleeTraceComponent::DeferOperation(TFunction<void()>&& Operation)
+{
+	if (bEndingPlay)
+	{
+		return false;
+	}
+	if (DeferredOperations.Num() >= 128)
+	{
+		EGAnimDebug::WarnOnce(this, TEXT("Melee deferred operation queue is full."));
+		return false;
+	}
+	DeferredOperations.Add(MoveTemp(Operation));
+	return true;
+}
+
 void UEGMeleeTraceComponent::FlushDeferredOperations()
 {
+	// Invoking an operation may itself open/close and request another flush. Only the outer
+	// consumer owns the pass budget, otherwise each nested call would get eight fresh passes.
+	if (bFlushing || bNotifying || bSweeping || bEndingPlay)
+	{
+		return;
+	}
+	TGuardValue<bool> FlushGuard(bFlushing, true);
+
 	// Each pass may queue more (a deferred close sweeps, and its CanHit may ask again); bounded so a
 	// policy that always asks cannot loop forever.
 	for (int32 Pass = 0; Pass < 8 && DeferredOperations.Num() > 0; ++Pass)
@@ -210,17 +260,46 @@ void UEGMeleeTraceComponent::FlushDeferredOperations()
 		DeferredOperations.Reset();
 		for (TFunction<void()>& Operation : Operations)
 		{
+			if (bEndingPlay)
+			{
+				return;
+			}
 			Operation();
 		}
 	}
+	if (!DeferredOperations.IsEmpty())
+	{
+		EGAnimDebug::WarnOnce(this, TEXT("Melee deferred operations exceeded the pass limit. Check recursive window callbacks."));
+	}
 	DeferredOperations.Reset();
+
+	// Overflow only. Do not run another sweep or invoke more callbacks here. In particular,
+	// an open that fit at the end of a batch cannot outlive its paired, dropped close.
+	if (PendingCloseAll > 0 || !PendingCloseIds.IsEmpty())
+	{
+		Windows.RemoveAll([this](const FWindow& Window)
+		{
+			return PendingCloseAll > 0 || PendingCloseIds.Contains(Window.Id);
+		});
+		PendingCloseIds.Reset();
+		PendingCloseAll = 0;
+		UpdateTickEnabled();
+	}
 }
 
 void UEGMeleeTraceComponent::CloseWindow(int32 WindowId)
 {
-	if (bSweeping)
+	if (bSweeping || (bNotifying && !FindWindow(WindowId)))
 	{
-		DeferredOperations.Add([this, WindowId]() { CloseWindow(WindowId); });
+		if (!bEndingPlay)
+		{
+			PendingCloseIds.Add(WindowId);
+			DeferOperation([this, WindowId]()
+			{
+				PendingCloseIds.Remove(WindowId);
+				CloseWindow(WindowId);
+			});
+		}
 		return;
 	}
 
@@ -248,7 +327,14 @@ void UEGMeleeTraceComponent::CloseWindow(int32 WindowId)
 	UpdateTickEnabled();
 
 	DeliverHits(Hits);
-	OnWindowClosed.Broadcast(Tag, WindowId);
+	if (bEndingPlay)
+	{
+		return;
+	}
+	{
+		TGuardValue<bool> NotifyGuard(bNotifying, true);
+		OnWindowClosed.Broadcast(Tag, WindowId);
+	}
 	FlushDeferredOperations();
 }
 
@@ -256,13 +342,28 @@ void UEGMeleeTraceComponent::CloseAllWindows()
 {
 	if (bSweeping)
 	{
-		DeferredOperations.Add([this]() { CloseAllWindows(); });
+		if (!bEndingPlay)
+		{
+			++PendingCloseAll;
+			DeferOperation([this]()
+			{
+				--PendingCloseAll;
+				CloseAllWindows();
+			});
+		}
 		return;
 	}
 
-	while (Windows.Num() > 0)
+	// Closing callbacks can open new windows. Only close the windows present at entry.
+	TArray<int32> Closing;
+	Closing.Reserve(Windows.Num());
+	for (const FWindow& Window : Windows)
 	{
-		CloseWindow(Windows.Last().Id);
+		Closing.Add(Window.Id);
+	}
+	while (!Closing.IsEmpty())
+	{
+		CloseWindow(Closing.Pop());
 	}
 }
 
@@ -362,7 +463,12 @@ void UEGMeleeTraceComponent::SweepWindow(FWindow& Window, TArray<FEGMeleeHit>& O
 		}
 
 		const FEGMeleeHitShape& Shape = Shapes[Active.ShapeIndex];
-		SamplePoints(Shape, Source, CurrentPoints);
+		if (!SamplePoints(Shape, Source, CurrentPoints))
+		{
+			// A mesh swap invalidated a socket. Never sweep from an old pose across the gap.
+			Active.Source.Reset();
+			continue;
+		}
 		const FCollisionShape Sphere = FCollisionShape::MakeSphere(Shape.Radius);
 
 		for (int32 PointIndex = 0; PointIndex < CurrentPoints.Num(); ++PointIndex)
@@ -395,11 +501,15 @@ void UEGMeleeTraceComponent::SweepWindow(FWindow& Window, TArray<FEGMeleeHit>& O
 				{
 					continue;
 				}
-				if (DamagePolicy && !DamagePolicy->CanHit(Owner, Target))
+				const bool bAllowed = !DamagePolicy || DamagePolicy->CanHit(Owner, Target);
+				if (bEndingPlay || !IsValid(Owner))
+				{
+					return;
+				}
+				if (!bAllowed || !IsValid(Target))
 				{
 					continue;
 				}
-
 				Window.HitActors.Add(Target);
 
 				FEGMeleeHit& Hit = OutHits.AddDefaulted_GetRef();
@@ -424,10 +534,11 @@ void UEGMeleeTraceComponent::SweepWindow(FWindow& Window, TArray<FEGMeleeHit>& O
 
 void UEGMeleeTraceComponent::DeliverHits(const TArray<FEGMeleeHit>& Hits)
 {
+	TGuardValue<bool> NotifyGuard(bNotifying, true);
 	AActor* const Owner = GetOwner();
 	for (const FEGMeleeHit& Hit : Hits)
 	{
-		if (!IsValid(Owner) || !IsValid(Hit.Target))
+		if (bEndingPlay || !IsValid(Owner) || !IsValid(Hit.Target))
 		{
 			continue;
 		}
@@ -435,6 +546,10 @@ void UEGMeleeTraceComponent::DeliverHits(const TArray<FEGMeleeHit>& Hits)
 		if (Hit.bAuthoritative && DamagePolicy)
 		{
 			DamagePolicy->ApplyHit(Owner, Hit);
+			if (bEndingPlay || !IsValid(Owner))
+			{
+				return;
+			}
 		}
 
 		if (HitPauseDuration > 0.0f)
@@ -487,8 +602,15 @@ void UEGMeleeTraceComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FlushDeferredOperations();
 }
 
+void UEGMeleeTraceComponent::BeginPlay()
+{
+	bEndingPlay = false;
+	Super::BeginPlay();
+}
+
 void UEGMeleeTraceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	bEndingPlay = true;
 	// Inside a sweep (a CanHit destroyed the owner) the sweep still holds a reference into Windows,
 	// so the windows are released when it returns.
 	if (bSweeping)
@@ -501,6 +623,8 @@ void UEGMeleeTraceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	SourceOverrides.Reset();
 	DeferredOperations.Reset();
+	PendingCloseIds.Reset();
+	PendingCloseAll = 0;
 	Super::EndPlay(EndPlayReason);
 }
 

@@ -29,6 +29,7 @@
 
 class UEnhancedInputUserSettings;
 class UInputMappingContext;
+class ULocalPlayer;
 
 UCLASS(DisplayName = "Extended Player Mappable Key Settings")
 class UNREALEXTENDEDFRAMEWORK_API UEFPlayerMappableKeySettings : public UPlayerMappableKeySettings
@@ -71,7 +72,18 @@ public:
 	 * action in mapping order and sorted by PromptOrder. Label, style and order
 	 * come from the action's first flagged mapping; every flagged key joins its
 	 * Keys. With user settings, each key is the player's current key for that
-	 * mapping; without, the authored key.
+	 * mapping; without, the authored key. Supply the owning player to include
+	 * applied chord modifiers. Ambiguous and unbound slots are omitted.
 	 */
-	static void CollectInputPrompts(const UInputMappingContext* MappingContext, const UEnhancedInputUserSettings* UserSettings, TArray<FEFInputPromptEntry>& OutPrompts);
+	static void CollectInputPrompts(const UInputMappingContext* MappingContext, const UEnhancedInputUserSettings* UserSettings,
+		TArray<FEFInputPromptEntry>& OutPrompts, ULocalPlayer* LocalPlayer = nullptr);
+
+	/**
+	 * Resolve an action in an active context for this player's current input device.
+	 * Ordinary mappings are eligible. Extended settings can explicitly hide a prompt.
+	 * Returns false and clears OutPrompt if there is no applicable live binding.
+	 */
+	UFUNCTION(BlueprintPure, Category = "ExtendedInput|Prompts")
+	static bool GetActionInputPrompt(ULocalPlayer* LocalPlayer, const UInputMappingContext* MappingContext,
+		const UInputAction* Action, FEFInputPromptEntry& OutPrompt);
 };

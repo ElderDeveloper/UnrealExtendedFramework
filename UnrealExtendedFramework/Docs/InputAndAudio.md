@@ -40,6 +40,20 @@ Her widget kendi **Owning Local Player** değerini kullanmalı. Eski oyun örne�
 
 [UEFInputDeviceProfiles](../Source/UnrealExtendedFramework/Systems/Input/EFInputDeviceProfiles.h) için `SaveDeviceProfile(GetDeviceProfileKey(), true)` çağrısı tercihleri, kalibrasyonu ve etkin tuş profilinin adını kaydeder. Yalnızca tercihleri saklamak için ikinci parametreyi false ver. `LoadDeviceProfile` elle geçiş yapar. `SetAutomaticDeviceProfiles(true)` kayıtları belleğe alır ve etkin cihazı izler. Cihaz değişirken dosya yazılmaz. Kayıt yoksa, profil geçersizse veya tuşlar düzenleniyorsa mevcut ayarlar korunur. Çubuk kalibrasyonu sürerken kaydetme ve yükleme engellenir. Kalibrasyonu bitirdikten sonra gerekirse profili elle yükle. Aynı profil anahtarında yalnızca ikonlar değişirse profil tekrar yüklenmez. Otomatik geçişin sonucunu `OnDeviceProfileResult` bildirir. Kullanıcı değişince hizmeti yeni hesap için yeniden etkinleştir. Yuva adı `EFDeviceControls_<id>`, kimlik platform kullanıcı indeksidir.
 
+### Oyun ekranında etkin tuşu gösterme
+
+`GetActiveInputPrompts` etkin bağlamda gösterime açılan eşlemeleri döndürür. Eski arayüzler `Keys` alanını kullanabilir. Kısayol gösterirken `Bindings` içindeki her kaydın `Chord` ve `Target` alanlarını birlikte oku. `Keys` ana tuşları tekilleştirdiği için bu iki diziyi aynı indeksle birleştirme.
+
+Tek eylem için [GetActionInputPrompt](../Source/UnrealExtendedFramework/Systems/Input/EFPlayerMappableKeySettings.h) çağrısına ilgili yerel oyuncuyu, etkin IMC’yi ve eylemi ver. Sorgu oyuncunun kullandığı cihazı, uygulanmış profili ve canlı Enhanced Input tuşlarını dikkate alır. Bir eşlemenin adı ve varsayılan tuşu birden fazla satıra uyuyorsa **Extended Binding Chord** üzerindeki slot ve donanım kimliğini belirt. Belirsiz, silinmiş veya gizlenmiş tuşlar gösterilmez.
+
+Gameplay kullanan projelerde [GetSlotInputPrompt](../../UnrealExtendedGameplay/Source/UnrealExtendedGameplay/InteractionSystem/EGInteractionSystemComponent.h) ile etkileşimin `InputTag` değerini ve IMC’yi ver. Sonuç boşsa önceki tuşu temizle. İpucunu `OnPromptsChanged`, `OnBindingsChanged`, `OnInputDeviceChanged` ve eşlemeler yeniden kurulduğunda güncelle. Yalnız simgeyi yenilemek için etkileşimi yeniden başlatma.
+
+### Oyuncuya özel altyazılar
+
+Tek satır için `ExecuteSubtitleForPlayer` kullanılabilir. Genel istek ve sıralı altyazılarda `PlayerOnly` seçildiğinde `TargetPlayer` alanına aynı dünyadaki oyuncu denetleyicisini ver. Alıcı eksikse işlem sıfır döner. Sıra sırasında alıcı kaybolursa sonraki satır dağıtılmaz. Otomatik widget her oyuncunun kendi ekranına eklenir. Özel widget kullanan projeler ekran yerleşimini kendileri yönetir.
+
+`bWaitForAudio` açıkken sıra, seçilen ses varlığının sonlu süresini kullanır. Projede `bForceSubtitleDuration` etkinse pozitif olarak tanımlanan satır süresi önceliklidir. Kullanılabilir ses süresi yoksa yazının süresi veya metin uzunluğu kullanılır. Başlangıç gecikmesi bir kez eklenir. Ağ oyununda süreyi sunucunun dili belirler. Farklı dillerdeki kayıtların uzunluğu değişiyorsa eşzamanlı gösterim için ortak bir satır süresi tanımla.
+
 ## P3 · Ses miksini kurma
 
 [UEFAudioMixProfile](../Source/UnrealExtendedFramework/Systems/Audio/EFAudioMixProfile.h) için süresiz bir Sound Mix seç. Her kanal için ayrı bir Sound Class bağla. Başlangıç listesi Master, Music, SFX, Voice, Ambient, UI, Dialogue, Cinematic ve VoiceChat içerir. Projenin kullanmadığı kanalları sil. Yeni bir kanal için benzersiz bir `Settings.Audio` alt etiketi, sınıf, ad ve 0–1 varsayılan ses düzeyi tanımla.

@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFInputTriggerBindingChord.h"
+#include "EFInputBindingModel.h"
 #include "EnhancedPlayerInput.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
@@ -18,5 +19,8 @@ ETriggerState UEFInputTriggerBindingChord::UpdateState_Implementation(const UEnh
         (Held(EKeys::LeftControl, EKeys::RightControl) ? 2 : 0) |
         (Held(EKeys::LeftAlt, EKeys::RightAlt) ? 4 : 0) |
         (Held(EKeys::LeftCommand, EKeys::RightCommand) ? 8 : 0);
-    return Mask == Bindings->GetAppliedModifiers(Target) ? ETriggerState::Triggered : ETriggerState::None;
+    // Plain input without any saved chords needs no profile lookup.
+    const bool bMatches = Mask == 0 ? Bindings->GetAppliedModifiers(Target) == 0
+        : EFInputBinding::MatchesHeldModifiers(Bindings->GetAppliedChord(Target), Mask);
+    return bMatches ? ETriggerState::Triggered : ETriggerState::None;
 }

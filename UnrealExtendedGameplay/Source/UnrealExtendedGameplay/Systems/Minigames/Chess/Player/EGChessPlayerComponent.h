@@ -5,6 +5,7 @@
 #include "Components/ActorComponent.h"
 #include "CoreMinimal.h"
 #include "InputActionValue.h"
+#include "UnrealExtendedGameplay/Systems/Input/EGOwnedInputMapping.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Data/EGChessInputConfig.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Feedback/EGChessBoardFeedback.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Feedback/EGChessFeedbackTypes.h"
@@ -23,6 +24,9 @@ class UEGChessMenuWidgetBase;
 class UEGChessPromotionWidgetBase;
 class UEGChessPromptWidgetBase;
 class UEGChessWidgetBase;
+class UEGInteractionComponent;
+class UEGInteractionSystemComponent;
+class UEnhancedInputComponent;
 class UInputAction;
 class UInputMappingContext;
 class USkeletalMeshComponent;
@@ -345,8 +349,12 @@ protected:
 	ACameraActor* GetBoardCamera() const { return BoardCamera; }
 
 private:
+	friend class FEGChessInputLifetimeTest;
 
 	// Board mode
+	UFUNCTION()
+	void HandleTableEndPlay(AActor* Actor, EEndPlayReason::Type Reason);
+
 	void EnterBoardMode(AEGChessTableActor* Table);
 	void ExitBoardMode();
 	void BindInput();
@@ -457,8 +465,8 @@ private:
 	// World interaction is blocked while seated, so nothing is focused or outlined behind the board.
 	// Only undone if this component set it.
 	void SetWorldInteractionBlocked(bool bBlocked);
-	bool bBlockedInteractionSystem = false;
-	bool bBlockedLegacyInteraction = false;
+	TWeakObjectPtr<UEGInteractionSystemComponent> BlockedInteractionSystem;
+	TWeakObjectPtr<UEGInteractionComponent> BlockedLegacyInteraction;
 
 	// The ViewCentre centre dot.
 	void SetCentreDotVisible(bool bVisible);
@@ -536,5 +544,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DefaultCancelMouseAction;
 
+	FEGOwnedInputMapping BoardMapping;
+	TWeakObjectPtr<UEnhancedInputComponent> BoundInput;
 	TArray<uint32> BindingHandles;
 };

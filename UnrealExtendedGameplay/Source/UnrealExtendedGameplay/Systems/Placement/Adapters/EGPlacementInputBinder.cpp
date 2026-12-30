@@ -24,13 +24,12 @@ bool UEGPlacementInputBinder::Bind(UEGPlacementSessionComponent* Session, APlaye
 {
 	Unbind();
 	UEnhancedInputComponent* Input = Player ? Cast<UEnhancedInputComponent>(Player->InputComponent) : nullptr;
-	if (!Session || !Input)
+	if (!IsValid(Session) || !IsValid(Input))
 	{
 		UE_LOG(LogEGPlacement, Warning, TEXT("Placement input binder: %s."), !Session ? TEXT("no session") : TEXT("the player has no Enhanced Input component"));
 		return false;
 	}
 	BoundSession = Session;
-	BoundPlayer = Player;
 	BoundInput = Input;
 
 	auto Add = [this, Input](const UInputAction* Action, ETriggerEvent Event, void (UEGPlacementInputBinder::*Handler)(const FInputActionInstance&))
@@ -51,22 +50,16 @@ bool UEGPlacementInputBinder::Bind(UEGPlacementSessionComponent* Session, APlaye
 	Add(FreeRotationAction, ETriggerEvent::Completed, &UEGPlacementInputBinder::HandleFreeRotationReleased);
 	Add(FreeRotationAction, ETriggerEvent::Canceled, &UEGPlacementInputBinder::HandleFreeRotationReleased);
 
-	if (MappingContext)
+	// Public session-ended events are intentionally suppressed during world cleanup.
+	Session->OnInternalStateChanged.AddWeakLambda(this, [this](EEGPlacementSessionState State, bool bSilent)
 	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = EGPlacementInputPrivate::GetInputSubsystem(Player))
+		if (State == EEGPlacementSessionState::Idle && (bSilent || bUnbindWhenSessionEnds))
 		{
-			if (!Subsystem->HasMappingContext(MappingContext))
-			{
-				Subsystem->AddMappingContext(MappingContext, Priority);
-				bAddedContext = true;
-			}
+			Unbind();
 		}
-	}
-	if (bUnbindWhenSessionEnds)
-	{
-		Session->OnSessionEnded.AddUniqueDynamic(this, &UEGPlacementInputBinder::HandleSessionEnded);
-	}
-	return true;
+	});
+	OwnedMapping.AddIfMissing(EGPlacementInputPrivate::GetInputSubsystem(Player), MappingContext, Priority);
+	return IsBound();
 }
 
 void UEGPlacementInputBinder::Unbind()
@@ -79,27 +72,19 @@ void UEGPlacementInputBinder::Unbind()
 		}
 	}
 	Handles.Reset();
-	if (bAddedContext && MappingContext)
-	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = EGPlacementInputPrivate::GetInputSubsystem(BoundPlayer.Get()))
-		{
-			Subsystem->RemoveMappingContext(MappingContext);
-		}
-	}
-	bAddedContext = false;
 	if (UEGPlacementSessionComponent* Session = BoundSession.Get())
 	{
-		Session->OnSessionEnded.RemoveDynamic(this, &UEGPlacementInputBinder::HandleSessionEnded);
+		Session->OnInternalStateChanged.RemoveAll(this);
 		Session->ClearModifiers();
 	}
 	BoundSession.Reset();
-	BoundPlayer.Reset();
 	BoundInput.Reset();
+	OwnedMapping.Remove();
 }
 
 void UEGPlacementInputBinder::BeginDestroy()
 {
-	Handles.Reset();
+	Unbind();
 	Super::BeginDestroy();
 }
 
@@ -167,9 +152,4 @@ void UEGPlacementInputBinder::HandleFreeRotationReleased(const FInputActionInsta
 	{
 		Session->SetFreeRotation(false);
 	}
-}
-
-void UEGPlacementInputBinder::HandleSessionEnded(bool bCancelled)
-{
-	Unbind();
 }

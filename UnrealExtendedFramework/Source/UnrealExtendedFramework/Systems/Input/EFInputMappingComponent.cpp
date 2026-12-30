@@ -446,11 +446,14 @@ int32 UEFInputMappingComponent::GetActiveInputMappingPriority() const
 TArray<FEFInputPromptEntry> UEFInputMappingComponent::GetActiveInputPrompts() const
 {
 	TArray<FEFInputPromptEntry> Prompts;
-	const UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetEnhancedInputSubsystem();
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetEnhancedInputSubsystem();
+	if (!InputSubsystem || InputSubsystem != AppliedInputSubsystem.Get() || !AppliedMappingContext ||
+		!InputSubsystem->HasMappingContext(AppliedMappingContext)) return Prompts;
 	UEFPlayerMappableKeySettings::CollectInputPrompts(
 		AppliedMappingContext,
-		InputSubsystem ? InputSubsystem->GetUserSettings() : nullptr,
-		Prompts);
+		InputSubsystem->GetUserSettings(),
+		Prompts,
+		InputSubsystem->GetLocalPlayer());
 	return Prompts;
 }
 

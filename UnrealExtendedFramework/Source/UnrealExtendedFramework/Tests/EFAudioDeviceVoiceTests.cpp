@@ -133,6 +133,19 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 
 	Session.EffectiveInput.Reset();
 	Session.EffectiveInputGain.Reset();
+	State = Devices->RefreshVoiceRoute(Provider);
+	TestTrue(TEXT("Lost confirmation leaves both requests pending"), State.InputState == EState::Submitted &&
+		State.GainState == EState::Submitted);
+	Devices->RefreshVoiceRoute(Provider);
+	TestTrue(TEXT("Unknown values are not a device or gain change"), Adapter.InputRequests.Num() == 1 &&
+		Adapter.GainRequests.Num() == 1);
+	Session.EffectiveInput = FString(TEXT("mic-b"));
+	Session.EffectiveInputGain = 1.5f;
+	State = Devices->RefreshVoiceRoute(Provider);
+	TestTrue(TEXT("Confirmation recovers without a write"), State.InputState == EState::Confirmed &&
+		State.GainState == EState::Confirmed && Adapter.InputRequests.Num() == 1 && Adapter.GainRequests.Num() == 1);
+	Session.EffectiveInput.Reset();
+	Session.EffectiveInputGain.Reset();
 	Session.Inputs.Pop();
 	Devices->RefreshVoiceRoute(Provider);
 	TestEqual(TEXT("Disconnected selection retained"), Row->GetValueAsString(), FString(TEXT("mic-b")));

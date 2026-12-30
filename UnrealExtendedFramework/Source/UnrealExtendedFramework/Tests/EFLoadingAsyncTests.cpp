@@ -152,6 +152,21 @@ bool FEFLoadingTrackedAssetsTest::RunTest(const FString& Parameters)
 		&& Screen->IsCurrent(Retry) && Assets->GetAssetSnapshot().ActiveLeases == 1);
 	Screen->CancelLoadingTransition(Retry);
 
+	Profile->OptionalVisuals.Emplace(FSoftObjectPath(UObject::StaticClass()));
+	const int64 Ordered = Screen->BeginLoadingTransition(TEXT("L_Ordered"), Profile);
+	TestTrue(TEXT("critical request is admitted before optional visuals"), Screen->IsCurrent(Ordered)
+		&& Screen->TrackedRequired.Request.IsValid() && (!bVisual || (Screen->TrackedVisuals.Request.IsValid()
+			&& Screen->TrackedRequired.Request.Id < Screen->TrackedVisuals.Request.Id)));
+	FEFAssetBatchResult Saturated;
+	Saturated.Result = FEFResult::NotAvailable(TEXT("Assets"), TEXT("Asset queue capacity"));
+	Saturated.Items.AddDefaulted_GetRef().Result = Saturated.Result;
+	Screen->RequiredAssetsLoaded(Ordered, &Saturated);
+	Assets->PumpForTests();
+	TestTrue(TEXT("capacity is not a missing file"), Screen->FindLoadingTransition(Ordered, Record)
+		&& Record.Result.HasCode(EFResultCodes::NotAvailable) && Record.Result.Message == Saturated.Result.Message
+		&& Record.Blockers.Contains(FSoftObjectPath(Texture).ToString()));
+	Profile->OptionalVisuals.Pop();
+
 	// Simulate a missing required result without requesting a nonexistent package from disk.
 	const int64 Missing = Screen->BeginLoadingTransition(TEXT("L_Missing"), Profile);
 	FEFAssetBatchResult Failed;

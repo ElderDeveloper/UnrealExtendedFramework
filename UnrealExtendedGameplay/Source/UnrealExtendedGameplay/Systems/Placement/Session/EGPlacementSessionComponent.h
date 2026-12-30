@@ -208,6 +208,11 @@ public:
 
 private:
 	friend class FEGPlacementTrackedPreviewTest;
+	friend class FEGPlacementInputLifetimeTest;
+	friend class UEGPlacementInputBinder;
+	// Internal listeners release resources before public callbacks, including during silent teardown.
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FInternalStateChanged, EEGPlacementSessionState, bool);
+	FInternalStateChanged OnInternalStateChanged;
 	struct FCacheEntry
 	{
 		bool bSet = false;
@@ -223,7 +228,7 @@ private:
 		FEGPlacementEvaluation Evaluation;
 	};
 
-	void SetState(EEGPlacementSessionState NewState);
+	void SetState(EEGPlacementSessionState NewState, bool bSilent = false);
 	bool RequestPreviewAssets();
 	void FailPreview(const FEFResult& Failure);
 	void StartPreviewing(bool bLoadedOnly = false);

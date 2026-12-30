@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
+#include "UnrealExtendedGameplay/Systems/Input/EGOwnedInputMapping.h"
 
 #include "EGPlacementInputBinder.generated.h"
 
@@ -82,12 +83,8 @@ private:
 	void HandleFreeRotation(const FInputActionInstance& Instance);
 	void HandleFreeRotationReleased(const FInputActionInstance& Instance);
 
-	UFUNCTION()
-	void HandleSessionEnded(bool bCancelled);
-
 	TWeakObjectPtr<UEGPlacementSessionComponent> BoundSession;
-	TWeakObjectPtr<APlayerController> BoundPlayer;
 	TWeakObjectPtr<UEnhancedInputComponent> BoundInput;
 	TArray<uint32> Handles;
-	bool bAddedContext = false;
+	FEGOwnedInputMapping OwnedMapping;
 };

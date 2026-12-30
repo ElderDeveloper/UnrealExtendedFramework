@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EGTargetingSupport.h"
 #include "EGTargetingTargetComponent.h"
 #include "Components/ActorComponent.h"
 #include "UnrealExtendedFramework/Data/EFTraceData.h"
@@ -11,6 +12,7 @@
 
 class UUserWidget;
 class UWidgetComponent;
+class AController;
 class APlayerController;
 class UEGTargetingWidget;
 class UEGTargetingTargetComponent;
@@ -28,7 +30,7 @@ public:
 	UEGTargetingComponent();
 
 	
-	// The minimum distance to enable target locked on.
+	// Maximum distance from the pawn to an eligible target.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Target System")
 	float MaximumDistanceToEnable = 1200.0f;
 
@@ -77,11 +79,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Target System|Widget")
 	bool bShouldDrawLockedOnWidget = true;
 
-	// The Widget Class to use when locked on Target. If not defined, will fallback to a Text-rendered
-	// widget with a single O character.
-	//UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Target System|Widget")
-	//TSubclassOf<UEGTargetingWidget> LockedOnWidgetClass;
-
+	// No automatic indicator is created without a texture.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Target System|Widget")
 	UTexture2D* LockedOnWidgetImage;
 
@@ -157,7 +155,7 @@ public:
 
 	
 	/**
-	* Function to call to switch with X-Axis mouse / controller stick movement.
+	* Switch to the nearest visible target on the requested side. Send the neutral axis value to rearm.
 	*
 	* @param AxisValue Pass in the float value of your Input Axis
 	*/
@@ -182,91 +180,42 @@ public:
 
 
 private:
-	
-	UPROPERTY()
-	AActor* OwnerActor;
-	
-	UPROPERTY()
-	APawn* OwnerPawn;
-	
-	UPROPERTY()
-	APlayerController* OwnerPlayerController;
-	
-	UPROPERTY()
-	UWidgetComponent* TargetLockedOnWidgetComponent;
-	
-	UPROPERTY()
-	AActor* TargetedActor;
+	UPROPERTY(Transient)
+	APawn* OwnerPawn = nullptr;
 
-	UPROPERTY()
-	UEGTargetingTargetComponent* TargetedActorComponent;
-	
-	UPROPERTY()
-	UEGTargetingWidget* TargetingWidget;
+	UPROPERTY(Transient)
+	AActor* TargetedActor = nullptr;
 
-	FTimerHandle LineOfSightBreakTimerHandle;
-	FTimerHandle SwitchingTargetTimerHandle;
+	UPROPERTY(Transient)
+	UEGTargetingTargetComponent* TargetedActorComponent = nullptr;
 
-	bool bIsBreakingLineOfSight = false;
-	bool bIsSwitchingTarget = false;
-	
-	float ClosestTargetDistance = 0.0f;
+	FEGTargetingLock Lock;
+	float ObstructedTime = 0.f;
 
-	bool bIsTargetingEnabled;
-
-	bool bDesireToSwitch = false;
-	float StartRotatingStack = 0.0f;
+	UFUNCTION()
+	void HandleOwnerControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
+	void TargetLockOn(AActor* TargetToLockOn);
 
 
-	TArray<AActor*> FindTargetsInRange(TArray<AActor*> ActorsToLook, float RangeMin, float RangeMax) const;
+	friend class FEGTargetingRegressionTest;
 
-	AActor* FindNearestTarget(const TArray<AActor*>& Actors);
+	UPROPERTY(Transient)
+	UWidgetComponent* TargetLockedOnWidgetComponent = nullptr;
 
-	
+	bool bIsTargetingEnabled = false;
+	float StartRotatingStack = 0.f;
+	float ConsumedDirection = 0.f;
 
-	bool ShouldBreakLineOfSight();
-	void BreakLineOfSight();
-
-	bool IsInViewport(const AActor* TargetActor) const;
-
-
-
-
-	//~ Actor rotation
-
+	AActor* FindTarget(EGTargeting::ESelection Mode);
+	bool ShouldSwitchTargetActor(float AxisValue);
+	void CreateAndAttachTargetLockedOnWidgetComponent(AActor* TargetActor);
 	FRotator GetControlRotationOnTarget(const AActor* OtherActor) const;
 	void SetControlRotationOnTarget(AActor* TargetActor) const;
-	void ControlRotation(bool ShouldControlRotation) const;
-
-	float GetAngleUsingCameraRotation(const AActor* ActorToLook) const;
-	float GetAngleUsingCharacterRotation(const AActor* ActorToLook) const;
-
-
-	
-	//~ Widget
-	void CreateAndAttachTargetLockedOnWidgetComponent(AActor* TargetActor);
-
-	
-	//~ Targeting
-	void TargetLockOn(AActor* TargetToLockOn);
-	void ResetIsSwitchingTarget();
-	bool ShouldSwitchTargetActor(float AxisValue);
-
-
-	/**
-	 *  Sets up cached Owner PlayerController from Owner Pawn.
-	 *  For local split screen, Pawn's Controller may not have been setup already when this component begins play.
-	 */
-	 void SetupLocalPlayerController();
-	
-
-
 
 protected:
-
 	virtual void BeginPlay() override;
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType,FActorComponentTickFunction* ThisTickFunction) override;
-
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 public:
 

@@ -31,6 +31,17 @@ namespace EFInputBinding
         return Result;
     }
 
+    /** An actuated modifier used as the primary key is not an extra chord requirement. */
+    inline bool MatchesHeldModifiers(const FInputChord& Applied, uint8 Held)
+    {
+        const FKey& Key = Applied.Key;
+        const uint8 Primary = (Key == EKeys::LeftShift || Key == EKeys::RightShift) ? 1 :
+            (Key == EKeys::LeftControl || Key == EKeys::RightControl) ? 2 :
+            (Key == EKeys::LeftAlt || Key == EKeys::RightAlt) ? 4 :
+            (Key == EKeys::LeftCommand || Key == EKeys::RightCommand) ? 8 : 0;
+        return (Held & ~Primary) == Mask(Applied);
+    }
+
     inline bool SameSnapshot(const TArray<FRow>& A, const TArray<FRow>& B)
     {
         if (A.Num() != B.Num()) return false;

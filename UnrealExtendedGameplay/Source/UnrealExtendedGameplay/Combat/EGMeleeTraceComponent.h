@@ -100,9 +100,12 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FEGMeleeValidationTest;
+
 	struct FActiveShape
 	{
 		int32 ShapeIndex = INDEX_NONE;
@@ -122,11 +125,12 @@ private:
 
 	int32 OpenWindowWithId(int32 WindowId, FGameplayTag WindowTag, USkeletalMeshComponent* DefaultSource, float DamageMultiplier, const FGameplayTagContainer& AttackTags);
 	FWindow* FindWindow(int32 WindowId);
+	bool DeferOperation(TFunction<void()>&& Operation);
 	void FlushDeferredOperations();
 
 	bool ShouldDetect() const;
 	USceneComponent* ResolveSource(const FEGMeleeHitShape& Shape, USkeletalMeshComponent* DefaultSource) const;
-	void SamplePoints(const FEGMeleeHitShape& Shape, const USceneComponent* Source, TArray<FVector>& OutPoints) const;
+	bool SamplePoints(const FEGMeleeHitShape& Shape, const USceneComponent* Source, TArray<FVector>& OutPoints) const;
 
 	/** Sweeps the window's shapes from last frame's points to this frame's and records new hits. */
 	void SweepWindow(FWindow& Window, TArray<FEGMeleeHit>& OutHits) const;
@@ -138,9 +142,16 @@ private:
 
 	/** True while a sweep holds a reference into Windows; Open/Close calls made then are deferred. */
 	bool bSweeping = false;
+	/** Defer opens requested from window/hit callbacks, but let a listener close the opening window immediately. */
+	bool bNotifying = false;
+	bool bFlushing = false;
+	bool bEndingPlay = false;
 	/** EndPlay ran inside a sweep (a CanHit destroyed the owner): Windows is released once the sweep returns. */
 	bool bEndPlayDuringSweep = false;
 	/** Releases what EndPlay left to a sweep in progress. True if it did: the component is done. */
 	bool ReleaseWindowsAfterEndPlay();
 	TArray<TFunction<void()>> DeferredOperations;
+	/** A dropped close must still retire the affected window at the end of the flush. */
+	TSet<int32> PendingCloseIds;
+	int32 PendingCloseAll = 0;
 };

@@ -13,6 +13,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
+#include "Systems/Input/EFPlayerMappableKeySettings.h"
 #include "Messages/EFGameplayAction.h"
 #include "Messages/EFGameplayTrace.h"
 
@@ -66,14 +67,37 @@ void UEGInteractionSystemComponent::EndPlay(const EEndPlayReason::Type EndPlayRe
 		OwnerPawn->ReceiveControllerChangedDelegate.RemoveDynamic(this, &UEGInteractionSystemComponent::HandleOwnerControllerChanged);
 	}
 
-	CancelAllInteractions();
-	ClearFocus();
-	ClearInputBindings();
+	ResetControllerInteractions();
 	Super::EndPlay(EndPlayReason);
 }
 
-void UEGInteractionSystemComponent::HandleOwnerControllerChanged(APawn* /*Pawn*/, AController* /*OldController*/, AController* /*NewController*/)
+void UEGInteractionSystemComponent::ResetControllerInteractions()
 {
+	if (bResettingController) return;
+	// The pawn may already belong to another connection. Never send the previous
+	// owner's cancels/results there, or let a callback start work during teardown.
+	TGuardValue<bool> Guard(bResettingController, true);
+	ClearInputBindings();
+	const auto Pending = MoveTemp(PendingActivations);
+	PendingActivations.Reset();
+	for (const auto& Pair : Pending)
+	{
+		if (UEGInteraction* Interaction = Pair.Value.Get())
+		{
+			Interaction->HandleRevoked();
+		}
+	}
+	CancelAllInteractions();
+	ClearFocus();
+	PromptProgress.Reset();
+}
+
+void UEGInteractionSystemComponent::HandleOwnerControllerChanged(APawn* /*Pawn*/, AController* OldController, AController* NewController)
+{
+	if (OldController != NewController)
+	{
+		ResetControllerInteractions();
+	}
 	RefreshOwnerControlState();
 }
 
@@ -111,13 +135,18 @@ bool UEGInteractionSystemComponent::IsLocallyControlled() const
 
 bool UEGInteractionSystemComponent::GetShouldTick() const
 {
-	// The base ticks only while a task is ticking. The local owner also traces.
-	return bWantsLocalTick || Super::GetShouldTick();
+	// A remote hold can also be waiting on a non-ticking task.
+	return bWantsLocalTick || (!Active.IsEmpty() && HasAuthority()) || Super::GetShouldTick();
 }
 
 void UEGInteractionSystemComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
-	// Ticks every running task on both sides.
+	// The base advances tasks. A veto on the server must win even on the
+	// frame a remote player's hold would finish.
+	if (!Active.IsEmpty() && !IsInteractionAllowed())
+	{
+		CancelAllInteractions();
+	}
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	if (!bWantsLocalTick)
@@ -229,6 +258,17 @@ void UEGInteractionSystemComponent::EnsureInputBindings()
 	}
 }
 
+bool UEGInteractionSystemComponent::GetSlotInputPrompt(FGameplayTag InputTag, const UInputMappingContext* MappingContext,
+	FEFInputPromptEntry& OutPrompt) const
+{
+	OutPrompt = {};
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* Controller = Pawn ? Cast<APlayerController>(Pawn->GetController()) : Cast<APlayerController>(GetOwner());
+	const TObjectPtr<UInputAction>* Action = InputSlots.Find(InputTag);
+	return IsValid(Controller) && Controller->IsLocalController() && Action && IsValid(Action->Get())
+		&& UEFPlayerMappableKeySettings::GetActionInputPrompt(Controller->GetLocalPlayer(), MappingContext, Action->Get(), OutPrompt);
+}
+
 void UEGInteractionSystemComponent::HandleSlotStarted(FGameplayTag InputTag)
 {
 	TryActivateSlot(InputTag);
@@ -262,7 +302,7 @@ void UEGInteractionSystemComponent::SetInteractionBlocked(bool bBlocked)
 
 bool UEGInteractionSystemComponent::IsInteractionAllowed() const
 {
-	return !bInteractionBlocked && CanOwnerInteract();
+	return !bResettingController && !bInteractionBlocked && CanOwnerInteract();
 }
 
 // =====================================================================
@@ -322,11 +362,16 @@ void UEGInteractionSystemComponent::CancelAllInteractions()
 		}
 	}
 
-	for (UEGInteraction* Interaction : Granted)
+	const auto GrantedCopy = Granted;
+	for (UEGInteraction* Interaction : GrantedCopy)
 	{
 		if (Interaction && Interaction->IsServerPending())
 		{
-			if (!HasAuthority())
+			if (StartingPredictions.Contains(Interaction->GetActivationId()))
+			{
+				PendingActivations.Remove(Interaction->GetActivationId());
+			}
+			else if (!bResettingController && !HasAuthority())
 			{
 				ServerCancel(Interaction->GetActivationId());
 			}
@@ -404,7 +449,10 @@ bool UEGInteractionSystemComponent::ActivateInstance(UEGInteraction* Interaction
 			return true;
 		}
 		PendingActivations.Add(ActivationId, Interaction);
+		StartingPredictions.Add(ActivationId);
 		Interaction->BeginActivation(ActivationId, true);
+		StartingPredictions.Remove(ActivationId);
+		if (!PendingActivations.Contains(ActivationId)) return false;
 		ServerActivate(Interaction->GetProvider(), Interaction->GetInteractionId(), Interaction->GetHitResult(), Interaction->GetHitComponent(), ActivationId);
 		return true;
 
@@ -501,6 +549,7 @@ void UEGInteractionSystemComponent::NotifyInteractionStarted(UEGInteraction* Int
 	}
 
 	Active.AddUnique(Interaction);
+	UpdateShouldTick();
 	UE_CLOG(bDebugLog, LogEGInteractionSystem, Log, TEXT("[%s] %s started %s on %s"), *GetNameSafe(GetOwner()), HasAuthority() ? TEXT("[SERVER]") : TEXT("[CLIENT]"), *Interaction->GetInteractionId().ToString(), *GetNameSafe(Interaction->GetTargetActor()));
 	OnInteractionStarted.Broadcast(Interaction);
 }
@@ -514,7 +563,15 @@ void UEGInteractionSystemComponent::NotifyInteractionEnded(UEGInteraction* Inter
 
 	// Delegates may start another activation on this instance. Snapshot the ending one first.
 	const bool bWasActive = Active.Remove(Interaction) > 0;
+	UpdateShouldTick();
 	const int32 ActivationId = Interaction->GetActivationId();
+	const bool bCancelledBeforeSend = bCancelled && StartingPredictions.Contains(ActivationId);
+	if (bCancelledBeforeSend)
+	{
+		PendingActivations.Remove(ActivationId);
+		// There will be no authoritative result to release this prediction.
+		Interaction->HandleRevoked();
+	}
 	const bool bPending = PendingActivations.Contains(ActivationId);
 	const bool bLocalOnly = Interaction->NetPolicy == EEGInteractionNetPolicy::LocalOnly;
 	const FGameplayTag InteractionId = Interaction->GetInteractionId();
@@ -547,12 +604,12 @@ void UEGInteractionSystemComponent::NotifyInteractionEnded(UEGInteraction* Inter
 
 	if (HasAuthority())
 	{
-		if (!bLocalOnly && !IsLocallyControlled())
+		if (!bCancelledBeforeSend && !bResettingController && !bLocalOnly && !IsLocallyControlled())
 		{
 			ClientInteractionEnded(ActivationId, bCancelled);
 		}
 	}
-	else if (bNotifyServer && bCancelled && !bLocalOnly)
+	else if (!bCancelledBeforeSend && !bResettingController && bNotifyServer && bCancelled && !bLocalOnly)
 	{
 		ServerCancel(ActivationId);
 	}
@@ -652,7 +709,7 @@ void UEGInteractionSystemComponent::ServerCancel_Implementation(int32 Activation
 
 void UEGInteractionSystemComponent::ClientActivationResult_Implementation(int32 ActivationId, bool bAccepted)
 {
-	if (UEGInteraction* Interaction = FindByActivationId(ActivationId))
+	if (UEGInteraction* Interaction = PendingActivations.FindRef(ActivationId).Get())
 	{
 		if (!bAccepted)
 		{
@@ -664,7 +721,7 @@ void UEGInteractionSystemComponent::ClientActivationResult_Implementation(int32 
 
 void UEGInteractionSystemComponent::ClientInteractionEnded_Implementation(int32 ActivationId, bool bCancelled)
 {
-	if (UEGInteraction* Interaction = FindByActivationId(ActivationId))
+	if (UEGInteraction* Interaction = PendingActivations.FindRef(ActivationId).Get())
 	{
 		PendingActivations.Remove(ActivationId);
 		Interaction->HandleServerEnded(bCancelled);
@@ -1523,7 +1580,11 @@ void UEGInteractionSystemComponent::Revoke(UEGInteraction* Interaction)
 		return;
 	}
 
-	if (Interaction->IsServerPending() && !HasAuthority())
+	if (StartingPredictions.Contains(Interaction->GetActivationId()))
+	{
+		PendingActivations.Remove(Interaction->GetActivationId());
+	}
+	else if (!bResettingController && Interaction->IsServerPending() && !HasAuthority())
 	{
 		ServerCancel(Interaction->GetActivationId());
 	}
