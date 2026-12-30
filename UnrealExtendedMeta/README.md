@@ -1,0 +1,123 @@
+# Unreal Extended Meta
+
+**Experimental · UE 5.8 · Foundation 1.6**
+
+One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. This branch contains source and offline test evidence. Packaged builds, store approval, live identity, ad eligibility and device behavior remain unverified.
+
+| Goal | Configuration | Guide |
+|---|---|---|
+| Open assets, develop offline or build a desktop game | Off by default | [Automation](#automation) |
+| Report game events, sign in or share links and photos | Mobile, Android or iOS | [Mobile SDK setup](Resources/Mobile/README.md) |
+| Add identity to an existing Firebase or PlayFab project | Optional host examples | [Identity](Resources/Identity/README.md) |
+| Use Quest ownership, achievements, scores, group invitations and products | Standalone Android, Platform SDK 210 | [Quest setup and API](Resources/Quest/README.md) |
+| Reconcile purchases or send approved mobile conversions | Dedicated server and a separate trusted service | [Server setup](Resources/Server/README.md) |
+
+## Choose the package
+
+1. Copy `UnrealExtendedFoundation` and `UnrealExtendedMeta` into the project's Plugins directory. Enable both in the project and regenerate project files. Keep vendor downloads outside the repository.
+2. Add `ExtendedMeta` to your game module dependencies, and `ExtendedFoundation` when using shared analytics or platform calls. Add `ExtendedMetaQuest` to game targets using the Quest library. Keep its references out of dedicated servers. Blueprint nodes come from `ExtendedMetaBlueprints`.
+3. Create separate Game targets for phone and headset. See the [target rules](Resources/Targets/TargetRules.cs.txt). The variant names are exact. Keep the ordinary Android target's `DisablePlugins.Add("OculusPlatform")` even for Off. The Quest target must explicitly enable that dependency. Installing the vendor plugin globally can otherwise introduce its Android loader on phones.
+4. Put the [phone](Resources/Targets/Phone.ini.example) or [Quest](Resources/Targets/Quest.ini.example) overlay in the corresponding project `Config/Custom/MetaPhone/DefaultEngine.ini` or `Config/Custom/MetaQuest/DefaultEngine.ini`. Set the registered package name, platform IDs, public client token where required, signing and build settings for each target. Configure only approved features. Keep the global defaults off. The editor's Meta settings page edits shared defaults, so use the overlays for per-target values.
+5. Open **Extended Framework → Meta → Meta Doctor** for the intended overlay. It inspects the file and project config. Check packaged values separately. Regenerate the build after changing profile settings or SDK installations. Inspect `Extended.Status` for the compiled profile and service state.
+
+The same game code can use both profiles across releases. The plugin rejects conflicting configurations. Android, iOS and Quest rely on external vendor SDKs, with independent account, data use and distribution requirements. Keep Quest identifiers out of mobile events. The adapter exposes no automatic cross-account linking or Quest-to-ads route. The Quest build has no mobile advertising or Facebook integration.
+
+## Mobile events
+
+After the host has established consent for this account, age category, region and OS, call **Set Measurement Allowed** on the Meta game instance subsystem. Pass the separate consent, age eligibility and regional eligibility decisions. Leave **Requires Tracking** enabled for tracking uses. Only select false for an approved non-tracking use. Tracking calls on iOS require OS authorization at dispatch. Foundation analytics must also have permission. To opt out, call the same function with false. The gate closes on sign-in, restore, logout and revocation. Reapply the host's decision for the new account. Treat this as an explicit, session-scoped decision. The plugin never requests ATT itself or enables ID collection.
+
+In Blueprint, use **Get Game Instance Subsystem → Meta Subsystem → Set Measurement Allowed** after the decision. When the tutorial actually completes, call **Record Event** on Foundation Analytics with name `tutorial_completed` and a string map containing `tutorial_id = intro`. Do not submit a second Meta-specific event.
+
+```cpp
+#include "EMetaSubsystem.h"
+#include "Analytics/EFAnalyticsSubsystem.h"
+
+void OnMeasurementDecision(UObject* WorldContext, bool bApproved, bool bAgePermits, bool bRegionPermits, bool bRequiresTracking)
+{
+    if (UEMetaSubsystem* Meta = UEMetaSubsystem::Get(WorldContext))
+        Meta->SetMeasurementAllowed(bApproved, bAgePermits, bRegionPermits, bRequiresTracking);
+}
+
+void OnTutorialCompleted(UObject* WorldContext)
+{
+    if (UEFAnalyticsSubsystem* Events = UEFAnalyticsSubsystem::Get(WorldContext))
+        Events->RecordEvent(TEXT("tutorial_completed"), {{TEXT("tutorial_id"), TEXT("intro")}});
+}
+```
+
+| Foundation event | Accepted attributes |
+|---|---|
+| `tutorial_completed` | `tutorial_id` |
+| `registration_completed` | `method` equal to email, social or guest |
+| `level_achieved` | `level` |
+| `level_end` | `level`, `difficulty`, and `success` as 0 or 1 |
+| `purchase_confirmed` | positive decimal `amount`, uppercase `currency`, opaque `event_id` |
+| `subscription_confirmed` | opaque `event_id` |
+
+Use opaque ASCII identifiers up to 64 characters with letters, digits, hyphens and underscores. Never supply emails, account IDs, receipts, device identifiers or user text in these fields. All other fields and event names are dropped by this sink. Treat forwarded message channels and global attributes as inputs to the allowlist. Disable `MetaAppEvents` in Foundation to suppress the sink. The native SDK owns data once submitted. Test offline revocation and restart before enabling measurement in a released title.
+
+Only emit confirmed transactions from an authoritative source. Duplicate transaction IDs are suppressed in memory for the permission window, capped at 4096. Maintain durable idempotency on the server. Use a single delivery path per event. If the server owns a conversion, use a distinct Foundation name outside this allowlist or disable the mobile sink. Never route Quest data through the conversion service.
+
+## Requests
+
+Use **Meta Request** with an operation and string arguments, or use **Meta Login**, **Meta Share Link** and **Meta Share Photo**. The photo node accepts user-selected JPEG or PNG bytes up to 1 MiB. The node has a cancellable request proxy. For C++, use `UEMetaSubsystem::Execute` on the game thread and retain its GUID for `CancelRequest`. Handle immediate rejection. Read the result on the calling node or per-request callback only. UI cancellation stops the local request. An already launched native dialog or completed purchase can outlive it.
+
+```cpp
+if (UEMetaSubsystem* Meta = UEMetaSubsystem::Get(this))
+{
+    Meta->Execute(TEXT("Quest.State"), {}, [](FEMetaReply Reply)
+    {
+        const bool bCanUseAccount = Reply.Result.IsSuccess()
+            && Reply.Data.FindRef(TEXT("Ready")) == TEXT("1");
+        // Update the title's own availability indicator here.
+        (void)bCanUseAccount;
+    });
+}
+```
+
+For Quest, wire **OvrPlatformSubsystemStarted** on GameInstance to **Platform Started** before testing. Bind **On State Changed** and wait for `Quest.Ready` before using account APIs. The direct Quest operations bind to the signed-in user. Generic Foundation writes may queue or choose another provider. Use direct calls for operations that must reach this store. The title handles blocked access, retries and invitations. Gate protected content on verified ownership. See [Quest](Resources/Quest/README.md) for the full flow.
+
+## Automation
+
+From this folder on Linux, run the offline tests with Python 3.11+, a C++17 compiler and optional GNU readelf.
+
+```sh
+python3 -B Scripts/validate.py
+python3 -m pip install -r Resources/Identity/requirements.txt
+python3 -B Scripts/validate.py --identity
+python3 -B Scripts/validate.py --quest-archive /path/to/Unreal5PlatformSDKPlugin.210.0.zip
+python3 -B Scripts/trial.py /outside/repo/MetaTrial --engine /path/to/UE_5.8
+```
+
+The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all three trial profiles without credentials. The trial generator uses a fresh directory and snapshots both plugins. Its default Off build targets Editor, Development and Shipping on the host. It runs the editor suite with NullRHI and requires named tests to pass. Use `--profile Mobile` or `--profile Quest` to generate separate consuming projects with isolated build directories. Configure the overlay before running UAT. Use a real game or a configured XR test map for headset certification. The generated Entry map only provides a minimal host.
+
+Run the following from distinct generated trial directories. Configure packaging format, signing and distribution settings in the project first. Use `RunUAT.bat` on Windows. Run Mobile → Quest → Mobile and retain each receipt, manifest, package hash, audit output and device log separately.
+
+```sh
+"$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$PWD/MetaTrial.uproject" -target=MetaTrial -platform=Android -customconfig=MetaPhone -clientconfig=Development -build -cook -stage -pak -package -archive -archivedirectory="$PWD/Artifacts/Phone"
+"$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$PWD/MetaTrial.uproject" -target=MetaTrial -platform=Android -customconfig=MetaQuest -clientconfig=Development -build -cook -stage -pak -package -archive -archivedirectory="$PWD/Artifacts/Quest"
+```
+
+On macOS use the phone target, `-platform=IOS` and a configured provisioning profile. Repeat with Shipping and development-only options disabled. For deployed Development smoke checks, `Extended.Meta.Smoke quest` prints only readiness bits. In an authorized test app, `Extended.Meta.Smoke tutorial` records one test tutorial after explicit permission. It sends through Foundation to all active sinks. Keep production destinations disabled. Confirm actual receipt separately.
+
+### Artifact checks
+
+```sh
+python3 Scripts/audit.py --config /path/to/Game/Config
+python3 Scripts/audit.py --profile Mobile --artifact phone.aab --bundletool /path/to/bundletool.jar --package com.example.game
+python3 Scripts/audit.py --profile Quest --artifact headset.apk --package com.example.quest
+python3 Scripts/audit.py --profile Mobile --artifact game.ipa --package com.example.game --app-id 123 --callbacks
+```
+
+The Android checks use Android SDK `apkanalyzer` for APKs and Java with bundletool for AABs. Scan original config as well as the final artifact. Archive checks cover visible strings, manifests and expected native components. Encrypted or compressed inner containers need inspection before packing. Verify code signing, permissions, callback delivery, privacy manifests and dashboard configuration manually. No script grants publishing access or signs a release.
+
+For CI, run the config audit locally in the build job before packaging. Keep configs and signing keys private. The reusable workflow accepts a same-run artifact containing one trusted release package in its root. Pass `artifact_name`, `profile` and `package`, plus `app_id` for Facebook iOS and `callbacks: true` for iOS Login or Sharing. In a consuming repository, copy the workflow and adjust the checkout paths to match the project. The AAB step verifies Google's [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) digest. Manual dispatch runs the offline tests only.
+
+## Operations and rollback
+
+- For a missing SDK, check the exact target, custom config, native dependency installation and receipts. For an inactive sink, inspect Foundation consent, disabled sinks and the current account's measurement decision.
+- For failed ownership, check channel mapping, signing, the initialization callback, age policy and Data Use Checkup. A zero user ID blocks access. Never substitute the Local provider for ownership.
+- When upgrading, check upstream licenses and release notes, record new artifact digests, re-run the source and SDK tests, build clean targets and repeat the device matrix. Keep the previous signed build available for an approved rollback. Do not reprocess previous purchases.
+- To remove an integration, disable its switch and rebuild. To return to Off, clear the variant and disable the platform dependency. Remove referencing Blueprint nodes and module dependencies before disabling the entire plugin. Confirm the game's original Foundation routes still work.
+
+See [implementation and evidence](../META_PLAN.md) for remaining release checks. No vendor SDK binaries are redistributed.

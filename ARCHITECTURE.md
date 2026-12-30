@@ -4,7 +4,7 @@ Use this guide when adding a module or changing a public API. See the [plugin ca
 
 ## Layers
 
-The 16 plugin descriptors declare 61 modules across runtime, editor and uncooked targets.
+The 17 plugin descriptors declare 68 modules across runtime, editor and uncooked targets.
 The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
 
 | Plugins | Require | Responsibility |
@@ -16,7 +16,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | Animation | Foundation | Rig binding, motion playback, shaders and asset editors |
 | SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
 | SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
-| EOS, Firebase, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
+| EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
 | Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
 
 Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
@@ -75,6 +75,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | `EEOS` | EOS |
 | `ESteam` | Steam |
 | `EFB` | Firebase |
+| `EMeta` | Meta |
 | `ExtendedAtlassian` | Atlassian |
 | `PerfSentinel` | Perf Sentinel |
 
@@ -198,6 +199,10 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   subsystem) or as an analytics sink, in addition to its own detailed API. Answer every provider
   call once, return `SupportsFeature` false for what the store can never do, and register through
   the base class.
+
+### Meta profiles
+
+[UnrealExtendedMeta](UnrealExtendedMeta/README.md) selects native bridges in target rules. The mobile sink forwards only allowed events inside a separate measurement consent window. The Quest provider offers supported store features through Foundation. Use direct Quest calls for entitlement, commerce and identity-sensitive writes because provider preferences can change while a generic write is queued. The dedicated server client is a separate module in the same descriptor.
 
 ## Settings and secrets
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Moon Punch Games. All Rights Reserved. -->
+<root xmlns:android="http://schemas.android.com/apk/res/android">
+    <prebuildCopies>
+        <copyFile src="$S(PluginDir)/MetaLogin.java" dst="$S(BuildDir)/src/com/moonpunch/extendedmeta/MetaLogin.java"/>
+    </prebuildCopies>
+    <buildGradleAdditions><insert>
+dependencies { implementation 'com.facebook.android:facebook-login:19.1.0' }
+    </insert></buildGradleAdditions>
+</root>

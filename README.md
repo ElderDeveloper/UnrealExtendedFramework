@@ -15,7 +15,7 @@
 <p align="center">
   <img alt="Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal%20Engine-5.8-0E1128?style=for-the-badge&logo=unrealengine&logoColor=white">
   <img alt="C++ and Blueprint" src="https://img.shields.io/badge/API-C%2B%2B%20%2B%20Blueprint-00599C?style=for-the-badge&logo=cplusplus&logoColor=white">
-  <img alt="Sixteen plugins" src="https://img.shields.io/badge/Suite-16%20Plugins-00A6A6?style=for-the-badge">
+  <img alt="Seventeen plugins" src="https://img.shields.io/badge/Suite-17%20Plugins-00A6A6?style=for-the-badge">
   <img alt="Mixed licensing" src="https://img.shields.io/badge/License-MIT%20%2B%20Additional%20Terms-F2C94C?style=for-the-badge">
 </p>
 
@@ -32,7 +32,7 @@
 
 ---
 
-The **16 plugins** in this repository declare **61 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 15 plugins. Only Gameplay requires the core Framework.
+The **17 plugins** in this repository declare **68 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 16 plugins. Only Gameplay requires the core Framework.
 
 | I want to… | Start here |
 |:--|:--|
@@ -75,6 +75,7 @@ The **16 plugins** in this repository declare **61 modules**. Start with the fea
 | [**UnrealExtendedEOS**](UnrealExtendedEOS/) | Epic Online Services integration | Auth/connect, sessions, lobbies, matchmaking, social, stats, achievements, storage, voice, anti-cheat, e-commerce | `1.0` |
 | [**UnrealExtendedSteam**](UnrealExtendedSteam/) | Steamworks, OSS, sockets, and Web API | Client/server APIs, custom online subsystem, networking, async Blueprint nodes, Web API, publishing tools | `0.1.0` |
 | [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
+| [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation status](META_PLAN.md) | `0.1.0` experimental |
 | [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
 
@@ -88,6 +89,7 @@ Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins w
 | Atlassian | Backlot, Jira and Confluence commands, standalone tabs, bug reports and settings |
 | EOS | Open Dev Auth Tool, Sync PIE Logins from Dev Auth Tool, Show PIE Sign-In Plan |
 | Firebase | Firebase Doctor |
+| Meta | Phone and Quest configuration checks, project settings |
 | Framework | Localization Workbench, Extended Log |
 | PerfSentinel | Capture profiles, trace recording, analysis, reports and settings |
 | Quest | Quest Browser, Quest Data Display, Find in Quests 1–4, Save All Quests, Delete All Quests Text Files |
@@ -106,7 +108,7 @@ flowchart TB
     S["SQL"]
     SG["SQL Gameplay"]
     Game["Animation · GAS · Quest · Save"]
-    Services["EOS · Firebase · PlayFab · Steam"]
+    Services["EOS · Firebase · Meta · PlayFab · Steam"]
     Tools["Atlassian · Debug · Perf Sentinel"]
 
     F --> C
@@ -483,6 +485,7 @@ These are the plugin dependencies in the `.uplugin` files. The middle column omi
 | UnrealExtendedEOS | Foundation | OnlineSubsystem, OnlineSubsystemUtils, OnlineSubsystemEOS, EOSShared, EOSVoiceChat, AudioCapture, EnhancedInput |
 | UnrealExtendedSteam | Foundation | OnlineSubsystem, OnlineSubsystemUtils |
 | UnrealExtendedFirebase | Foundation | AndroidPermission *(optional, Android only)* |
+| UnrealExtendedMeta | Foundation | OculusPlatform (Quest Android target only, external SDK). See [build profiles](UnrealExtendedMeta/README.md#choose-the-package). |
 | UnrealExtendedPerfSentinel | Foundation | ToolsetRegistry *(optional, editor only)* |
 | UnrealExtendedAtlassian | Foundation | — |
 
@@ -602,6 +605,7 @@ Find the following settings under **Project Settings → Extended Framework**.
 | Steam client | Extended Framework → Extended Steam | `UESteamSettings` |
 | Steam Web API | Extended Framework → Extended Steam Web | `UESteamWebSettings` |
 | Steam publishing | Extended Framework → Extended Steam Publish | `UESteamPublishSettings` |
+| Meta | Extended Framework → Meta | `UEMetaSettings` |
 | Firebase client | Extended Framework → Extended Firebase | `UEFBSettings` |
 | Firebase Admin | Extended Framework → Extended Firebase Admin | `UEFBAdminSettings` |
 | Firebase build / SDK | Extended Framework → Extended Firebase Build | `UEFBBuildSettings` |
@@ -621,7 +625,7 @@ Configure only one provider at a time, verify its authentication flow in a devel
 
 ## 🧑‍💻 C++ Module Reference
 
-The 16 descriptors list 61 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
+The 17 descriptors list 68 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
 
 | Capability | Module name |
 |:--|:--|
@@ -668,6 +672,10 @@ The 16 descriptors list 61 modules across all targets. Add the module that owns 
 | Firebase Admin Blueprint actions (Win64/Mac/Linux) | `ExtendedFirebaseAdminBlueprints` |
 | Firebase editor tooling (importer, Doctor, cook check) | `ExtendedFirebaseEditor` |
 | Firebase automation tests (UncookedOnly) | `ExtendedFirebaseTesting` |
+| Meta portable API, consent and Blueprint actions | `ExtendedMeta`, `ExtendedMetaBlueprints` |
+| Meta mobile and Quest adapters | `ExtendedMetaMobile`, `ExtendedMetaQuest` |
+| Meta dedicated server only | `ExtendedMetaServer` |
+| Meta editor and automation | `ExtendedMetaEditor`, `ExtendedMetaTesting` |
 | Perf Sentinel runtime | `UnrealExtendedPerfSentinel` |
 | Perf Sentinel editor | `UnrealExtendedPerfSentinelEditor` |
 | Atlassian API, models, credentials | `UnrealExtendedAtlassian` |
@@ -676,6 +684,8 @@ The 16 descriptors list 61 modules across all targets. Add the module that owns 
 Keep `Editor` and `UncookedOnly` modules out of shipping targets. All SQL Gameplay modules are Win64-only. `ExtendedSQLRules` loads at startup and enables features selected in `DefaultGame.ini`. See [module loading](ARCHITECTURE.md#modules-and-buildcs).
 
 ## 🧪 Testing and Validation
+
+[Meta verification](UnrealExtendedMeta/README.md#automation) separates offline checks, host automation and signed device tests. Keep the plugin disabled unless the consuming target is configured. The mobile and Quest SDKs have separate distribution terms.
 
 Run the automation groups for the plugins enabled in your project. HTTP clients can use `FEFScopedHttpMock` for offline tests. The experimental plugins also provide dedicated test projects.
 
@@ -732,11 +742,13 @@ ExtendedFramework/
 ├── UnrealExtendedPlayFab/         # PlayFab services + async Blueprint nodes
 ├── UnrealExtendedEOS/             # EOS services + Blueprint layer
 ├── UnrealExtendedSteam/           # Steamworks, OSS, sockets, Web API, editor
+├── UnrealExtendedMeta/            # Mobile, Quest Platform, server relay and verification
 ├── UnrealExtendedFirebase/        # Firebase client (REST + Native SDK), Admin, GA4, Blueprints, editor, emulators
 ├── UnrealExtendedPerfSentinel/    # Capture, analysis, reports, regression gates
 ├── UnrealExtendedAtlassian/       # Jira/Confluence Backlot workspace + capture (editor)
 ├── .github/workflows/             # SQL release workflow
 ├── ARCHITECTURE.md                # Layering, conventions, async and settings rules
+├── META_PLAN.md                   # Meta implementation status and release evidence
 ├── FIREBASE_PLAN.md               # Firebase implementation plan
 ├── LICENSE
 └── README.md
@@ -762,6 +774,7 @@ The public API prefixes help identify ownership at a glance:
 | `EEOS` / `UEEOS` | Epic Online Services integration |
 | `ESteam` / `UESteam` | Steam integration |
 | `EFB` / `UEFB` | Firebase integration |
+| `EMeta` / `UEMeta` | Meta mobile and Quest integration |
 | `PerfSentinel` | Performance tooling |
 | `ExtendedAtlassian` / `SExtendedAtlassian` | Atlassian integration |
 

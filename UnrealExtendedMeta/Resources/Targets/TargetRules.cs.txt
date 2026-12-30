@@ -1,0 +1,15 @@
+// Put in your Game and Client target constructors, before UBT resolves plugin references.
+// Replace "MyGameQuest" with the name of your second Game target. Both use the same game module.
+if (Platform == UnrealTargetPlatform.Android || Platform == UnrealTargetPlatform.IOS)
+{
+    if (Platform == UnrealTargetPlatform.Android && Name == "MyGameQuest")
+    {
+        CustomConfig = "MetaQuest";
+        EnablePlugins.Add("OculusPlatform");
+    }
+    else
+    {
+        CustomConfig = "MetaPhone";
+        DisablePlugins.Add("OculusPlatform");
+    }
+}

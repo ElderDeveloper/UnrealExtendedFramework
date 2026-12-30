@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Moon Punch Games. All Rights Reserved. Development demo inventory only. -->
+<root xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <androidManifestUpdates>
+        <addElements tag="application">
+            <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>
+            <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/>
+        </addElements>
+    </androidManifestUpdates>
+    <prebuildCopies>
+        <copyFile src="$S(PluginDir)/MetaTestAds.java" dst="$S(BuildDir)/src/com/moonpunch/extendedmeta/MetaTestAds.java"/>
+    </prebuildCopies>
+    <buildGradleAdditions><insert>
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation 'com.google.ads.mediation:facebook:6.22.1.0'
+}
+    </insert></buildGradleAdditions>
+    <proguardAdditions><insert>
+-keep class com.moonpunch.extendedmeta.MetaTestAds { *; }
+    </insert></proguardAdditions>
+</root>

@@ -1,0 +1,3 @@
+# Optional trusted-host sample only. Never package these dependencies in a game.
+PyJWT[crypto]==2.13.0
+cryptography==50.0.0

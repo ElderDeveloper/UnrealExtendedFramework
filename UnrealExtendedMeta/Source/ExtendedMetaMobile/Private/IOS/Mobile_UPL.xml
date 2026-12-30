@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Moon Punch Games. All Rights Reserved. Generated into the target's Intermediate directory. -->
+<root>
+    <iosPListUpdates>
+        <addElements tag="dict" once="true">
+            <key>FacebookAppID</key><string>__APP_ID__</string>
+            <key>FacebookClientToken</key><string>__CLIENT_TOKEN__</string>
+            <key>FacebookAutoLogAppEventsEnabled</key><false/>
+            <key>FacebookAdvertiserIDCollectionEnabled</key><false/>
+            <key>FBSDKAutoLogMetaDataEnabled</key><false/>
+            <key>FBSDKAutoLogProductImprovementEnabled</key><false/>
+        </addElements>
+        <!-- Append to the existing URL types and query schemes without replacing another login provider. -->
+        <setBool result="first" value="__DIALOGS__"/>
+        <loopElements tag="dict">
+            <if condition="first"><true>
+                <setBool result="first" value="false"/>
+                <setBool result="nextURL" value="false"/>
+                <setBool result="nextQueries" value="false"/>
+                <setBool result="foundURL" value="false"/>
+                <setBool result="foundQueries" value="false"/>
+                <loopElements tag="$">
+                    <if condition="nextURL"><true>
+                        <addElements tag="$"><dict><key>CFBundleURLSchemes</key><array><string>fb__APP_ID__</string></array></dict></addElements>
+                        <setBool result="foundURL" value="true"/>
+                    </true></if>
+                    <if condition="nextQueries"><true>
+                        <addElements tag="$"><string>fbapi</string><string>fbauth2</string><string>fb-messenger-share-api</string><string>fbshareextension</string></addElements>
+                        <setBool result="foundQueries" value="true"/>
+                    </true></if>
+                    <setStringFromTagText result="keyText" tag="$"/>
+                    <setBoolIsEqual result="nextURL" arg1="$S(keyText)" arg2="CFBundleURLTypes"/>
+                    <setBoolIsEqual result="nextQueries" arg1="$S(keyText)" arg2="LSApplicationQueriesSchemes"/>
+                </loopElements>
+                <if condition="foundURL"><false>
+                    <addElements tag="$"><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>fb__APP_ID__</string></array></dict></array></addElements>
+                </false></if>
+                <if condition="foundQueries"><false>
+                    <addElements tag="$"><key>LSApplicationQueriesSchemes</key><array><string>fbapi</string><string>fbauth2</string><string>fb-messenger-share-api</string><string>fbshareextension</string></array></addElements>
+                </false></if>
+            </true></if>
+        </loopElements>
+    </iosPListUpdates>
+</root>

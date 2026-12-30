@@ -1,0 +1,125 @@
+# Meta Quest standalone
+
+This adapter uses one Extended plugin and Meta's external [UE5 Platform SDK](https://developers.meta.com/vr/downloads/package/unreal-5-platform-sdk-plugin/). The candidate is UE 5.8.0 with Platform 210.0. Stock engine compilation, the signed APK, entitlement timing and store review still need device evidence. This profile targets immersive Android ARM64. Quest Link and PC VR have separate app IDs and are outside this profile.
+
+## Configure a test project
+
+1. Create a Horizon app, complete age self-certification and upload a signed APK to a private release channel to establish the app ID and package mapping. Add the headset accounts to the channel. Configure both a simple achievement and a leaderboard with **client writes** enabled. Test using an authorized regular account as well as a test user.
+2. Request the [Data Use Checkup](https://developers.meta.com/vr/resources/publish-data-use/) grants for the chosen features. Check User ID and User Profile for the plugin, Deep Linking for achievements and destinations, Followers for friend boards, Invites for the panel, User Age Group for Mixed Ages, and IAP/DLC for commerce and server ownership checks. Apps primarily for children under 13 cannot use features requiring these grants. Mixed Ages mode restricts all account operations to verified adults in this implementation. A failed, unknown, child or teen result leaves them closed.
+3. Download `Unreal5PlatformSDKPlugin.210.0.zip` from Meta, review the Oculus SDK terms, and verify the candidate with the command below. Use GNU readelf or pass `--readelf /path/to/llvm-readelf`. This verifies the archive digest, descriptor, C API declarations and ARM64 exports. It cannot verify UBT, linking or device behavior.
+4. Install one copy per [Meta's setup guide](https://developers.meta.com/vr/documentation/unreal/ps-setup/). The standalone archive places `OculusPlatform.uplugin` under `MetaXRPlatform`. Avoid another copy from an engine fork or integration bundle. Keep this SDK and its credentials out of source control. Review bundled engine telemetry separately.
+5. In a dedicated Android Game target set `CustomConfig = "MetaQuest";` and `EnablePlugins.Add("OculusPlatform");`. Disable the vendor plugin on other Android targets. Leave any competing OnlineSubsystemOculus message handling disabled. Only `UOvrPlatformSubsystem` may initialize and pump the service. Exclude mobile measurement services.
+
+```sh
+python3 UnrealExtendedMeta/Resources/Quest/check_sdk.py /path/to/Unreal5PlatformSDKPlugin.210.0.zip
+```
+
+Place this in the host project's `Config/Custom/MetaQuest/DefaultEngine.ini`. Replace the app ID and each API name. Remove any feature lists that have no approvals. Verify the final staged config and retest Android manifest rules for the submission date.
+
+```ini
+[/Script/ExtendedMeta.EMetaSettings]
+bXR=False
+bEvents=False
+bSharing=False
+bLogin=False
+bAds=False
+
+[OnlineSubsystemOculus]
+MobileAppId=REPLACE_WITH_APP_ID
+DoAsyncInit=True
+
+[ExtendedMeta.Quest]
+bMixedAges=True
+bImmersive=True
+bInvites=False
+bFollowers=False
++Achievements=FirstWin
++Achievements=Gems
++Achievements=Zones
++ClientAchievements=FirstWin
++ClientAchievements=Gems
++ClientAchievements=Zones
++Leaderboards=TopScores
++ClientLeaderboards=TopScores
++Destinations=Lobby
++Products=Pack10
+```
+
+The read lists and client-write lists must **both** include each writable name. Leave server-only objects off the client-write lists. Keep the dashboard authority setting authoritative. The adapter accepts identifiers of 1–128 ASCII letters, digits, underscores, dots, colons and hyphens. Match casing exactly and avoid names differing only by case. Only set `bMixedAges=False` after certifying that the experience is restricted to adults. It disables the age lookup. Invites require `bInvites=True`, a joinable lobby and a configured, deep-linkable destination.
+
+## Startup and ownership
+
+In the project's actual GameInstance Blueprint add a custom event **OvrPlatformSubsystemStarted** with a single Boolean input. Connect the Boolean to **Platform Started** in **Meta → Quest**. Do not call Start Message Pump yourself. The adapter binds notifications before starting the vendor pump on the first core tick. This named callback must run even during splash/loading screens. An absent callback, failed initialization or timeout leaves access closed.
+
+In C++ add `ExtendedMetaQuest` and `ExtendedMeta` to the consuming module on client targets. Include `EMetaQuestLibrary.h` and `EMetaSubsystem.h`. The following members belong in the GameInstance class, or its client-only subclass when the project also has a dedicated server.
+
+```cpp
+UFUNCTION()
+void OvrPlatformSubsystemStarted(bool bSuccess)
+{
+    UEMetaQuestLibrary::PlatformStarted(this, bSuccess);
+}
+
+void RecordFirstWin()
+{
+    UEMetaSubsystem* Meta = UEMetaSubsystem::Get(this);
+    if (!Meta || !UEMetaQuestLibrary::GetQuestStatus(this).bAccountReady) return;
+    Meta->Execute(TEXT("Quest.Unlock"), {{TEXT("Id"), TEXT("FirstWin")}},
+        [](FEMetaReply Reply)
+        {
+            // Refresh the UI from Reply.Result, without logging user data.
+        });
+}
+```
+
+Bind **On State Changed** and also query **Get Quest Status** immediately in case the event already ran. Access to protected game content requires a successful entitlement result. Account operations additionally require an active nonzero user and the age policy check. Close protected content on loss of entitlement, backgrounding or account transition. The game determines whether to show a demo, retry or exit. **Quest.Retry** repeats verification after a failed check. Failed SDK initialization needs a fresh launch. Test the [entitlement](https://developers.meta.com/vr/documentation/unreal/ps-entitlement-check/) request within **10 seconds from process launch**, including Unreal load time. The internal timeout cannot prove that deadline.
+
+In Blueprint after **Quest.Ready**, select `MetaQuest` in Foundation for achievements and leaderboards. Map the game IDs once in the Platform Catalog, call **Unlock Achievement** and **Submit Score**, then read back through **Query Achievements** and **Query Leaderboard**. Foundation can choose another available provider and replay anonymous queued writes after sign-in. For a strict destination, submit directly through the Meta request node while ready, using the case-sensitive Horizon API name. Pass `ExpectedUser` for requests spanning a game account boundary. No generic store result grants access to content or purchases.
+
+## Direct requests
+
+Each operation below is prefixed with `Quest.`. Arguments and fields are strings. Boolean values use `1` and `0`. Status events contain no identity, proof, receipt or lobby payload.
+
+| Operation | Arguments and behavior |
+|---|---|
+| State, Retry | State returns Initialized, Entitled, Ready and Failure. Retry starts a fresh check and reports the outcome asynchronously through Quest.Ready or Quest.Error. |
+| Achievements, Unlock | Query configured definitions and progress, or unlock a simple achievement using Id. Rows include Id, Type, Target, Progress and Unlocked. |
+| AddCount, AddFields | Use Id and a positive Count delta, or Id and a binary Bits string matching the configured width. After a timeout read progress and reconcile against game state before a further delta. Never automatically retry an increment. |
+| SubmitScore, Leaderboard | Use Id and signed 64-bit Score. For queries use Id, Count between 1 and 100, and Range of Top, AroundUser or Friends. Friends filters mutual followers. For the next page use Id and the returned one-use Cursor. Only eight live cursors are retained. |
+| SetPresence, ClearPresence, Invite | Set Destination, Lobby, optional Match and Joinable. For Foundation leave Status empty and use those property keys. Empty properties clear presence. Check Sent after the invite panel closes. It does not prove a recipient joined. |
+| TakeJoin | After Quest.Join, drain the queue using this call or the **Take Quest Join** Blueprint function. Destination, Lobby and Match are untrusted. Authorize the session with your game service before travel. Update Group Presence after acceptance. Quest.Leave requests a departure. Clear presence on normal leave. |
+| Products, Checkout | Specify one approved Sku. Display FormattedPrice from the live product query. Use checkout only after a user action. Cancellation returns Cancelled. Subscriptions are excluded pending separate approval and renewals. |
+| Purchases | Pages through durables and unconsumed purchases. AllowCached=1 requests durable-only fallback on initial service failure. Cached rows are display-only. |
+| UserProof | Returns UserId, AppId and a fresh Nonce for the trusted server. Never persist or log these. |
+| XR | Optional diagnostics when bXR=True. Returns the active XR system, live headset tracking and enabled plugin flags. Flags indicate configuration only. |
+
+A resume triggers verification again. An interrupted checkout may have succeeded even if its callback was cancelled. Request **Purchases** on startup and after interruption. Send a fresh **UserProof**, Sku and opaque PurchaseId from a live row marked `ServerRequired` through your authenticated game transport to `FEMetaServer::Reconcile`. Keep **Quarantined** rows separate. The server must independently verify identity and ownership, commit an idempotent grant and consume eligible purchases. Reconcile the live purchase ID before any retry because consumption is keyed by user and SKU. Never send Quest data to advertising or mobile analytics.
+
+## Optional XR
+
+Start with Unreal's OpenXR tracking interfaces. Use OpenXRHandTracking for hand joints when supported. Passthrough, scene/room permissions and persistent or shared spatial anchors require device-specific capability checks, permissions and an appropriate XR integration such as Meta XR and MR Utility Kit. The optional diagnostics module path checks runtime tracking and configured plugins only. It performs no camera capture or spatial data collection. Use the [compatibility matrix](https://developers.meta.com/vr/documentation/unreal/unreal-compatibility-matrix/) and [Discover](https://github.com/oculus-samples/Unreal-Discover) before selecting an engine fork. Verify each feature on hardware before extending the adapter.
+
+## Release checks
+
+- [ ] Run `UnrealExtendedMeta.Quest.InputBoundaries` in Editor. Build a second project without the vendor SDK and confirm no Quest provider registers.
+- [ ] Verify signed Android ARM64 launch, channel entitlement success and denial, offline start, stalled initialization and retry. Inspect merged manifest and packaged loader. Confirm phone app IDs, ad permissions and login providers are absent.
+- [ ] Confirm zero user, missing grants, restricted ages, account changes and late completions leave protected operations closed. Check a Foundation fallback provider and conflicting catalogs.
+- [ ] Exercise each achievement type, rejected server-only writes, interrupted increment, 64-bit scores, partial user fields, ties and bounded pages.
+- [ ] Test cold and warm invites, duplicate joins, declined invites, full lobbies, invalid destinations and account changes on two headsets.
+- [ ] Test sandbox checkout, cancellation, restoration, interrupted consumption, repurchase of the same SKU, shared entitlements, refunds and revocation.
+- [ ] Compare XR off/on packages. Test denied permissions, missing hardware, tracking loss and recovery. Record engine, device OS, SDK versions, timings and redacted outcomes.
+- [ ] Before changing SDKs, recheck the plugin descriptor, startup callback, message ownership and symbols. Rebuild from isolated staging directories. Roll back to the verified archive and matching config if any gate fails.
+
+## XR scope
+
+The platform plugin handles store services. Rendering and input stay with Unreal and whichever XR runtime the project enables. [Meta's compatibility guide](https://developers.meta.com/vr/documentation/unreal/unreal-compatibility-matrix/) describes differences across the Epic build and the vendor fork.
+
+| Need | First integration to evaluate | Remaining verification |
+|---|---|---|
+| Headset tracking | `Quest.XR` with `bXR=True` and Unreal's active XR system | Device loss and resume |
+| Hand joints and gestures | OpenXR hand tracking or the chosen Meta XR input implementation | Required extensions, confidence, controller fallback |
+| Passthrough | Vendor passthrough layer in the project's existing XR stack | Unsupported device, layer order and visibility |
+| Scene data | Vendor scene or room APIs | Permission denial, missing scene and recapture |
+| Spatial anchors | Vendor anchor storage and sharing APIs | Persistence, failed localization, ownership and user changes |
+
+Only the first row has a runtime query here. The remaining rows require an approved engine and hardware combination. No scene capture, sensor permissions or anchor storage are added to a platform-only build.
