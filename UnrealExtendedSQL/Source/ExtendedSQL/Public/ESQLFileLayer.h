@@ -14,6 +14,8 @@ namespace ESQL::FileLayer
 	// Register the target's native or memory-only VFS at startup. Drain sessions before unloading.
 	bool RegisterRuntime();
 	bool IsRuntimeReady();
+	// Check ownership before touching native paths, including on workers that must not register a VFS.
+	inline bool IsNativeReady() { return IsSupported() && IsRuntimeReady(); }
 	void Unregister();
 	EXTENDEDSQL_API const char* Name();
 	void DiscardNewFile(sqlite3* Db);

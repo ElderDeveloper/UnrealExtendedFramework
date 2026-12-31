@@ -142,7 +142,7 @@ bool UESQLSubsystem::SupportsSQLMemorySessions()
 
 bool UESQLSubsystem::SupportsSQLNativeFiles()
 {
-	return ESQL::FileLayer::IsSupported() && ESQL::FileLayer::IsRuntimeReady();
+	return ESQL::FileLayer::IsNativeReady();
 }
 
 FESQLResult UESQLSubsystem::OpenSession(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out)
@@ -230,7 +230,7 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 	if ((bSwitch && (!bDurable || bCreateIfMissing)) || !ESQL::Format::ValidName(ProfileId) || (bDurable && !ESQL::Format::ValidName(SlotId)))
 		return Invalid(TEXT("Invalid SQL profile or slot ID."));
 	// A first open can create the slot directory and prepare a world before the session opens.
-	if (bDurable && !ESQL::FileLayer::IsSupported())
+	if (bDurable && !ESQL::FileLayer::Register())
 		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Durable SQL bundles require native file storage."));
 	FESQLProfile Profile;
 	Profile.Id = ProfileId;

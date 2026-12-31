@@ -56,7 +56,7 @@ bool UESQLCheckpointSubsystem::ListSQLSaveSlots(const FString& Root, const FESQL
 		Error = TEXT("Supply an absolute slot root and a world plan.");
 		return false;
 	}
-	if (!ESQL::FileLayer::IsSupported())
+	if (!ESQL::FileLayer::IsNativeReady())
 	{
 		Error = TEXT("Native SQL save slots are unavailable on this target.");
 		return false;

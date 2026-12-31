@@ -127,7 +127,7 @@ FESQLResult FESQLInspection::OpenReport(const FString& Directory, const FString&
 	if (Directory.IsEmpty() || FPaths::IsRelative(Directory) || Directory.Len() != FCString::Strlen(*Directory) ||
 		(!ArchivedCatalog.IsEmpty() && (FPaths::IsRelative(ArchivedCatalog) || ArchivedCatalog.Len() != FCString::Strlen(*ArchivedCatalog))))
 		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Use absolute report and catalog paths."));
-	if (!ESQL::FileLayer::IsSupported())
+	if (!ESQL::FileLayer::Register())
 		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQL reports require native file storage."));
 
 	// The manifest never supplies paths, statements, bind values or resource budgets.
@@ -151,7 +151,6 @@ FESQLResult FESQLInspection::OpenReport(const FString& Directory, const FString&
 	if (CatalogHash.IsEmpty() != ArchivedCatalog.IsEmpty() || (!CatalogHash.IsEmpty() && CatalogHash.Len() != 32) ||
 		WorldHash.Len() != 32)
 		return FESQLResult::Error(EESQLStatus::SchemaMismatch, TEXT("Select the matching archived catalog if the report used one."));
-	if (!ESQL::FileLayer::Register()) return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("File layer unavailable."));
 	auto View = MakeShared<FESQLInspection>();
 	auto Result = View->Copy->OpenReportImages(Directory / TEXT("world.db"), WorldHash, ArchivedCatalog, CatalogHash, View->Limits);
 	if (!Result.IsSuccess()) return Result;

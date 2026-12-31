@@ -130,8 +130,13 @@ bool FESQLPortableCatalogTest::RunTest(const FString&)
 	Reader.OpenMode = EESQLOpenMode::ReadOnly;
 	Reader.Role = EESQLRole::Catalog;
 	// Pass -ESQLPortableCatalog=<absolute UFS path> to exercise the staged goods fixture in a cooked game.
-	if (!FParse::Value(FCommandLine::Get(), TEXT("ESQLPortableCatalog="), Reader.Path))
+	if (FParse::Value(FCommandLine::Get(), TEXT("ESQLPortableCatalog="), Reader.Path))
 	{
+		AddInfo(TEXT("Using the catalog supplied by -ESQLPortableCatalog."));
+	}
+	else
+	{
+		AddInfo(TEXT("Using the local Saved fixture. Staged catalog loading is untested."));
 		Reader.Path = Root / TEXT("goods.db");
 		if (!TestTrue(TEXT("Write local fixture"), FFileHelper::SaveArrayToFile(Image, *Reader.Path))) return false;
 	}
@@ -166,9 +171,17 @@ bool FESQLPortableCatalogTest::RunTest(const FString&)
 	TestTrue(TEXT("Only the world is writable"), Replies.Num() == 3 && Replies[0].Status == EESQLStatus::AccessDenied &&
 		Replies[1].IsSuccess() && Scalar(Replies[2], 74));
 
+	// A normal write also goes through the command authorizer. Initial schema SQL
+	// reaches SQLite directly, so this catches a missing SQLITE_DESERIALIZE_READONLY.
+	FESQLProfile Attempt = Profile;
+	Attempt.InitialSchema = TEXT("UPDATE catalog.goods SET price=0 WHERE id=1");
+	TSharedPtr<FESQLSession> Failed;
+	const auto Denied = FESQLSession::Open(Attempt, Failed);
+	if (!TestTrue(TEXT("SQLite itself refuses catalog writes"), !Failed &&
+		Denied.Status == EESQLStatus::SchemaMismatch && (Denied.SQLiteCode & 255) == SQLITE_READONLY)) return false;
+
 	Reader.Path = Root / TEXT("invalid.db");
 	Image[18] = Image[19] = 2;
-	TSharedPtr<FESQLSession> Failed;
 	TestTrue(TEXT("A WAL header is not a standalone catalog"), FFileHelper::SaveArrayToFile(Image, *Reader.Path) &&
 		FESQLSession::Open(Reader, Failed).Status == EESQLStatus::Damaged && !Failed);
 	Profile.CatalogPath = Reader.Path;
@@ -203,19 +216,46 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	FESQLSlot Slot;
 	Slot.Directory = Root / TEXT("slot");
 	Slot.bSQLOnly = true;
-	const int64 Save = Session->SaveSlot(Slot, {}, [&Replies](FESQLResult Result, FESQLGeneration)
+	FESQLGeneration Latest;
+	TestTrue(TEXT("Direct slot reads unsupported"), Slot.Latest(Latest).Status == EESQLStatus::Unsupported);
+	TestTrue(TEXT("Direct slot pruning unsupported"), Slot.Prune().Status == EESQLStatus::Unsupported);
+	TestTrue(TEXT("Direct slot deletion unsupported"), Slot.Delete().Status == EESQLStatus::Unsupported);
+	int32 SlotReplies = 0, PairedReplies = 0, DeniedReplies = 0, ReportReplies = 0, MetadataReplies = 0;
+	const int64 Save = Session->SaveSlot(Slot, {}, [&](FESQLResult Result, FESQLGeneration)
 	{
-		Replies.Add(MoveTemp(Result));
+		++SlotReplies;
+		TestTrue(TEXT("SQL-only slot unsupported"), Result.Status == EESQLStatus::Unsupported);
 	});
-	Session->SetReportPolicy([](EESQLReportSource, bool) { return true; });
-	const int64 Report = Session->Report([&Replies](FESQLResult Result, FString)
+	Slot.bSQLOnly = false;
+	const int64 Paired = Session->SaveGameSlot(Slot, nullptr, [&](FESQLResult Result, FESQLGeneration)
 	{
-		Replies.Add(MoveTemp(Result));
+		++PairedReplies;
+		TestTrue(TEXT("Paired slot refused before serialization"), Result.Status == EESQLStatus::Unsupported);
+	});
+	const int64 DeniedReport = Session->Report([&](FESQLResult Result, FString)
+	{
+		++DeniedReplies;
+		TestTrue(TEXT("Report policy takes precedence"), Result.Status == EESQLStatus::AccessDenied);
 	}, true);
+	Session->SetReportPolicy([](EESQLReportSource, bool) { return true; });
+	const int64 Report = Session->Report([&](FESQLResult Result, FString)
+	{
+		++ReportReplies;
+		TestTrue(TEXT("World report unsupported"), Result.Status == EESQLStatus::Unsupported);
+	}, true);
+	const int64 Metadata = Session->Report([&](FESQLResult Result, FString)
+	{
+		++MetadataReplies;
+		TestTrue(TEXT("Metadata report unsupported"), Result.Status == EESQLStatus::Unsupported);
+	}, false);
+	const auto RepliedOnce = [&]()
+	{
+		return Replies.Num() == 1 && Replies[0].Status == EESQLStatus::Unsupported && SlotReplies == 1 &&
+			PairedReplies == 1 && DeniedReplies == 1 && ReportReplies == 1 && MetadataReplies == 1;
+	};
 	TestTrue(TEXT("Native operations fail synchronously before collection or queueing"),
-		!Ticket && !Save && !Report && !Collected && !Session->NumPending() && Replies.Num() == 3);
-	for (const auto& Reply : Replies)
-		TestTrue(TEXT("Native operation unsupported"), Reply.Status == EESQLStatus::Unsupported);
+		!Ticket && !Save && !Paired && !DeniedReport && !Report && !Metadata &&
+		!Collected && !Session->NumPending() && RepliedOnce());
 #endif
 	Session->OnCollect().Remove(Collector);
 	TestTrue(TEXT("Close copy source"), Session->Close().IsSuccess());
@@ -223,12 +263,20 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	TestTrue(TEXT("Windows can publish a standalone snapshot"), Ticket > 0 && Collected == 1 &&
 		Replies.Num() == 1 && Replies[0].IsSuccess() && FPaths::FileExists(Copy));
 #else
-	TestTrue(TEXT("Unsupported operations never publish or reply twice"), Replies.Num() == 3 && !FPaths::FileExists(Copy));
+	TestTrue(TEXT("Unsupported operations never publish or reply twice"), RepliedOnce() && !FPaths::FileExists(Copy));
 	// Even a caller bypassing profile validation must not get a native handle through the memory VFS.
 	sqlite3* Db = nullptr;
 	const int Code = sqlite3_open_v2(TCHAR_TO_UTF8(*Copy), &Db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, ESQL::FileLayer::Name());
 	sqlite3_close_v2(Db);
 	TestEqual(TEXT("Memory VFS refuses native SQLite creation"), Code, SQLITE_CANTOPEN);
+	// A named open may stop at xFullPathname. SQLite can also request an unnamed temporary file.
+	auto* Vfs = sqlite3_vfs_find(ESQL::FileLayer::Name());
+	if (!TestTrue(TEXT("Memory VFS file layout"), Vfs && Vfs->xOpen && Vfs->szOsFile == int(sizeof(sqlite3_file)))) return false;
+	const sqlite3_io_methods Prior{};
+	sqlite3_file Temp{&Prior};
+	const int Flags = SQLITE_OPEN_TEMP_DB | SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_DELETEONCLOSE;
+	TestTrue(TEXT("Temporary spills fail without installing file methods"),
+		Vfs->xOpen(Vfs, nullptr, &Temp, Flags, nullptr) == SQLITE_CANTOPEN && !Temp.pMethods);
 #endif
 
 	auto CheckNative = [this](const TCHAR* Label, const FESQLProfile& Profile)
@@ -249,6 +297,10 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	Native.Storage = EESQLStorage::Durable;
 	Native.Path = Root / TEXT("world.db");
 	CheckNative(TEXT("Create durable world"), Native);
+#if PLATFORM_WINDOWS
+	TSharedPtr<FESQLSession> Duplicate;
+	TestTrue(TEXT("Create refuses an existing world"), FESQLSession::Open(Native, Duplicate).Status == EESQLStatus::InUse && !Duplicate);
+#endif
 	Native.InitialSchema.Reset();
 	Native.OpenMode = EESQLOpenMode::OpenExisting;
 	CheckNative(TEXT("Reopen durable world"), Native);

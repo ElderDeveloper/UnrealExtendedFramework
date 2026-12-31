@@ -112,6 +112,8 @@ namespace ESQL
 
 		FESQLResult Connect(const FString& File, int Flags, sqlite3*& Out)
 		{
+			if (!FileLayer::IsRuntimeReady())
+				return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite file layer unavailable."));
 			if (!FileLayer::IsSupported() && !File.Equals(TEXT(":memory:"), ESearchCase::CaseSensitive))
 				return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Native SQL files unavailable."));
 			const int Code = sqlite3_open_v2(TCHAR_TO_UTF8(*File), &Out, Flags | SQLITE_OPEN_PRIVATECACHE, FileLayer::Name());
@@ -448,7 +450,7 @@ namespace ESQL
 	FESQLResult FConnection::Open(const FESQLProfile& Profile)
 	{
 		// Private connections also open directly, outside FESQLSession.
-		if (!FileLayer::IsSupported() && Profile.RequiresNativeFiles())
+		if (Profile.RequiresNativeFiles() && !FileLayer::IsNativeReady())
 			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("This SQL profile requires native file storage."));
 		const bool bDisk = Profile.Storage == EESQLStorage::Durable;
 		const bool bCreate = Profile.OpenMode == EESQLOpenMode::Create;
@@ -601,7 +603,7 @@ namespace ESQL
 
 	FESQLResult FConnection::CopyTo(const FString& Destination, const TAtomic<bool>* Cancelled) const
 	{
-		if (!FileLayer::IsSupported())
+		if (!FileLayer::IsNativeReady())
 			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Database copies require native file storage."));
 		if (Destination.IsEmpty() || FPaths::IsRelative(Destination) || Destination.Len() != FCString::Strlen(*Destination))
 			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("An absolute destination is required."));

@@ -239,6 +239,9 @@ namespace ESQL::Slots
 #if PLATFORM_WINDOWS
 			if (Directory.IsEmpty() || FPaths::IsRelative(Directory) || Directory.Len() != FCString::Strlen(*Directory))
 				return Failure(TEXT("Expected an absolute private slot directory."), EESQLStatus::InvalidArgument);
+			// Even listing a slot can finish interrupted deletions.
+			if (!FileLayer::IsNativeReady())
+				return Failure(TEXT("Native SQL file layer unavailable."), EESQLStatus::Unsupported);
 			Root = Directory;
 			if (!IFileManager::Get().MakeDirectory(*Root, true)) return Failure(TEXT("Cannot create slot folder."));
 			Handle = FileLayer::OpenHandle(Root / TEXT("esql.lock"), GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS);

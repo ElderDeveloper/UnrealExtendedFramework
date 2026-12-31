@@ -13,9 +13,11 @@ class FExtendedSQLModule final : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		const bool bReady = ESQL::FileLayer::RegisterRuntime();
-		StatusHandle = FEFServiceStatusRegistry::Register(TEXT("SQL"), [bReady]()
+		ESQL::FileLayer::RegisterRuntime();
+		StatusHandle = FEFServiceStatusRegistry::Register(TEXT("SQL"), []()
 		{
+			// Profile checks can retry registration after module startup.
+			const bool bReady = ESQL::FileLayer::IsRuntimeReady();
 			FEFServiceStatus Status;
 			Status.State = bReady ? EEFServiceState::Ready : EEFServiceState::Unavailable;
 			Status.Summary = bReady ? TEXT("SQLite file layer ready") : TEXT("SQLite file layer unavailable on this target");

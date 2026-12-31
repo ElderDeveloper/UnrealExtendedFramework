@@ -2,7 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS)
+#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_WINDOWS || (WITH_EDITOR && ESQL_WITH_MEMORY_VFS))
 
 #include "ESQLExecution.h"
 #include "ESQLFeed.h"
