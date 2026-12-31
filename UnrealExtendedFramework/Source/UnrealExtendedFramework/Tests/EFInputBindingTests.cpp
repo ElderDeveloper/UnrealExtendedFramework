@@ -50,6 +50,14 @@ bool FEFInputBindingIdentityTest::RunTest(const FString&)
     TestTrue(TEXT("Ignore another profile"), EFInputBinding::Conflicts(Rows, 1, EKeys::X).IsEmpty());
     TestTrue(TEXT("Ignore another device"), EFInputBinding::Conflicts(Rows, 1, OtherHardware.Key).IsEmpty());
     TestTrue(TEXT("Same action, different slot still conflicts"), EFInputBinding::Conflicts(Rows, 1, EKeys::J).Contains(0));
+    TestFalse(TEXT("An existing slot cannot claim an occupied key"), EFInputBinding::CanAssignPlain(Rows, 1,
+        Primary.Key, Id.ProfileId, Id.HardwareDeviceId));
+    TestFalse(TEXT("An unscoped new slot cannot claim a device key"), EFInputBinding::CanAssignPlain(Rows, INDEX_NONE,
+        OtherHardware.Key, Id.ProfileId, NAME_None));
+    TestTrue(TEXT("A new slot can reuse a key on a separate device"), EFInputBinding::CanAssignPlain(Rows, INDEX_NONE,
+        OtherHardware.Key, Id.ProfileId, Id.HardwareDeviceId));
+    TestTrue(TEXT("A new slot ignores another profile"), EFInputBinding::CanAssignPlain(Rows, INDEX_NONE,
+        OtherProfile.Key, Id.ProfileId, Id.HardwareDeviceId));
     return true;
 }
 
@@ -73,6 +81,16 @@ bool FEFInputBindingConflictTest::RunTest(const FString&)
     TestTrue(TEXT("Both primary mappings survive"), Rows[0].Key == EKeys::SpaceBar && Rows[2].Key == EKeys::E);
     TestTrue(TEXT("Secondaries swapped"), Rows[1].Key == EKeys::K && Rows[3].Key == EKeys::J);
     TestFalse(TEXT("Stale decision refused"), EFInputBinding::Resolve(Rows, Conflict, false));
+    for (int32 I = 0; I < Rows.Num(); ++I) Rows[I].DefaultKey = Original[I].Key;
+    const auto& Target = Rows[1].Target;
+    TestFalse(TEXT("Single slot reset cannot duplicate a swapped key"), EFInputBinding::CanAssignPlain(Rows, 1,
+        Rows[1].DefaultKey, Target.ProfileId, Target.HardwareDeviceId));
+    TestFalse(TEXT("Whole row reset also respects the other row"), EFInputBinding::CanResetRow(Rows, Target.MappingName));
+    TestTrue(TEXT("Rejected resets preserve both swapped keys"), Rows[1].Key == EKeys::K && Rows[3].Key == EKeys::J);
+    Rows[3].Key = EKeys::X;
+    Rows[0].Key = Rows[1].DefaultKey;
+    Rows[1].Key = Rows[0].DefaultKey;
+    TestTrue(TEXT("Slots being reset together can trade keys"), EFInputBinding::CanResetRow(Rows, Target.MappingName));
 
     Rows = Original;
     Rows[3].Target.HardwareDeviceId = NAME_None;
@@ -120,6 +138,10 @@ bool FEFInputBindingChordTest::RunTest(const FString&)
     }
     TestTrue(TEXT("Distinct chords can share a base key"), EFInputBinding::Conflicts(Draft, 0, EKeys::K).IsEmpty());
     TestTrue(TEXT("Same chord conflicts"), EFInputBinding::Conflicts(Draft, 0, EKeys::K, 1).Contains(1));
+    TestFalse(TEXT("Plain write cannot turn Shift+K into an occupied K"), EFInputBinding::CanAssignPlain(Draft, 1,
+        EKeys::K, Shifted.Target.ProfileId, Shifted.Target.HardwareDeviceId));
+    TestTrue(TEXT("Rewriting the same plain K keeps the distinct chord"), EFInputBinding::CanAssignPlain(Draft, 0,
+        EKeys::K, Plain.Target.ProfileId, Plain.Target.HardwareDeviceId));
     auto Ungated = Make(TEXT("Menu"), ESlot::First, EKeys::J);
     auto SwapRows = Before;
     SwapRows.Add(Ungated);

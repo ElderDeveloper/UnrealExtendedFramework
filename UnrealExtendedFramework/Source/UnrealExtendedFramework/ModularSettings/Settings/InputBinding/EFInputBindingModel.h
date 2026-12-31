@@ -13,6 +13,7 @@ namespace EFInputBinding
         UInputAction* Action = nullptr;
         uint8 Modifiers = 0;
         bool bChordAware = false;
+        FKey DefaultKey;
     };
 
     inline uint8 Mask(const FInputChord& Chord)
@@ -70,19 +71,57 @@ namespace EFInputBinding
         return Match;
     }
 
+    inline bool Overlaps(const FRow& Target, const FRow& Other, FKey Key, uint8 Requested)
+    {
+        const auto& Id = Target.Target;
+        const auto& Existing = Other.Target;
+        if (Other.Key != Key || Id.ProfileId != Existing.ProfileId) return false;
+        if (Target.bChordAware && Other.bChordAware && Requested != Other.Modifiers) return false;
+        return Id.HardwareDeviceId.IsNone() || Existing.HardwareDeviceId.IsNone() ||
+            Id.HardwareDeviceId == Existing.HardwareDeviceId;
+    }
+
     inline TArray<int32> Conflicts(const TArray<FRow>& Rows, int32 Target, FKey Key, uint8 Requested = 0, int32 Vacated = INDEX_NONE)
     {
         TArray<int32> Result;
-        const auto& Id = Rows[Target].Target;
         for (int32 I = 0; I < Rows.Num(); ++I)
         {
-            const auto& Other = Rows[I].Target;
-            if (I == Target || I == Vacated || Rows[I].Key != Key || Id.ProfileId != Other.ProfileId) continue;
-            if (Rows[Target].bChordAware && Rows[I].bChordAware && Requested != Rows[I].Modifiers) continue;
-            if (Id.HardwareDeviceId.IsNone() || Other.HardwareDeviceId.IsNone() ||
-                Id.HardwareDeviceId == Other.HardwareDeviceId) Result.Add(I);
+            if (I != Target && I != Vacated && Overlaps(Rows[Target], Rows[I], Key, Requested)) Result.Add(I);
         }
         return Result;
+    }
+
+    /** Removing a chord is a real change even if the base key stays the same. A new slot has no verified chord trigger. */
+    inline bool CanAssignPlain(const TArray<FRow>& Rows, int32 Index, FKey Key, const FString& Profile, FName Hardware)
+    {
+        if (Index != INDEX_NONE)
+        {
+            const auto& Row = Rows[Index];
+            return (Row.Key == Key && !Row.Modifiers) || Conflicts(Rows, Index, Key).IsEmpty();
+        }
+        FRow NewSlot;
+        NewSlot.Target.ProfileId = Profile;
+        NewSlot.Target.HardwareDeviceId = Hardware;
+        for (const auto& Row : Rows)
+            if (Overlaps(NewSlot, Row, Key, 0)) return false;
+        return true;
+    }
+
+    /** Check all final keys together so resetting a pair of swapped slots in one row still works. */
+    inline bool CanResetRow(TArray<FRow> Rows, FName MappingName)
+    {
+        TArray<int32> Changed;
+        for (int32 I = 0; I < Rows.Num(); ++I)
+        {
+            auto& Row = Rows[I];
+            if (Row.Target.MappingName != MappingName || (Row.Key == Row.DefaultKey && !Row.Modifiers)) continue;
+            Row.Key = Row.DefaultKey;
+            Row.Modifiers = 0;
+            if (Row.Key.IsValid()) Changed.Add(I);
+        }
+        for (int32 Index : Changed)
+            if (!Conflicts(Rows, Index, Rows[Index].Key).IsEmpty()) return false;
+        return true;
     }
 
     /** Validate both snapshots before changing either row. */

@@ -82,18 +82,28 @@ bool UEFInputDeviceProfiles::ApplyFromMemory(FName Device)
 
 void UEFInputDeviceProfiles::DeviceChanged(FName Device)
 {
-	const auto Id = GetLocalPlayer()->GetPlatformUserId();
-	if (!Id.IsValid() || Id.GetInternalId() != AutomaticOwnerId)
-	{
-		SetAutomaticDeviceProfiles(false);
-		return;
-	}
-	// Glyphs can change while both gamepad families share the same profile. Preserve unsaved edits.
-	if (Device == LastAppliedDevice || bNotifying) return;
-	const bool bApplied = ApplyFromMemory(Device);
-	LastAppliedDevice = bApplied ? Device : NAME_None;
+	// A result listener may assign a fallback profile to the active device. A nested
+	// notification is folded into the outer dispatch, even when the first load failed.
+	if (bNotifying) return;
 	TGuardValue<bool> Guard(bNotifying, true);
-	OnDeviceProfileResult.Broadcast(Device, bApplied);
+	TArray<FName, TInlineAllocator<4>> Tried;
+	while (Devices.IsValid())
+	{
+		const auto Id = GetLocalPlayer()->GetPlatformUserId();
+		if (!Id.IsValid() || Id.GetInternalId() != AutomaticOwnerId)
+		{
+			SetAutomaticDeviceProfiles(false);
+			return;
+		}
+		// Preserve unsaved edits on glyph-only changes. Bound callback chains, including A -> B -> A.
+		if (Device == LastAppliedDevice || Tried.Contains(Device) || Tried.Num() >= 8) return;
+		Tried.Add(Device);
+		const bool bApplied = ApplyFromMemory(Device);
+		LastAppliedDevice = bApplied ? Device : NAME_None;
+		OnDeviceProfileResult.Broadcast(Device, bApplied);
+		if (!Devices.IsValid()) return;
+		Device = Devices->GetDeviceProfileKey();
+	}
 }
 
 bool UEFInputDeviceProfiles::SetAutomaticDeviceProfiles(bool bEnabled)

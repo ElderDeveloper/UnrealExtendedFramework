@@ -9,6 +9,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedActionKeyMapping.h"
+#include "UnrealExtendedFramework.h"
 
 namespace EFInputBinding
 {
@@ -45,25 +46,36 @@ struct FEFLocalBindingState
     FString EditingProfile;
     int32 UserId = INDEX_NONE;
     bool bChordsDirty = false;
+    bool bChordLoadFailed = false;
 
     FString Slot() const { return FString::Printf(TEXT("EFInputChords_%d"), UserId); }
 
-    void LoadPlayer(const ULocalPlayer* Player)
+    bool LoadPlayer(const ULocalPlayer* Player, bool bRetryFailed = false)
     {
         const auto Id = Player->GetPlatformUserId();
         const int32 Next = Id.IsValid() ? Id.GetInternalId() : INDEX_NONE;
-        if (Next == UserId) return;
+        if (Next == UserId && !(bRetryFailed && bChordLoadFailed)) return !bChordLoadFailed;
         Discard();
         Chords.Reset();
         bChordsDirty = false;
+        bChordLoadFailed = false;
         UserId = Next;
-        if (UserId == INDEX_NONE || !UGameplayStatics::DoesSaveGameExist(Slot(), UserId)) return;
-        if (const auto* Save = Cast<UEFInputChordSave>(UGameplayStatics::LoadGameFromSlot(Slot(), UserId)))
-            Chords = Save->Entries;
+        if (UserId == INDEX_NONE || !UGameplayStatics::DoesSaveGameExist(Slot(), UserId)) return true;
+        const auto* Save = Cast<UEFInputChordSave>(UGameplayStatics::LoadGameFromSlot(Slot(), UserId));
+        if (!Save)
+        {
+            // An unreadable file is not an empty library. Retry on controller change, never on every UI read.
+            bChordLoadFailed = true;
+            UE_LOG(LogExtendedFramework, Warning, TEXT("Could not read %s. Binding edits disabled to preserve the existing chords."), *Slot());
+            return false;
+        }
+        Chords = Save->Entries;
+        return true;
     }
 
     bool Save()
     {
+        if (bChordLoadFailed) return false;
         if (!bChordsDirty) return true;
         if (UserId == INDEX_NONE) return false;
         auto* Data = NewObject<UEFInputChordSave>();
@@ -118,8 +130,9 @@ struct FEFLocalBindingState
                 Row.Target.Slot = Mapping.GetSlot();
                 Row.Target.HardwareDeviceId = EFInputBinding::DeviceId(Mapping);
                 Row.Key = Mapping.GetCurrentKey();
+                Row.DefaultKey = Mapping.GetDefaultKey();
                 Row.Action = const_cast<UInputAction*>(Mapping.GetAssociatedInputAction());
-                Row.bChordAware = EFInputBinding::SupportsChord(Contexts, Row, Mapping.GetDefaultKey());
+                Row.bChordAware = EFInputBinding::SupportsChord(Contexts, Row, Row.DefaultKey);
                 Row.Modifiers = Modifiers(Row.Target, Row.Key);
             }
         }
@@ -191,7 +204,7 @@ void UEFLocalInputBindings::PlayerControllerChanged(APlayerController* NewPlayer
     Super::PlayerControllerChanged(NewPlayerController);
     Pending = {};
     ++BindingRevision;
-    if (State) State->LoadPlayer(GetLocalPlayer());
+    if (State) State->LoadPlayer(GetLocalPlayer(), true);
 }
 
 void UEFLocalInputBindings::Deinitialize()
@@ -254,10 +267,11 @@ bool UEFLocalInputBindings::ApplyPlainKey(FMapPlayerKeyArgs Args, FGameplayTagCo
     }
     if (Index == INDEX_NONE && (bRemove || !Args.bCreateMatchingSlotIfNeeded)) return false;
     if (Index != INDEX_NONE) Args.HardwareDeviceId = Rows[Index].Target.HardwareDeviceId;
+    if (!bRemove && !EFInputBinding::CanAssignPlain(Rows, Index, Args.NewKey, Args.ProfileIdString, Args.HardwareDeviceId)) return false;
     TGuardValue<bool> Guard(bWriting, true);
     if (bRemove) User->UnMapPlayerKey(Args, FailureReason);
     else User->MapPlayerKey(Args, FailureReason);
-    if (!FailureReason.IsEmpty()) return false;
+    if (!State || !FailureReason.IsEmpty()) return false;
     State->ClearChords(Args);
     return FinishChanges(bSave);
 }
@@ -286,10 +300,11 @@ bool UEFLocalInputBindings::ResetBindings(FMapPlayerKeyArgs Args, FGameplayTagCo
         Args.bCreateMatchingSlotIfNeeded = false;
         return ApplyPlainKey(Args, FailureReason, !Args.NewKey.IsValid(), bSave);
     }
+    if (!Args.MappingName.IsNone() && !EFInputBinding::CanResetRow(State->Read(User, Args.ProfileIdString), Args.MappingName)) return false;
     TGuardValue<bool> Guard(bWriting, true);
     if (Args.MappingName.IsNone()) User->ResetKeyProfileIdToDefault(Args.ProfileIdString, FailureReason);
     else User->ResetAllPlayerKeysInRow(Args, FailureReason);
-    if (!FailureReason.IsEmpty()) return false;
+    if (!State || !FailureReason.IsEmpty()) return false;
     Args.Slot = EPlayerMappableKeySlot::Unspecified;
     State->ClearChords(Args);
     return FinishChanges(bSave);
@@ -422,8 +437,7 @@ FInputChord UEFLocalInputBindings::GetAppliedChord(const FEFInputBindingTarget& 
 
 UEnhancedInputUserSettings* UEFLocalInputBindings::Settings() const
 {
-    if (!State) return nullptr;
-    State->LoadPlayer(GetLocalPlayer());
+    if (!State || !State->LoadPlayer(GetLocalPlayer())) return nullptr;
     auto* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
     return Input ? Input->GetUserSettings() : nullptr;
 }
