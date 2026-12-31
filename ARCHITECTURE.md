@@ -100,14 +100,15 @@ its original notice.
 - Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
   [Foundation 1.8.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
   introduced the provider-scoped queue, asynchronous trace API and optional performance report link.
-  Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require 1.8. GAS uses the
+  Quest, SQL Gameplay, Firebase and the PerfSentinel editor require 1.8. GAS uses the
   [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
   Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Framework now requires Foundation 1.10 for the optional voice routing provider contract.
   Analytics requires Foundation 1.10 or later in the 1.x series.
   Discord requires 1.11, which added companions and writes to several providers to the platform layer.
-  Steam and EOS require 1.12 for the lobby calls their providers implement.
+  EOS requires 1.12 for the lobby calls its provider implements.
+  Save and Steam require 1.13, which added cloud files that are written before the call returns.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
 ### Modular settings

@@ -58,8 +58,8 @@ FEGQuestOperationResult ResumeQuests(UEGQuestComponent& FreshHost,
 }
 ```
 
-With [UnrealExtendedSave](../UnrealExtendedSave/), store the field on a saveable owner with a
-stable ID. Capture it in the owner's before-save callback. After load, wait for the graphs and
+With [UnrealExtendedSave](../UnrealExtendedSave/), store the field in a save object, or on a saveable
+owner with a stable ID. Either one keeps the whole value. Capture it in the before-save callback. After load, wait for the graphs and
 role targets to be ready before restoring. Quest itself performs no disk I/O. The default Unreal
 SaveGame archive serializes the whole value. Custom archives that filter nested properties by
 `ArIsSaveGame` must also serialize the complete run records and track data.

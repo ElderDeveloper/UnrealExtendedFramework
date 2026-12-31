@@ -38,7 +38,7 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 |:--|:--|
 | Add settings, loading screens, subtitles or actor pooling | [Framework](UnrealExtendedFramework/) |
 | Add gameplay abilities, interactions or graph-based quests | [GAS](UnrealExtendedGAS/), [Gameplay](UnrealExtendedGameplay/), [Quest](UnrealExtendedQuest/) |
-| Save actors and objects in slots or sync them to the cloud | [Save](UnrealExtendedSave/README.md) |
+| Save progress and levels in slots, keep a player profile, sync both to Steam or another cloud | [Save](UnrealExtendedSave/README.md) |
 | Build SQLite catalogs and persistent worlds, then run gameplay rules | [SQL](UnrealExtendedSQL/README.md) and [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) |
 | Bake motion, layer poses and preview a Motion Program | [Animation](UnrealExtendedAnimation/README.md) |
 | Show the game on players' Discord profiles and let friends join | [Discord](UnrealExtendedDiscord/README.md) |
@@ -62,9 +62,9 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.12.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.13.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
-| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
+| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.3.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
 | [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, save report definitions, compare builds and export filtered reports. [Verification](UnrealExtendedAnalytics/Docs/Verification.md) | `0.9.0` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
@@ -84,7 +84,7 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.12 or later in the 1.x series for Steam and EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -148,7 +148,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 | [Debug](UnrealExtendedDebug/README.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md) |
 | [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md) |
 | Gameplay | [Placement](UnrealExtendedGameplay/Docs/Placement.md), [soft collision](UnrealExtendedGameplay/Docs/SoftCollision.md) and [network tests](UnrealExtendedGameplay/Docs/SoftCollisionTesting.md) |
-| [Save](UnrealExtendedSave/README.md) | [Migrations](UnrealExtendedSave/README.md#versions-and-migrations) and [cross-engine checks](UnrealExtendedSave/README.md#cross-engine-checks) for UE 5.6, 5.8 and 5.9 |
+| [Save](UnrealExtendedSave/README.md) | [Migrations](UnrealExtendedSave/README.md#versions-and-migrations), [cross-engine checks](UnrealExtendedSave/README.md#cross-engine-checks) for UE 5.6, 5.8 and 5.9, and [how it works inside](UnrealExtendedSave/Docs/HowItWorks.md) |
 
 See the [Analytics verification record](UnrealExtendedAnalytics/Docs/Verification.md) and [Firebase test guide](UnrealExtendedFirebase/README.md#local-emulators--automated-testing) for coverage and outstanding platform checks. The optional [Discord Social SDK](UnrealExtendedDiscord/Docs/DevelopmentPlan.md) is still in development.
 
@@ -246,18 +246,21 @@ Use [SQL](UnrealExtendedSQL/README.md) for authored catalogs and persistent worl
 Save games for any genre, standalone on the foundation. Steam is optional:
 
 - **What gets saved:**
+  - save objects: the game's own `USaveGame` classes with everything in them, such as money, quests and an inventory;
   - actors with a **Saveable** component: their SaveGame variables and their components', the transform, and whether a placed actor was destroyed;
-  - actors spawned at run time, which are spawned again on load;
+  - actors spawned at run time, which are spawned again on load, and what points to them;
   - each player's pawn, controller and state, also in co-op;
-  - objects that implement `IESaveable`;
-  - a key/value store for flags.
+  - objects that implement `IESaveable`.
+- **Exact values:** every kind of variable, also in structs, lists and maps, and objects that live in them. Renamed and changed variables of old saves still find their place.
+- **A profile beside the slots** for unlocks and lifetime stats. Loading an old slot takes nothing away from it, and the profiles of two machines are merged.
 - **Slots for menus:** each slot carries its display name, time, play time, level, a thumbnail and extra fields, and can be listed without loading it.
 - **Crash-safe:** each save writes over the older of two copies and ends with a checksum. Loading falls back to the backup when the newest copy is damaged or cut short.
 - **Versioned:** `UESaveMigration` steps upgrade old saves, and saves from newer builds are refused.
 - **Streaming levels:** their state is kept while they are unloaded.
-- **Autosave:** on a timer or on request, blockable by reason (cutscene, combat, menu).
-- **Steam saves:** turn on **Save to Steam**, and every slot is kept on Steam Cloud too, per Steam user, across machines and offline. Needs **Unreal Extended Steam**; see [Steam](UnrealExtendedSave/README.md#steam).
+- **Saving when it suits the game:** at a call, soon with **Request Save**, at once, on a timer, or when the player closes the window. All of it can be blocked for a reason (cutscene, final fight).
+- **Steam saves:** turn on **Save to Steam**, and every slot and the profile are kept on Steam Cloud too, per Steam user, across machines and offline. Needs **Unreal Extended Steam**; see [Steam](UnrealExtendedSave/README.md#steam).
 - **Other cloud stores** (EOS, Firebase) through the platform layer, with a conflict policy and uploads that are tried again.
+- **Look into any save:** the console command `Extended.Save.Dump` writes it as text, and the log names what is not saved.
 
 ### 📊 Extended Analytics
 
@@ -776,7 +779,7 @@ ExtendedFramework/
 ├── UnrealExtendedAnimation/       # Motion Programs, playback, shaders and native editors
 ├── UnrealExtendedGAS/             # Gameplay Ability System extensions
 ├── UnrealExtendedQuest/           # Quest runtime + custom editor
-├── UnrealExtendedSave/            # Save games: slots, backups, migrations, saveables, cloud sync
+├── UnrealExtendedSave/            # Save games: slots, profile, save objects, saveable actors, migrations, Steam and cloud
 ├── UnrealExtendedSQL/             # SQLite catalogs, transactional worlds, networking and tools
 ├── UnrealExtendedSQLGameplay/     # Rules, optional gameplay features and database editor
 ├── UnrealExtendedAnalytics/       # Local recording and the Analytics Studio dashboard

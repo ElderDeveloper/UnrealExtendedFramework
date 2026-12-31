@@ -1,47 +1,98 @@
 # Unreal Extended Save
 
-Save games that work the same in every project: named slots with metadata for menus, saves that
-survive a crash mid-write, versioned migrations for old saves, saveable actors and objects,
-autosave, Steam Cloud saves as an option, and cloud sync through the foundation's platform layer.
+Save games that work the same in every project: slots for the player's games and a profile for the player,
+both safe when the game crashes in the middle of a save. Autosave, old saves, Steam and other clouds are
+part of it.
 
-Requires **Unreal Extended Foundation 1.8** or a later 1.x version. [Steam saves](#steam) also need **Unreal Extended
-Steam**. Without it everything else works the same, and slots stay on the player's machine.
+There are two ways to save, and a game can use one or mix them:
 
-A slot can hold both your own `USaveGame` classes and marked variables. The player's profile
-persists independently of the active slot.
+- A **save object** is a class of your own with everything in it that belongs together: money, quests,
+  unlocks. All of it is saved.
+- An **actor in the level** gets the **Saveable** component, and you tick the variables that are saved.
 
-**Before updating an existing game**, back up its files and read [Versions and migrations](#versions-and-migrations).
-The current binary reader accepts slot format 3. A new save can replace an unreadable old slot.
+Requires **Unreal Extended Foundation 1.13** or a later 1.x version. [Steam saves](#steam) also need **Unreal Extended
+Steam**. Without it everything else works the same, and saves stay on the player's machine.
+
+**Before you update a game that has saves already**, copy them and read [Versions and migrations](#versions-and-migrations).
+
+- [Setup](#setup) · [Save objects](#save-objects) · [The player's profile](#the-players-profile) ·
+  [Actors and other objects](#actors-and-other-objects) · [Saving and loading](#saving-and-loading)
+- [Crash-safe saves](#crash-safe-saves) · [Versions and migrations](#versions-and-migrations) ·
+  [Steam](#steam) · [Other cloud stores](#other-cloud-stores)
+- [Look into a save](#look-into-a-save) · [Move an older game here](#move-an-older-game-here) ·
+  [Messages and status](#messages-and-status) · [Tests](#tests)
 
 ## Setup
 
 1. Enable **Unreal Extended Save** (it enables the foundation).
-2. Open **Project Settings → Extended Framework → Extended Save** if you want autosave, Steam
-   saves, cloud upload or a different backup policy. The defaults work as they are.
+2. Open **Project Settings → Extended Framework → Extended Save** if you want autosave, a save when the
+   window closes, Steam saves or cloud upload. The defaults work as they are.
 
-## Inspect a save
+## Save objects
 
-In a running development build, `Extended.Save.Dump Slot1` reads a slot without loading it into
-the game. Use `Extended.Save.Dump profile` for the profile or omit the name for the running state.
-The dump goes to the log and `Saved/ExtendedSave/Dump/` and includes the actual values.
-Keep it private. In C++, inspect the result of `PeekSlot` with `Describe()` after checking it for null.
+Make a class based on **ESaveObject**, in C++ or Blueprint, and ask for it wherever you need it:
 
-With **Report Unsaved Marks** enabled, a non-Shipping capture warns once per actor class when
-the actor or one of its components has marked variables but no Saveable component or registered ID.
+```cpp
+UCLASS()
+class UMyProgress : public UESaveObject
+{
+	GENERATED_BODY()
 
-Open **Extended Framework → Foundation → [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md)**
-before playing. Look for `Save.Request`, an optional `Save.Queued`, `Save.Local` and `Save.Result`.
-A successful save answers for the local copy. Inspect `Cloud.Compare` and `Cloud.Result` separately
-for the actual transfer, including conflicts and failures. `Cloud.Deferred` means cloud storage is
-disabled or unavailable. A later periodic retry starts its own chain. A Steam pass has an overall
-result and individual slot results, including conflicts waiting for the player.
+public:
+	UPROPERTY(BlueprintReadWrite, Category = "Progress")
+	int32 Money = 0;
+};
 
-The trace records fixed action and result categories and elapsed times. Save adds no slot names,
-paths, player ids, file contents or provider messages. It has no observer in Shipping.
-Run `Automation RunTests UnrealExtendedSave.GameplayTrace` in a Development Editor for an offline
-check with the Local provider.
+UESaveSubsystem* Save = UESaveSubsystem::Get(this);
+Save->GetSaveObject<UMyProgress>()->Money += 50;
+Save->RequestSave();
+```
 
-## Making things saveable
+In Blueprint the same nodes are **Get Save Object** and **Request Save**.
+
+- **There is always one.** The plugin makes the object, one of each class. A new game gives it its defaults and
+  a load gives it the saved values, but it stays the same object, so you can keep it in a variable.
+- **Everything in it is saved**, ticked or not, except variables marked `Transient`. A value that equals its
+  default is saved too.
+- **Objects inside it** are saved with it and made again on load, such as the items of an inventory.
+- **On Before Save** and **On After Load** let it copy state in and rebuild what it needs. On After Load runs each
+  time it got values, also the defaults of a new game.
+
+Any other `USaveGame` class works in the same way. A class based on Unreal's `ULocalPlayerSaveGame` keeps its
+version number and its events.
+
+## The player's profile
+
+The profile is for what belongs to the player and not to one game: unlocks, lifetime stats, seen tutorials.
+Loading an old slot or starting a new game takes nothing away from it.
+
+```cpp
+Save->GetProfileObject<UMyUnlocks>()->Unlocks.Add(TEXT("SecretEnding"));
+Save->RequestProfileSave();
+```
+
+In Blueprint: **Get Profile Object** and **Request Profile Save**.
+
+- It is there before the first level opens.
+- It is written when you ask for it, after each slot that is saved, and when the game closes. When nothing in it
+  changed, nothing is written.
+- **Reset Profile** gives everything in it its defaults, for "delete my progress" in an options menu.
+
+When the player used two machines and both have something new, the profile is merged. Implement **On Merge** on the
+object and take over what must not be lost:
+
+```cpp
+virtual bool OnMerge_Implementation(UObject* Other) override
+{
+	Unlocks.Append(CastChecked<UMyUnlocks>(Other)->Unlocks);
+	return true;
+}
+```
+
+An object without On Merge is taken from the machine that saved last. **Profile Conflict Policy** in the settings can
+choose one side for the whole profile instead.
+
+## Actors and other objects
 
 | What | How |
 |:--|:--|
@@ -52,42 +103,21 @@ check with the Local provider.
 | A player's pawn, controller or player state | Add **Saveable** as to any actor. The game creates these itself, so a load restores them and never spawns them. See [Players and co-op](#players-and-co-op). |
 | The game mode, the game state, a child actor | The same: restored, never spawned. |
 | Any other actor the game spawns itself every time | Give its Saveable component a **Save Id** and turn **Respawn on Load** off. It then finds its state and is not there twice. |
-| A manager, quest log, inventory subsystem | Implement **Saveable** (`IESaveable`), return a fixed id from **Get Save Id**, call **Register Saveable**. |
-| Progress for one playthrough | Put the fields in a `USaveGame` subclass and call **Get Save Object** with target **Slot**. |
-| Unlocks and counters across playthroughs | Use **Get Save Object** with target **Profile**, or register a Saveable with `EESaveTarget::Profile`. |
+| An object that is not an actor, such as an inventory subsystem | Implement **Saveable** (`IESaveable`), return a fixed id from **Get Save Id**, call **Register Saveable**. It goes into the slot, or into the profile. |
 
-### Save objects and the profile
-
-```cpp
-UESaveSubsystem* Save = UESaveSubsystem::Get(this);
-Save->GetSaveObject<UMyProgress>()->Money += 50;
-Save->GetProfileObject<UMyProfile>()->Unlocks.AddUnique(TEXT("SecretEnding"));
-Save->RequestSave();
-Save->RequestProfileSave();
-```
-
-Use concrete `USaveGame` subclasses for `UMyProgress` and `UMyProfile`. Their reflected fields
-are saved without a SaveGame mark, except for transient fields. The subsystem keeps one instance
-per class and target. A new game resets slot objects in place. Loading a slot leaves the profile alone.
-For class-specific upgrades, derive from [UESaveObject](Source/ExtendedSave/Public/ESaveObject.h),
-raise `DataVersion` and implement `OnUpgrade`. To import an existing Unreal save, load it with
-the game's previous loader and pass the resulting object to `AdoptSaveObject` with the intended target.
-Verify the new file under a separate name before retiring the original.
-
-**On Before Save** and **On After Load** (on the interface and the component) let objects copy
-runtime state into SaveGame variables and rebuild from them.
-
-Every kind of variable can be saved, with its exact value: structs, lists, sets, maps, instanced structs,
-soft and weak references.
+Every kind of variable can be saved, with its exact value: structs, lists, sets, maps, instanced structs, soft and
+weak references.
 
 - **A struct** is saved whole. If some of its fields are ticked, only those are.
-- **A reference** to another saveable actor, its component or a registered object comes back, also when that
-  actor was spawned at run time. Before **On After Load** runs, every actor of the level has its values.
-- **An object inside a variable**, such as an item in an inventory, is saved with its ticked variables and
-  created again on load.
-- **Changing your variables.** The reader skips removed fields and leaves new ones at their defaults.
-  It follows C++ core redirects for renames. Check type conversions against existing saves and add
-  a [migration](#versions-and-migrations) for changes the reader cannot handle.
+- **An object inside a variable** is saved with its ticked variables and made again on load.
+- **A variable that points to another saved actor**, its component or a saved object comes back, also when that actor
+  was spawned at run time. Before **On After Load** runs, every actor of the level has its values.
+- **An actor whose level may be unloaded** needs a **Save Reference** instead: keep what **Make Save Reference** gives
+  you, and ask **Find Referenced Object** when you need the actor. It returns nothing while the actor is not there.
+
+When a level starts, its actors have their saved state before the first of them begins play. The state of a streaming
+level that unloads is kept in memory, so it comes back with the level and is part of the next save
+(`bKeepStateOfUnloadedLevels`).
 
 ### Players and co-op
 
@@ -100,36 +130,51 @@ soft and weak references.
 
 ## Saving and loading
 
+| To | Use | |
+|:--|:--|:--|
+| Save now and hear when it is done | **Save Game To Slot (Extended)**, `SaveSlot` | The game goes on while it is written |
+| Save whenever something changed | **Request Save** | Requests close together become one save, half a second after the first (`RequestSaveDelaySeconds`). It goes into the slot that is played, or into the autosave slot |
+| Save before something ends | **Save Game Now**, `SaveNow` | The game waits until the file is written. `SaveProfileNow` does it for the profile alone |
+| Allow no save for a while | **Set Saving Blocked** (Reason, true/false) | For a cutscene or the final fight. A requested save waits; the profile is still saved |
+| Load | **Load Game From Slot (Extended)**, `LoadSlot` | In one of three modes, see below |
+| Start over | **Start New Save Game In Level** | Objects get their defaults, and the first level opens |
+| Show a load menu | **Get Save Slots** | Newest first, with name, time, play time, level and thumbnail, without loading them |
+| Delete | **Delete Save Slot** | On this machine and on Steam |
+
 ```cpp
-UESaveSubsystem* Save = UESaveSubsystem::Get(this);
-Save->SetSlotExtra(TEXT("Difficulty"), TEXT("Hard"));
+Save->SetSlotExtra(TEXT("Difficulty"), TEXT("Hard"));  // anything a load menu should show
 Save->SaveSlot(TEXT("Slot1"), [](const FEFResult& Result) { ... }, TEXT("Chapter 3 - The Docks"));
 Save->LoadSlot(TEXT("Slot1"), EESaveLoadMode::OpenSavedLevel);
 ```
 
-Blueprint: **Save Game To Slot (Extended)**, **Load Game From Slot (Extended)**, **Get Save
-Slots** (for a load menu, newest first, without loading them), **Delete Save Slot**, **Start
-New Save Game**.
+The three ways to load:
 
-- **Apply To Current World** restores what exists now and respawns saved run-time actors.
-- **Data Only** restores saved objects and leaves level selection to your game.
-- **Open Saved Level** opens the level the save was made in, also when it is the current one, so
-  placed actors destroyed after the save are back. The first placed Saveable to begin play restores
-  the group for its level. A host takes the connected players along.
-  When the level no longer exists, the load fails with `LevelNotFound` and the running game goes on.
-- Saves, loads, deletes and syncs run one at a time, in the order they were asked for. While a load
-  opens its level, the others wait until it is there.
-- **Delete Save Slot** takes the slot off the list at once; its files go when it is their turn.
-- **On Slots Changed** (on the subsystem) says when to refresh a load menu.
-- The state of a streaming level that unloads is kept in memory, so it comes back when the level
-  streams in again and is part of the next save (`bKeepStateOfUnloadedLevels`).
-- `RequestSave()` combines requests within `RequestSaveDelaySeconds` (0.5 seconds by default).
-  It targets the active slot or the autosave slot. `SaveNow()` waits for the local write.
-- `SetSavingBlocked(Reason, true)` blocks slot writes. Direct writes return `Blocked`,
-  requests wait and autosaves skip. Clear each reason to resume. Profiles and loads remain available.
-- Game instance shutdown drains queued writes and pending requests. Enable `bSaveWhenGameCloses` for an
-  additional save of an eligible running game to `ClosingSlotName` or the autosave slot.
-- Use `StartNewGameInLevel` to leave the current level without carrying its state into a new game.
+- **Open Saved Level** opens the level the save was made in, also when it is the current one, so that placed actors
+  destroyed after the save are back. A host takes the connected players along. When the level no longer exists, the load
+  fails with `LevelNotFound` and the running game goes on.
+- **Apply To Current World** restores what exists now and spawns saved run-time actors again.
+- **Data Only** gives save objects and registered objects their values and leaves the levels to the game. Whatever level
+  opens next is restored as usual.
+
+Saves, loads, deletes and syncs run one at a time, in the order they were asked for. **On Slots Changed** (on the
+subsystem) says when to refresh a load menu.
+
+### When the game closes
+
+Whatever was asked for is still written: a save that waits for its turn, a requested save, and the profile. Turn on
+**Save When Game Closes** and the game also saves then, into the autosave slot or one of its own (`ClosingSlotName`). It
+does not in a main menu, during a load, or while saving is blocked. This works when the player quits or closes the window, and when
+play-in-editor stops. A crash or a killed process saves nothing more.
+
+### Autosave
+
+- `AutosaveIntervalSeconds` saves to `AutosaveSlotName` on a timer. The timer skips the levels in
+  `LevelsWithoutAutosave`. It also skips a level without saveable actors when the save holds actors,
+  or when no game was started, loaded or saved yet, so a main menu never overwrites the autosave.
+- **Request Autosave** saves now, in any level (checkpoints, level exits), or right after a save or
+  load that is still running.
+- **Set Autosave Blocked** (Reason, true/false) blocks autosaves only. Each reason is on or off (blocking it twice still
+  takes one unblock); autosave resumes when no reason is left.
 
 ## Crash-safe saves
 
@@ -139,22 +184,67 @@ save that was cut short or damaged is recognized, and loading falls back to the 
 callback and the **Extended.Save.Loaded** message then report **Restored From Backup**.
 
 The list of slots is written twice as well. If both files are lost, it is put together again from the
-slots themselves, where the platform can list its files.
+slots themselves, where the platform can list its files. A crash in the middle of a delete leaves the
+whole slot or none of it.
 
 ## Versions and migrations
 
-The [file format](Source/ExtendedSave/Private/ESaveFile.h) and the game's schema are separate.
-Slot formats 1 and 2 and unsealed 0.1 files are no longer supported. A sealed older slot can
-return `OldFormat` and be replaced by a later write. Preserve originals and use a compatible
-older reader to export their data before upgrading. A schema migration only runs after decoding.
-If your game shipped with plugin 0.1, also raise `CurrentSchemaVersion` in the update. Those
-builds predate the file format number.
+Most changes to your game need nothing. Before a release, load copies of real saves in the new build all the same.
 
-Every save records `CurrentSchemaVersion`. When the saved data changes in a way old saves can't
-load as they are, bump the version and add a **UESaveMigration** subclass (Blueprint or C++)
-whose **From Version** is the old version. Loading runs every step up to the current version.
-`RenameSavedProperty` handles renamed variables. Use `GetSavedVariable`, `SetSavedVariable`
-and `RemoveSavedVariable` to change individual values in a migration.
+| You | An old save |
+|:--|:--|
+| Add a variable | It keeps its default |
+| Remove a variable | Its value is passed over |
+| Change a number to another kind of number, or a name to a string | The value is converted |
+| Rename a C++ variable, class or enum value | It follows Unreal's core redirect (`PropertyRedirects`, `ClassRedirects`, `EnumRedirects`), which you add to `DefaultEngine.ini` anyway |
+| Move or rename a Blueprint class | Add `PackageRedirects` for a new folder and `ObjectRedirects` for a new name. The redirector asset in the content folder is not in a packaged game |
+| Rename a Blueprint variable | In a packaged game this needs **Blueprint Property Guids Cooking Method** in the project's Cooker settings, set before the release. Without it, rename the variable in a migration |
+| Rename a placed actor, or move its level | It counts as another actor. Set the **Save Id** of its Saveable component to the old id, such as `/Game/Maps/Town:Chest_3`; a [dump](#look-into-a-save) shows it |
+
+**A save object that needs a repair** gets a higher **Data Version**. **On Upgrade** then runs for each save that was
+made with a lower one, before On After Load:
+
+```cpp
+virtual void OnUpgrade_Implementation(int32 SavedVersion) override
+{
+	if (SavedVersion < 2)
+	{
+		Money *= 100;  // counted in coins before, now in cents
+	}
+}
+```
+
+**Everything else** goes into a migration. Raise **Current Schema Version** and add a **UESaveMigration** (Blueprint or
+C++) whose **From Version** is the old one. Every load runs the steps up to today's version, for slots and for the
+profile. In a migration **Rename Saved Property**, **Rename Record**, **Get / Set / Remove Saved Variable** and, in C++,
+`ReadSavedVariables` and `WriteSavedVariables` change what is in the save.
+
+### Saves of older versions of this plugin
+
+The plugin writes slot format 4 and also reads 3, which the last builds of 0.2 wrote. It does not read what 0.1 and the
+first builds of 0.2 wrote. Loading such a slot fails, with `OldFormat` where the file says what it is, and the next save
+into it replaces it. If a game of yours has saves from then, copy the files before you update, and read them with a build
+that still has the older plugin.
+
+If the game was released with 0.1, also raise **Current Schema Version** in the update. Those builds do not know the
+plugin's own format number, but they leave a save of a newer version of the game alone.
+
+### Saves of a newer version
+
+A game that is one update behind must not damage newer progress. That happens on a player's second computer, or when
+they leave a beta branch. A build leaves a save alone when its schema version is higher than its own, or when a later
+version of this plugin wrote it. So raise **Current Schema Version** in an update whose saves the older build must not
+touch, also when there is nothing to migrate.
+
+- Loading it fails with `NewerVersion`. The older copy is not loaded in its place, because the player
+  would go on from there and leave the newer progress behind.
+- Nothing is saved over it, autosaves included. Deleting the slot frees it.
+- In the cloud it stays as it is, whatever `CloudConflictPolicy` says, and the save on this machine is
+  kept too. Both meet once the game is updated.
+- A profile of a newer version is left alone as well: the game goes on with an empty one, and **Can Save Profile** says
+  no.
+
+**Is Save From Newer Version** tells a load menu which slots need an update of the game.
 
 ### Formatted text across build targets
 
@@ -166,54 +256,16 @@ Older build descriptors lack this flag, so the reader uses the original native b
 or 5.9 editor saves written before the fix, keep a backup and resave the affected records in the
 same editor with the updated plugin before transferring them to a packaged game.
 
-### Pending game migrations
-
-For each game, load copies of representative player saves in the updated build, check Blueprint
-references and run the game's migration tests. The [cross-engine checks](#cross-engine-checks)
-use generated samples and cannot establish that a game's historical data survives.
-
-| Game | Migration to verify |
-|:--|:--|
-| Stonehollow (UE 5.9) | Move the profile out of the statue registry slot. Verify that `RequestSave` can replace the game's own request batching. Disable Steam Auto-Cloud for these files before enabling [Steam saves](#steam). |
-| Odysseus (UE 5.8) | Adopt the existing save object as the profile. Verify the timer, quit save and Steam copy before retiring the game's own handlers. |
-| Grandfather's Quarry (UE 5.9) | Use the same save object class for Journal, Quit and Auto slots. Keep the profile separate and preserve the existing photo files. |
-
-### Saves of a newer version
-
-Every file also carries the plugin's own **file format** number, so that a later version of the plugin
-can change how it saves. A game that is one update behind leaves a save alone when its schema version or
-its file format is newer. That happens on a player's second computer, or when they leave a beta branch.
-
-- Loading it fails with `NewerVersion`. The older copy is not loaded in its place, because the player
-  would go on from there and leave the newer progress behind.
-- Nothing is saved over it, autosaves included: the save fails with `NewerVersion`. Deleting the slot
-  frees it.
-- In the cloud it stays as it is, whatever `CloudConflictPolicy` says, and the save on this machine is
-  kept too. Both meet once the game is updated.
-
-**Is Save From Newer Version** tells a load menu which slots need an update of the game.
-
-## Autosave
-
-- `AutosaveIntervalSeconds` saves to `AutosaveSlotName` on a timer. The timer skips the levels in
-  `LevelsWithoutAutosave`. It also skips a level without saveable actors when the save holds actors,
-  or when no game was started, loaded or saved yet, so a main menu never overwrites the autosave.
-- **Request Autosave** saves now, in any level (checkpoints, level exits), or right after a save or
-  load that is still running.
-- **Set Autosave Blocked** (Reason, true/false) blocks autosaves during cutscenes, combat or
-  menus. Each reason is on or off (blocking it twice still takes one unblock); autosave resumes
-  when no reason is left.
-
 ## Steam
 
-Turn on **Save to Steam**, and every slot is kept on Steam Cloud as well as on the player's machine.
+Turn on **Save to Steam**, and every slot and the profile are kept on Steam Cloud as well as on the player's machine.
 The game's own code and Blueprints stay as they are.
 
 1. Enable **Unreal Extended Steam** and set your app id under **Extended Steam**.
 2. Turn on **Save to Steam** in the Extended Save settings. Play-in-editor stays local unless you
    turn on **Save to Steam in Editor** too, so test saves never reach your own Steam Cloud.
 3. In Steamworks, open the app's Steam Cloud settings, set **Byte quota per user** and **Number of
-   files allowed per user**, and publish. Each slot takes one file. A deleted slot leaves a tiny one
+   files allowed per user**, and publish. Each slot takes one file, and the profile one. A deleted slot leaves a tiny one
    behind for 60 days, which tells the player's other machines to delete it too.
 4. Leave Steam Auto-Cloud off for these saves (`Saved/SaveGames`). Two syncs of the same saves would
    get in each other's way.
@@ -224,11 +276,13 @@ What the player gets:
   from their other machines come down, saves made offline go up.
 - **After a save** the save node answers when the slot is on Steam too. That normally takes
   milliseconds, and never more than 3 seconds.
+- **When the game closes**, Steam has the last save and the profile before the game ends. The player can go on at
+  another machine as soon as Steam has uploaded them.
 - **Without Steam** (offline, not running, cloud full) the game saves on this machine as usual. The
   slots go to Steam by themselves once it is there again.
-- **On a shared machine** each Steam user has their own slots. Slots from before Steam saves were
+- **On a shared machine** each Steam user has their own slots and profile. Those from before Steam saves were
   turned on go to the first Steam user who plays. When Steam is not running, the game goes on with the
-  slots of the user who played last.
+  saves of the user who played last.
 - **A deleted slot** is deleted on their other machines as well, unless they have played it there
   since: progress is worth more than the delete.
 - **A slot that is being played** is never swapped under the running game.
@@ -241,6 +295,9 @@ newer than the long one in the cloud. Then show the player both saves (**Get Clo
 Cloud Conflict**) and answer with **Resolve Cloud Conflict**. **On Cloud Conflict** tells when one
 comes up, which is often while the game starts, before the first menu.
 
+The player is never asked about the profile: it is [merged](#the-players-profile). When a newer one arrives, its objects
+get the new values and **On Profile Loaded** is called.
+
 For an options menu:
 
 - **Set Steam Save Enabled** is the player's own choice. It is remembered on their machine and goes
@@ -251,41 +308,99 @@ For an options menu:
 
 ## Other cloud stores
 
-With `bUploadToCloud`, every slot is uploaded in the background after it is saved, to the store that
+With `bUploadToCloud`, every slot and the profile are uploaded in the background after they are saved, to the store that
 serves cloud storage in **Extended Platform** (EOS, Firebase, or Local for testing). A save made
 before the player signed in, or without a connection, goes up later, and never to another user's
 cloud. **Sync Save Slot From Cloud** brings one slot in line: it downloads a save made elsewhere and
-uploads one made here, with the same `CloudConflictPolicy`.
+uploads one made here, with the same `CloudConflictPolicy`. **Sync Player Profile From Cloud** does it for the profile;
+call it when the player has signed in.
 
-With **Save to Steam** on, slots go to Steam only.
+With **Save to Steam** on, saves go to Steam only.
 
 A cloud file that is not from this plugin is never overwritten. If the game keeps such files, set
-`CloudFilePrefix` to keep the slots apart from them.
+`CloudFilePrefix` to keep the saves apart from them.
+
+## Look into a save
+
+Type `Extended.Save.Dump Slot1` in the console. It writes everything in that slot as text, to the log and to
+`Saved/ExtendedSave/Dump/Slot1.txt`. `Extended.Save.Dump profile` shows the profile, and without a name you see what the
+running game would save now. Two such files can be compared with any tool that compares texts. In code, **Peek Slot**
+reads a slot without loading it, and **Describe** gives the same text. A dump shows everything that is in the save, so
+look through it before you send it to someone.
+
+The log names what is not saved, once for each case: an actor class with ticked variables but no Saveable component
+(`bReportUnsavedMarks`), a variable that points to something a load could not find again, two actors with the same id.
+
+To follow one save on its way, open **Extended Framework → Foundation →
+[Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md)** before playing. Look for
+`Save.Request`, an optional `Save.Queued`, `Save.Local` and `Save.Result`. A successful save answers for the local copy.
+Inspect `Cloud.Compare` and `Cloud.Result` separately for the actual transfer, including conflicts and failures.
+`Cloud.Deferred` means cloud storage is disabled or unavailable. A later periodic retry starts its own chain. A Steam
+pass has an overall result and individual slot results, including conflicts waiting for the player.
+
+The trace records fixed action and result categories and elapsed times. Save adds no slot names,
+paths, player ids, file contents or provider messages. It has no observer in Shipping.
+Run `Automation RunTests UnrealExtendedSave.GameplayTrace` in a Development Editor for an offline
+check with the Local provider.
+
+### In the editor and in tests
+
+- **Several players in one editor** have saves of their own; the first one uses the normal files
+  (`bSeparateSavesInPIE`).
+- **Automation tests** never touch your saves. A game that a test starts has an empty profile and no slots, and what it
+  saves is deleted when the test ends.
+
+## Move an older game here
+
+A game that saved with Unreal's own functions can bring its players along. Load the old file once, hand the object over,
+and save:
+
+```cpp
+if (!Save->HasSavedObject(UMyProgress::StaticClass(), EESaveTarget::Profile) && UGameplayStatics::DoesSaveGameExist(TEXT("OldSave"), 0))
+{
+	Save->AdoptSaveObject(UGameplayStatics::LoadGameFromSlot(TEXT("OldSave"), 0), EESaveTarget::Profile);
+	Save->RequestProfileSave();
+}
+```
+
+The class can stay as it is. Neither the old object nor its file changes, so an older version of the game still finds it.
+
+### Pending game migrations
+
+For each game, load copies of representative player saves in the updated build, check Blueprint
+references and run the game's migration tests. The [cross-engine checks](#cross-engine-checks)
+use generated samples and cannot establish that a game's historical data survives.
+
+| Game | What is done | To verify |
+|:--|:--|:--|
+| Stonehollow (UE 5.9) | On its branch `save-profile`: the player's profile and the host's statues are in the plugin's profile. The game's own loading, queueing and merging of save requests is gone. | Its older test profiles start fresh. No Blueprint may still use the game's own **On Profile Loaded**. Turn Steam Auto-Cloud off for `Saved/SaveGames` before you turn on [Steam saves](#steam). |
+| Odysseus (UE 5.8) | On its branch `save-plugin`: its save object is in the profile. Timer, quit save and Steam copy come from the plugin. | The newer of the old local save and the old Steam file is taken over once. Try that with copies of both. |
+| Grandfather's Quarry (UE 5.9) | Stays on its own save. That works, and it has parts the plugin has no counterpart for: a quit save that can be loaded once, a load that is done when the call returns, and up to 100 photos in files of their own. Steam Auto-Cloud can keep it on Steam without any code. | If it moves one day: the same save object class for the Journal, Quit and Auto slots, its profile in the plugin's, and the photo files as they are. |
 
 ## Messages and status
 
 - Message bus: **Extended.Save.Saving** (before capture), **Extended.Save.Saved**,
   **Extended.Save.Loaded** and **Extended.Save.SlotsChanged**, all with an `FESaveMessage` payload.
-- `Extended.Status` shows the active slot, the slot count, live saveables, queued requests,
-  autosave blockers and the Steam state.
+- `Extended.Status` shows the active slot, the slot count, live saveables, queued requests, what blocks saving or
+  autosaves, and the Steam state.
 
 ## Tests
 
 Run `Automation RunTests UnrealExtendedSave`. The tests run offline, with the Local provider in the
 place of Steam, and cover:
 
-- round trip of actor, component, object and value state;
+- a round trip of an actor, its component, a registered object and a save object, and what lives in it;
 - removal of actors spawned after the save, and players' actors that are never spawned;
-- fallback to the backup when the newest copy is damaged or cut short;
-- rebuilding a lost list of slots and rejecting obsolete slot formats;
-- save objects, marked variables, independent profile progress and profile merging;
-- requests coalesced during a block, synchronous saves, and draining queued writes on shutdown;
-- deletes and autosaves asked for while a save runs;
+- fallback to the backup when the newest copy is damaged or cut short, a lost list of slots, and a format that is no
+  longer read;
+- the profile: beside the slots, written on closing, merged from two computers;
+- requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
+- deletes and autosaves asked for while a save runs, and Save Now in between;
 - migration of a renamed property;
 - the [reader policy for formatted `FText`](#formatted-text-across-build-targets) in old and new records;
 - saves of a newer version, which are neither loaded nor replaced, here or on Steam;
-- slot-name rules;
-- Steam saves: another computer, deletes, saving without Steam, a conflict the player resolves.
+- Steam saves: another computer, deletes and one that a crash cut off, quitting in the middle of a save, saving
+  without Steam, a lost list of slots, a conflict the player resolves.
 
 ### Cross-engine checks
 
@@ -310,4 +425,5 @@ is `Saved/ExtendedSave/Check`. Use `-SaveCheckDir=` to share a fresh directory a
 
 ## Conventions
 
-This plugin follows the repository's [ARCHITECTURE.md](../ARCHITECTURE.md).
+This plugin follows the repository's [ARCHITECTURE.md](../ARCHITECTURE.md). [How it works inside](Docs/HowItWorks.md), and
+why, is for whoever changes it.

@@ -123,6 +123,8 @@ The [SaveCheck runner](../UnrealExtendedSave/Scripts/check_engines.py) built iso
 | 5.8.4 | 21/21 | 3 | 4 |
 | 5.9.0 | 21/21 | 5 | 6 |
 
+These runs used Save 0.2.0 with Foundation 1.12 and slot format 3. Save 0.3.0 with Foundation 1.13 and slot format 4 came after them and has not been built in Unreal yet. It gives Steam the last saves while the game closes, lets each save name the ones before it, and finishes a delete that a crash cut off. The tests `SaveNowInTheQueue`, `SteamQuitDuringASave`, `SteamLostList` and `SteamCrashDuringADelete` are new, so an editor run has 25. Run the checks once more to cover it.
+
 `SaveObjects` restored marked variables and a complete save object together without rolling back the newer profile. `Values` restored mutual references, inner objects and renamed classes. `RequestNowBlockedAndClosing` verified that five requests coalesced and that both queued slots and the profile survived game-instance shutdown. It ran without the earlier index read warning after [the writer](../UnrealExtendedSave/Source/ExtendedSave/Private/ESaveFile.cpp) started waiting for pending platform I/O before readback. Closing a real game window during a write remains untested.
 
 `PackagedText` checks the editor-only filter on the archive and the handling of older build descriptors. Separately, the updated 5.9.0 editor read pre-fix 5.6.1 and 5.8.4 editor samples. The updated 5.9.0 game read the corresponding packaged samples. These were generated fixtures. Transferring unmarked editor data to a game and migrating real player saves require the [migration checks](../UnrealExtendedSave/README.md#versions-and-migrations).
