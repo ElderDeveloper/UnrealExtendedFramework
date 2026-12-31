@@ -21,6 +21,9 @@ struct EXTENDEDSQL_API FESQLTraceSample
 	double LastQueueUs = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
 	double LastWorkerUs = 0;
+	/** Portion of LastWorkerUs spent reading and preparing a projected write. */
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
+	double LastProjectionReadUs = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
 	double LastPublishUs = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")

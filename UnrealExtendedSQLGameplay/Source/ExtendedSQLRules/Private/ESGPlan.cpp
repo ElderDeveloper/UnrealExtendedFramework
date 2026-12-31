@@ -273,8 +273,9 @@ namespace ESG
 			for (const auto& Event : C.Events)
 			{
 				Event->AsObject()->SetNumberField(TEXT("seq"), ++Seq);
-				// The caller receives the events themselves. Keep them apart from the stored ones.
-				History.SetObjectField(LexToString(Seq), Clone(*Event->AsObject()));
+				// Preview history only lives through SQL validation. Committed
+				// history must remain independent of events returned to the caller.
+				History.SetObjectField(LexToString(Seq), Request.bPreview ? Event->AsObject() : Clone(*Event->AsObject()));
 			}
 			// A backlog that a reader has released leaves in parts, or the plan that ends a reader would pay for all of it.
 			const int64 Cut = FMath::Min(Through, Trimmed + C.Events.Num() + 256);
@@ -369,12 +370,21 @@ namespace ESG
 			{TEXT("request"),FESQLValue::Text(R.Request)}};
 	}
 
+	// The projection updates numeric columns in place. These totals exclude
+	// the mutable rules header and the rolling event window.
+	struct FFrameFootprint
+	{
+		int64 SessionRevision = -1, ScopeRevision = -1;
+		int64 Rows = 0, Bytes = 0, Largest = 0;
+	};
+
 	// One lane per open scope. The tip is the scope after every submitted write, so the plans of one
 	// frame build on each other instead of racing for the same revision. The fence in SQL still
 	// decides. If a write fails, every later one of its epoch fails with it and starts again.
 	struct FLane
 	{
 		Storage::FScopePtr Tip;
+		FFrameFootprint Footprint;
 		// Pool frames that a worker settled in SQL after the tip. They join it when somebody needs the rows.
 		TArray<TSharedPtr<const FESGResult>> Frames;
 		uint32 Epoch = 0, Writes = 0;
@@ -386,7 +396,7 @@ namespace ESG
 		bool bUsed = false;
 		uint64 Used = 0;
 		int64 Revision() const { return Tip ? Tip->Revision + Frames.Num() : -1; }
-		void Forget() { Tip.Reset(); Frames.Reset(); ++Epoch; }
+		void Forget() { Tip.Reset(); Frames.Reset(); Footprint = {}; ++Epoch; }
 		/** The tip with every waiting frame, now and here. */
 		const Storage::FScopePtr& Fold()
 		{
@@ -643,11 +653,11 @@ namespace ESG
 		}
 		/** What this commit may take. A guest, a pool frame and work that can be divided keep to an ordinary share, so the
 		 * queue never waits long for one of them. Zero stands for the limit of the session. */
-		int32 Steps(const FESQLLimits& Limits) const
+		int32 Steps(const FESQLLimits& Limits, bool bProjecting = false) const
 		{
 			// A project that has set less keeps one limit for all of its plans.
 			const int32 Share = Limits.MaxCommandSteps < HostSteps ? Limits.MaxCommandSteps : PlanSteps;
-			return R.Resolve || R.bDivisible || PageSize > 1 || Cost.bProjected ? Share : 0;
+			return R.Resolve || R.bDivisible || PageSize > 1 || bProjecting || Cost.bProjected ? Share : 0;
 		}
 		bool TryFrame(TSharedRef<FESQLSession> Session);
 		bool TryAdvance(TSharedRef<FESQLSession> Session);
@@ -912,6 +922,53 @@ namespace ESG
 			return true;
 		}
 
+		TSharedPtr<const FESGResult> TrackWrite(const FESGResult& Result, const Storage::FScopePtr& After)
+		{
+			++Lane->Writes;
+			if (After) { Lane->Tip = After; Lane->Frames.Reset(); }
+			// A settled pool frame knows its events. Without the rows it needs none.
+			else if (Lane->Tip) return Lane->Frames.Add_GetRef(MakeShared<FESGResult>(Result));
+			return {};
+		}
+
+		void FinishWrite(FESGResult Result, FESQLResult Done, bool bMoves)
+		{
+			Cost.WriteSteps += Done.Steps;
+			if (Done.Status == EESQLStatus::Refused && Done.Message == TEXT("revision_conflict") && ++Attempts <= MaxAttempts)
+			{
+				if (Cost.bProjected && Projections < 4)
+				{
+					const auto Session = Database.Pin();
+					Cost.bProjected = false;
+					if (Session && Session->IsOpen() && (TryFrame(Session.ToSharedRef()) || TryAdvance(Session.ToSharedRef()))) return;
+				}
+				return Begin();
+			}
+			if (Done.Status == EESQLStatus::Refused && Done.Message.StartsWith(TEXT("project_refusal/")) &&
+				Result.bAccepted && ++Attempts <= MaxAttempts)
+			{
+				const auto Refusal = Done.Message.RightChop(FCString::Strlen(TEXT("project_refusal/")));
+				FString Step;
+				if (!Refusal.Split(TEXT("/"),&Step,&PendingRefusal)) return Stop(TEXT("write_failed"));
+				RefusedStep = FCString::Atoi(*Step);
+				RefusedAt = Result.Revision - 1;
+				return Load();
+			}
+			if (Done.IsBudgetRefusal() || Done.Status == EESQLStatus::TooLarge)
+			{
+				if (Cost.bProjected) return Begin();
+				return Capacity(TEXT("plan_too_large"));
+			}
+			if (!Done.IsSuccess()) return Stop(Done.Status == EESQLStatus::OutcomeUnknown ? TEXT("outcome_unknown") :
+				Done.Status == EESQLStatus::Busy || Done.Status == EESQLStatus::Refused ? TEXT("busy") : TEXT("write_failed"));
+			Result.bTerminal = !R.bPreview;
+			if (R.bPreview && !R.bExplain) Result.Events.Reset();
+#if !UE_BUILD_SHIPPING
+			if (VerifyImages() && bMoves) VerifyTip();
+#endif
+			Finish(MoveTemp(Result));
+		}
+
 		/** Before is the scope that this decision used. After, when set, is the scope that it creates. */
 		void Commit(FESQLCommand Batch, FESGResult Result, Storage::FScopePtr Before, Storage::FScopePtr After)
 		{
@@ -923,21 +980,13 @@ namespace ESG
 				!Db->SetWorldTimeUs(R.Now * 1000)) return Stop(TEXT("clock_unavailable"));
 			if (R.bTrace && !Cost.bProjected) Measure(Batch);
 			const bool bMoves = Result.bAccepted && !R.bPreview;
-			TSharedPtr<const FESGResult> Frame;
-			if (bMoves)
-			{
-				++Lane->Writes;
-				if (After) { Lane->Tip = After; Lane->Frames.Reset(); }
-				// A settled pool frame knows its events. Without the rows it needs none.
-				else if (Lane->Tip) Frame = Lane->Frames.Add_GetRef(MakeShared<FESGResult>(Result));
-			}
+			auto Frame = bMoves ? TrackWrite(Result,After) : nullptr;
 			Batch.MaxSteps = Steps(Db->GetLimits());
 			bSending = true;
 			Db->Write(MoveTemp(Batch), [Self=AsShared(), Result=MoveTemp(Result), Before=MoveTemp(Before), After=MoveTemp(After),
 				Frame=MoveTemp(Frame), bMoves, Epoch=Lane->Epoch](FESQLResult Done) mutable
 			{
 				auto& Lane = *Self->Lane;
-				Self->Cost.WriteSteps += Done.Steps;
 				if (!Done.IsSuccess() && Self->bSending)
 				{
 					// The session took nothing. Earlier writes of this scope are still on their way and stay the tip.
@@ -953,39 +1002,7 @@ namespace ESG
 					Lane.Forget();
 					if (bKnown) Lane.Tip = Before;
 				}
-				if (Done.Status == EESQLStatus::Refused && Done.Message == TEXT("revision_conflict") && ++Self->Attempts <= MaxAttempts)
-				{
-					if (Self->Cost.bProjected && Self->Projections < 4)
-					{
-						const auto Session = Self->Database.Pin();
-						Self->Cost.bProjected = false;
-						if (Session && Session->IsOpen() && (Self->TryFrame(Session.ToSharedRef()) || Self->TryAdvance(Session.ToSharedRef()))) return;
-					}
-					return Self->Begin();
-				}
-				if (Done.Status == EESQLStatus::Refused && Done.Message.StartsWith(TEXT("project_refusal/")) &&
-					Result.bAccepted && ++Self->Attempts <= MaxAttempts)
-				{
-					const auto Refusal = Done.Message.RightChop(FCString::Strlen(TEXT("project_refusal/")));
-					FString Step;
-					if (!Refusal.Split(TEXT("/"),&Step,&Self->PendingRefusal)) return Self->Stop(TEXT("write_failed"));
-					Self->RefusedStep = FCString::Atoi(*Step);
-					Self->RefusedAt = Result.Revision - 1;
-					return Self->Load();
-				}
-				if (Done.IsBudgetRefusal() || Done.Status == EESQLStatus::TooLarge)
-				{
-					if (Self->Cost.bProjected) return Self->Begin();
-					return Self->Capacity(TEXT("plan_too_large"));
-				}
-				if (!Done.IsSuccess()) return Self->Stop(Done.Status == EESQLStatus::OutcomeUnknown ? TEXT("outcome_unknown") :
-					Done.Status == EESQLStatus::Busy || Done.Status == EESQLStatus::Refused ? TEXT("busy") : TEXT("write_failed"));
-				Result.bTerminal = !Self->R.bPreview;
-				if (Self->R.bPreview && !Self->R.bExplain) Result.Events.Reset();
-#if !UE_BUILD_SHIPPING
-				if (VerifyImages() && bMoves) Self->VerifyTip();
-#endif
-				Self->Finish(MoveTemp(Result));
+				Self->FinishWrite(MoveTemp(Result), MoveTemp(Done), bMoves);
 			});
 			bSending = false;
 			Trim();

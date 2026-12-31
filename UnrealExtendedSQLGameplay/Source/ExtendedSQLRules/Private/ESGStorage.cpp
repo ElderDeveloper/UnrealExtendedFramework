@@ -658,6 +658,14 @@ namespace ESG::Storage
 			TEXT("sequence=excluded.sequence,body=excluded.body"));
 		Append(EKind::Event,TEXT("rule_event"),TEXT("seq"),TEXT("event,clock_ms,payload"),
 			TEXT("event=excluded.event,clock_ms=excluded.clock_ms,payload=excluded.payload"));
+		// The preview still runs the complete SQL batch and rolls it back.
+		// No lane can adopt its speculative rows. Avoid sealing and handing
+		// that disposable tree to the background scope cleaner.
+		if (Batch.bPreview)
+		{
+			Next.Reset();
+			return {};
+		}
 		for (const FString& Holder : D.Empty) Ensure(Ensure(*Root,TEXT("rules")),TEXT("facts")).RemoveField(Holder);
 		SealRoot(*Root);
 		auto After = NewScope();

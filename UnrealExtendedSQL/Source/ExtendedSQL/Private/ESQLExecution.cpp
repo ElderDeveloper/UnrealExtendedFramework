@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "ESQLExecution.h"
+#include "ESQLFileLayer.h"
 #include "ESQLContract.h"
 #include "ESQLFunctionsInternal.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -853,6 +854,11 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 	};
 
 	Results.SetNum(Count);
+	// A single ordinary command owns the transaction. Its outer rollback
+	// already protects all statements and the staged feed. A nested savepoint
+	// would also journal each dirty page. Keep per-command isolation for a
+	// group, a replica replacement or a ledger that can store a refusal.
+	const bool bOwnTransaction = Count == 1 && !Commands[0].Ledger && Replica.IsEmpty();
 	// Nobody in a group is answered before its commit. A step can hide any amount of work, so watch the clock.
 	const double Deadline = bEndEarly ? FPlatformTime::Seconds() + 0.002 : MAX_dbl;
 	int32 Required = 1;
@@ -862,7 +868,9 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 		bRestart = false;
 		if (Feed) Feed->BeginGroup();
 		if (History) History->Log.Clear();
-		int Code = Control("BEGIN");
+		// An outermost SAVEPOINT starts a transaction in SQLite. End it with
+		// the same COMMIT (including FULL sync) or ROLLBACK as a group.
+		int Code = Control(bOwnTransaction ? "SAVEPOINT esql_command" : "BEGIN");
 		if (Code != SQLITE_OK) return FailAll(SqlError(Code));
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
@@ -872,8 +880,11 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 				break;
 			}
 			if (!Results[Index].IsSuccess() && !Results[Index].bReceiptStored && !Results[Index].bReceiptReplay) continue;
-			Code = Control("SAVEPOINT esql_command");
-			if (Code != SQLITE_OK) return FailAll(SqlError(Code));
+			if (!bOwnTransaction)
+			{
+				Code = Control("SAVEPOINT esql_command");
+				if (Code != SQLITE_OK) return FailAll(SqlError(Code));
+			}
 			FESQLResult& Result = Results[Index];
 			const auto Apply = [&]
 			{
@@ -925,6 +936,7 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 				Required = Index + 1;
 				break;
 			}
+			if (bOwnTransaction) continue;
 			if (Result.bPreview || (!Result.IsSuccess() && !Result.bReceiptStored))
 			{
 				Code = Control("ROLLBACK TO esql_command");
@@ -952,8 +964,13 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 	bCommitting = true;
 	const int CommitCode = [&]()
 	{
+		// ROLLBACK TO can leave restored pages dirty. Committing them
+		// would grow the WAL for a group that never changed any rows.
+		if ((bOwnTransaction && !Results[0].IsSuccess()) ||
+			!Results.ContainsByPredicate([](const FESQLResult& R) { return !R.bPreview; }))
+			return Control("ROLLBACK");
 		TRACE_CPUPROFILER_EVENT_SCOPE(ExtendedSQL_Commit);
-		return Control("COMMIT");
+		return bFullSync ? FileLayer::CommitFull(Db) : Control("COMMIT");
 	}();
 	bCommitting = false;
 	if (CommitCode != SQLITE_OK)

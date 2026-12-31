@@ -237,6 +237,11 @@ public:
 	 * detached data only, without a connection or game objects. The final callback receives
 	 * status and costs on the game thread. Consume the projection only on final success. */
 	int64 ReadProjected(FESQLStatement Statement, TFunction<void(const FESQLResult&)> Project, FCallback Callback);
+	/** One authority ticket. Read and prepare a guarded command on the serial worker, then
+	 * execute it before the next request. Prepare only uses detached rows. Returning false
+	 * skips the write and delivers the read status and costs without rows. Returning true
+	 * delivers the normal Write result. No cancellation after work starts. */
+	int64 WriteProjected(FESQLStatement Query, TFunction<bool(const FESQLResult&, FESQLCommand&)> Prepare, FCallback Callback);
 	int64 Write(FESQLCommand Command, FCallback Callback);
 	/** Register trusted SQL and its contract during loading while the queue is empty. */
 	FESQLResult LoadContract(const FString& Sql, const FString& ContractJson);

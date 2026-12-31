@@ -135,6 +135,31 @@ namespace ESGAttributes::Frames
 		}
 	};
 
+	// A bound IN list lets SQLite update each primary key in one pass.
+	// Build the eight statement shapes once. Only parameter names go into
+	// SQL. The final group uses NULL for missing (non-nullable) owners.
+	struct FUniformUpdates
+	{
+		static constexpr int32 Width=16;
+		TArray<FString> Keys, Statements;
+
+		FUniformUpdates()
+		{
+			const FString Update=TEXT(R"SQL(UPDATE attribute_value AS v
+				SET amount=:n,rounded=:n,units=:n,changes=:rev+1,share=1.0*(:n-:low)/:span
+				WHERE scope=:scope AND owner IN (@keys)
+					AND field=:f AND changes=:rev AND units=:prior)SQL");
+			Keys.Reserve(128);
+			FString Names;
+			for (int32 I=0; I<128; ++I)
+			{
+				Names+=I ? TEXT(",:") : TEXT(":");
+				Names+=Keys.Add_GetRef(TEXT("o")+LexToString(I));
+				if ((I+1)%Width==0) Statements.Add(Update.Replace(TEXT("@keys"),*Names));
+			}
+		}
+	};
+
 	static bool Prepare(const FString& Input, const FESQLResult& Read, FESGContext& C,
 		FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan, FPoolEvent Emit)
 	{
@@ -248,13 +273,19 @@ namespace ESGAttributes::Frames
 		FString Rows,Owners;
 		Owners.Reserve(Count*32);
 		if (!bSamePool) Rows.Reserve(Count*64);
-		// A scalar generation is sufficient for equal owner revisions. Avoid
-		// building and decoding a JSON array for each owner in that case.
-		for (int32 I=0; I<Count; ++I)
+		// Order only the independent writes by primary key. The canonical
+		// input, events and last-owner reply above retain request order.
+		TArray<int32,TInlineAllocator<128>> Order;
+		for (int32 I=0; I<Count; ++I) Order.Add(I);
+		Order.Sort([&](int32 A,int32 B)
+		{
+			return Read.Rows[A+1][1].TextValue.Compare(Read.Rows[B+1][1].TextValue,ESearchCase::CaseSensitive)<0;
+		});
+		for (const int32 I : Order)
 		{
 			const auto& Row=Read.Rows[I+1];
 			const FString& Owner=Row[1].TextValue;
-			Owners+=I ? TEXT(",\"") : TEXT("{\"");
+			Owners+=Owners.IsEmpty() ? TEXT("{\"") : TEXT(",\"");
 			Owners+=Owner;
 			Owners+=bSameRevision ? TEXT("\":") : TEXT("\":[");
 			AppendInteger(Owners,Row[3].IntegerValue);
@@ -266,7 +297,7 @@ namespace ESGAttributes::Frames
 			}
 			if (!bSamePool)
 			{
-				Rows+=I ? TEXT(",\"") : TEXT("{\"");
+				Rows+=Rows.IsEmpty() ? TEXT("{\"") : TEXT(",\"");
 				Rows+=Owner;
 				Rows+=TEXT("\":[\"");
 				Rows+=Row[2].TextValue;
@@ -282,14 +313,16 @@ namespace ESGAttributes::Frames
 		}
 		Owners.AppendChar(TEXT('}'));
 		OwnerWrite.Parameters.Add(TEXT("owners"),FESQLValue::Text(MoveTemp(Owners)));
-		// LIMIT prevents flattening. Unary + removes the affinity of json_each.key
-		// without converting its value, allowing both joins to seek the full PK.
+		// The scope lookup depends on the generation's type so SQLite can
+		// drive the join from json_each without a materialized staging table.
+		// Unary + removes key affinity without converting the owner name.
 		if (bSameRevision)
 		{
 			OwnerWrite.Parameters.Add(TEXT("owner_rev"),FESQLValue::Integer(First[4].IntegerValue));
-			OwnerWrite.Sql=TEXT(R"SQL(UPDATE attribute_owner AS a SET changes=a.changes+1
-				FROM (SELECT +key AS who,value AS gen FROM json_each(:owners) LIMIT 129 OFFSET 0) AS d
-				WHERE a.scope=:scope AND a.owner=d.who AND a.generation=d.gen AND a.changes=:owner_rev)SQL");
+			OwnerWrite.Sql=TEXT(R"SQL(UPDATE attribute_owner AS a SET changes=:owner_rev+1
+				FROM json_each(:owners) AS d
+				WHERE a.scope=CASE WHEN d.type='integer' THEN :scope END
+					AND a.owner=+d.key AND a.generation=d.value AND a.changes=:owner_rev)SQL");
 		}
 		else
 		{
@@ -300,17 +333,18 @@ namespace ESGAttributes::Frames
 		}
 		if (bSamePool)
 		{
-			Write.Parameters.Add(TEXT("owners"),OwnerWrite.Parameters.FindChecked(TEXT("owners")));
+			static const FUniformUpdates Updates;
+			const int32 Slots=Align(Count,FUniformUpdates::Width);
+			Write.Sql=Updates.Statements[Slots/FUniformUpdates::Width-1];
+			Write.Parameters.Reserve(Slots+7);
+			for (int32 Index=0; Index<Slots; ++Index)
+				Write.Parameters.Add(Updates.Keys[Index],Index<Count ? Read.Rows[Order[Index]+1][1] : FESQLValue::Null());
 			Write.Parameters.Add(TEXT("f"),First[2]);
 			Write.Parameters.Add(TEXT("n"),FESQLValue::Integer(NewUnits[0]));
 			Write.Parameters.Add(TEXT("low"),First[7]);
 			Write.Parameters.Add(TEXT("span"),FESQLValue::Integer(First[8].IntegerValue-First[7].IntegerValue));
 			Write.Parameters.Add(TEXT("rev"),First[5]);
 			Write.Parameters.Add(TEXT("prior"),First[6]);
-			Write.Sql=TEXT(R"SQL(UPDATE attribute_value AS v
-				SET amount=:n,rounded=:n,units=:n,changes=changes+1,share=1.0*(:n-:low)/:span
-				WHERE scope=:scope AND owner IN (SELECT +key FROM json_each(:owners))
-					AND field=:f AND changes=:rev AND units=:prior)SQL");
 		}
 		else
 		{

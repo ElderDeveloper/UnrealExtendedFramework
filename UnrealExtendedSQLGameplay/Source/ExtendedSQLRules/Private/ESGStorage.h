@@ -38,7 +38,7 @@ namespace ESG::Storage
 	 * first of them, such as items/stacks/sword. Safe on any thread. */
 	FScopePtr DecodeScope(const FESQLResult& Read, FString* Problem = nullptr);
 	/** Bind the rows that a finished plan changed, also the removed ones. Next becomes the scope after
-	 * the commit. Untouched families cost nothing. Returns a refusal, or nothing. */
+	 * the commit. A preview builds the same statements and leaves Next empty. Returns a refusal, or nothing. */
 	FString Difference(const FScope& Before, const FString& Scope, const TSharedRef<FJsonObject>& Root, int64 Clock,
 		const FESQLLimits& Limits, FESQLCommand& Batch, FScopePtr& Next);
 	/** What a complete read of these rows returns, in the bytes that count against the limit of the session. */

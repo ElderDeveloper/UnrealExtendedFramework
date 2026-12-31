@@ -78,10 +78,25 @@ bool FESGSharedRows::RunTest(const FString&)
 	Ensure(Ensure(Ensure(*Next,TEXT("rules")),TEXT("groups")),TEXT("crew")).RemoveField(TEXT("ada"));
 	Ensure(Ensure(*Next,TEXT("rules")),TEXT("groups")).RemoveField(TEXT("crew"));
 	TestEqual(TEXT("The committed revision is untouched"),Json(*Before->Root),Original);
+	FESQLCommand Preview;
+	Preview.bPreview = true;
+	Storage::FScopePtr Speculative = Before;
+	if (!TestTrue(TEXT("A preview prepares writes without publishing shared rows"),
+		Storage::Difference(*Before,TEXT("room"),Next,5,Limits,Preview,Speculative).IsEmpty() && !Speculative &&
+		Json(*Before->Root)==Original)) return false;
 	FESQLCommand Batch;
 	Storage::FScopePtr After;
 	if (!TestTrue(TEXT("Difference"),Storage::Difference(*Before,TEXT("room"),Next,5,Limits,Batch,After).IsEmpty() && After)) return false;
 	TestEqual(TEXT("One removed group, one owner and one value"),Batch.Statements.Num(),3);
+	if (!TestEqual(TEXT("Preview and commit have the same writes"),Preview.Statements.Num(),Batch.Statements.Num())) return false;
+	for (int32 Index=0;Index<Batch.Statements.Num();++Index)
+	{
+		const auto& Planned = Preview.Statements[Index];
+		const auto& Committed = Batch.Statements[Index];
+		TestTrue(TEXT("Same SQL, values and row guards"),Planned.Sql==Committed.Sql &&
+			Planned.Parameters.OrderIndependentCompareEqual(Committed.Parameters) &&
+			Planned.ExpectedChanges==Committed.ExpectedChanges);
+	}
 	int64 Written = 0;
 	for (const auto& Step : Batch.Statements) Written += Step.ExpectedChanges;
 	TestEqual(TEXT("Exactly three rows"),Written,int64(3));

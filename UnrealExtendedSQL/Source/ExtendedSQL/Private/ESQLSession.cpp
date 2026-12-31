@@ -43,12 +43,15 @@ namespace
 
 	struct FRequest
 	{
-		enum class EKind : uint8 { Read, Write, Copy, Snapshot, Flush, Catalog, Report };
+		enum class EKind : uint8 { Read, Write, ProjectedWrite, Copy, Snapshot, Flush, Catalog, Report };
 		explicit FRequest(EKind InKind) : Kind(InKind) {}
 		EKind Kind;
 		int64 Id = 0;
 		FESQLStatement Query;
 		TFunction<void(const FESQLResult&)> Project;
+		TFunction<bool(const FESQLResult&, FESQLCommand&)> PrepareWrite;
+		bool bPrepared = false;
+		double ProjectionReadUs = 0;
 		TSharedPtr<const ESQL::FContract> Contract;
 		FESQLCommand Command;
 		FString Destination;
@@ -258,7 +261,9 @@ struct FESQLSession::FImpl
 		else if (ReplicaLoad || ReplicaHold.IsValid() || bCollecting || (bSuspending && !bBarrier)) Status = EESQLStatus::Busy;
 		else if (Job->Kind == EKind::Snapshot && WorldId.IsEmpty()) Status = EESQLStatus::InvalidProfile;
 		else if (Job->Kind != EKind::Read && !bWritable) Status = EESQLStatus::AccessDenied;
-		else if (Job->Kind == EKind::Read && Job->Query.MaxReadSteps < 0) Status = EESQLStatus::InvalidArgument;
+		else if ((Job->Kind == EKind::Read || Job->Kind == EKind::ProjectedWrite) && Job->Query.MaxReadSteps < 0)
+			Status = EESQLStatus::InvalidArgument;
+		else if (Job->Kind == EKind::ProjectedWrite && !Job->PrepareWrite) Status = EESQLStatus::InvalidArgument;
 		else if (!bBarrier && Pending.Num() >= Limits.MaxQueueDepth + int32(bCopy)) Status = EESQLStatus::Busy;
 		if (Status != EESQLStatus::Completed)
 		{
@@ -275,7 +280,7 @@ struct FESQLSession::FImpl
 			Job->bCollected = true;
 		}
 #if WITH_EDITOR
-		if (Job->Kind == EKind::Read) Job->ReadSubmitted = FPlatformTime::Seconds();
+		if (Job->Kind == EKind::Read || Job->Kind == EKind::ProjectedWrite) Job->ReadSubmitted = FPlatformTime::Seconds();
 #endif
 		const int64 Ticket = Calls.Add(MoveTemp(Callback));
 		Job->Command.ClockUs = ClockUs;
@@ -388,7 +393,7 @@ struct FESQLSession::FImpl
 							ESQLResidentCost(Delta.After, Delta.Key.Num(), 0);
 				}
 #endif
-				else if (Job->Kind == EKind::Read)
+				else if (Job->Kind == EKind::Read || Job->Kind == EKind::ProjectedWrite)
 				{
 					TRACE_CPUPROFILER_EVENT_SCOPE(ExtendedSQL_Read);
 					FESQLLimits Budget = Limits;
@@ -422,7 +427,21 @@ struct FESQLSession::FImpl
 					for (const auto& Label : Job->Result.Columns) Job->Bytes += Label.GetAllocatedSize() + sizeof(FString);
 					for (const auto& Pin : Job->Result.PinIds) Job->Bytes += Pin.GetAllocatedSize() + sizeof(FString);
 					// Charge the original read even if the worker only hands over a compact projection.
-					if (Job->Project && Job->Result.IsSuccess() && !Job->Cancelled.Load())
+					if (Job->PrepareWrite && Job->Result.IsSuccess())
+					{
+						// This request is a barrier on both sides. A later job cannot see the
+						// read without the command it produced. Preserve the submission clock.
+						FESQLCommand Prepared;
+						Job->bPrepared = Job->PrepareWrite(Job->Result, Prepared);
+						Job->Result.Rows.Empty();
+						if (Job->bPrepared)
+						{
+							Prepared.ClockUs = Job->Command.ClockUs;
+							Commands.Add(MoveTemp(Prepared));
+						}
+						if (Job->Queued) Job->ProjectionReadUs = (FPlatformTime::Seconds() - Job->Start) * 1e6;
+					}
+					else if (Job->Project && Job->Result.IsSuccess() && !Job->Cancelled.Load())
 					{
 						Job->Project(Job->Result);
 						Job->Result.Rows.Empty();
@@ -454,7 +473,7 @@ struct FESQLSession::FImpl
 						if (!Job->Result.IsSuccess()) continue;
 						const auto& Cmd = Commands[Trace->Sources.Num()];
 						FString Label = Job->Contract ? Job->Contract->Id : Cmd.DebugName.Left(96);
-						if (Label.IsEmpty()) Label = Job->Kind == EKind::Write ? TEXT("write") : TEXT("collect");
+						if (Label.IsEmpty()) Label = (Job->Kind == EKind::Write || Job->bPrepared) ? TEXT("write") : TEXT("collect");
 						Trace->Sources.Add({MoveTemp(Label), Job->HistoryEpoch == Batch.Last()->HistoryEpoch ? Job->Id : 0});
 					}
 					Batch[0]->HistoryEpoch = Batch.Last()->HistoryEpoch;
@@ -634,13 +653,13 @@ struct FESQLSession::FImpl
 		{
 			if (Job->Kind == EKind::Read && Job->Cancelled.Load())
 				Job->Result = FESQLResult::Error(EESQLStatus::Cancelled, TEXT("Read cancelled."));
-			if (Job->Kind == EKind::Read) ++Diagnostics.Reads;
-			if (Job->Kind == EKind::Write) ++Diagnostics.Writes;
+			if (Job->Kind == EKind::Read || Job->Kind == EKind::ProjectedWrite) ++Diagnostics.Reads;
+			if (Job->Kind == EKind::Write || Job->bPrepared) ++Diagnostics.Writes;
 			if (Job->Kind == EKind::Copy || Job->Kind == EKind::Snapshot) ++Diagnostics.Copies;
 			if (Job->Kind == EKind::Flush) ++Diagnostics.Flushes;
 			Diagnostics.Record(Job->Result, Job->Contract ? &Job->Contract->Id : nullptr, Revision);
 #if WITH_EDITOR
-			if (Job->ReadFinished > 0)
+			if (!Job->bPrepared && Job->ReadFinished > 0)
 				Job->Result.DeliveryUs = (FPlatformTime::Seconds() - Job->ReadFinished) * 1e6;
 #endif
 			TRACE_CPUPROFILER_EVENT_SCOPE(ExtendedSQL_Completion);
@@ -651,6 +670,7 @@ struct FESQLSession::FImpl
 				if (Job->Result.Status == EESQLStatus::Refused) ++Sample.Refused;
 				Sample.LastQueueUs = (Job->Start - Job->Queued) * 1e6;
 				Sample.LastWorkerUs = (Job->End - Job->Start) * 1e6;
+				Sample.LastProjectionReadUs = Job->ProjectionReadUs;
 				TRACE_COUNTER_SET(ESQL_QueueUs, Sample.LastQueueUs);
 				TRACE_COUNTER_SET(ESQL_WorkUs, Sample.LastWorkerUs);
 			}
@@ -747,6 +767,14 @@ int64 FESQLSession::ReadProjected(FESQLStatement Statement, TFunction<void(const
 	FJob Job = MakeShared<FRequest>(EKind::Read);
 	Job->Query = MoveTemp(Statement);
 	Job->Project = MoveTemp(Project);
+	return Impl->Submit(MoveTemp(Job), MoveTemp(Callback));
+}
+
+int64 FESQLSession::WriteProjected(FESQLStatement Query, TFunction<bool(const FESQLResult&, FESQLCommand&)> Prepare, FCallback Callback)
+{
+	FJob Job = MakeShared<FRequest>(EKind::ProjectedWrite);
+	Job->Query = MoveTemp(Query);
+	Job->PrepareWrite = MoveTemp(Prepare);
 	return Impl->Submit(MoveTemp(Job), MoveTemp(Callback));
 }
 

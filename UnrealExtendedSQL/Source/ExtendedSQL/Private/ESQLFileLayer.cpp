@@ -36,12 +36,15 @@ namespace ESQL::FileLayer
 		// Windows sharing modes enforce ownership across processes and path aliases.
 		// In particular OpenWrite(bAppend=true) would create a missing database on
 		// an open-existing request, and would also let unrelated readers in.
+		struct FWalWrites;
 		struct FDiskFile final : sqlite3_file
 		{
 			HANDLE Handle;
 			int Level;
 			bool bReadOnly;
 			bool bCreatedMain;
+			bool bWal;
+			FWalWrites* Pending;
 		};
 
 		sqlite3_vfs Layer{};
@@ -91,16 +94,97 @@ namespace ESQL::FileLayer
 			return Error == ERROR_DISK_FULL || Error == ERROR_HANDLE_DISK_FULL ? SQLITE_FULL : Fallback;
 		}
 
+		int WriteNow(FDiskFile* File, const void* Buffer, int Size, sqlite3_int64 Offset)
+		{
+			OVERLAPPED At{};
+			At.Offset = static_cast<DWORD>(Offset);
+			At.OffsetHigh = static_cast<DWORD>(Offset >> 32);
+			DWORD Written = 0;
+			if (!::WriteFile(File->Handle, Buffer, Size, &Written, &At))
+			{
+				return WriteError(SQLITE_IOERR_WRITE);
+			}
+			return Written == static_cast<DWORD>(Size) ? SQLITE_OK : SQLITE_IOERR_WRITE;
+		}
+
+		// SQLite sends each WAL frame as a header followed by a page. Combine
+		// adjacent writes only inside one FULL commit on its exclusive handle.
+		// Never carry bytes across a read, a seek, a sync or a transaction.
+		struct FWalWrites
+		{
+			static constexpr int32 Capacity = 256 * 1024;
+			FDiskFile* File;
+			TArray<uint8> Bytes;
+			sqlite3_int64 First = 0;
+			int Error = SQLITE_OK;
+
+			explicit FWalWrites(FDiskFile* InFile) : File(InFile) { File->Pending = this; }
+			void Detach()
+			{
+				if (File) File->Pending = nullptr;
+				File = nullptr;
+			}
+			~FWalWrites() { Detach(); }
+
+			int Send(const void* Data, int Size, sqlite3_int64 Offset)
+			{
+				Error = WriteNow(File, Data, Size, Offset);
+				// SQLite can read the old WAL pages to roll back before
+				// sqlite3_exec returns. Do not replay a write error on reads.
+				if (Error != SQLITE_OK) Detach();
+				return Error;
+			}
+
+			int Drain()
+			{
+				if (Bytes.Num())
+				{
+					Send(Bytes.GetData(), Bytes.Num(), First);
+					Bytes.Reset();
+				}
+				return Error;
+			}
+
+			int Append(const void* Data, int Size, sqlite3_int64 Offset)
+			{
+				if (Error != SQLITE_OK) return Error;
+				if (Bytes.Num() && (Offset - First != Bytes.Num() || Size > Capacity - Bytes.Num()))
+				{
+					if (Drain() != SQLITE_OK) return Error;
+				}
+				if (Size >= Capacity) return Send(Data, Size, Offset);
+				if (!Bytes.Num())
+				{
+					First = Offset;
+					Bytes.Reserve(Capacity);
+				}
+				Bytes.Append(static_cast<const uint8*>(Data), Size);
+				return SQLITE_OK;
+			}
+		};
+
+		int Drain(sqlite3_file* Raw, bool bDetach = false)
+		{
+			auto* Pending = static_cast<FDiskFile*>(Raw)->Pending;
+			if (!Pending) return SQLITE_OK;
+			const int Code = Pending->Drain();
+			if (bDetach) Pending->Detach();
+			return Code;
+		}
+
 		int CloseFile(sqlite3_file* Raw)
 		{
 			auto* File = static_cast<FDiskFile*>(Raw);
+			const int Code = Drain(Raw, true);
 			const bool bClosed = ::CloseHandle(File->Handle) != 0;
 			File->pMethods = nullptr;
+			if (Code != SQLITE_OK) return Code;
 			return bClosed ? SQLITE_OK : SQLITE_IOERR_CLOSE;
 		}
 
 		int ReadAt(sqlite3_file* Raw, void* Buffer, int Size, sqlite3_int64 Offset)
 		{
+			if (const int Code = Drain(Raw)) return Code;
 			OVERLAPPED At{};
 			At.Offset = static_cast<DWORD>(Offset);
 			At.OffsetHigh = static_cast<DWORD>(Offset >> 32);
@@ -121,20 +205,9 @@ namespace ESQL::FileLayer
 
 		int WriteAt(sqlite3_file* Raw, const void* Buffer, int Size, sqlite3_int64 Offset)
 		{
-			const auto* File = static_cast<FDiskFile*>(Raw);
-			if (File->bReadOnly)
-			{
-				return SQLITE_READONLY;
-			}
-			OVERLAPPED At{};
-			At.Offset = static_cast<DWORD>(Offset);
-			At.OffsetHigh = static_cast<DWORD>(Offset >> 32);
-			DWORD Written = 0;
-			if (!::WriteFile(File->Handle, Buffer, Size, &Written, &At))
-			{
-				return WriteError(SQLITE_IOERR_WRITE);
-			}
-			return Written == static_cast<DWORD>(Size) ? SQLITE_OK : SQLITE_IOERR_WRITE;
+			auto* File = static_cast<FDiskFile*>(Raw);
+			if (File->bReadOnly) return SQLITE_READONLY;
+			return File->Pending ? File->Pending->Append(Buffer, Size, Offset) : WriteNow(File, Buffer, Size, Offset);
 		}
 
 		int TruncateFile(sqlite3_file* Raw, sqlite3_int64 Size)
@@ -144,6 +217,7 @@ namespace ESQL::FileLayer
 			{
 				return SQLITE_READONLY;
 			}
+			if (const int Code = Drain(Raw)) return Code;
 			LARGE_INTEGER End;
 			End.QuadPart = Size;
 			if (!::SetFilePointerEx(File->Handle, End, nullptr, FILE_BEGIN) || !::SetEndOfFile(File->Handle))
@@ -156,11 +230,22 @@ namespace ESQL::FileLayer
 		int SyncFile(sqlite3_file* Raw, int)
 		{
 			const auto* File = static_cast<FDiskFile*>(Raw);
-			return File->bReadOnly || ::FlushFileBuffers(File->Handle) ? SQLITE_OK : WriteError(SQLITE_IOERR_FSYNC);
+			// A new or restarted WAL syncs its 32-byte header before the
+			// first frame. Flush it on its own, then batch the frames too.
+			// At any other boundary detach so writes to the remainder of a
+			// padding frame still get their immediate error result.
+			auto* Pending = File->Pending;
+			const bool bHeader = Pending && Pending->First == 0 && Pending->Bytes.Num() == 32;
+			if (const int Code = Drain(Raw, !bHeader)) return Code;
+			if (File->bReadOnly || ::FlushFileBuffers(File->Handle)) return SQLITE_OK;
+			const int Error = WriteError(SQLITE_IOERR_FSYNC);
+			if (bHeader) Pending->Detach();
+			return Error;
 		}
 
 		int FileSize(sqlite3_file* Raw, sqlite3_int64* Out)
 		{
+			if (const int Code = Drain(Raw)) return Code;
 			LARGE_INTEGER Bytes;
 			if (!::GetFileSizeEx(static_cast<FDiskFile*>(Raw)->Handle, &Bytes))
 			{
@@ -243,6 +328,7 @@ namespace ESQL::FileLayer
 				return SQLITE_BUSY;
 			}
 			File->bCreatedMain = bNewDatabase;
+			File->bWal = (Flags & SQLITE_OPEN_WAL) != 0;
 			const DWORD Access = File->bReadOnly ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE | (bNewDatabase ? DELETE : 0));
 			const DWORD Disposition = !(Flags & SQLITE_OPEN_CREATE) ? OPEN_EXISTING :
 				(bNewDatabase || (Flags & SQLITE_OPEN_EXCLUSIVE)) ? CREATE_NEW : OPEN_ALWAYS;
@@ -422,6 +508,32 @@ namespace ESQL::FileLayer
 		}
 	}
 #endif
+
+	int CommitFull(sqlite3* Db)
+	{
+		const auto Commit = [Db] { return sqlite3_exec(Db, "COMMIT", nullptr, nullptr, nullptr); };
+#if PLATFORM_WINDOWS
+		sqlite3_file* Journal = nullptr;
+		if (sqlite3_file_control(Db, "main", SQLITE_FCNTL_JOURNAL_POINTER, &Journal) == SQLITE_OK &&
+			Journal && Journal->pMethods == &Methods)
+		{
+			auto* File = static_cast<FDiskFile*>(Journal);
+			if (File->bWal && !File->bReadOnly && !File->Pending)
+			{
+				FWalWrites Writes(File);
+				const int Code = Commit();
+				// A failed commit must never write its buffered tail during rollback.
+				if (Code != SQLITE_OK) return Code;
+				if (Writes.Error != SQLITE_OK) return Writes.Error;
+				// A FULL commit normally drained at xSync. Guard against any
+				// unexpected unsynced tail before acknowledging success.
+				if (Writes.File && Writes.Bytes.Num()) return SyncFile(Writes.File, SQLITE_SYNC_FULL);
+				return SQLITE_OK;
+			}
+		}
+#endif
+		return Commit();
+	}
 
 	void* OpenHandle(const FString& Path, uint32 Access, uint32 Share, uint32 Disposition)
 	{

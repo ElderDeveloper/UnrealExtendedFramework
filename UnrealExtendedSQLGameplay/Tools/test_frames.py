@@ -55,9 +55,13 @@ class FrameStatements(unittest.TestCase):
             frame_report(report)
 
     def setUp(self):
-        header, = embedded("ExtendedSQLRules/Private/ESGFrame.inl")
-        projection, self.shared_revision, self.owners, self.common, self.values = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
-        self.query = header + projection
+        source = "ExtendedSQLRules/Private/ESGFrame.inl"
+        active, totals, tail = embedded(source)
+        cached = re.search(r'Reuse = Active \+ TEXT\("([^"]+)"\) \+ Tail',
+                           (gameplay.ROOT / "Source" / source).read_text(encoding="utf-8"))[1]
+        projection, self.uniform, self.shared_revision, self.owners, self.values = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
+        self.query = active + totals + tail + projection
+        self.cached = active + cached + tail + projection
         db = self.db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.executescript("".join(gameplay.schema().values()))
@@ -80,9 +84,34 @@ class FrameStatements(unittest.TestCase):
         db.execute("""INSERT INTO attribute_source VALUES ('arena','wolf_0','item','charm',7,'{"parts":[]}')""")
         db.execute("""INSERT INTO attribute_owner VALUES ('other','wolf_0',1,3,'{}')""")
         db.execute("""INSERT INTO attribute_value VALUES ('other','wolf_0','health',2,100,100,100,1,'{}')""")
-        self.params = dict(scope="arena", issuer="ada", request="batch",
+        self.params = dict(scope="arena", issuer="ada", request="batch", value_limit=1048576,
                            plan=json.dumps(dict(do="attribute_settle", steps=inputs)),
                            deltas=json.dumps(patches), owners=json.dumps(owners))
+        self.common, bindings = self.bind_owners(owners)
+        self.params.update(bindings)
+
+    def bind_owners(self, owners):
+        slots = (len(owners) + 15) // 16 * 16
+        ordered = sorted(owners) + [None] * (slots - len(owners))
+        args = {f"o{i}": key for i, key in enumerate(ordered)}
+        return self.uniform.replace("@keys", ",".join(":" + key for key in args)), args
+
+    def test_uniform_owner_bindings_across_shrinking_batches(self):
+        db = self.db
+        # Reuse each prepared statement with successively more NULL slots.
+        for count in range(128, 1, -1):
+            owners = [f"wolf_{i}" for i in reversed(range(count))]
+            sql, args = self.bind_owners(owners)
+            db.execute("SAVEPOINT update_batch")
+            try:
+                params = dict(args, scope="arena", f="health", n=99, low=-50, span=150, rev=2, prior=100)
+                self.assertEqual(db.execute(sql, params).rowcount, count)
+                actual = db.execute("SELECT scope,owner,field FROM attribute_value WHERE units=99 ORDER BY owner")
+                self.assertEqual(actual.fetchall(), [("arena", owner, "health") for owner in sorted(owners)])
+                self.assertEqual(db.execute(sql, params).rowcount, 0)
+            finally:
+                db.execute("ROLLBACK TO update_batch")
+                db.execute("RELEASE update_batch")
 
     def test_uniform_changes_match_distinct_updates(self):
         p = dict(self.params, f="health", n=99, low=-50, span=150, rev=2, prior=100)
@@ -111,6 +140,7 @@ class FrameStatements(unittest.TestCase):
         db = self.db
         plan = " ".join(r[-1] for r in db.execute("EXPLAIN QUERY PLAN " + self.shared_revision, compact))
         self.assertIn("SEARCH a USING PRIMARY KEY (scope=? AND owner=?)", plan)
+        self.assertNotIn("MATERIALIZE", plan)
 
         def run(sql, args):
             db.execute("SAVEPOINT compare")
@@ -130,10 +160,36 @@ class FrameStatements(unittest.TestCase):
             self.assertEqual(result[0], n)
             self.assertEqual(result, run(self.owners, self.params))
 
+    def test_reused_totals_preserve_live_rows_and_events(self):
+        db, params = self.db, self.params
+        cold = db.execute(self.query, params).fetchall()
+        self.assertEqual(cold[0][4], 902)
+        db.execute("""INSERT INTO rule_state VALUES('arena','rules',2,'{"seq":2,"trimmed":0}')""")
+        payloads = ['{"name":"\u00e9"}', '{"name":"longer"}']
+        db.executemany("INSERT INTO rule_event VALUES('arena',?,'change',10,?)", enumerate(payloads, 1))
+        db.execute("UPDATE attribute_value SET amount=81,units=81,rounded=81 WHERE owner='wolf_0' AND field='health'")
+        fresh = db.execute(self.query, params).fetchall()
+        warm = db.execute(self.cached, params).fetchall()
+        self.assertEqual(fresh[0][4:7], cold[0][4:7])
+        self.assertEqual(warm[0][4:7], (0, 0, 0))
+        self.assertEqual(warm[0][:4] + cold[0][4:7] + warm[0][7:], fresh[0])
+        self.assertEqual(warm[1:], fresh[1:])
+        self.assertEqual(warm[1][6], 81)
+        self.assertEqual(warm[0][7:10], (2, 1, 2))
+        self.assertEqual(warm[0][11], sum(len(p.encode()) + 112 for p in payloads))
+        for sql in (self.query, self.cached):
+            small = dict(params, value_limit=255 + max(len(p.encode()) for p in payloads))
+            self.assertNotIn(-1, [r[0] for r in db.execute(sql, small)])
+        # A custom trigger can change storage costs during a numeric update.
+        db.execute("""CREATE TRIGGER change_metadata AFTER UPDATE ON attribute_owner
+                      BEGIN UPDATE attribute_source SET body='{}' WHERE owner=new.owner; END""")
+        self.assertNotIn(-1, [r[0] for r in db.execute(self.query, params)])
+
     def test_indexed_owners_and_eligibility(self):
         db, params = self.db, self.params
         rows = db.execute(self.query, params).fetchall()
-        self.assertEqual(rows[0][:5], (-1, 5, 10, "{}", 902))
+        # An absent rules header is distinct from an existing empty JSON object.
+        self.assertEqual(rows[0][:5], (-1, 5, 10, None, 902))
         self.assertEqual([r[1] for r in rows[1:]], list(json.loads(params["deltas"])))
         self.assertEqual(rows[-1][:9], (99, "wolf_297", "health", 298, 3, 2, 100, -50, 100))
         self.assertEqual(json.loads(rows[-1][9]), self.health)

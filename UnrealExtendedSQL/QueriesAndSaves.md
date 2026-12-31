@@ -102,6 +102,20 @@ For a native transformation of a large read, use `Session->ReadProjected(Stateme
 
 Call **Set SQL Delivery Budget** or `Session->SetDeliveryBudget(4, 1.5)` for up to four ready groups and a soft 1.5 ms per update. The session checks elapsed time between whole groups so a large transaction and its watchers can exceed that target. With a time limit each group is published on its own, so a watcher can run once per delivered group. A group limit alone publishes its groups together and calls a watcher once. Requests queued during a callback wait until a later update. Set either limit to zero to disable it. Both default to zero. The limits apply to normal updates. Suspend and close still drain outstanding work.
 
+### Prepare and commit in one worker request
+
+An authority can call `Session->WriteProjected(Query, Prepare, Callback)`. The session runs the bounded read, calls `Prepare(const FESQLResult&, FESQLCommand&)` on its detached rows and executes the resulting command before taking another job. The same worker restrictions as for `ReadProjected` apply. Keep the revision guards on the command and set `bFullSync` for a durable acknowledgement. The read and command share one queue position. The command runs in the usual write transaction.
+
+Return `false` to discard the proposed command and receive the read status and costs with no rows. A failed read skips preparation. Return `true` to receive the write result instead. Store which branch ran in request-owned data if the caller needs to distinguish those results. The session can cancel this request only before it starts. Changes and the single callback are delivered on the game thread. With profiling enabled, `LastProjectionReadUs` is the read and preparation portion of `LastWorkerUs`. See the [ordering and rollback tests](Source/ExtendedSQL/Private/Tests/ESQLProjectedWriteTests.cpp).
+
+### Durable commits
+
+On a durable connection, a command with `bFullSync` selects SQLite `synchronous=FULL` for the whole commit. The worker waits for the commit before it publishes the changes. A single ordinary command uses the outermost savepoint as its transaction. A refusal or preview rolls back the entire transaction. Groups, ledger entries and replica replacements retain their inner savepoints.
+
+On Windows, the [file layer](Source/ExtendedSQL/Private/ESQLFileLayer.cpp) combines adjacent WAL writes within one full commit, up to 256 KiB at a time. It drains the buffer before a read, a change of offset or a sync. A new WAL header is flushed independently before batching the first frames. The worker still waits for every requested flush. A storage failure during commit can leave the outcome unknown. Reopen the session and resolve the receipt before retrying.
+
+The [WAL recovery tests](Source/ExtendedSQL/Private/Tests/ESQLWalBatchTests.cpp) cover automatic rollback, rejected writes, previews, incomplete frames and recovery after dirty pages spilled during a transaction.
+
 ## Retry a transaction
 
 Use a managed authority and bind [named commands](Flow.md) there. Get the player identity from your authenticated session. Use **Get SQL Receipt Scope** once when creating a new request. Save its world ID and epoch together with a consecutive number starting at 1 per player in that scope, operation ID, version and exact inputs.

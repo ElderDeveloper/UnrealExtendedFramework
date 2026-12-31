@@ -14,6 +14,8 @@ namespace ESQL::FileLayer
 	void Unregister();
 	EXTENDEDSQL_API const char* Name();
 	void DiscardNewFile(sqlite3* Db);
+	// Called with synchronous=FULL on the connection's exclusive SQL worker.
+	int CommitFull(sqlite3* Db);
 
 	// Win32 calls for a path of any length. They repeat for about a second while a virus scanner or a
 	// backup tool holds the file. On failure GetLastError has the reason.

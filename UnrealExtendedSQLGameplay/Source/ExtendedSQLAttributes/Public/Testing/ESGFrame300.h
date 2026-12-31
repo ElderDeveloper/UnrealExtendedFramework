@@ -62,7 +62,9 @@ bool RunFrame300(FFixture& T, FChecks& Checks, FSample Record)
 			const auto Sample=T.Db->GetTraceSample();
 			if (Sample.Completed!=Last)
 			{
-				if (Last==Before) ReadUs=Sample.LastWorkerUs;
+				// The worker now reads, prepares and commits in one request.
+				// The read span is a breakdown only. Charge the entire worker time.
+				if (Last==Before) ReadUs=Sample.LastProjectionReadUs;
 				Worker += Sample.LastWorkerUs;
 				Caller += Sample.LastCallbackUs;
 				Publish += Sample.LastPublishUs;
@@ -72,7 +74,10 @@ bool RunFrame300(FFixture& T, FChecks& Checks, FSample Record)
 		}
 		// -ESGVerifyImages reads every commit back, so only an ordinary run can count the round trips.
 		static const bool bVerify=FParse::Param(FCommandLine::Get(),TEXT("ESGVerifyImages"));
-		if (!Checks.TestTrue(TEXT("one SQL read and one atomic batch ") + Reply->Reason,Reply->bAccepted && Reply->Events.Num()==100 && (bVerify || Last==Before+2))) return false;
+		if (!Checks.TestTrue(TEXT("one SQL read and one atomic batch ") + Reply->Reason,
+			Reply->bAccepted && Reply->Events.Num()==100 && Reply->Cost.Reads==1 &&
+			Reply->Cost.ReadSteps>0 && Reply->Cost.WriteSteps>0 &&
+			(bVerify || (Last==Before+1 && ReadUs>0 && Worker>ReadUs)))) return false;
 		if (Full.bAccepted)
 		{
 			Checks.TestTrue(TEXT("same output and revision, smaller projected batch"),
