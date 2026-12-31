@@ -763,7 +763,7 @@ void FESaveCheck::CheckFiles()
 		TArray<uint8> Bytes;
 		FFileHelper::LoadFileToArray(Bytes, *(Folder / FileName));
 		FESaveSeal Seal;
-		if (ESaveFile::Check(Bytes, Seal) && Seal.Format != ESaveFormat::Slot)
+		if (ESaveFile::Check(Bytes, Seal) && !ESaveFile::CanRead(Seal.Format))
 		{
 			continue;
 		}

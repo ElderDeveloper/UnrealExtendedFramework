@@ -81,8 +81,6 @@ void UESaveSubsystem::LoadProfile()
 		if (!Loaded && !bProfileLocked)
 		{
 			UE_LOG(LogExtendedSave, Warning, TEXT("No copy of the player's profile could be read; the game goes on with an empty one."));
-			// Whatever is saved now has nothing in common with what the cloud has, and must not simply replace it.
-			SlotIndex->SyncedRevisions.Remove(SlotName);
 		}
 	}
 
@@ -90,6 +88,12 @@ void UESaveSubsystem::LoadProfile()
 	{
 		Loaded = NewObject<UESaveGameData>(this);
 		Loaded->Info.SlotName = SlotName;
+		if (!bProfileLocked)
+		{
+			// Whatever is saved now has nothing in common with what the cloud has, and must not simply replace it.
+			SlotIndex->SyncedRevisions.Remove(SlotName);
+			SlotIndex->RemoveSlot(SlotName);
+		}
 	}
 	SetProfileData(*Loaded, bOfOther);
 }
@@ -288,7 +292,7 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	{
 		State.Cloud = Sync->CloudSeal.Revision;
 	}
-	State.Synced = SlotIndex->SyncedRevisions.FindRef(SlotName);
+	FindCommonSave(*Sync, State);
 
 	const EESaveSyncAction Action = ESaveSync::Decide(State);
 	const EESaveProfileConflictPolicy Policy = UESaveSettings::Get()->ProfileConflictPolicy;
@@ -310,9 +314,9 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	case EESaveSyncAction::Conflict:
 		break;
 	default:
-		if (State.Local.IsSet() && State.Cloud.IsSet() && *State.Local == *State.Cloud && State.Synced != *State.Local)
+		if (State.Local.IsSet() && State.Cloud.IsSet() && *State.Local == *State.Cloud && !IsInLineWithCloud(SlotName))
 		{
-			SlotIndex->SyncedRevisions.Add(SlotName, *State.Local);
+			NoteCommonSave(SlotName, *State.Local);
 			WriteIndex();
 		}
 		Sync->OnDone(FEFResult::Success(ESavePrivate::Source), EESaveSyncAction::None);
@@ -492,7 +496,7 @@ void UESaveSubsystem::WriteAndUploadProfile(const TSharedRef<FESaveSlotSync>& Sy
 			return;
 		}
 		// What the cloud has is in it now. If sending it fails, it is simply sent the next time.
-		This->SlotIndex->SyncedRevisions.Add(Sync->SlotName, Sync->CloudSeal.Revision);
+		This->NoteCommonSave(Sync->SlotName, Sync->CloudSeal.Revision);
 		Sync->LocalBytes = Write.Bytes;
 		Sync->OnDone = [Done, Complete = MoveTemp(Sync->OnDone)](const FEFResult& Result, EESaveSyncAction)
 		{

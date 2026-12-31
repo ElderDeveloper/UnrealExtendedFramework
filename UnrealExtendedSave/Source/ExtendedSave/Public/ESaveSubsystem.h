@@ -32,6 +32,7 @@ struct FESaveWriteRequest;
 struct FESaveSlotSync;
 struct FESaveSlotWrite;
 struct FESaveSteamSync;
+struct FESaveSyncState;
 struct FStreamableHandle;
 enum class EESaveSyncAction : uint8;
 
@@ -180,7 +181,7 @@ public:
 	 * None when there is no save that this version of the game can read.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Debug")
-	UESaveGameData* PeekSlot(const FString& SlotName) const;
+	UESaveGameData* PeekSlot(const FString& SlotName);
 
 	/**
 	 * True for a save made by a newer version of the game. This one cannot load it, does not save over it
@@ -247,6 +248,9 @@ public:
 	/** Writes the profile soon; requests that come close together become one. As RequestSave. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile")
 	void RequestProfileSave(float WithinSeconds = -1.f);
+
+	/** Writes the profile, if anything in it changed, and returns when it is written. The game stands still meanwhile, as in SaveNow. */
+	FEFResult SaveProfileNow();
 
 	/**
 	 * False when the profile's file is from a newer version of the game, or could not be upgraded. The game then goes
@@ -401,7 +405,7 @@ public:
 	void HandleWorldBeginPlay(UWorld& World);
 	void NotifyComponentDestroyed(UESaveableComponent* Component);
 	void NotifyComponentUnloaded(UESaveableComponent* Component);
-	/** The game quits, or play-in-editor stops. Called for each actor of the level as it goes; the first one means that all are still there. */
+	/** The game quits, or play-in-editor stops. Called as the actors of the level go; the first call means that all are still there. */
 	void HandleGameEnding(UWorld& World);
 	/**
 	 * Gives the player's saveable actors ids that are the same every run. Does nothing for a null player.
@@ -481,6 +485,8 @@ private:
 	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName);
 	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
 	void FinishWaitingSaves(bool bForClosing);
+	/** Deletes the slot now if that waits for its turn. */
+	void FinishWaitingDeletes(const FString& SlotName);
 	/** The slot that is being played, or the autosave slot. */
 	FString GetSlotToSave() const;
 	void Schedule(FRequested& Requested, float WithinSeconds, bool (UESaveSubsystem::*Tick)(float));
@@ -510,8 +516,10 @@ private:
 	// Files
 
 	bool DoFilesExist(const FString& SlotName) const;
+	/** Deletes the slot's files, the newer one last: when the game crashes in between, the slot still has its last save. */
+	void DeleteFiles(const FString& SlotName) const;
 	/** Deletes the slot's files and takes it off the list. */
-	bool RemoveSlot(const FString& SlotName);
+	void RemoveSlot(const FString& SlotName);
 	/** The copy the next save writes over: the older one with backups, otherwise always the first. */
 	int32 GetCopyToWrite(const FString& SlotName) const;
 	/** Reads the slot's files off the game thread. Copies holds the readable ones, newest first; bLostCopy: one could not be read. */
@@ -541,14 +549,18 @@ private:
 	UESaveIndex* ReadIndex(const FString& Prefix, bool& bOutLost);
 	/** Fills an empty list from the slot files, where the platform can name them. */
 	void RebuildIndex(bool bLost);
-	/** Copies the slots that belong to nobody to the current Steam user. */
+	/** Copies the slots that belong to nobody to the current Steam user, unless they have one of that name. */
 	void AdoptSlots(const UESaveIndex& Shared);
 	/** Writes the list off the game thread. Writes asked for while one runs become one more write after it. */
 	void WriteIndex(TFunction<void(bool bWritten)> OnDone = nullptr);
 	void StartIndexWrite();
 	void FinishIndexWrite(bool bWritten);
-	/** Writes a list at once; for the rare changes to the one that belongs to nobody. */
+	/** The same, and the game waits for it. Prefix is the user's whose list it is. */
 	void WriteIndexNow(UESaveIndex* Index, const FString& Prefix);
+	/** Starts the writes in SlotWritesDue. A list that names those slots is on its way. */
+	void StartSlotWrites();
+	/** Returns when every file is written that was asked for. */
+	void FinishWrites();
 	/** Changes the list that belongs to nobody and writes it. */
 	void UpdateSharedIndex(TFunctionRef<void(UESaveIndex&)> Change);
 	/** The list as a sealed file. */
@@ -619,8 +631,6 @@ private:
 	void ReportProfileSaved(const FEFResult& Result);
 	/** Why CanSaveProfile says no. */
 	FEFResult MakeProfileLockedResult() const;
-	/** Writes the profile, if it changed, and the game waits for it. */
-	FEFResult SaveProfileNow();
 	/** Brings the profile and the cloud's in line; the counterpart of CompareSlot. */
 	void CompareProfile(const TSharedRef<FESaveSlotSync>& Sync);
 	/** Puts the cloud's profile and this one together. */
@@ -677,17 +687,33 @@ private:
 	void RequestSlotSync(const FString& SlotName, FOnCloudSynced OnDone);
 
 	void StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync);
+	/** What the cloud has of the slot was just read: fills in State.Synced. */
+	void FindCommonSave(const FESaveSlotSync& Sync, FESaveSyncState& State);
+	/** The cloud has that save, and this machine has it too or one that came after it. The list still has to be written. */
+	void NoteCommonSave(const FString& SlotName, const FGuid& Revision);
 	void CompareSlot(const TSharedRef<FESaveSlotSync>& Sync);
 	EESaveSyncAction ResolveConflict(FESaveSlotSync& Sync, const FESaveSlotInfo& Local, FEFResult& OutProblem);
 	void UploadSlot(const TSharedRef<FESaveSlotSync>& Sync);
 	void UploadBytes(const TSharedRef<FESaveSlotSync>& Sync, const TSharedRef<TArray<uint8>>& Bytes);
+	/** Whether the answer to upload Number of the slot, which was for Owner, still says what the cloud has. */
+	bool DoesAnswerCount(const FString& SlotName, int64 Number, const FString& Owner) const;
+	/** The cloud has a save that came from here. The list still has to be written. */
+	void NoteUploaded(const FString& SlotName, const FGuid& Revision);
 	void DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync);
 	void MarkDeletedInCloud(const TSharedRef<FESaveSlotSync>& Sync, const FGuid& Revision);
+	/** The cloud knows that the slot was deleted. The list still has to be written. */
+	void NoteDeletedInCloud(const FString& SlotName);
 
 	/** Sends a save that was just written to the cloud, then runs Then. Waits for Steam, which is quick; not for other stores. */
 	void SyncAfterSave(const FString& SlotName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void()> Then);
-	/** Hands a save to Steam without waiting for an answer. Only for a slot that was in line with Steam's before, so that nothing there is lost. */
-	void SendToSteamNow(const FESaveSlotWrite& Write);
+	/** Gives Steam a save and returns when Steam has it. Only when CanSendToSteamNow says yes. */
+	void SendToSteamNow(const FString& SlotName, const TArray<uint8>& Bytes);
+	/** The same for every slot that Steam does not have as it is here, or still has although it was deleted: once the game has ended, nobody hears an answer. */
+	void SendRestToSteamNow();
+	/** Writes the slot's file on Steam and returns whether it is there. */
+	bool WriteToSteamNow(const FString& SlotName, const TArray<uint8>& Bytes);
+	/** Whether nothing on Steam can be lost by that: what it has of the slot is known, and came from here or was taken over. */
+	bool CanSendToSteamNow(const FString& SlotName) const;
 	/** With bUploadToCloud: remembers that the slot has to be uploaded, until it is. */
 	void NoteUploadDue(const FString& SlotName);
 	/** Uploads what could not be sent before: nobody was signed in, no connection, the store was full. */
@@ -806,6 +832,11 @@ private:
 	TArray<TFunction<void(bool)>> NextIndexWriteCallbacks;
 	bool bIndexWriteRunning = false;
 	bool bIndexWriteNeeded = false;
+	/**
+	 * Writes of slot files that start behind the next write of the list. Whether a save that the list names was written
+	 * can be looked up at the next start, while nobody would know of one that it does not name.
+	 */
+	TArray<TFunction<void()>> SlotWritesDue;
 
 	// Cloud
 
@@ -826,6 +857,14 @@ private:
 	TOptional<bool> SteamChoice;
 	/** Every slot was compared with Steam since the game started or Steam became available. */
 	bool bSteamSynced = false;
+	/** The slots that Steam had a file of then, whatever is in it. */
+	TSet<FString> SteamSlots;
+	/** The save that the cloud has of a slot, as it was last seen since then; an invalid id for none. */
+	TMap<FString, FGuid> CloudSaves;
+	/** Counts the saves given to the cloud, in their order. */
+	int64 LastUpload = 0;
+	/** Slot name -> the number of the last one that Steam had at once. The answer to one before it comes too late to mean anything. */
+	TMap<FString, int64> UploadsAtOnce;
 	bool bSteamSyncing = false;
 	bool bCloudProblemReported = false;
 };

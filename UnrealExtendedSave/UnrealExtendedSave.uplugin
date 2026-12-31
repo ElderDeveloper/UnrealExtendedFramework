@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "0.2.0",
+	"VersionName": "0.3.0",
 	"FriendlyName": "Unreal Extended Save",
-	"Description": "Save games: slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves and cloud sync through the platform layer.",
+	"Description": "Save games: slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves and cloud sync through the platform layer.",
 	"Category": "Extended",
 	"CreatedBy": "Kemal Erdem YILMAZ",
 	"CreatedByURL": "https://moonpunchgames.com",

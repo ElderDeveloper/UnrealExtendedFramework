@@ -588,7 +588,7 @@ bool FESaveOldFormatTest::RunTest(const FString& Parameters)
 	// The plugin saved in another format while it was made.
 	TArray<uint8> Bytes = { 1, 2, 3, 4, 5, 6, 7, 8 };
 	FESaveSeal Seal;
-	Seal.Format = ESaveFormat::Slot - 1;
+	Seal.Format = ESaveFormat::OldestSlot - 1;
 	Seal.Sequence = 7;
 	Seal.Revision = FGuid::NewGuid();
 	Seal.TimeUtc = FDateTime::UtcNow();
@@ -658,6 +658,51 @@ bool FESaveQueueTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("the autosave waited its turn"), LatentSave->DoesSlotExist(State->AutosaveSlot));
 		TestEqual(TEXT("two requests made one autosave"), LatentSave->GetActiveData()->Info.SaveSequence, static_cast<int64>(2));
 		LatentSave->DeleteSlot(State->AutosaveSlot);
+		State->Game.Reset();
+		State->Settings.Reset();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNowInTheQueueTest, "UnrealExtendedSave.SaveNowInTheQueue",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveNowInTheQueueTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		TSharedPtr<ESaveTest::FScopedSettings> Settings;
+		TSharedPtr<EFTest::FScopedGameInstance> Game;
+		FString Slot;
+		TOptional<FEFResult> Save;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	State->Settings = MakeShared<ESaveTest::FScopedSettings>();
+	State->Game = MakeShared<EFTest::FScopedGameInstance>();
+	State->Slot = ESaveTest::MakeSlotName();
+	const FString Deleted = ESaveTest::MakeSlotName();
+
+	UESaveSubsystem* Save = State->Game->GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save))
+	{
+		return false;
+	}
+
+	// Save Now does not wait for its turn. What was asked for before it still gets done, and does not undo it.
+	TestTrue(TEXT("a slot is saved"), Save->SaveNow(Deleted).IsSuccess());
+	TestTrue(TEXT("and deleted, so the list of slots is being written"), Save->DeleteSlot(Deleted));
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Save = Result; });
+	TestTrue(TEXT("the delete of the other slot waits for its save"), Save->DeleteSlot(State->Slot));
+	TestTrue(TEXT("that slot is saved at once"), Save->SaveNow(State->Slot).IsSuccess());
+	TestTrue(TEXT("and there"), Save->DoesSlotExist(State->Slot));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save before it"), [State]() { return State->Save.IsSet() && !State->Game->GetSubsystem<UESaveSubsystem>()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
+		TestTrue(TEXT("was answered"), State->Save->IsSuccess());
+		TestTrue(TEXT("the slot is still there"), ESaveTest::IsListed(LatentSave, State->Slot) && LatentSave->DoesSlotExist(State->Slot));
+		LatentSave->DeleteSlot(State->Slot);
 		State->Game.Reset();
 		State->Settings.Reset();
 	}));

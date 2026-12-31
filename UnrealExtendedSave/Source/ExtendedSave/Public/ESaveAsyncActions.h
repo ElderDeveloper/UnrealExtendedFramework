@@ -58,7 +58,7 @@ public:
 	UPROPERTY(BlueprintAssignable)
 	FESaveLoadedPin OnLoaded;
 
-	/** Reads the slot and restores it (Apply To Current World) or opens its level (Open Saved Level). */
+	/** Reads the slot and restores the current level (Apply To Current World), opens the saved one (Open Saved Level), or fills only the objects (Data Only). */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Load Game From Slot (Extended)"))
 	static UESaveAsyncLoadSlot* LoadGameFromSlot(UObject* WorldContextObject, const FString& SlotName, EESaveLoadMode Mode = EESaveLoadMode::ApplyToCurrentWorld, float TimeoutSeconds = 0.f);
 

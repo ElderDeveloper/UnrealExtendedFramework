@@ -257,6 +257,7 @@ FEFResult UESaveSubsystem::SaveNow(const FString& SlotName)
 #if !UE_BUILD_SHIPPING
 	Request.Observe(this, false, TEXT("Now"));
 #endif
+	FinishWaitingDeletes(Slot);  // they were asked for before this save, and must not take it away later
 	const FEFResult Result = IsValidSlotName(Slot)
 		? SaveSlotNow(Slot, FString())
 		: FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *Slot));
@@ -294,6 +295,17 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	return Result;
 }
 
+void UESaveSubsystem::FinishWaitingDeletes(const FString& SlotName)
+{
+	const auto IsOne = [&SlotName](const FOperation& Operation) { return Operation.bDeletes && Operation.ChangedSlot == SlotName; };
+	for (int32 Index = PendingOperations.IndexOfByPredicate(IsOne); Index != INDEX_NONE; Index = PendingOperations.IndexOfByPredicate(IsOne))
+	{
+		const FOperation Operation = MoveTemp(PendingOperations[Index]);
+		PendingOperations.RemoveAt(Index);
+		Operation.Finish();
+	}
+}
+
 void UESaveSubsystem::FinishWaitingSaves(const bool bForClosing)
 {
 	// What stands behind a load, or behind a new level, is about another game than the one that is here now.
@@ -329,7 +341,7 @@ void UESaveSubsystem::FinishWaitingSaves(const bool bForClosing)
 
 FString UESaveSubsystem::GetSlotToSave() const
 {
-	return ActiveSlotName.IsEmpty() ? UESaveSettings::Get()->AutosaveSlotName : ActiveSlotName;
+	return ActiveSlotName.IsEmpty() || IsAboutToBeDeleted(ActiveSlotName) ? UESaveSettings::Get()->AutosaveSlotName : ActiveSlotName;
 }
 
 void UESaveSubsystem::RequestSave(float WithinSeconds)
@@ -573,10 +585,11 @@ void UESaveSubsystem::SaveForClosing()
 		}
 	}
 	SaveProfileNow();
+	FinishWrites();
+	SendRestToSteamNow();
 	if (bIndexWriteNeeded)
 	{
 		WriteIndexNow(SlotIndex, UserPrefix);
 	}
-	ESaveFile::WaitForWrites();
 	ClosedSlots.Reset();  // the game may still change something and save again
 }

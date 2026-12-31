@@ -137,6 +137,10 @@ struct EXTENDEDSAVE_API FESaveSlotInfo
 	UPROPERTY()
 	FGuid Revision;
 
+	/** The saves that were in this slot before, newest first. So two machines know which of their saves came after the other. */
+	UPROPERTY()
+	TArray<FGuid> EarlierRevisions;
+
 	/** A screenshot or any image the game attached (PNG or JPEG bytes). */
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	TArray<uint8> Thumbnail;

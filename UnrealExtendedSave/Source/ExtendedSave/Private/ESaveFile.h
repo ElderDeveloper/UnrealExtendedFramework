@@ -16,11 +16,11 @@ struct FESaveSlotInfo;
  */
 namespace ESaveFormat
 {
-	/**
-	 * A slot. ESaveFile.cpp writes it, and ESaveValueType.h describes the values in it. Formats 1 and 2 were only
-	 * written while the plugin was made, and no build reads them any more.
-	 */
-	inline constexpr int32 Slot = 3;
+	/** A slot. ESaveFile.cpp writes it, and ESaveValueType.h describes the values in it. 4 added EarlierRevisions. */
+	inline constexpr int32 Slot = 4;
+
+	/** The oldest format of a slot that is still read. 1 and 2 were only written while the plugin was made. */
+	inline constexpr int32 OldestSlot = 3;
 
 	/** The list of slots: Unreal's save of a UESaveIndex. */
 	inline constexpr int32 List = 1;
@@ -55,15 +55,18 @@ struct FESaveSeal
 
 namespace ESaveFile
 {
+	/** Whether this build reads slots of that format. */
+	bool CanRead(int32 Format);
+
 	/** The save as a slot's file, still without a seal. */
 	TArray<uint8> Pack(UESaveGameData& Data);
 
-	/** The save in a slot's file, or null when it is damaged, cut short, of another format or not a save of this plugin. */
+	/** The save in a slot's file, or null when it is damaged, cut short, not a save of this plugin or of a format that CanRead refuses. */
 	UESaveGameData* Unpack(const TArray<uint8>& Bytes);
 
 	/**
-	 * What a slot's file tells a load menu, without reading the rest. Of a file in another format that is only what its
-	 * seal knows. Returns false when the file is damaged, cut short or not a save of this plugin.
+	 * What a slot's file tells a load menu, without reading the rest. Of a file in a format that CanRead refuses that is
+	 * only what its seal knows. Returns false when the file is damaged, cut short or not a save of this plugin.
 	 */
 	bool UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo);
 

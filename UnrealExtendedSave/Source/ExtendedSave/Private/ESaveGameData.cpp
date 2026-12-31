@@ -73,6 +73,24 @@ void UESaveIndex::RemoveSlot(const FString& SlotName)
 	NewestCopy.Remove(SlotName);
 }
 
+TArray<FGuid> UESaveIndex::GetRevisions(const FString& SlotName) const
+{
+	TArray<FGuid> Revisions;
+	if (const FESaveSlotInfo* Listed = FindSlot(SlotName))
+	{
+		if (Listed->Revision.IsValid())
+		{
+			Revisions.Add(Listed->Revision);
+		}
+		Revisions.Append(Listed->EarlierRevisions);
+	}
+	else if (const FESaveDeletedSlot* Deleted = DeletesDue.Find(SlotName))
+	{
+		Revisions = Deleted->Revisions;
+	}
+	return Revisions;
+}
+
 // Names
 
 uint64 FESaveNames::GetNumber(const FString& Name, const FString& Type)

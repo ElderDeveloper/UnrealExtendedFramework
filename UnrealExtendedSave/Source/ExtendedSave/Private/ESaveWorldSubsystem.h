@@ -3,10 +3,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "ESaveWorldSubsystem.generated.h"
 
-/** Tells the save subsystem that a level starts. Unreal calls it when players are there and no actor has begun play yet. */
+/**
+ * Tells the save subsystem that a level starts, and that the game ends. Unreal calls it when players are there and no
+ * actor has begun play yet.
+ */
 UCLASS()
 class UESaveWorldSubsystem : public UWorldSubsystem
 {
@@ -17,4 +21,9 @@ public:
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+private:
+	/** For the world settings, an actor that every level has. */
+	UFUNCTION()
+	void HandleEndPlay(AActor* Actor, EEndPlayReason::Type EndPlayReason);
 };

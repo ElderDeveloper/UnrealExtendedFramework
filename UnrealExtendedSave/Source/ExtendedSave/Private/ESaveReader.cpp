@@ -191,7 +191,13 @@ private:
 		{
 			int32 Size = 0;
 			SizedAr << Size;
-			End = SizedAr.Tell() + Size;
+			End = SizedAr.Tell();
+			if (Size < 0 || Size > SizedAr.TotalSize() - End)
+			{
+				SizedAr.SetError();
+				return;
+			}
+			End += Size;
 		}
 
 		~FSized()
@@ -211,7 +217,7 @@ private:
 	bool ReadHead(FHead& OutHead)
 	{
 		Ar << OutHead.Number;
-		if (OutHead.Number == 0 || Ar.IsError())
+		if (OutHead.Number == 0 && !Ar.IsError())
 		{
 			return false;
 		}

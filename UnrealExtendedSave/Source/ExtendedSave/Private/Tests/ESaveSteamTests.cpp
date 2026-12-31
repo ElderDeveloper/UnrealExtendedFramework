@@ -75,6 +75,9 @@ namespace ESaveTest
 		/** The slot's file on Steam. */
 		FString GetCloudFileName() const { return ESavePrivate::TestPrefix + Slot + TEXT(".sav"); }
 
+		/** What the level's actors report first when the player quits: Steam is still there then. */
+		void Quit() const { GetSave()->HandleGameEnding(*Game->GetWorld()); }
+
 		/** Ends the game and starts it again; bElsewhere on a computer that has none of the user's files. */
 		void Restart(bool bElsewhere)
 		{
@@ -332,6 +335,138 @@ bool FESaveSteamSyncTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
 		TestFalse(TEXT("the slot stays deleted"), State->GetSave()->DoesSlotExist(State->Slot));
+		State->Finish();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamQuitTest, "UnrealExtendedSave.SteamQuitDuringASave",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamQuitTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+	GetMutableDefault<UESaveSettings>()->CloudConflictPolicy = EESaveCloudConflictPolicy::AskPlayer;
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the first sync"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State]()
+	{
+		// The game ends in the frame it saves in. By then all of it has to be on Steam: later nobody hears an answer.
+		ESaveTest::Step(State->GetSave()) = TEXT("last");
+		State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Hat"));
+		State->GetSave()->SaveSlot(State->Slot);
+		State->Quit();
+		State->Restart(/*bElsewhere*/ true);
+		State->GetSave()->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Loaded = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the load on another computer"), [State]() { return State->Loaded.IsSet(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("the slot was on Steam"), State->Loaded->IsSuccess());
+		TestEqual(TEXT("with its last values"), ESaveTest::Step(State->GetSave()), FString(TEXT("last")));
+		TestTrue(TEXT("and so was the profile"), State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Contains(TEXT("Hat")));
+
+		ESaveTest::Step(State->GetSave()) = TEXT("later");
+		State->GetSave()->SaveSlot(State->Slot);
+		State->Quit();
+		State->Restart(/*bElsewhere*/ false);
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the next start"), [State]() { return !State->GetSave()->IsBusy(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("both sides have the same"), State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate);
+		TestEqual(TEXT("and nobody is asked which save to keep"), State->GetSave()->GetCloudConflicts().Num(), 0);
+		State->Finish();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamLostListTest, "UnrealExtendedSave.SteamLostList",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamLostListTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+	GetMutableDefault<UESaveSettings>()->CloudConflictPolicy = EESaveCloudConflictPolicy::AskPlayer;
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the first sync"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State]()
+	{
+		ESaveTest::Step(State->GetSave()) = TEXT("first");
+		State->GetSave()->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("a save that Steam has"), [State]() { return State->Saved.IsSet(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		// The game goes on without Steam. Then the list of slots is lost, and with it what this computer and Steam had in common.
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
+		ESaveTest::Step(State->GetSave()) = TEXT("second");
+		TestTrue(TEXT("the slot is saved without Steam"), State->GetSave()->SaveNow(State->Slot).IsSuccess());
+		State->Quit();
+		State->Game.Reset();
+		ESaveTest::DeleteFiles(State->UserPrefix + State->Settings->IndexSlot);
+
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = true;
+		State->Restart(/*bElsewhere*/ false);
+		State->Saved.Reset();
+		State->GetSave()->SyncWithSteam([State](const FEFResult& Result, int32, int32) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the sync"), [State]() { return State->Saved.IsSet(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		// The later save names the one that was in the slot before it.
+		TestEqual(TEXT("nobody is asked which save to keep"), State->GetSave()->GetCloudConflicts().Num(), 0);
+		State->Restart(/*bElsewhere*/ true);
+		State->GetSave()->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Loaded = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the load on another computer"), [State]() { return State->Loaded.IsSet(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("the slot is on Steam"), State->Loaded->IsSuccess());
+		TestEqual(TEXT("with the later save"), ESaveTest::Step(State->GetSave()), FString(TEXT("second")));
+		State->Finish();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamDeleteTest, "UnrealExtendedSave.SteamCrashDuringADelete",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamDeleteTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the first sync"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->GetSave();
+		TestTrue(TEXT("the slot is saved"), LatentSave->SaveNow(State->Slot).IsSuccess());
+		TestTrue(TEXT("and on Steam"), LatentSave->GetSteamState() == EESaveSteamState::UpToDate);
+		const int32 UserIndex = GetDefault<UESaveSettings>()->UserIndex;
+		const FString FileName = LatentSave->GetFileName(State->Slot, 0);
+		TArray<uint8> Bytes;
+		TestTrue(TEXT("its file can be read"), UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UserIndex));
+
+		// Deleted without Steam. Then the file is there again, as if the game had crashed before it was gone.
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
+		TestTrue(TEXT("the slot is deleted"), LatentSave->DeleteSlot(State->Slot));
+		State->Game.Reset();
+		TestTrue(TEXT("the file is back"), UGameplayStatics::SaveDataToSlot(Bytes, FileName, UserIndex));
+
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = true;
+		State->Restart(/*bElsewhere*/ false);
+		TestFalse(TEXT("the next start finishes the delete"), State->GetSave()->DoesSlotExist(State->Slot));
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the delete on Steam"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestFalse(TEXT("Steam does not bring the slot back"), State->GetSave()->DoesSlotExist(State->Slot));
 		State->Finish();
 	}));
 	return true;

@@ -136,11 +136,11 @@ FString UESaveGameData::Describe() const
 	return ESaveDumpPrivate::FDump(*this).GetText();
 }
 
-UESaveGameData* UESaveSubsystem::PeekSlot(const FString& SlotName) const
+UESaveGameData* UESaveSubsystem::PeekSlot(const FString& SlotName)
 {
 	if (IsOwnSlotName(SlotName))
 	{
-		ESaveFile::WaitForWrites();
+		FinishWrites();
 		for (const FESaveCopy& Copy : ReadCopiesNow(SlotName))
 		{
 			if (UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes))

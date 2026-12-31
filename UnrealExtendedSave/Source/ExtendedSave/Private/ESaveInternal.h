@@ -36,6 +36,9 @@ namespace ESavePrivate
 	}
 #endif
 
+	/** How many saves of its slot a save names. The list of slots knows what was in the cloud before those. */
+	inline constexpr int32 MaxEarlierRevisions = 32;
+
 	/** In the name of a slot's second file. Slot names never hold it. */
 	inline const TCHAR* const BackupSuffix = TEXT("__backup");
 
@@ -184,12 +187,17 @@ struct FESaveSlotSync
 	/** Whoever waited for this has gone on; this machine's files must not change any more. */
 	bool bAbandoned = false;
 
+	/** The slot's files were looked at because they did not have the save that the list names. Once is enough. */
+	bool bLearned = false;
+
 	/** The player's or game's answer to a conflict: true keeps this machine's save, false the cloud's. */
 	TOptional<bool> KeepLocal;
 
 	/** The slot's newest file when the caller has it at hand; read from disk otherwise. */
 	TSharedPtr<TArray<uint8>> LocalBytes;
 
+	/** The upload that came before the cloud was asked for its save. */
+	int64 ReadAfter = 0;
 	bool bCloudExists = false;
 	FESaveSeal CloudSeal;
 	TArray<uint8> CloudBytes;

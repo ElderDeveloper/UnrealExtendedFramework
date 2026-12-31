@@ -5,6 +5,7 @@
 #include "ESaveInternal.h"
 #include "ESaveSettings.h"
 #include "ExtendedSaveModule.h"
+#include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "PlatformFeatures.h"
@@ -47,6 +48,27 @@ void ESavePrivate::DeleteTestSaves(const bool bAlways)
 
 namespace ESaveFilesPrivate
 {
+	/** A file may be held for a moment: by a read that is still under way, a virus scanner or a backup program. */
+	constexpr int32 MaxAttempts = 10;
+	constexpr float AttemptSeconds = 0.02f;
+
+	/** Does Work until it says that it worked, or that moment is over. */
+	bool Insist(const TFunctionRef<bool()> Work)
+	{
+		for (int32 Attempt = 0; Attempt < MaxAttempts; ++Attempt)
+		{
+			if (Attempt > 0)
+			{
+				FPlatformProcess::Sleep(AttemptSeconds);
+			}
+			if (Work())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Adds the copy when it is whole, keeping the newest first. */
 	bool AddCopy(const int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies)
 	{
@@ -89,8 +111,8 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 	struct FReads
 	{
 		TArray<FESaveCopy> Copies;
+		TArray<int32> LostCopies;
 		int32 Remaining = 0;
-		bool bLostCopy = false;
 	};
 	const TSharedRef<FReads> Reads = MakeShared<FReads>();
 
@@ -112,17 +134,28 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	for (const int32 Copy : Existing)
 	{
-		ESaveFile::Read(GetFileName(SlotName, Copy), [WeakThis, Reads, SlotName, Copy, OnDone](const TArray<uint8>& Bytes)
+		ESaveFile::Read(GetFileName(SlotName, Copy), [WeakThis, Reads, SlotName, Listed = GetListedRevision(SlotName), Copy, OnDone](const TArray<uint8>& Bytes)
 		{
-			if (WeakThis.IsValid() && !ESaveFilesPrivate::AddCopy(Copy, Bytes, Reads->Copies))
+			if (!ESaveFilesPrivate::AddCopy(Copy, Bytes, Reads->Copies))
 			{
-				UE_LOG(LogExtendedSave, Warning, TEXT("Copy %d of %s could not be read: it is damaged, cut short or not a save."), Copy, *SlotName);
-				Reads->bLostCopy = true;
+				Reads->LostCopies.Add(Copy);
 			}
-			if (--Reads->Remaining == 0)
+			if (--Reads->Remaining > 0)
 			{
-				OnDone(Reads->Copies, Reads->bLostCopy);
+				return;
 			}
+			UESaveSubsystem* This = WeakThis.Get();
+			if (This && This->GetListedRevision(SlotName) != Listed)
+			{
+				// Save Now has written the slot meanwhile, so these are older, or a part of each.
+				This->ReadCopies(SlotName, OnDone);
+				return;
+			}
+			for (const int32 Lost : Reads->LostCopies)
+			{
+				UE_LOG(LogExtendedSave, Warning, TEXT("Copy %d of %s could not be read: it is damaged, cut short or not a save."), Lost, *SlotName);
+			}
+			OnDone(Reads->Copies, Reads->LostCopies.Num() > 0);
 		});
 	}
 }
@@ -150,7 +183,10 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 		FESaveSlotInfo Info;
 		if (ESaveFile::UnpackInfo(Copy.Bytes, Info))
 		{
-			Info.SlotName = SlotName;
+			if (Info.SlotName != SlotName)  // ignores case: the save knows the name as the game wrote it
+			{
+				Info.SlotName = SlotName;
+			}
 			SlotIndex->RecordSlot(Info, Copy.Copy);
 			return true;
 		}
@@ -194,6 +230,8 @@ TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotNam
 	Info.BuildVersion = FApp::GetBuildVersion();
 	Info.SaveSequence = ++SlotIndex->LastSaveSequence;
 	Info.Revision = FGuid::NewGuid();
+	Info.EarlierRevisions = SlotIndex->GetRevisions(SlotName);
+	Info.EarlierRevisions.SetNum(FMath::Min(Info.EarlierRevisions.Num(), ESavePrivate::MaxEarlierRevisions));
 	Write->Revision = Info.Revision;
 
 	Data.RemoveUnusedBuilds();
@@ -206,6 +244,7 @@ TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotNam
 	ESaveFile::Seal(*Write->Bytes, Seal);
 
 	SlotIndex->RecordSlot(Info, Write->Copy);
+	SlotIndex->BeingWritten.Add(SlotName);
 	NoteUploadDue(SlotName);
 	return Write;
 }
@@ -240,6 +279,8 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 		}
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
+			This->SlotIndex->BeingWritten.Remove(Write->SlotName);
+			This->bIndexWriteNeeded = true;  // the next write of the list is soon enough
 			if (!Write->bWritten)
 			{
 				This->TakeBackWrite(*Write);
@@ -253,58 +294,67 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 		OnDone(*Write);
 	};
 
-	// Both writes start now, so a game that quits before they are done still gets both. The list goes
-	// first: a slot it names that was never written is dropped at the next start, while one it does not
-	// name would not show up in a load menu.
+	// Neither waits for the other to be done, so a game that quits meanwhile still gets both.
+	SlotWritesDue.Add([Write, HandleWritten, FileName = GetFileName(SlotName, Write->Copy)]()
+	{
+		ESaveFile::Write(FileName, Write->Bytes, [Write, HandleWritten](bool bWritten)
+		{
+			Write->bWritten = bWritten;
+			HandleWritten();
+		});
+	});
 	WriteIndex([Write, HandleWritten](bool bWritten)
 	{
 		Write->bListed = bWritten;
-		HandleWritten();
-	});
-	ESaveFile::Write(GetFileName(SlotName, Write->Copy), Write->Bytes, [Write, HandleWritten](bool bWritten)
-	{
-		Write->bWritten = bWritten;
 		HandleWritten();
 	});
 }
 
 FESaveSlotWrite UESaveSubsystem::WriteSlotNow(const FString& SlotName, UESaveGameData& Data)
 {
-	ESaveFile::WaitForWrites();
-	const bool bWasInLine = IsInLineWithCloud(SlotName);
+	FinishWrites();
 	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data);
-	Write->bWritten = UGameplayStatics::SaveDataToSlot(*Write->Bytes, GetFileName(SlotName, Write->Copy), UESaveSettings::Get()->UserIndex);
+	WriteIndexNow(SlotIndex, UserPrefix);  // first, see SlotWritesDue
+	Write->bWritten = ESaveFilesPrivate::Insist([&Write, FileName = GetFileName(SlotName, Write->Copy)]()
+	{
+		return UGameplayStatics::SaveDataToSlot(*Write->Bytes, FileName, UESaveSettings::Get()->UserIndex);
+	});
+	SlotIndex->BeingWritten.Remove(SlotName);
 	if (!Write->bWritten)
 	{
 		TakeBackWrite(*Write);
 	}
-	WriteIndexNow(SlotIndex, UserPrefix);
-	if (Write->bWritten && bWasInLine)
+	else if (CanSendToSteamNow(SlotName))
 	{
-		SendToSteamNow(*Write);
+		SendToSteamNow(SlotName, *Write->Bytes);
 	}
+	WriteIndex();
 	return *Write;
 }
 
-bool UESaveSubsystem::RemoveSlot(const FString& SlotName)
+void UESaveSubsystem::DeleteFiles(const FString& SlotName) const
 {
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
-	bool bDeleted = false;
-	for (int32 Copy = 0; Copy < 2; ++Copy)
+	const int32 Newest = SlotIndex->NewestCopy.FindRef(SlotName);
+	for (const int32 Copy : { 1 - Newest, Newest })
 	{
 		const FString FileName = GetFileName(SlotName, Copy);
-		if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex))
+		if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex)
+			&& !ESaveFilesPrivate::Insist([&FileName, UserIndex]() { return UGameplayStatics::DeleteGameInSlot(FileName, UserIndex); }))
 		{
-			bDeleted |= UGameplayStatics::DeleteGameInSlot(FileName, UserIndex);
+			UE_LOG(LogExtendedSave, Warning, TEXT("%s was deleted, but not its file %s: another program holds it."), *SlotName, *FileName);
 		}
 	}
+}
 
+void UESaveSubsystem::RemoveSlot(const FString& SlotName)
+{
+	DeleteFiles(SlotName);
 	SlotIndex->RemoveSlot(SlotName);
 	if (ActiveSlotName == SlotName)
 	{
 		ActiveSlotName.Reset();
 	}
-	return bDeleted;
 }
 
 // The list of slots
@@ -314,13 +364,14 @@ void UESaveSubsystem::SelectUser(const FString& SteamUserId)
 	if (SlotIndex)
 	{
 		SaveProfileNow();
+		FinishWrites();  // the files are read again below
 		if (bIndexWriteNeeded)
 		{
 			WriteIndexNow(SlotIndex, UserPrefix);  // the next write is about another list
 		}
-		ESaveFile::WaitForWrites();  // the files are read again below
 	}
 
+	CloudSaves.Reset();
 	UserPrefix = InstancePrefix;
 	LoadIndex();
 	UESaveIndex* Shared = SlotIndex;
@@ -337,8 +388,7 @@ void UESaveSubsystem::SelectUser(const FString& SteamUserId)
 	LoadIndex();
 	bool bUpdateShared = Shared->LastSteamUser != User;
 	Shared->LastSteamUser = User;
-	const bool bNewUser = SlotIndex->WriteCount == 0 && SlotIndex->Slots.Num() == 0;
-	if (bNewUser && Shared->AdoptedBy.IsEmpty() && Shared->Slots.Num() > 0)
+	if (Shared->AdoptedBy.IsEmpty() && Shared->Slots.Num() > 0)
 	{
 		// Saves from before Steam saves were turned on go to the first user who plays.
 		AdoptSlots(*Shared);
@@ -362,16 +412,43 @@ void UESaveSubsystem::LoadIndex()
 		RebuildIndex(bLost);
 	}
 
+	// The game crashed while it deleted these, or another program held a file.
+	for (const TPair<FString, FESaveDeletedSlot>& Deleted : SlotIndex->DeletesDue)
+	{
+		if (DoFilesExist(Deleted.Key) && (SlotIndex->FindSlot(Deleted.Key) || LearnSlot(Deleted.Key, ReadCopiesNow(Deleted.Key)))
+			&& Deleted.Value.Revisions.Contains(GetListedRevision(Deleted.Key)))
+		{
+			DeleteFiles(Deleted.Key);
+		}
+	}
+
 	// Slots deleted outside the game (or never finished) leave the list.
 	SlotIndex->Slots.RemoveAll([this](const FESaveSlotInfo& Info) { return !DoFilesExist(Info.SlotName); });
+
+	// The game crashed during these saves. When the first one of a slot was cut short, there is no such slot.
+	for (const FString& SlotName : SlotIndex->BeingWritten)
+	{
+		if (SlotIndex->FindSlot(SlotName) && !LearnSlot(SlotName, ReadCopiesNow(SlotName)))
+		{
+			SlotIndex->RemoveSlot(SlotName);
+		}
+		bIndexWriteNeeded = true;  // so that this is looked up only once
+	}
+	SlotIndex->BeingWritten.Reset();
 }
 
 void UESaveSubsystem::AdoptSlots(const UESaveIndex& Shared)
 {
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+	int32 NumAdopted = 0;
 	for (const FESaveSlotInfo& Info : Shared.Slots)
 	{
-		for (int32 Copy = 0; Copy < 2; ++Copy)
+		if (SlotIndex->FindSlot(Info.SlotName))
+		{
+			continue;  // also when the game crashed the last time it did this
+		}
+		const int32 Newest = Shared.NewestCopy.FindRef(Info.SlotName);
+		for (const int32 Copy : { Newest, 1 - Newest })
 		{
 			const FString FileName = GetCopyFileName(Info.SlotName, Copy);
 			TArray<uint8> Bytes;
@@ -380,12 +457,12 @@ void UESaveSubsystem::AdoptSlots(const UESaveIndex& Shared)
 				UGameplayStatics::SaveDataToSlot(Bytes, UserPrefix + FileName, UserIndex);
 			}
 		}
+		SlotIndex->RecordSlot(Info, Newest);
+		++NumAdopted;
 	}
-	SlotIndex->Slots = Shared.Slots;
-	SlotIndex->NewestCopy = Shared.NewestCopy;
-	SlotIndex->LastSaveSequence = Shared.LastSaveSequence;
+	SlotIndex->LastSaveSequence = FMath::Max(SlotIndex->LastSaveSequence, Shared.LastSaveSequence);
 	WriteIndexNow(SlotIndex, UserPrefix);
-	UE_LOG(LogExtendedSave, Log, TEXT("%d slot(s) saved before Steam saves were on now belong to this Steam user."), Shared.Slots.Num());
+	UE_LOG(LogExtendedSave, Log, TEXT("%d slot(s) saved before Steam saves were on now belong to this Steam user."), NumAdopted);
 }
 
 UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix, bool& bOutLost)
@@ -510,6 +587,7 @@ void UESaveSubsystem::StartIndexWrite()
 				This->FinishIndexWrite(false);
 			}
 		});
+		StartSlotWrites();
 		return;
 	}
 
@@ -532,6 +610,26 @@ void UESaveSubsystem::StartIndexWrite()
 			}
 		});
 	}
+	StartSlotWrites();
+}
+
+void UESaveSubsystem::StartSlotWrites()
+{
+	const TArray<TFunction<void()>> Due = MoveTemp(SlotWritesDue);
+	SlotWritesDue.Reset();
+	for (const TFunction<void()>& Start : Due)
+	{
+		Start();
+	}
+}
+
+void UESaveSubsystem::FinishWrites()
+{
+	if (SlotWritesDue.Num() > 0)
+	{
+		WriteIndexNow(SlotIndex, UserPrefix);  // which they are waiting for
+	}
+	ESaveFile::WaitForWrites();
 }
 
 void UESaveSubsystem::FinishIndexWrite(bool bWritten)
@@ -561,7 +659,8 @@ void UESaveSubsystem::WriteIndexNow(UESaveIndex* Index, const FString& Prefix)
 	}
 	if (Index == SlotIndex)
 	{
-		bIndexWriteNeeded = false;
+		bIndexWriteNeeded = NextIndexWriteCallbacks.Num() > 0;  // whoever waits for the next write still gets one, and an answer
+		StartSlotWrites();
 	}
 }
 

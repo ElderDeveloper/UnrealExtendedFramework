@@ -111,12 +111,16 @@ namespace ESaveFilePrivate
 		}
 	}
 
-	void Serialize(FArchive& Ar, FESaveSlotInfo& Info)
+	void Serialize(FArchive& Ar, FESaveSlotInfo& Info, const int32 FileFormat)
 	{
 		Ar << Info.SlotName << Info.DisplayName;
 		Serialize(Ar, Info.SaveTimeUtc);
 		Ar << Info.PlayTimeSeconds << Info.LevelName << Info.SchemaVersion << Info.FileFormat << Info.BuildVersion;
 		Ar << Info.SaveSequence << Info.Revision << Info.Thumbnail << Info.Extra;
+		if (FileFormat >= 4)
+		{
+			Ar << Info.EarlierRevisions;
+		}
 	}
 
 	/** The seal knows some of it better: a save from another machine gets its place in this machine's order through it. */
@@ -200,6 +204,11 @@ namespace ESaveFilePrivate
 	}
 }
 
+bool ESaveFile::CanRead(const int32 Format)
+{
+	return Format >= ESaveFormat::OldestSlot && Format <= ESaveFormat::Slot;
+}
+
 TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
 {
 	using namespace ESaveFilePrivate;
@@ -221,7 +230,7 @@ TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
 	FString Compression = bPacked ? TEXT("Zlib") : TEXT("");
 	int32 PlainSize = Plain.Num();
 	Writer << Mark;
-	Serialize(Writer, Data.Info);
+	Serialize(Writer, Data.Info, ESaveFormat::Slot);
 	Writer << Compression << PlainSize << (bPacked ? Packed : Plain);
 	return Bytes;
 }
@@ -231,7 +240,7 @@ UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
 	using namespace ESaveFilePrivate;
 
 	FESaveSeal Found;
-	if (!Check(Bytes, Found) || Found.bDeleted || Found.Format != ESaveFormat::Slot)
+	if (!Check(Bytes, Found) || Found.bDeleted || !CanRead(Found.Format))
 	{
 		return nullptr;
 	}
@@ -243,7 +252,7 @@ UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
 	int32 PlainSize = 0;
 	TArray<uint8> Packed;
 	Reader << Mark;
-	Serialize(Reader, Data->Info);
+	Serialize(Reader, Data->Info, Found.Format);
 	Reader << Compression << PlainSize << Packed;
 	if (Reader.IsError() || Mark != FileMark || PlainSize < 0)
 	{
@@ -280,12 +289,12 @@ bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo)
 	{
 		return false;
 	}
-	if (Found.Format == ESaveFormat::Slot)
+	if (CanRead(Found.Format))
 	{
 		FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
 		uint32 Mark = 0;
 		Reader << Mark;
-		Serialize(Reader, OutInfo);
+		Serialize(Reader, OutInfo, Found.Format);
 		if (Reader.IsError() || Mark != FileMark)
 		{
 			return false;

@@ -6,6 +6,7 @@
 
 #include "ESaveFile.h"
 #include "ESaveGameData.h"
+#include "Serialization/MemoryWriter.h"
 #include "UObject/UnrealType.h"
 
 namespace ESaveFileTestsPrivate
@@ -44,6 +45,7 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 	Info.BuildVersion = TEXT("1.2");
 	Info.SaveSequence = 1LL << 40;
 	Info.Revision = FGuid(1, 2, 3, 4);
+	Info.EarlierRevisions = { FGuid(5, 6, 7, 8), FGuid(9, 10, 11, 12) };
 	Info.Thumbnail = { 5, 6 };
 	Info.Extra.Add(TEXT("Difficulty"), TEXT("Hard"));
 
@@ -100,6 +102,36 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 	const FESaveNames::FVariable* Variable = Loaded->Names.Find(Health);
 	TestTrue(TEXT("the names come back"), Variable && Variable->Name == TEXT("Health") && Variable->Type == TEXT("i32"));
 	TestTrue(TEXT("the builds come back"), Loaded->Builds == Data->Builds);
+
+	// Format 3 is the same without the saves that were in the slot before.
+	TArray<uint8> Earlier;
+	FMemoryWriter EarlierWriter(Earlier, /*bIsPersistent*/ true);
+	EarlierWriter << Info.EarlierRevisions;
+	TArray<uint8> Older = ESaveFile::Pack(*Data);
+	int32 Place = 0;
+	while (Place + Earlier.Num() < Older.Num() && FMemory::Memcmp(Older.GetData() + Place, Earlier.GetData(), Earlier.Num()) != 0)
+	{
+		++Place;
+	}
+	Older.RemoveAt(Place, Earlier.Num());
+	Seal.Format = 3;
+	ESaveFile::Seal(Older, Seal);
+	const UESaveGameData* LoadedOlder = ESaveFile::Unpack(Older);
+	if (TestNotNull(TEXT("a file of format 3 can be read"), LoadedOlder))
+	{
+		TestEqual(TEXT("it names no saves before it"), LoadedOlder->Info.EarlierRevisions.Num(), 0);
+		TestEqual(TEXT("what comes before that in the file is right"), LoadedOlder->Info.Extra.FindRef(TEXT("Difficulty")), FString(TEXT("Hard")));
+		TestTrue(TEXT("and what comes after it"), LoadedOlder->Records.Contains(Record.Id) && LoadedOlder->Builds == Data->Builds);
+	}
+	TestFalse(TEXT("the formats before 3 are not read"), ESaveFile::CanRead(2));
+
+	for (const int32 Format : { ESaveFormat::OldestSlot - 1, ESaveFormat::Slot + 1 })
+	{
+		Seal.Format = Format;
+		ESaveFile::Seal(Bytes, Seal);
+		TestNull(TEXT("another format is not read, whatever the file holds"), ESaveFile::Unpack(Bytes));
+		TestTrue(TEXT("its seal still tells the format"), ESaveFile::UnpackInfo(Bytes, LoadedInfo) && LoadedInfo.FileFormat == Format);
+	}
 	return true;
 }
 

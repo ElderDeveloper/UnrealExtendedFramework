@@ -151,6 +151,17 @@ private:
 	TArray<uint8>* FindValues(FName Id, FName Component);
 };
 
+/** A slot that was deleted here while the cloud still has it. */
+USTRUCT()
+struct FESaveDeletedSlot
+{
+	GENERATED_BODY()
+
+	/** The save that was deleted, and those that were in the slot before. */
+	UPROPERTY()
+	TArray<FGuid> Revisions;
+};
+
 /**
  * The list of slots, kept in its own small save so menus can list slots without loading them.
  *
@@ -174,6 +185,13 @@ public:
 	UPROPERTY()
 	TMap<FString, int32> NewestCopy;
 
+	/**
+	 * Slots whose file was not written yet when this list was. When the game crashes then, the list names a save that is
+	 * not there, and only the slot's files tell what it has.
+	 */
+	UPROPERTY()
+	TSet<FString> BeingWritten;
+
 	/** Last SaveSequence handed out. */
 	UPROPERTY()
 	int64 LastSaveSequence = 0;
@@ -186,9 +204,9 @@ public:
 	UPROPERTY()
 	FString SyncedWith;
 
-	/** Slots deleted here while the cloud still has them -> the save both sides had in common. */
+	/** Slot name -> what was deleted here while the cloud still has the slot. */
 	UPROPERTY()
-	TMap<FString, FGuid> CloudDeletes;
+	TMap<FString, FESaveDeletedSlot> DeletesDue;
 
 	/** Slots saved with bUploadToCloud whose upload is not done -> the store and user it is for; empty before anyone signed in. */
 	UPROPERTY()
@@ -213,4 +231,7 @@ public:
 	void RecordSlot(const FESaveSlotInfo& Info, int32 Copy);
 
 	void RemoveSlot(const FString& SlotName);
+
+	/** The save in the slot and those that were there before, newest first. After a delete, until the cloud knows of it, those that were deleted. */
+	TArray<FGuid> GetRevisions(const FString& SlotName) const;
 };

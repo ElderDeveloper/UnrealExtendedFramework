@@ -52,7 +52,13 @@ int64 FESaveValueText::ReadEnd()
 {
 	int32 Size = 0;
 	Ar << Size;
-	return Ar.Tell() + Size;
+	const int64 Start = Ar.Tell();
+	if (Size < 0 || Size > Ar.TotalSize() - Start)
+	{
+		Ar.SetError();
+		return Start;
+	}
+	return Start + Size;
 }
 
 FString FESaveValueText::ReadValue(const FESaveValueType& Type, const bool bQuote)
@@ -166,11 +172,6 @@ TArray<FString> FESaveValueText::ReadParts(const FESaveValueType& Type)
 				break;
 			}
 			const int64 End = ReadEnd();
-			if (End > Ar.TotalSize())
-			{
-				Ar.SetError();
-				break;
-			}
 			Parts.Add(FESaveLayouts::GetPlainName(Variable->Name) + TEXT("=") + ReadValue(FESaveValueType::Parse(Variable->Type), true));
 			Ar.Seek(End);
 		}

@@ -47,7 +47,7 @@ namespace ESavePrivate
 
 	FEFResult MakeOtherVersionResult(const FString& Save, const FESaveSlotInfo& Info)
 	{
-		if (Info.FileFormat < ESaveFormat::Slot)
+		if (Info.FileFormat < ESaveFormat::OldestSlot)
 		{
 			return FEFResult::Failure(Source, ESaveResultCodes::OldFormat, FString::Printf(TEXT("%s has file format %d, which is no longer read"), *Save, Info.FileFormat));
 		}
@@ -356,7 +356,7 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
 			// A save of the slot may still be on its way to the disk and would bring it back.
-			ESaveFile::WaitForWrites();
+			This->FinishWrites();
 			This->DeleteNow(SlotName);
 		}
 	};
@@ -380,13 +380,16 @@ void UESaveSubsystem::DeleteNow(const FString& SlotName)
 {
 	if (IsSteamSaveEnabled())
 	{
-		// The cloud's copy goes too, as soon as Steam can be reached.
-		FGuid Synced;
-		SlotIndex->SyncedRevisions.RemoveAndCopyValue(SlotName, Synced);
-		SlotIndex->CloudDeletes.Add(SlotName, Synced);
+		// The cloud's copy goes too, as soon as Steam can be reached. That is written down before the files are gone: if the
+		// game crashed in between, Steam would bring the slot back.
+		FESaveDeletedSlot Deleted;
+		Deleted.Revisions = SlotIndex->GetRevisions(SlotName);
+		SlotIndex->DeletesDue.Add(SlotName, Deleted);
+		WriteIndexNow(SlotIndex, UserPrefix);
 	}
 	CloudConflicts.Remove(SlotName);
 	SlotIndex->UploadsDue.Remove(SlotName);
+	ClosedSlots.Remove(SlotName);
 	RemoveSlot(SlotName);
 	WriteIndex();
 	NotifySlotsChanged(SlotName);
@@ -507,7 +510,7 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 		{
 			UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes);
 			FESaveSlotInfo Info;
-			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (!Data && Info.FileFormat == ESaveFormat::Slot))
+			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (!Data && ESaveFile::CanRead(Info.FileFormat)))
 			{
 				bLostCopy = true;
 				continue;
