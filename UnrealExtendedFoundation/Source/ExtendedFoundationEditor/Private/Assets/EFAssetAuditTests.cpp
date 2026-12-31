@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "EFAssetPackageModel.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetAuditTest, "ExtendedFoundation.Assets.Audit",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -56,6 +57,80 @@ bool FEFAssetAuditTest::RunTest(const FString&)
 	const auto Missing = Traverse(Options, Sources, {Other}, [](FName, TArray<FLink>&) { return false; });
 	TestTrue(TEXT("Unavailable metadata is visible"), !Missing.Gaps.IsEmpty() &&
 		Missing.Rows.Num() == 1 && Missing.Rows[0].Status == TEXT("Coverage incomplete"));
+	Options = {};
+	Options.ExpectedSources.Add(TEXT("SQL"));
+	auto Diamond = [&](FName Name, TArray<FLink>& Links)
+	{
+		if (Name == Map)
+		{
+			Links.Add(FLink{ Mesh, TEXT("Hard") });
+			Links.Add(FLink{ Mesh, TEXT("Hard") });
+			Links.Add(FLink{ Class, TEXT("Soft") });
+		}
+		if (Name == Class || Name == Mesh || Name == Icon) Links.Add(FLink{ Sound, TEXT("Hard") });
+		if (Name == Sound) Links.Add(FLink{ Map, TEXT("Soft") });
+		return true;
+	};
+	auto Shared = Traverse(Options, Sources, {}, Diamond);
+	TestTrue(TEXT("Missing expected provider"), Shared.Gaps.Contains(TEXT("Missing source: SQL")));
+	Sources.Active.Add(TEXT("SQL"));
+	Shared = Traverse(Options, Sources, {}, Diamond);
+	TestTrue(TEXT("All independent incoming links survive BFS"), Shared.Incoming.Num(Sound) == 3 &&
+		Shared.Edges.Num() == 6 && Shared.Gaps.IsEmpty());
+	Options.MaxEdges = 1;
+	Shared = Traverse(Options, Sources, {}, Diamond);
+	TestTrue(TEXT("Edge cap reported"), Shared.Edges.Num() == 1 && Shared.Gaps.Contains(TEXT("Edge limit reached.")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetReportTest, "ExtendedFoundation.Assets.Report",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetReportTest::RunTest(const FString&)
+{
+	using namespace EFAssetAudit;
+	FObject Data;
+	const FString Doc = TEXT(R"JSON({
+		"schema":"Extended.AssetReport.1","coverage":{"gaps":[]},"comparison":{},"context":{"sameBuild":true},
+		"packages":[{"package":"/Game/A"},{"package":"/Game/B"},{"package":"/Game/Icon","bytes":67108864}],
+		"roots":[{"package":"/Game/A"},{"package":"/Game/B"}],
+		"edges":[{"from":"/Game/A","to":"/Game/Icon","kind":"Soft"},{"from":"/Game/B","to":"/Game/Icon","kind":"Hard"}],
+		"usage":[{"context":{"sessionId":"PIE-1","timebase":"trace_seconds"},
+			"load_requests":[{"id":"12","start_seconds":1.0,"duration_ms":30,"packages":[0]}],
+			"package_loads":[{"request_id":"12","match":"matched","package":"/Game/Icon"}]}],"findings":[]
+	})JSON");
+	if (!TestTrue(TEXT("Read without PerfSentinel or Python"), ParseReport(Doc, Data))) return false;
+	FReportJob Cancelled;
+	Cancelled.Result = Data;
+	Cancelled.Document = Doc;
+	Cancelled.Cancel();
+	FString Reason;
+	TestTrue(TEXT("Cancelled analysis cannot publish"), Cancelled.Execute(Reason) == 2 && !Cancelled.Result &&
+		Cancelled.Document.IsEmpty());
+	FPackageModel Model(Data);
+	TestTrue(TEXT("Virtual removal keeps shared icon"), Model.Preview(TEXT("/game/a"), 0).Contains(TEXT("1 retained")));
+	TestEqual(TEXT("Graph unchanged"), Model.Reach(Model.Roots).Num(), 3);
+	FEFAssetInspectorSelection Capture;
+	Capture.SessionId = TEXT("PIE-1");
+	Capture.RequestId = TEXT("12");
+	Capture.StartSeconds = 1.01;
+	Capture.EndSeconds = 1.02;
+	FString Message;
+	TestTrue(TEXT("Interval intersects request"), Model.Focus(Capture, Message) && Model.Selection.Contains(TEXT("/game/icon")));
+	Capture.SessionId = TEXT("PIE-2");
+	TestTrue(TEXT("Different session clears focus"), !Model.Focus(Capture, Message) && Model.Selection.IsEmpty());
+	const FString MixedSession = Doc.Replace(TEXT("\"packages\":[0]}"), TEXT("\"packages\":[0]},"
+		"{\"id\":\"12\",\"start_seconds\":1.0,\"duration_ms\":30,\"sessionId\":\"PIE-2\",\"packages\":[]}"));
+	if (!TestTrue(TEXT("Two PIE sessions"), ParseReport(MixedSession, Data))) return false;
+	FPackageModel Mixed(Data);
+	Capture.SessionId.Reset();
+	Capture.RequestId.Reset();
+	TestFalse(TEXT("Same stream cannot be guessed across sessions"), Mixed.Focus(Capture, Message));
+	Capture.SessionId = TEXT("PIE-1");
+	TestTrue(TEXT("Explicit session disambiguates"), Mixed.Focus(Capture, Message));
+	TestFalse(TEXT("Incomplete report"), ParseReport(Doc.LeftChop(5), Data));
+	TestFalse(TEXT("Previous result cleared"), Data.IsValid());
+	TestFalse(TEXT("Unsupported schema"), ParseReport(Doc.Replace(TEXT("AssetReport.1"), TEXT("AssetReport.2")), Data));
 	return true;
 }
 #endif

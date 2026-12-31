@@ -49,6 +49,9 @@ namespace EMetaDoctor
 
     static void GatherSources(EFAssetAudit::FSources& Sources)
     {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 12)
+        Sources.Active.Add(TEXT("Meta"));
+#endif
         AddCatalog(Sources, UEFPlatformSettings::Get()->Catalog.ToSoftObjectPath());
         Sources.Notes.AddUnique(TEXT("Meta uses the active Extended Platform catalog. Include any additional Quest target catalogs with -Roots=."));
     }

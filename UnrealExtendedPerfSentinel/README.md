@@ -10,13 +10,11 @@ The editor requires UnrealExtendedFoundation 1.8.0 or later in the 1.x series. I
 
 The plugin targets UE 5.6 and 5.8. Some pieces need 5.8: the agent toolset and skill (Unreal's ToolsetRegistry), the `raw_ping_ms` network field, and the analyzer's object snapshots and stack samples (TraceServices' object provider and stack frames). On older engines those are left out: the agent toolset is not built, and the report marks `objects` and `stack_samples` coverage `not_applicable` rather than empty.
 
-## Foundation asset metrics
+## Move from a hitch to the Foundation Asset Inspector
 
-With Foundation 1.9 or newer, enable **Project Settings → Extended Perf Sentinel → Telemetry → Enable Foundation Asset Metrics** and restart the editor or game. This observer defaults to off and is excluded from Shipping. It uses the standard telemetry history and capture settings.
+Choose a frame, load request or timing interval and select **Inspect in Foundation Asset Inspector**. Foundation 1.12 or later opens the matching trace interval. Keep the capture in its original layout under the configured trace directory, such as `Capture_42/Capture_42.utrace`. The editor uses the session identity and trace clock. Foundation also supplies anonymous request intervals and aggregate thread work. With older versions the report marks this channel unavailable and disables the Inspector action. Frame and I/O analysis remain available.
 
-In the `FoundationAssets` domain, process-wide `SyncFallbackCount` counts every synchronous attempt. `SyncFallbackMs`, `SyncFallbackSuccessMs` and `SyncFallbackFailureMs` record total and outcome-specific samples. `LegacyPreloadCount` measures submissions only. Tracked requests have an opaque game-instance identifier. They report request and outcome counts, `RequestMs`, and `QueueMs` only when measured. `PendingRequests`, `QueuedRequests`, `ActiveLeases`, `HeldPaths`, `EstimatedHeldBytes`, `UnknownSizePaths`, `OldestLeaseMs` and `OldestWaitMs` sample the live subsystem at event time. Counters are increments, gauges are current values. Metric names come from a fixed list. Asset paths, owner names and group labels stay out of the metrics.
-
-Run `PerfSentinel.Telemetry.FoundationAssets` to check counting, queue omission, timing units and gauge scope.
+Use [Foundation](../UnrealExtendedFoundation/Docs/AssetManagement.md) for load tracking, content dependencies, package details and inventory comparisons. In automation, run `UnrealEditor-Cmd MyProject.uproject -run=EFAssetAudit -Unified -BuildInventory=current.json -BaselineInventory=previous.json` with the desired target profile. Review the [upgrade steps](Docs/AssetMigration.md) before upgrading Blueprint filters or archived reports.
 
 ## Capture a useful play session
 
@@ -54,7 +52,7 @@ SetCaptureProfile changes the current process settings without saving project co
 | Connection health | Sampled native gameplay NetDriver/connection counters: bytes and packets per interval, RTT and jitter, loss indicators, reliable outstanding bunches, channel counts, bandwidth readiness, seconds since the last packet was received or sent (stalls), dormant actors per connection, replicated object counts per driver, client rate limits, effective driver settings |
 | Network payload | Packet counts/sizes/statuses, throughput bins, named actor/property/RPC trace scopes, inclusive/exclusive content bits, and activity near hitches |
 | Subsystem gauges | Process CPU, render/RHI texture and buffer memory, VRAM, texture/mesh streaming pool size and over-budget bytes, process memory, async-loading and streaming counts, PSO precache requests, editor shader and asset compile queues; bounded physics, animation, AI, and audio workload counts |
-| Instrumented gameplay/transports | Shared occurrence stages, application payload bytes, operation duration/retries/result, explicit clock observations, and custom metrics with optional real object/class attribution |
+| Instrumented gameplay/transports | Shared occurrence stages, application payload bytes, operation duration/retries/result, explicit clock observations, and process metrics and optional opaque instance IDs |
 | Capture quality | Actual channel/verbosity coverage, collector catalog/overhead, sample/extraction limits, missing evidence, launch requirements, and baseline compatibility |
 
 Connection sampling defaults to once per second and is independent of generic runtime counters. First samples establish baselines; reset/wrapped counters invalidate that interval. Sampling limits bound worlds, drivers, connections, and channels. Higher trace verbosity and heavy inventories can affect the observed workload.
@@ -81,12 +79,11 @@ Select a budget measurement to see its source and time window. Follow **Evidence
 | Investigation | Input and report view |
 | --- | --- |
 | Transition | Use the [bookmark sequence](Docs/DevelopmentPlan.md) with a distinct instance, attempt and transition prefix. Inspect `transition_phases` and clock-aligned `phase_memory`. |
-| Streaming | Inspect `load_request_costs` and its packages. Work on different threads can overlap. Serialized bytes measure a different cost from storage reads. |
+| Streaming | Use `load_requests` for elapsed time and `loading_work` for whole-window main and async thread work. Work on different threads can overlap. File I/O has its own measurements in `file_activity`. |
 | Class counts | Record three level visits, each followed by a complete GC and a fresh class census. Set the snapshot interval shorter than the post-GC window. See `class_trends`. |
 | Multiplayer | Select an occurrence in `telemetry_events` and open **Same occurrence across processes**. Only observations on the same session and process clock contribute to local durations. |
-| Blueprint | Sort `timer_costs` by calls or self time. Use `ReportMetric` with a live owner on the game thread for `blueprint_owners`. Explicit project asset paths can be opened on demand. |
+| Blueprint | Sort `timer_costs` by calls or self time. Time the selected operation explicitly with `ReportMetric`. |
 | Shader and PSO | Declare **Pipeline Cache State** before capture. Inspect `pipeline_activity` for shader queue samples, pipeline scopes and optional `ReportPipelineStateCreated` events. The setting labels the experiment and leaves the cache intact. |
-| Packaging | Supply [cook manifests](Docs/CookManifest.md) through **Cook Manifest** and **Baseline Cook Manifest** in project settings or `--cook-manifest` and `--baseline-cook-manifest`. Inspect `cook_packages` and `cook_chunks`. |
 | World Partition | Call `ReportWorldPartitionCell` with a fresh visit GUID, route, stable cell ID and successive Requested, Loaded, Activated and Removed phases. Compare routes in `world_cells`. Ordinary level events remain in `runtime_engine_events`. |
 
 Use `share_summary.json` for an allowlisted numeric and boolean summary. Review it before sharing. Keep raw traces, screenshots, logs and full local reports private.
@@ -103,7 +100,7 @@ Run `python -m unittest discover -s tests` from `Scripts` for offline analyzer c
 
 Networking budgets default to zero (disabled). Establish representative measurements, then set outgoing/incoming KiB/s, RTT, loss, reliable-backlog, and regression limits in settings. Enabled limits with missing measurements are reported as unevaluable and must not pass CI as healthy zeros. Compare the same map, role, capture profile, hardware, player count, and scenario.
 
-The reports retain native evidence and structured tables for follow-up in Unreal Insights or SQLite. Schema v4 metric records declare unit, aggregation, time window, scope, source, and measurement status. Unknown values are `null`; measured zero requires an observation. Findings cite stable evidence IDs and declared diagnostic rules, with measured/attributed/correlated/hypothesis evidence levels. Network CSVs contain bounded exported detail; consult coverage and truncation fields before extrapolating rankings or samples. Empty captures and absent providers are visible.
+The reports retain native evidence and structured tables for follow-up in Unreal Insights or SQLite. Schema v5 metric records declare unit, aggregation, time window, scope, source, and measurement status. Unknown values are `null`; measured zero requires an observation. Findings cite stable evidence IDs and declared diagnostic rules, with measured/attributed/correlated/hypothesis evidence levels. Network CSVs contain bounded exported detail; consult coverage and truncation fields before extrapolating rankings or samples. Empty captures and absent providers are visible.
 
 ## Practical workflow improvements
 

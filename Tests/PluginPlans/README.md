@@ -100,3 +100,31 @@ Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unitt
 - `--controls` ayar ve eşleme denetimini çalıştırır. `--require-controls` ayrıca kurulu ses profili ve Extended modifier bekler.
 - `--input-budget-us` ve `--audio-budget-us` hedef donanımın ölçümlerinden türetilen p95 sınırlarını uygular.
 - `--package-controls` yeni bir `--trial-dir` ile Development ve Shipping arşivleri üretir. Pakette oyun dosyası ve içerik aranır. Deneme projesi kendi oyun varlıklarını içermez.
+
+## Foundation asset geçişi
+
+Depo kökünden motor gerektirmeyen denetimleri çalıştır. Son komut her koşu için yeni bir çıktı dizini bekler.
+
+```sh
+python3 -B -m unittest discover -s Tests/PluginPlans
+python3 -B Tests/PluginPlans/validate.py --asset-checks
+python3 -B Tests/PluginPlans/asset_acceptance.py --output AssetEvidence
+```
+
+`validate.py --asset-checks --distribution <dizin>` çıkarılmış PerfSentinel dağıtımını da denetler. [CI](../../.github/workflows/extended-assets.yml) kaynak sınırını ve yükleme çağrılarını denetler, bağımsız Foundation betiklerinin çıktısını depodakiyle karşılaştırır. Örnek derleme `Menu-42` için artış 64 MiB, bilinmeyen sıkıştırılmış boyut sayısı 1 olmalıdır. Hedefli doğrulamalar için [test verileri](../../UnrealExtendedFoundation/Scripts/tests/fixtures) ve [eski rapor](Fixtures/PerfSentinelV4/README.md) kullanılır. Sonuçlar `Results.json`, `AssetReport.json` ve `AssetSummary.html` olarak saklanır. Ölçek ölçümünde Python hesaplarının tepe tahsisi kaydedilir.
+
+UE 5.6 ve 5.8’de yeni birer PlanTrial projesiyle yukarıdaki derleme akışını `--package-controls` kullanarak çalıştır. Derlenmiş her editörde aynı girdileri gerçek commandlet ile karşılaştırmak için örneği motor ve proje yollarına uyarla.
+
+```sh
+python Tests/PluginPlans/asset_acceptance.py --output D:/Trials/Evidence56 \
+  --editor D:/UE_5.6/Engine/Binaries/Win64/UnrealEditor-Cmd.exe \
+  --project D:/Trials/P56/PlanTrial.uproject
+```
+
+Yayın doğrulamasında Foundation’ı tek başına da derle. Asset Inspector’da üretilen JSON’u aç. `/Game/UI/T_Menu` için üç gelen bağlantıyı, döngüyü, iki ayrı oturumdaki aynı istek numarasını ve 64 MiB artışı kontrol et. PerfSentinel’i etkinleştirince [geçiş adımlarını](../../UnrealExtendedPerfSentinel/Docs/AssetMigration.md) gerçek iz ve Blueprint ile tekrarla. Geliştirme ve Shipping paketlerini [paketleme hattından](../../UnrealExtendedFoundation/Docs/AssetManagement.md) geçir. Eksik bir zorunlu paket yalnız tam dağıtımda hata üretmeli. Bir DLC listesinin okunamaması kapsam eksiği olmalı.
+
+Gameplay, SQL, Animation ve Meta kurulu bir test projesinde ek olarak aşağıdaki grupları çalıştır.
+
+- `UnrealExtendedGameplay.Assets` ve `UnrealExtendedGameplay.Placement.TrackedPreview`
+- `UnrealExtendedSQL.Assets`, `UnrealExtendedSQL.Stress.Assets` ve `UnrealExtendedSQL.Editor.CookPackages`
+- `UnrealExtendedAnimation.Motion.PageLifetimes` ve `UnrealExtendedMeta.Runtime.Catalog`

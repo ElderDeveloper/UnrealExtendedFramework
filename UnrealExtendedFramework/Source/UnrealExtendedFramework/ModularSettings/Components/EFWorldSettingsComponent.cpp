@@ -2,6 +2,7 @@
 
 
 #include "EFWorldSettingsComponent.h"
+#include "Assets/EFAssetLoading.h"
 
 #include "Engine/ActorChannel.h"
 #include "Net/UnrealNetwork.h"
@@ -105,7 +106,7 @@ void UEFWorldSettingsComponent::BeginPlay()
 			{
 				for (const TSoftObjectPtr<UEFModularSettingsContainer>& ContainerPtr : ProjectSettings->WorldSettingsContainers)
 				{
-					if (UEFModularSettingsContainer* Container = ContainerPtr.LoadSynchronous())
+					if (UEFModularSettingsContainer* Container = EFAssets::Resolve(ContainerPtr, TEXT("Settings.World")))
 					{
 						for (UEFModularSettingsBase* Template : Container->Settings)
 						{
@@ -208,7 +209,7 @@ void UEFWorldSettingsComponent::OnRep_SettingDefinitions()
 			continue;
 		}
 
-		UEFModularSettingsBase* Template = Def.Template.LoadSynchronous();
+		UEFModularSettingsBase* Template = EFAssets::Resolve(Def.Template, TEXT("Settings.World"));
 		if (!Template)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("[UEFWorldSettingsComponent] Failed to load template for tag %s"), *Def.Tag.ToString());

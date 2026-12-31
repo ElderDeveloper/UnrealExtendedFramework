@@ -109,6 +109,21 @@ bool FEMetaCatalogTest::RunTest(const FString&)
     CheckWrite(TEXT("Quest.SubmitScore"), {{TEXT("CatalogId"), TEXT("WeeklyWins")}, {TEXT("Score"), TEXT("4")}},
         TEXT("WeeklyWins"));
 
+    // One caller cancelling a shared catalog path must not retire the other caller's lease.
+    const int32 ConcurrentStart = Fake->Dispatches;
+    const int32 RepliesStart = Replies.Num();
+    const FGuid Cancelled = Meta->Execute(TEXT("Quest.Unlock"), Unlock, Collect);
+    const FGuid Kept = Meta->Execute(TEXT("Quest.SubmitScore"),
+        {{TEXT("CatalogId"), TEXT("WeeklyWins")}, {TEXT("Score"), TEXT("8")}}, Collect);
+    TestTrue(TEXT("Two independent pending catalog reads"), Cancelled.IsValid() && Kept.IsValid() &&
+        Loader->GetAssetSnapshot().PendingRequests == 2 && Meta->CancelRequest(Cancelled));
+    Loader->PumpForTests();
+    TestTrue(TEXT("Only the remaining caller dispatches"), Replies.Num() == RepliesStart + 2 &&
+        Replies[RepliesStart].IsCancelled() && Replies.Last().IsSuccess() &&
+        Fake->Dispatches == ConcurrentStart + 1 && Fake->LastRequest == Kept &&
+        Fake->LastArgs.FindRef(TEXT("Id")) == TEXT("WeeklyWins"));
+    CheckReleased();
+
     const int32 SuccessfulWrites = Fake->Dispatches;
     for (const bool bSwitchAccount : {false, true})
     {

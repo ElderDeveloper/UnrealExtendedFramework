@@ -14,7 +14,7 @@ import time
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates",
+    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates Metrics TraceIdentity Report",
     "ExtendedFoundation.Platform": "QueuedWrites QueuedWriteAccounts",
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.Input": (
@@ -29,8 +29,8 @@ SUITES = {
         "Disabled Cheats Watches Input Scenario Runner GameplayTrace AssetTrace Recording Inspection VisualComparison"
     ),
     "PerfSentinel": (
-        "Telemetry.FoundationAssets Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
-        "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs"
+        "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
+        "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs Analysis.InspectorSelection"
     ),
 }
 EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
@@ -225,6 +225,8 @@ def execute(step, folder, timeout):
         if step.get("archive"):
             archive = Path(step["archive"])
             files = [f for f in archive.rglob("*") if f.is_file() and f.stat().st_size > 0]
+            if any(f.name.lower().startswith("perf_sentinel_cook.") for f in files):
+                raise ValueError("Retired PerfSentinel analysis tool in game archive")
             if not any(f.suffix.lower() in (".pak", ".ucas") for f in files):
                 raise ValueError("Missing packaged content")
             if not any(f.stem.startswith("PlanTrial") and f.suffix.lower() in ("", ".exe") for f in files):
@@ -253,8 +255,68 @@ def positive(value):
     return int(value)
 
 
+def check_perf_boundary(plugin, *, staged=False):
+    """Inspect the shipping script list as well as code, without importing plugins."""
+    if not plugin.is_dir():
+        raise ValueError(f"Missing PerfSentinel directory: {plugin}")
+    removed = re.compile(
+        r"perf_sentinel_cook|compare_cook_manifests|PerfSentinelAssetMetrics|bEnableFoundationAssetMetrics|"
+        r"EFAssets\s*::\s*OnAssetEvent|CookManifest|--(?:baseline-)?cook-manifest|"
+        r"ReadLoadTimeProfilerProvider|CreatePackageDetailsTable|CreateExportDetailsTable|CreateRequestsTable|"
+        r"cook_packages|cook_chunks|package_loads|export_loads|load_request_costs|blueprint_owners|"
+        r"Packages for this request|\bOpenAsset\s*\(|\bTryLoad\s*\(|\bAssetPath\b|\basset_loading\b",
+        re.IGNORECASE)
+    violations = []
+    found = False
+    for file in plugin.rglob("*"):
+        if not file.is_file():
+            continue
+        parts = file.relative_to(plugin).parts
+        if not staged and any(name in parts for name in ("Binaries", "Intermediate", "__pycache__")):
+            continue
+        if file.name in ("UnrealExtendedPerfSentinel.uplugin", "perf_sentinel_analyze.py"):
+            found = True
+        if removed.search(file.name):
+            violations.append(str(file))
+            continue
+        if "tests" in parts or file.suffix.lower() not in {".py", ".cs", ".cpp", ".h", ".ini", ".uplugin"}:
+            continue
+        for line, source in enumerate(file.read_text(encoding="utf-8-sig").splitlines(), 1):
+            if removed.search(source) or (file.name.endswith(".Build.cs") and '"cook"' in source):
+                violations.append(f"{file}:{line}")
+                break
+    if violations:
+        raise ValueError("Retired PerfSentinel asset inspection code: " + ", ".join(violations))
+    if not found:
+        raise ValueError(f"No PerfSentinel plugin or script bundle in {plugin}")
+
+
+def asset_checks(argv):
+    parser = argparse.ArgumentParser(description="Offline asset tests and PerfSentinel distribution checks")
+    parser.add_argument("--distribution", type=Path, help="Extracted PerfSentinel plugin or script bundle")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[2]
+    try:
+        check_perf_boundary(root / "UnrealExtendedPerfSentinel")
+        if args.distribution:
+            check_perf_boundary(args.distribution.resolve(), staged=True)
+        for plugin in ("UnrealExtendedFoundation", "UnrealExtendedPerfSentinel"):
+            tests = root / plugin / "Scripts" / "tests"
+            if not any(tests.glob("test_*.py")):
+                raise ValueError(f"No tests in {tests}")
+            subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", str(tests)],
+                           cwd=root, check=True)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "--asset-checks":
+        return asset_checks(argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Use --asset-checks for offline asset validation.")
     parser.add_argument("--engine-root", required=True, type=Path)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--project", type=Path)
@@ -312,6 +374,7 @@ def main(argv=None):
     report = dict(status="failed", project=str(project), engine=str(engine), steps=steps,
                   manual_checks=MANUAL, rendering="NullRHI", dry_run=args.dry_run)
     try:
+        check_perf_boundary(Path(__file__).resolve().parents[2] / "UnrealExtendedPerfSentinel")
         version = json.loads((engine / "Build" / "Build.version").read_text(encoding="utf-8-sig"))
         report["version"] = version
         if not isinstance(version, dict) or (version.get("MajorVersion"), version.get("MinorVersion")) not in ((5, 6), (5, 8)):

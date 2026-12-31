@@ -156,6 +156,62 @@ bool FESQLAssetPolicyTest::RunTest(const FString&)
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLTrackedFieldsTest, "UnrealExtendedSQL.Assets.TrackedFields",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLTrackedFieldsTest::RunTest(const FString&)
+{
+	int32 Replies = 0;
+	EFTest::FScopedGameInstance Game;
+	auto* Resolver = Game.GetSubsystem<UESQLAssetSubsystem>();
+	auto* Loader = Game.GetSubsystem<UEFAssetLoadSubsystem>();
+	if (!TestTrue(TEXT("Asset services ready"), Resolver && Loader)) return false;
+
+	const FSoftObjectPath Good(AActor::StaticClass()), Wrong(UTexture2D::StaticClass());
+	const FESQLValue Actor = FESQLValue::Text(Good.ToString());
+	const TArray<FESQLValue> Fields{Actor, FESQLValue::Text(Wrong.ToString()), FESQLValue::Null(), Actor};
+	FESQLAssetOptions Options;
+	Options.Scope = TEXT("tracked");
+	Options.bClassReference = true;
+	Options.ExpectedClass = AActor::StaticClass();
+	Options.bPin = true;
+	const auto Initial = Loader->GetAssetSnapshot();
+	const int64 Ticket = Resolver->Preload(Fields, Options, [&](const auto& Rows, const FEFResult& Result)
+	{
+		++Replies;
+		TestTrue(TEXT("SQL first failure and row order survive an optional type error"),
+			Result.HasCode(TEXT("TypeMismatch")) && Result.Source == TEXT("ExtendedSQL") && Rows.Num() == 4 &&
+			Rows[0].AssetClass.Get() == AActor::StaticClass() && Rows[1].Result.HasCode(TEXT("TypeMismatch")) &&
+			Rows[2].Result.IsSuccess() && !Rows[2].Object && Rows[3].Object == Rows[0].Object);
+		TestEqual(TEXT("Lease active until SQL takes ownership"), Loader->GetAssetSnapshot().ActiveLeases, Initial.ActiveLeases + 1);
+	});
+	TestTrue(TEXT("One tracked request for SQL misses"), Ticket && !Replies &&
+		Loader->GetAssetSnapshot().PendingRequests == Initial.PendingRequests + 1);
+	Loader->PumpForTests();
+	const auto Stats = Resolver->GetCacheStats(Options.Scope);
+	TestTrue(TEXT("One pin, no group retention"), Replies == 1 && Stats.Pinned == 1 && Stats.Entries == 1 &&
+		Stats.Misses == 2 && Loader->GetAssetSnapshot().ActiveLeases == Initial.ActiveLeases);
+	const int64 Hit = Resolver->Request(Actor, Options, [&](const auto&, const FEFResult& Result)
+	{
+		++Replies;
+		TestTrue(TEXT("SQL hit"), Result.IsSuccess());
+	});
+	TestTrue(TEXT("Inline hit bypassed Foundation"), Hit == 0 && Replies == 2 &&
+		Loader->GetAssetSnapshot().PendingRequests == Initial.PendingRequests);
+	Resolver->Preload(Fields, Options, [&](const auto& Rows, const FEFResult& Result)
+	{
+		++Replies;
+		TestTrue(TEXT("Mixed hit and miss cancel together"), Result.IsCancelled() && Rows.Num() == 4 &&
+			Rows[0].Result.IsCancelled() && !Rows[0].Object && Rows[1].Result.IsCancelled());
+	});
+	Resolver->ReleaseScope(Options.Scope);
+	Loader->PumpForTests();
+	const auto Final = Loader->GetAssetSnapshot();
+	TestTrue(TEXT("No late repopulation or double delivery"), Replies == 3 && !Resolver->FindCached(Options.Scope, Good) &&
+		Final.ActiveLeases == Initial.ActiveLeases && Final.PendingRequests == Initial.PendingRequests);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetLeaseTest, "UnrealExtendedSQL.Assets.FoundationLease",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 

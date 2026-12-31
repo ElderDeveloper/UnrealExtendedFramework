@@ -3,7 +3,13 @@
 #include "EFAssetAuditPage.h"
 
 #if !UE_BUILD_SHIPPING
-#include "EFAssetAudit.h"
+#include "EFAssetPackageModel.h"
+#include "Async/Async.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "ContentBrowserModule.h"
+#include "IContentBrowserSingleton.h"
+#include "Misc/PackageName.h"
+#include "Widgets/Layout/SSplitter.h"
 #include "DesktopPlatformModule.h"
 #include "Framework/Application/SlateApplication.h"
 #include "IDesktopPlatform.h"
@@ -30,12 +36,15 @@ namespace EFAssetAudit
 		using FEntry = TSharedPtr<const FRow>;
 
 	public:
+		virtual ~SAuditPage() override { if (Job) Job->Cancel(); }
+
 		SLATE_BEGIN_ARGS(SAuditPage) {}
 		SLATE_END_ARGS()
 
-		void Construct(const FArguments&, const FString& Root)
+		void Construct(const FArguments&, const FString& Root, const FEFAssetInspectorSelection* Capture)
 		{
 			Options.Roots = Root;
+			InitialPackage = FPackageName::ObjectPathToPackageName(Root);
 			ChildSlot.Padding(10, 4)
 			[
 				SNew(SVerticalBox)
@@ -57,18 +66,51 @@ namespace EFAssetAudit
 					+ SHorizontalBox::Slot().AutoWidth()
 					[ Check(LOCTEXT("Providers", "Dynamic roots (may run SQL tools)"), &FOptions::bProviders) ]
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(.7f)
+					[
+						SNew(SEditableTextBox).HintText(LOCTEXT("BuildId", "Graph build ID"))
+						.OnTextChanged_Lambda([this](const FText& Value){ Options.BuildId = Value.ToString(); ResetReport(); })
+					]
+					+ SHorizontalBox::Slot().FillWidth(1)[ FileField(LOCTEXT("Profile", "Target profile"), &FReportInputs::Profile) ]
+					+ SHorizontalBox::Slot().FillWidth(1)[ FileField(LOCTEXT("Graph", "Saved graph"), &FReportInputs::Graph) ]
+					+ SHorizontalBox::Slot().FillWidth(1)[ FileField(LOCTEXT("Inventory", "Build inventory"), &FReportInputs::Inventory) ]
+					+ SHorizontalBox::Slot().FillWidth(1)[ FileField(LOCTEXT("Baseline", "Baseline"), &FReportInputs::Baseline) ]
+					+ SHorizontalBox::Slot().FillWidth(1)[ FileField(LOCTEXT("Trace", "Usage / trace"), &FReportInputs::Trace) ]
+				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 6)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth()[ SNew(SButton).Text(LOCTEXT("Scan", "Scan dependencies")).OnClicked(this, &SAuditPage::Run) ]
+					+ SHorizontalBox::Slot().AutoWidth()[ SNew(SButton).Text_Lambda([this]{ return bBusy ? LOCTEXT("Cancel", "Cancel") : LOCTEXT("Analyze", "Analyze"); })
+						.OnClicked_Lambda([this]{ if (bBusy) ResetReport(); else Analyze(nullptr); return FReply::Handled(); }) ]
+					+ SHorizontalBox::Slot().AutoWidth()[ SNew(SButton).Text(LOCTEXT("OpenReport", "Open report…"))
+						.OnClicked_Lambda([this]{ return Browse(nullptr); }) ]
+					+ SHorizontalBox::Slot().AutoWidth()[ SNew(SButton).Text(LOCTEXT("Scan", "Quick scan")).OnClicked(this, &SAuditPage::Run) ]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).Text_Lambda([this]
+						{
+							static const TCHAR* Labels[] = { TEXT("Name"), TEXT("Bytes"), TEXT("Change"), TEXT("Chunk"), TEXT("Class"), TEXT("Source") };
+							return FText::FromString(Labels[SortIndex]);
+						}).OnClicked_Lambda([this]{ SortIndex = (SortIndex + 1) % 6; Filter(); return FReply::Handled(); })
+						.ToolTipText(LOCTEXT("Sort", "Cycle package sorting by name, bytes, growth, chunk, class and source"))
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SCheckBox).IsChecked_Lambda([this]{ return bFindingsOnly ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+						.OnCheckStateChanged_Lambda([this](ECheckBoxState State){ bFindingsOnly = State == ECheckBoxState::Checked; Filter(); })
+						[ SNew(STextBlock).Text(LOCTEXT("Findings", "Findings")) ]
+					]
 					+ SHorizontalBox::Slot().FillWidth(1).Padding(7, 0)
 					[
-						SNew(SSearchBox).HintText(LOCTEXT("Find", "Filter by package, status, source or dependency chain…"))
+						SAssignNew(Search, SSearchBox).HintText(LOCTEXT("Find", "Filter by package, status, source or dependency chain…"))
 						.OnTextChanged_Lambda([this](const FText& Text){ Query = Text.ToString(); Filter(); })
 					]
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
-						SNew(SButton).Text(LOCTEXT("Save", "Export report…")).OnClicked(this, &SAuditPage::Save)
+						SNew(SButton).Text_Lambda([this]{ return Job ? LOCTEXT("Save", "Export report…") : LOCTEXT("Snapshot", "Export graph…"); }).OnClicked(this, &SAuditPage::Save)
 						.IsEnabled_Lambda([this]{ return Report.IsValid(); })
 						.ToolTipText(LOCTEXT("SaveTip", "Export the complete scan, including hidden results and coverage gaps."))
 					]
@@ -84,11 +126,51 @@ namespace EFAssetAudit
 				]
 				+ SVerticalBox::Slot().FillHeight(1).Padding(0, 5)
 				[
-					SAssignNew(List, SListView<FEntry>).ListItemsSource(&Visible).SelectionMode(ESelectionMode::None)
-					.OnGenerateRow(this, &SAuditPage::RowWidget)
+					SNew(SSplitter)
+					+ SSplitter::Slot().Value(.55f)
+					[
+						SAssignNew(List, SListView<FEntry>).ListItemsSource(&Visible).SelectionMode(ESelectionMode::Single)
+						.OnSelectionChanged(this, &SAuditPage::Select)
+						.OnGenerateRow(this, &SAuditPage::RowWidget)
+					]
+					+ SSplitter::Slot().Value(.45f)
+					[
+						SNew(SScrollBox)
+						+ SScrollBox::Slot()[ SNew(SButton).Text(LOCTEXT("Locate", "Show in Content Browser")).IsEnabled_Lambda([this]{ return !Selected.IsEmpty(); }).OnClicked(this, &SAuditPage::Locate) ]
+						+ SScrollBox::Slot().Padding(6)[ SNew(STextBlock).Text_Lambda([this]{ return Details; }).AutoWrapText(true) ]
+						+ SScrollBox::Slot().Padding(6)[ SNew(STextBlock).Text_Lambda([this]{ return Impact; }).AutoWrapText(true).ColorAndOpacity(FLinearColor(.37f, .84f, .98f)) ]
+						+ SScrollBox::Slot().Padding(6)[ SAssignNew(Links, SVerticalBox) ]
+					]
 				]
 			];
 			ResetReport();
+			if (Capture)
+			{
+				if (!Capture->ReportPath.IsEmpty()) OpenReport(Capture->ReportPath, Capture);
+				else if (!Capture->TracePath.IsEmpty()) Analyze(Capture);
+				else Summary = LOCTEXT("Missing", "No local trace or asset report for this capture.");
+			}
+		}
+
+		bool FocusPackage(const FString& ObjectPath)
+		{
+			if (!Report || !Model) return false;
+			const FString Package = FPackageName::ObjectPathToPackageName(ObjectPath);
+			if (!Model->Packages.Contains(Package.ToLower())) return false;
+			// A live request can only navigate within the active report, never re-run a provider.
+			bFindingsOnly = false;
+			Search->SetText(FText::GetEmpty());
+			Filter();
+			for (const auto& Entry : Visible)
+			{
+				if (Entry->Package.Equals(Package, ESearchCase::IgnoreCase))
+				{
+					List->SetSelection(Entry);
+					List->RequestScrollIntoView(Entry);
+					return true;
+				}
+			}
+			return false;
 		}
 
 	private:
@@ -98,6 +180,194 @@ namespace EFAssetAudit
 		TSharedPtr<SListView<FEntry>> List;
 		FText Summary, Gaps;
 		FString Query;
+		FReportInputs Inputs;
+		TSharedPtr<FReportJob> Job;
+		TSharedPtr<FPackageModel> Model;
+		TSharedPtr<SVerticalBox> Links;
+		TSharedPtr<SSearchBox> Search;
+		FText Details, Impact;
+		FString Selected, InitialPackage;
+		int32 SortIndex = 0;
+		bool bFindingsOnly = false;
+		bool bBusy = false;
+		uint64 Generation = 0;
+
+		TSharedRef<SWidget> FileField(const FText& Hint, FString FReportInputs::* Member)
+		{
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1)
+				[
+					SNew(SEditableTextBox).HintText(Hint).ToolTipText(Hint)
+					.Text_Lambda([this, Member]{ return FText::FromString(Inputs.*Member); })
+					.OnTextChanged_Lambda([this, Member](const FText& Value){ Inputs.*Member = Value.ToString(); ResetReport(); })
+				]
+				+ SHorizontalBox::Slot().AutoWidth()[ SNew(SButton).Text(LOCTEXT("Browse", "…")).OnClicked(this, &SAuditPage::Browse, Member) ];
+		}
+
+		FReply Browse(FString FReportInputs::* Member)
+		{
+			auto* Desktop = FDesktopPlatformModule::Get();
+			TArray<FString> Files;
+			const auto Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(AsShared());
+			if (!Desktop || !Desktop->OpenFileDialog(Parent, TEXT("Select asset data"), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),
+				TEXT(""), Member == &FReportInputs::Trace ? TEXT("Usage (*.json;*.utrace;*.sqlite)|*.json;*.utrace;*.sqlite") :
+				TEXT("JSON (*.json)|*.json"), 0, Files) || Files.IsEmpty()) return FReply::Handled();
+			ResetReport();
+			if (Member) Inputs.*Member = Files[0];
+			else OpenReport(Files[0], nullptr);
+			return FReply::Handled();
+		}
+
+		void OpenReport(const FString& File, const FEFAssetInspectorSelection* Capture)
+		{
+			FString Error;
+			Job = MakeShared<FReportJob>();
+			if (ReadReport(File, Job->Document, Job->Result, Error)) Display(Capture);
+			else Summary = FText::FromString(Error);
+		}
+
+		void Analyze(const FEFAssetInspectorSelection* Capture)
+		{
+			ResetReport();
+			Inputs.ScanOptions = Options;
+			Inputs.Selection = Capture ? *Capture : FEFAssetInspectorSelection();
+			FString Error;
+			Job = MakeShared<FReportJob>();
+			if (!Job->Prepare(Inputs, FString(), Error))
+			{
+				Summary = FText::FromString(Error);
+				return;
+			}
+			bBusy = true;
+			Summary = LOCTEXT("Working", "Analyzing copied metadata and load records…");
+			TWeakPtr<SAuditPage> Weak = SharedThis(this);
+			const auto Token = Generation;
+			const auto Work = Job;
+			const auto Context = Inputs.Selection;
+			Async(EAsyncExecution::ThreadPool, [Weak, Token, Work, Context, bFocus = Capture != nullptr]
+			{
+				FString Failure;
+				const bool bOk = Work->Execute(Failure) == 0;
+				AsyncTask(ENamedThreads::GameThread, [Weak, Token, bOk, Failure, Context, bFocus]
+				{
+					if (auto Page = Weak.Pin(); Page && Page->Generation == Token)
+					{
+						Page->bBusy = false;
+						if (bOk) Page->Display(bFocus ? &Context : nullptr);
+						else Page->Summary = FText::FromString(Failure);
+					}
+				});
+			});
+		}
+
+		void Display(const FEFAssetInspectorSelection* Capture)
+		{
+			Model = MakeShared<FPackageModel>(Job->Result);
+			FString Message;
+			if (Capture && !Model->Focus(*Capture, Message))
+			{
+				Summary = FText::FromString(Message);
+				Details = Summary;
+				Model.Reset();
+				return;
+			}
+			Report = MakeShared<FReport>();
+			Report->Visited = Model->Packages.Num();
+			const auto& Coverage = Model->Data->GetObjectField(TEXT("coverage"));
+			Coverage->TryGetStringArrayField(TEXT("gaps"), Report->Gaps);
+			const auto& Comparison = Model->Data->GetObjectField(TEXT("comparison"));
+			const FObject* Totals = nullptr;
+			if (Comparison->TryGetObjectField(TEXT("summary"), Totals))
+			{
+				Report->Notes.Add(FString::Printf(TEXT("Build %s · %s bytes · Δ %s · %s unknown sizes · %d findings"),
+					*EFAssetAudit::Field(Model->Data->GetObjectField(TEXT("context")), TEXT("buildId")),
+					*Format(*Totals, TEXT("total_bytes")), *Format(*Totals, TEXT("delta_bytes")),
+					*Format(*Totals, TEXT("unknown_sizes")), Model->Findings.Num()));
+			}
+			if (!Message.IsEmpty()) Report->Notes.Add(Message);
+			const FString Global;
+			for (auto It = Model->Findings.CreateConstKeyIterator(Global); It; ++It)
+				if (EFAssetAudit::Field(It.Value(), TEXT("code")) != TEXT("incomplete"))
+					Report->Notes.Add(EFAssetAudit::Field(It.Value(), TEXT("reason")));
+			for (const auto& Pair : Model->Packages)
+			{
+				if (!Model->Selection.IsEmpty() && !Model->Selection.Contains(Pair.Key)) continue;
+				auto& Entry = Report->Rows.AddDefaulted_GetRef();
+				Entry.Package = EFAssetAudit::Field(Pair.Value, TEXT("package"));
+				Entry.Status = EFAssetAudit::Field(Pair.Value, TEXT("change"));
+				if (Entry.Status.IsEmpty()) Entry.Status = EFAssetAudit::Field(Pair.Value, TEXT("status"));
+				Entry.Source = FString::Printf(TEXT("%s bytes   Δ %s   chunks %s   %s   %s"),
+					*Format(Pair.Value, TEXT("bytes")), *Format(Pair.Value, TEXT("delta_bytes")), *Format(Pair.Value, TEXT("chunks")),
+					*Format(Pair.Value, TEXT("classes")), *EFAssetAudit::Field(Pair.Value, TEXT("source")));
+				for (auto It = Model->Findings.CreateConstKeyIterator(Pair.Key); It; ++It)
+					Entry.Source += TEXT(" · ") + EFAssetAudit::Field(It.Value(), TEXT("code"));
+				Entry.Chain = EFAssetAudit::Field(Pair.Value, TEXT("chain"));
+			}
+			Gaps = FText::FromString(FString::Join(Report->Gaps, TEXT("\n")));
+			Filter();
+			if (Model->Selection.Num() == 1 && Visible.Num() == 1) List->SetSelection(Visible[0]);
+			else if (!Capture && !InitialPackage.IsEmpty())
+				for (auto& Row : Visible) if (Row->Package.Equals(InitialPackage, ESearchCase::IgnoreCase)) { List->SetSelection(Row); break; }
+		}
+
+		void Select(FEntry Item, ESelectInfo::Type)
+		{
+			Links->ClearChildren();
+			Impact = Details = FText::GetEmpty();
+			Selected = Item ? Item->Package.ToLower() : FString();
+			if (!Model || Selected.IsEmpty()) return;
+			Details = FText::FromString(Model->Details(Selected));
+			const auto& Edges = Rows(Model->Data, TEXT("edges"));
+			TArray<int32> Connected;
+			Model->Incoming.MultiFind(Selected, Connected);
+			Model->Outgoing.MultiFind(Selected, Connected);
+			Connected.Sort();
+			for (const int32 Index : Connected)
+			{
+				if (Links->NumSlots() >= 128)
+				{
+					Links->AddSlot().AutoHeight()[ SNew(STextBlock).Text(LOCTEXT("LinkLimit", "More connections in exported report.")) ];
+					break;
+				}
+				const auto& Edge = Edges[Index]->AsObject();
+				const FString Label = EFAssetAudit::Field(Edge, TEXT("from")) + TEXT(" → ") + EFAssetAudit::Field(Edge, TEXT("to")) +
+					TEXT(" · ") + EFAssetAudit::Field(Edge, TEXT("kind")) + TEXT(" · ") + EFAssetAudit::Field(Edge, TEXT("scope"));
+				Links->AddSlot().AutoHeight().Padding(0, 2)
+				[
+					SNew(SButton).ToolTipText(LOCTEXT("Simulate", "Preview removing this edge without changing project assets."))
+					.OnClicked_Lambda([this, Index]
+					{
+						if (Model)
+						{
+							TArray<FString> Lines;
+							const auto& EdgeRow = Rows(Model->Data, TEXT("edges"))[Index]->AsObject();
+							const auto Ancestors = Model->Reach({ EFAssetAudit::Field(EdgeRow, TEXT("from")).ToLower() }, INDEX_NONE, true);
+							for (const auto& Root : Model->Roots)
+							{
+								if (Ancestors.Contains(Root)) Lines.Add(Model->Preview(Root, Index));
+								if (Lines.Num() == 8) { Lines.Add(TEXT("Showing first eight roots.")); break; }
+							}
+							Impact = FText::FromString(FString::Join(Lines, TEXT("\n")));
+						}
+						return FReply::Handled();
+					})
+					[ SNew(STextBlock).Text(FText::FromString(Label)).AutoWrapText(true) ]
+				];
+			}
+		}
+
+		FReply Locate()
+		{
+			if (!Selected.IsEmpty() && Selected.Len() < NAME_SIZE && FPackageName::IsValidLongPackageName(Selected, true))
+			{
+				TArray<FAssetData> Assets;
+				FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssetsByPackageName(FName(*Selected), Assets, true);
+				if (!Assets.IsEmpty()) FModuleManager::LoadModuleChecked<FContentBrowserModule>(TEXT("ContentBrowser")).Get().SyncBrowserToAssets(Assets);
+				else Impact = LOCTEXT("UnavailablePackage", "Package is absent from this editor registry.");
+			}
+			return FReply::Handled();
+		}
+
 
 		TSharedRef<SWidget> Field(FText Caption, FString FOptions::* Member, FText Hint)
 		{
@@ -129,6 +399,15 @@ namespace EFAssetAudit
 
 		void ResetReport()
 		{
+			if (Job) Job->Cancel();
+			++Generation;
+			bBusy = false;
+			Job.Reset();
+			Model.Reset();
+			Selected.Reset();
+			Impact = Details = FText::GetEmpty();
+			if (Links) Links->ClearChildren();
+			if (List) List->ClearSelection();
 			Report.Reset();
 			Visible.Reset();
 			if (List) List->RequestListRefresh();
@@ -138,6 +417,7 @@ namespace EFAssetAudit
 
 		FReply Run()
 		{
+			ResetReport();
 			Report = MakeShared<FReport>(Scan(Options));
 			Gaps = FText::FromString(FString::Join(Report->Gaps, TEXT("\n")));
 			Filter();
@@ -150,9 +430,30 @@ namespace EFAssetAudit
 			Visible.Reset();
 			for (const auto& Row : Report->Rows)
 			{
+				if (Model && bFindingsOnly && !Model->Findings.Contains(Row.Package.ToLower())) continue;
 				if (Query.IsEmpty() || Row.Package.Contains(Query) || Row.Status.Contains(Query) || Row.Source.Contains(Query) || Row.Chain.Contains(Query))
 					Visible.Emplace(Report, &Row); // Alias the immutable result instead of copying long chains.
 			}
+			if (Model && SortIndex)
+			{
+				struct FOrder { double Number = -TNumericLimits<double>::Max(); FString Text; };
+				TMap<const FRow*, FOrder> Order;
+				for (const auto& Entry : Visible)
+				{
+					auto& Value = Order.Add(Entry.Get());
+					const auto Data = Model->Packages.FindChecked(Entry->Package.ToLower());
+					if (SortIndex < 3) Data->TryGetNumberField(SortIndex == 1 ? TEXT("bytes") : TEXT("delta_bytes"), Value.Number);
+					else Value.Text = Format(Data, SortIndex == 3 ? TEXT("chunks") : SortIndex == 4 ? TEXT("classes") : TEXT("source"));
+				}
+				Visible.StableSort([&Order](const FEntry& A, const FEntry& B)
+				{
+					const auto& Left = Order.FindChecked(A.Get());
+					const auto& Right = Order.FindChecked(B.Get());
+					return Left.Number == Right.Number ? Left.Text < Right.Text : Left.Number > Right.Number;
+				});
+			}
+			if (!Selected.IsEmpty() && !Visible.ContainsByPredicate([this](const FEntry& Row){ return Row->Package.Equals(Selected, ESearchCase::IgnoreCase); }))
+				List->ClearSelection();
 			List->RequestListRefresh();
 			List->ScrollToTop();
 			FString Line = FString::Printf(TEXT("%d packages visited    ·    %d of %d results    ·    %d coverage gaps"),
@@ -191,20 +492,26 @@ namespace EFAssetAudit
 			}
 			TArray<FString> Files;
 			const auto Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(AsShared());
-			if (!Desktop->SaveFileDialog(Parent, TEXT("Export dependency report"), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),
-				TEXT("asset-dependencies.json"), TEXT("Dependency report (*.json)|*.json"), 0, Files) || Files.IsEmpty()) return FReply::Handled();
+			if (!Desktop->SaveFileDialog(Parent, TEXT("Export asset report"), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),
+				Job ? TEXT("asset-report.json") : TEXT("asset-graph.json"), TEXT("Asset report (*.json)|*.json"), 0, Files) || Files.IsEmpty()) return FReply::Handled();
 			FString Path = FPaths::ConvertRelativePathToFull(Files[0]);
 			if (FPaths::GetExtension(Path).IsEmpty()) Path += TEXT(".json");
-			const bool bSaved = FPaths::GetExtension(Path).Equals(TEXT("json"), ESearchCase::IgnoreCase) && Report && Report->Save(Path);
-			Summary = bSaved ? LOCTEXT("Saved", "Exported the complete dependency report.") :
+			const bool bSaved = FPaths::GetExtension(Path).Equals(TEXT("json"), ESearchCase::IgnoreCase) && Report && (Job ? Job->Save(Path) : Report->Save(Path, true));
+			Summary = bSaved ? LOCTEXT("Saved", "Exported the complete report.") :
 				LOCTEXT("SaveFailed", "Cannot write the report. Check the JSON extension, 64 MiB limit and project file access policy.");
 			return FReply::Handled();
 		}
 	};
 
-	TSharedRef<SWidget> MakePage(const FString& Root)
+	TSharedRef<SWidget> MakePage(const FString& Root, const FEFAssetInspectorSelection* Capture, TFunction<bool(const FString&)>& Focus)
 	{
-		return SNew(SAuditPage, Root);
+		const TSharedRef<SAuditPage> Page = SNew(SAuditPage, Root, Capture);
+		Focus = [Weak = TWeakPtr<SAuditPage>(Page)](const FString& Path)
+		{
+			const auto Current = Weak.Pin();
+			return Current && Current->FocusPackage(Path);
+		};
+		return Page;
 	}
 }
 #undef LOCTEXT_NAMESPACE

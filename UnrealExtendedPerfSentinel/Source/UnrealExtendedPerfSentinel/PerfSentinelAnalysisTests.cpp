@@ -94,16 +94,12 @@ bool FPerfSentinelStudyInputsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Reject negative PSO duration"), UPerfSentinelTelemetryLibrary::ReportPipelineStateCreated(-1.0f));
 	UPerfSentinelSettings* Settings = GetMutableDefault<UPerfSentinelSettings>();
 	TGuardValue<float> CensusWindow(Settings->PostGcWindowSeconds, 12.0f);
-	TGuardValue<FString> Cook(Settings->CookManifest.FilePath, FPaths::ProjectSavedDir() / TEXT("CookCurrent.json"));
-	TGuardValue<FString> Baseline(Settings->BaselineCookManifest.FilePath, FPaths::ProjectSavedDir() / TEXT("CookBefore.json"));
 	FPerfSentinelAnalysisRequest Request;
 	FString Error;
 	const FPerfSentinelPythonRunner Runner;
 	TestTrue(TEXT("Study options copied into the worker request"),
 		Runner.BuildRequestForTrace(FPaths::ProjectSavedDir() / TEXT("StudyOptions.utrace"), Request, Error));
 	TestEqual(TEXT("Census window"), Request.PostGcWindowSeconds, 12.0f);
-	TestTrue(TEXT("Current manifest"), Request.CookManifestPath.EndsWith(TEXT("CookCurrent.json")));
-	TestTrue(TEXT("Reference manifest"), Request.BaselineCookManifestPath.EndsWith(TEXT("CookBefore.json")));
 	return true;
 }
 

@@ -1,4 +1,4 @@
-# Foundation 1.9 · Varlık yönetimi
+# Foundation 1.12 · Varlık yönetimi
 
 Bir önizleme kapandığında yüklemeyi iptal etmek veya aynı simgeyi kullanan iki panelden yalnız birinin referansını bırakmak için **takipli yükleme** kullan. Bu API mevcut `ExtendedFoundation` modülünde. Yeni bir proje Asset Manager sınıfı, SQL bağlantısı veya eklenti gerektirmez.
 
@@ -90,12 +90,52 @@ void UItemPanel::ShowIcon(const TSoftObjectPtr<UTexture2D>& Icon)
 Asset Inspector’da **Requests**, **Live leases** ve **Sync loads** sekmelerinden birini seç. Oturum ve metin filtresiyle grubu bul. Ayrıntılarda istek, geçiş, varsa koşu ve adım, türler, sonuç kodu ve süreler bulunur. Varlık açma ve bağımlılık taraması açık kullanıcı eylemi gerektirir. Süreç düzeyindeki eski çağrılara tahmini sahip atanmaz.
 
 - Geçmiş en fazla 2.048 olay ve toplam 8.192 satır tutar. Tek olayda 64 satırdan sonrası `omittedItems` ile sayılır. Canlı durum alt sistemden okunur. Duraklatma gözlemciyi ayırır. **Export** için yerel JSON sınırı 16 MiB. Oturumdaki diğer referanslar yüzünden sıfır lease, belleğin boşaldığını kanıtlamaz.
-- [Debug](../../UnrealExtendedDebug/Docs/Playtests.md) koşusunda `--asset-trace` veya `-EDbgAssetTrace` ile aynı oyun örneğine ve koşuya ait en fazla 256 olayı `asset-trace.json` dosyasına al. Süreç geneli yüklemeler bu dosyada yer almaz. [PerfSentinel](../../UnrealExtendedPerfSentinel/README.md#foundation-asset-metrics) için `bEnableFoundationAssetMetrics` açılışta okunur. İki bağlantı da başlangıçta kapalıdır. Shipping’de ayrıntılı izleyici ve dışa aktarma yoktur.
+- [Debug](../../UnrealExtendedDebug/Docs/Playtests.md) koşusunda `--asset-trace` veya `-EDbgAssetTrace` ile aynı oyun örneğine ve koşuya ait en fazla 256 olayı `asset-trace.json` dosyasına al. Süreç geneli yüklemeler bu dosyada yer almaz. **Project Settings → Extended Framework → Extended Assets** altında `bEnableAssetMetrics` açılışta okunur. Eski açık tercih editörde bir kez aktarılır. Sayaçlar ve süreler `EFAssets::GetMetrics` üzerinden okunur. Shipping’de ayrıntılı izleyici ve dışa aktarma yoktur.
 - Aynı harita, platform ve içerikle pilot kapalı ve açık koşuları ayrı kaydet. İlk erişim ve tekrarları ayır. İki Inspector çıktısını depo kökünden `python3 Tests/PluginPlans/asset_metrics.py baseline.json candidate.json` ile karşılaştır. Kayıp olayları ve örnek sayılarını incele. Eksik ölçümü sıfır sayma. Senkron süreyi ve geçiş hazırlığını Insights kare süreleriyle birlikte değerlendir.
+
+## Paket boyutu, bağımlılıklar ve kullanım
+
+**Extended Framework → Foundation → Asset Inspector → Packages & dependencies** içinde kökleri, hedef profilini, güncel envanteri ve varsa önceki envanteri seç. **Analyze** ortak raporu hazırlar. **Open report…** daha önce oluşturulmuş bir `Extended.AssetReport.1` dosyasını Python olmadan açar. **Quick scan** mevcut editör kayıtlarından bağımlılık grafiği çıkarır. **Export graph…** ile bunu daha sonra aynı derleme için saklayabilirsin.
+
+- Yeni rapor için Python 3.10+ gerekir. Editör önce motorun Python kurulumunu, ardından sistemdeki Python’u dener. Standart kütüphane yeterlidir. Betikler yalnızca editör modülüyle dağıtılır.
+- Profil adına karşılık gelen dosya `Config/Assets/<ad>.json` yolundadır. Tam dosya yolu da kullanılabilir. [Örnek profil](../Scripts/tests/fixtures/profile.json) sentetik denemeye aittir. Gerçek bir taramada `expectedSources` listesine etkin olması gereken `Explicit`, `Manager`, `SQL`, `Meta` veya proje sağlayıcılarını yaz. Profil tek başına dış araç başlatamaz. SQL ve Meta için **Dynamic roots** veya `-Providers` seçilir.
+- **References** bir canlı isteği açık rapordaki paketle eşleştirir. Paket yoksa yolu yeni bir tarama için doldurur. Listede durum, sınıf, kaynak, paket veya kural kodu ara. **Findings** bulgusu olan paketleri süzer. Sağdaki bağlantıya tıklamak kaldırma etkisini bellekte hesaplar. Kaynak dosyaları ve paketleme kuralları değişmez.
+- İz alanına `Extended.Assets.1` olay kaydı, `.utrace`, `Extended.AssetLoads.1` veya eski bir `evidence.sqlite` arşivi verilebilir. PerfSentinel 2’deki **Inspect in Foundation Asset Inspector** eylemi seçilen aralık için yerel izi açar. İz saatiyle süreç ve kayıt başlangıç saatleri bağımsızdır. Arşiv dosyası salt okunur açılır. [Blueprint ve sürüm geçişi](../../UnrealExtendedPerfSentinel/Docs/AssetMigration.md) ayrı anlatılmıştır.
+- Çalışan oyuna `-EFAssetBuildId=Menu-42 -EFAssetRunId=Route42` vererek olaylara aynı derleme ve koşu kimliğini yazabilirsin. İzdeki nesne yolunun bir paketle eşleşmesi tek başına derleme kanıtı sağlamaz. `sameBuild` alanını kontrol et.
+
+### Paketleme hattı
+
+1. Editör grafiğini kaynak revizyonu değişmeden al. `-GraphSnapshot` bütün kenarları ve kapsamı yazar. Aynı hedef profilinde `buildId`, `platform`, `configuration`, `packaging`, `compression`, `distribution`, `engine` ve `method` alanlarını gerçek derlemeyle doldur. Profil sürümü `1`. İsteğe bağlı `revision` kaynak revizyonudur.
+2. Cook bittikten sonra o hedefe ait `DevelopmentAssetRegistry.bin` dosyasından paket kimliklerini ve `DiskSize` ölçümlerini al. CLI’da Unreal yolları proje dizinine, Python yolları çalışma dizinine göredir. Aşağıdaki örnekte çalışma dizini projenin köküdür.
+3. Aynı derlemeye ait her kapsayıcının paket listesini ekle. IoStore için `PackageId` (ondalık veya `0x` önekli), `PackageName` veya `Filename` sütunlu CSV kullan. `Chunk` isteğe bağlıdır. Pak için UnrealPak liste günlüğü, dağıtım için sekmeyle ayrılmış dosya listesi de desteklenir. Dosya öneklerini `--mount "../../../Demo/Content/" /Game/` gibi eşleştir. Araç ham `.ucas` veya `.pak` içeriğini açmaz.
+4. Her `--listing` sonrasında dosya, derleme kimliği ve varsayılan chunk numarası gelir. Ancak beklenen tüm listeler ve DLC hazırsa `--complete` ekle. Okunamayan liste ve çözülemeyen kimlikler kapsamı eksik bırakır. Son adımda geçmiş ölçüm yoksa `-BaselineInventory` seçeneğini çıkar.
+
+```sh
+UnrealEditor-Cmd Demo.uproject -run=EFAssetAudit -GraphSnapshot -BuildId=Menu-42 \
+  -Roots=/Game/Maps/L_Menu,/Game/Maps/L_Harbor -Manager -Report=Saved/Assets/Graph.json
+UnrealEditor-Cmd Demo.uproject -run=EFAssetAudit -Profile=Config/Assets/Win64Shipping.json \
+  -CookRegistry=Saved/Cooked/Windows/Demo/Metadata/DevelopmentAssetRegistry.bin \
+  -CookRecords=Saved/Assets/Cook.json
+python3 Plugins/UnrealExtendedFoundation/Scripts/ef_asset_inventory.py Saved/Assets/Cook.json \
+  --listing Saved/Assets/Base.csv Menu-42 0 --listing Saved/Assets/DLC.csv Menu-42 2 \
+  --complete --out Saved/Assets/Current.json
+UnrealEditor-Cmd Demo.uproject -run=EFAssetAudit -Unified -Profile=Win64Shipping \
+  -Graph=Saved/Assets/Graph.json -BuildInventory=Saved/Assets/Current.json \
+  -BaselineInventory=Saved/Assets/Previous.json -AssetTrace=Saved/Assets/Run.json \
+  -Report=Saved/Assets/Report.json -Html=Saved/Assets/Summary.html -FailOnPolicy
+```
+
+`-Graph` verilmezse `-Roots`, profil kökleri, `-Manager` ve seçilmiş sağlayıcılarla yeni bir tarama yapılabilir. Geçmiş bir derleme için o derlemenin kayıtlı grafiğini kullan. Eski `Extended.AssetAudit.1` yalnızca açıklama zinciri sağlar. Eksik bağlantılardan silme önerisi çıkarılmaz.
+
+[Envanter v2 örneği](../Scripts/tests/fixtures/current.json) her paket için `cooked` ve `distributed` alanlarını ayırır. Bilinmeyen bir boyut veya dağıtım durumu `null` değerini alır. `summary.total_bytes` benzersiz envanter satırlarının toplamıdır. `summary.distribution` doğrulanmış dağıtım alt kümesidir. Birden fazla chunk’ta görülen paket toplamda bir kez sayılır. Eski manifest v1 için `version`, `platform`, `packaging`, `compression` ve `packages` gerekir. Her satırda `package` ve `bytes` zorunludur. `--v1` ölçülmemiş bayt varsa yazmayı reddeder. V1 karşılaştırması bütçeyi engellemez.
+
+`required` ve `forbidden` uzun paket adlarını, `rootBudgets` her kökün erişim bütçesini ve `growthBudget` toplam fark sınırını bayt olarak tanımlar. `sourcesComplete`, `allTargetsCovered` ve `usageComplete` alanlarını yalnız kapsam doğrulandıysa etkinleştir. Temizlik adayları için ayrıca `sourcePackages` listesi ve doğrulanmış kullanım kaydı gerekir. Otomatik silme yapılmaz.
+
+Çıkış kodu `0` başarılı raporu gösterir. `-RequireComplete` ile kapsam eksikse veya `-FailOnPolicy` ile doğrulanmış hata varsa kod `1` olur ve rapor korunur. Hatalı girdi, araç ya da yazma hatası kod `2` döndürür. Eksik ölçümleri ve kapsamı `coverage.gaps` alanında incele.
 
 ## Paketleme öncesi bağımlılık raporu
 
-**Dependencies** sayfasında kök paketleri ve varsa incelenecek adayları virgülle ayır. Adayları boş bırakırsan ulaşılan paketler listelenir. **AlwaysCook rules** Asset Manager’da kayıtlı AlwaysCook birincil varlıkları ekler. **Dynamic roots** kayıtlı proje sağlayıcılarını ve etkinse [SQL cook doğrulamasını](../../UnrealExtendedSQL/Cooking.md) çalıştırır. SQL doğrulaması harici araçlar çalıştırabildiği için yalnız güvenilir yapılandırmayla aç. Taramadan önce içeriği kaydet ve Registry indekslemesinin bitmesini bekle.
+**Packages & dependencies** sayfasında kök paketleri ve varsa incelenecek adayları virgülle ayır. Adayları boş bırakırsan ulaşılan paketler listelenir. **AlwaysCook rules** Asset Manager’da kayıtlı AlwaysCook birincil varlıkları ekler. **Dynamic roots** kayıtlı proje sağlayıcılarını ve etkinse [SQL cook doğrulamasını](../../UnrealExtendedSQL/Cooking.md) çalıştırır. SQL doğrulaması harici araçlar çalıştırabildiği için yalnız güvenilir yapılandırmayla aç. Taramadan önce içeriği kaydet ve Registry indekslemesinin bitmesini bekle.
 
 ```sh
 UnrealEditor-Cmd Demo.uproject -run=EFAssetAudit -unattended -NullRHI \
@@ -111,7 +151,7 @@ Varsayılan çıktı `Saved/AssetAudit.json`. `-Report=` ile başka bir JSON yol
 | Not reached from scanned roots | Yalnız seçili kaynaklarda kanıt bulunamadı. Devre dışı kaynaklar raporun notlarında belirtilir. |
 | Coverage incomplete | Derinlik veya paket sınırı, eksik katalog, kayıt eksikliği ya da bildirilen bir kapsam sorunu olumsuz çıkarımı engelledi. |
 
-Proje editör modülü `ExtendedFoundationEditor` bağımlılığıyla [`EFAssetAudit::OnGatherSources()`](../Source/ExtendedFoundationEditor/Public/Assets/EFAssetAuditSources.h) olayına abone olabilir. `FSources::Add` ile uzun paket adını ve kaynağı, `Gaps` ile eksik kapsamı bildir. Modül kapanırken aboneliği kaldır. Rapor gerçek cook çıktısını doğrulamaz, varlık silmez ve paketleme kurallarını değiştirmez.
+Proje editör modülü `ExtendedFoundationEditor` bağımlılığıyla [`EFAssetAudit::OnGatherSources()`](../Source/ExtendedFoundationEditor/Public/Assets/EFAssetAuditSources.h) olayına abone olabilir. `FSources::Active.Add` ile çalışan sağlayıcıyı, `FSources::Add` ile uzun paket adını ve kaynağı, `Gaps` ile eksik kapsamı bildir. Modül kapanırken aboneliği kaldır. Rapor gerçek cook çıktısını doğrulamaz, varlık silmez ve paketleme kurallarını değiştirmez.
 
 ## Ölçüm sonrasında açılabilen sınırlar
 
@@ -123,6 +163,6 @@ Varsayılan `FEFAssetLoadLimits{}` ile istekler motor önceliğini kullanır. Ka
 
 ## Doğrulama
 
-[PluginPlans](../../Tests/PluginPlans/README.md) dört eklentili test projesinde `ExtendedFoundation.Assets`, `UnrealExtendedFramework.LoadingScreen.TrackedAssets`, `UnrealExtendedDebug.AssetTrace` ve `PerfSentinel.Telemetry.FoundationAssets` gruplarını denetler. Gameplay ve SQL etkin bir projede ayrıca `UnrealExtendedGameplay.Placement.TrackedPreview`, `UnrealExtendedSQL.Assets`, `UnrealExtendedSQL.Stress.Assets` ve `UnrealExtendedSQL.Editor.CookPackages` çalıştır. Foundation’ı tek başına da derle.
+[PluginPlans](../../Tests/PluginPlans/README.md) dört eklentili test projesinde `ExtendedFoundation.Assets`, `UnrealExtendedFramework.LoadingScreen.TrackedAssets`, `UnrealExtendedDebug.AssetTrace`, `ExtendedFoundation.Assets.Metrics`, `ExtendedFoundation.Assets.TraceIdentity` ve `ExtendedFoundation.Assets.Report` gruplarını denetler. Gameplay ve SQL etkin bir projede ayrıca `UnrealExtendedGameplay.Placement.TrackedPreview`, `UnrealExtendedSQL.Assets`, `UnrealExtendedSQL.Stress.Assets` ve `UnrealExtendedSQL.Editor.CookPackages` çalıştır. Foundation’ı tek başına da derle.
 
 UE 5.6 ve 5.8, çoklu PIE, seamless travel, paketli Development ve Shipping için [kabul tablosunu](AssetManagementPlan.md#8-kabul-testleri-ve-yayın-kararı) kullan. Paketli oyunda bir nesne, bir Blueprint sınıfı, eksik bir paket ve varsayılan ghost materyalini doğrula. Editör dışındaki testler bu kontrollerin yerine geçmez.

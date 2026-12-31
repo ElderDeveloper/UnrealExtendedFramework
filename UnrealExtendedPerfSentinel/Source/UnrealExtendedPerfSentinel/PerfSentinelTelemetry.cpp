@@ -63,7 +63,7 @@ bool UPerfSentinelTelemetryLibrary::ReportWorldPartitionCell(FGuid VisitId, FNam
 	return FPerfSentinelTelemetry::Get().Record(Event);
 }
 
-bool UPerfSentinelTelemetryLibrary::ReportPipelineStateCreated(float DurationMilliseconds, UMaterialInterface* MaterialAsset)
+bool UPerfSentinelTelemetryLibrary::ReportPipelineStateCreated(float DurationMilliseconds, UMaterialInterface* /*MaterialAsset*/)
 {
 	if (!FMath::IsFinite(DurationMilliseconds) || DurationMilliseconds < 0.0f)
 	{
@@ -72,10 +72,6 @@ bool UPerfSentinelTelemetryLibrary::ReportPipelineStateCreated(float DurationMil
 	const TSharedRef<FJsonObject> Event = MakeShared<FJsonObject>();
 	Event->SetStringField(TEXT("event_type"), TEXT("pipeline_state_created"));
 	Event->SetNumberField(TEXT("duration_ms"), DurationMilliseconds);
-	if (IsInGameThread() && IsValid(MaterialAsset) && MaterialAsset->IsAsset())
-	{
-		Event->SetStringField(TEXT("material_asset_path"), MaterialAsset->GetPathName());
-	}
 	return FPerfSentinelTelemetry::Get().Record(Event);
 }
 
@@ -116,7 +112,7 @@ bool UPerfSentinelTelemetryLibrary::ReportClockAlignment(FGuid OccurrenceId, flo
 	return FPerfSentinelTelemetry::Get().Record(Event);
 }
 
-static bool RecordPerfSentinelMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, UObject* Owner, FGuid InstanceId)
+static bool RecordPerfSentinelMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, FGuid InstanceId)
 {
 	if (MetricId.IsNone() || Domain.IsNone() || Unit.IsNone() || !FMath::IsFinite(Value)) { return false; }
 	if (Aggregation != FName(TEXT("gauge")) && Aggregation != FName(TEXT("counter")) && Aggregation != FName(TEXT("duration"))) { return false; }
@@ -139,40 +135,20 @@ static bool RecordPerfSentinelMetric(FName MetricId, FName Domain, double Value,
 		Metric->SetStringField(TEXT("instance_id"), InstanceId.ToString(EGuidFormats::DigitsWithHyphens));
 		Metric->SetStringField(TEXT("owner_attribution_status"), TEXT("opaque_instance"));
 	}
-	else if (Owner)
-	{
-		// Native callers may report from workers. Even IsValid and class/path lookups must wait for the game thread.
-		if (!IsInGameThread()) { Metric->SetStringField(TEXT("owner_attribution_status"), TEXT("omitted_off_game_thread")); }
-		else if (IsValid(Owner))
-		{
-			Metric->SetStringField(TEXT("scope"), Owner->IsAsset() ? TEXT("asset") : TEXT("instance"));
-			Metric->SetStringField(TEXT("object_path"), Owner->GetPathName().Left(1024));
-			Metric->SetStringField(TEXT("class_path"), Owner->GetClass()->GetPathName().Left(1024));
-			Metric->SetStringField(TEXT("owner_attribution_status"), TEXT("observed_live_object"));
-			if (Owner->IsAsset()) { Metric->SetStringField(TEXT("asset_path"), Owner->GetPathName().Left(1024)); }
-#if WITH_EDITORONLY_DATA
-			else if (IsValid(Owner->GetClass()->ClassGeneratedBy))
-			{
-				Metric->SetStringField(TEXT("class_asset_path"), Owner->GetClass()->ClassGeneratedBy->GetPathName().Left(1024));
-			}
-#endif
-		}
-		else { Metric->SetStringField(TEXT("owner_attribution_status"), TEXT("invalid_live_object")); }
-	}
 	TArray<TSharedPtr<FJsonValue>> Metrics;
 	Metrics.Add(MakeShared<FJsonValueObject>(Metric));
 	Event->SetArrayField(TEXT("metrics"), Metrics);
 	return FPerfSentinelTelemetry::Get().Record(Event);
 }
 
-bool UPerfSentinelTelemetryLibrary::ReportMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, UObject* Owner)
+bool UPerfSentinelTelemetryLibrary::ReportMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, UObject* /*Owner*/)
 {
-	return RecordPerfSentinelMetric(MetricId, Domain, Value, Unit, Aggregation, Owner, {});
+	return RecordPerfSentinelMetric(MetricId, Domain, Value, Unit, Aggregation, {});
 }
 
 bool UPerfSentinelTelemetryLibrary::ReportInstanceMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, FGuid InstanceId)
 {
-	return InstanceId.IsValid() && RecordPerfSentinelMetric(MetricId, Domain, Value, Unit, Aggregation, nullptr, InstanceId);
+	return InstanceId.IsValid() && RecordPerfSentinelMetric(MetricId, Domain, Value, Unit, Aggregation, InstanceId);
 }
 
 FPerfSentinelTelemetry& FPerfSentinelTelemetry::Get()

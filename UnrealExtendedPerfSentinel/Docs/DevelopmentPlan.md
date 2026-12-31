@@ -2,17 +2,17 @@
 
 Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıldı ve o sırada hangi işler çalışıyordu? [Rapor sekmesinde](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) önce ilgili kaydı seç. Bütçeden ölçümün kaynağına, takılan kareden iş parçacıklarına geçebilirsin.
 
-**Uygulama durumu.** Üç aşamanın kodu ve çevrimdışı testleri hazır. [İncelemeler](../Scripts/perf_sentinel_studies.py) işaretleri, yavaş kareleri, yükleme isteklerini ve sınıf sayımlarını işliyor. İçerik incelemeleri için aşağıdaki veriler gerekir. Python testleri yapay kayıtlarla çalıştırıldı. UE 5.6 ve 5.8’de derleme, gerçek izler ve çalışma zamanı maliyeti henüz doğrulanmadı.
+**Uygulama durumu.** Üç aşamanın kodu ve çevrimdışı testleri hazır. [İncelemeler](../Scripts/perf_sentinel_studies.py) işaretleri, yavaş kareleri ve sınıf sayımlarını işliyor. Performans incelemeleri için aşağıdaki veriler gerekir. Python testleri yapay kayıtlarla çalıştırıldı. UE 5.6 ve 5.8’de derleme, gerçek izler ve çalışma zamanı maliyeti henüz doğrulanmadı.
 
 ## Bugün elimizde ne var?
 
 | Alan | Mevcut yetenek | Açık kalan soru |
 | --- | --- | --- |
 | Çalışma zamanı | [Runtime Monitor](../Source/UnrealExtendedPerfSentinel/PerfSentinelRuntimeMonitor.cpp) kare ve sayaç örnekleri alıyor. [Olay kaydedici](../Source/UnrealExtendedPerfSentinel/PerfSentinelEventRecorder.cpp) harita geçişlerini, seviye değişimlerini ve çöp toplama (GC) olaylarını kaydediyor. | Aynı rotanın hangi bölümünde performans geriledi? |
-| Varlıklar ve bellek | [TraceServices çözümleyicisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAnalyzeCommandlet.cpp) sağlayıcıların sunduğu paket yüklerini, dosya işlemlerini ve bellek tahsislerini çıkarıyor. Çalışma zamanı sayaçları sınıf sayılarını izliyor. | Bölgeden çıkıp geri döndükten sonra hangi sınıflar büyümeye devam ediyor? |
+| Yükleme ve bellek | [TraceServices çözümleyicisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAnalyzeCommandlet.cpp) yükleme sürelerini, dosya işlem maliyetlerini ve bellek tahsislerini çıkarıyor. Çalışma zamanı sayaçları sınıf sayılarını izliyor. | Bölgeden çıkıp geri döndükten sonra hangi sınıflar büyümeye devam ediyor? |
 | Ağ | [Bağlantı örnekleyicisi](../Source/UnrealExtendedPerfSentinel/PerfSentinelNetworkSampler.cpp) gecikme, trafik, kayıp ve güvenilir iletilerde birikmeyi ölçüyor. Ağ izi, içeriğin bit maliyetini gösteriyor. | Bir etkileşimin hangi aşamasında gecikme oluştu? |
-| Blueprint, shader ve materyal | [Rapor özeti](../Scripts/perf_sentinel_brief.py) zamanlayıcı adlarından olası takılma nedenlerini sınıflandırıyor. [Runtime Monitor](../Source/UnrealExtendedPerfSentinel/PerfSentinelRuntimeMonitor.cpp) derleme kuyruğunu ve PSO önbelleğine ilişkin verileri topluyor. | Maliyet hangi Blueprint işlevine veya materyale güvenle bağlanabilir? |
-| Cook boyutu ve World Partition | Cook listeleri karşılaştırılabiliyor. Proje, hücre olaylarını kimlikleriyle bildirebiliyor. | Yeni sürümde hangi içerik büyüdü ve hangi hücre geç hazırlandı? |
+| Blueprint, shader ve materyal | [Rapor özeti](../Scripts/perf_sentinel_brief.py) zamanlayıcı adlarından olası takılma nedenlerini sınıflandırıyor. [Runtime Monitor](../Source/UnrealExtendedPerfSentinel/PerfSentinelRuntimeMonitor.cpp) derleme kuyruğunu ve PSO önbelleğine ilişkin verileri topluyor. | Takılma anında hangi zamanlayıcılar ve derleme işleri etkin? |
+| World Partition | Proje, hücre olaylarını kimlikleriyle bildirebiliyor. | Hangi hücre geç hazırlandı? |
 | Raporlama | [Slate rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) ilk açılışta en yeni raporu seçiyor. P99, takılmalar, kapsam uyarıları, ağ özeti, bulgular ve CI sonucu görülebiliyor. | Aşım görülen ölçümden hangi kareye ve iş parçacığına gidilmeli? |
 
 ## 1. aşama · Performans panosu
@@ -88,12 +88,12 @@ Her rol, platform ve motor sürümü için ayrı referans dizini kullan. Normal 
 
 ### Kare süresi ve varlık yükleme
 
-`transition_phases` için analiz tam işaret dizisini kullanır. Aynı dizi `evidence.sqlite` içine yazılır. **load_request_costs** satırında geçen süre, ana ve asenkron iş parçacıklarındaki çalışma, serileştirilen baytlar ve paket kapsamı bulunur. **Packages for this request** ile paketlere in. Aşağıdaki durumları gerçek bir kayıtta da doğrula.
+`transition_phases` için analiz tam işaret dizisini kullanır. Aynı dizi `evidence.sqlite` içine yazılır. Kare veya yükleme aralığında **Inspect in Foundation Asset Inspector** seçeneği varsa ilgili paketler Foundation’da incelenebilir.
 
 - Son `PerfSentinel.CaptureStart` ile onu izleyen `PerfSentinel.CaptureStop` arasındaki işaretleri aynı oyun örneği, deneme ve geçiş içinde eşleştir. Eksik veya çelişkili çiftleri işaretle. Odağın kaybolduğu aralıklarla kesişen kareleri hariç tut. Kareyi başlangıç zamanına göre tek bir aralığa ata.
 - Kare sayısını, P95, P99 ve takılma sayısını hesapla. Saklanan takılmalarda CPU/GPU kapsamlarını alt çağrılar çıkarıldıktan sonra kalan süreyle sırala. Mevcut oturum toplamlarından tek bir aşamanın maliyeti çıkarılamaz.
-- `LoadingStreaming` kaydında `package_loads.request_id` ile `load_requests.id` alanlarını eşleştir. Serileştirilen bayt sayısını (`serialized_bytes`) dosya okuma maliyetinden ayrı göster. `export_limits` nedeniyle paketler eksikse toplamı kısmi işaretle.
-- [Örnek testte](../Scripts/tests/test_perf_sentinel_analyze.py) ana iş parçacığında 18 ms ve asenkron yüklemede 24 ms, toplam 42 ms çalışma ve 65 ms geçen süre görünmeli. İstek üç paket bildiriyor, örnekte bir paket var. Pano “1/3 paket” göstermeli. Zamanı doğrulanamayan paketi belirli bir takılmaya bağlama.
+- `LoadingStreaming` kaydında `load_requests` istek süresini, `loading_work` kayıt aralığındaki toplam iş parçacığı maliyetlerini gösterir. Dosya işlemlerini `file_activity` ile incele.
+- [Örnek testte](../Scripts/tests/test_perf_sentinel_analyze.py) ana iş parçacığında 18 ms, asenkron yüklemede 24 ms ve bir istekte 65 ms geçen süre görünmeli. İki iş parçacığındaki süreler çakışabilir. Toplam işi tek bir isteğe atama.
 
 ### Bellek ve nesne ömrü
 
@@ -113,9 +113,9 @@ Isınmadan sonra aynı bölgeye üç kez girip çık. Her çıkıştan sonra ayn
 
 | İnceleme | Gerekli veri ve kullanım | Sonucun sınırı |
 | --- | --- | --- |
-| Blueprint | **timer_costs** içinde kendi süresine veya çağrı sayısına göre sırala. Oyun iş parçacığında `ReportMetric` çağrısına sahibi ekle. **blueprint_owners** gerçek sahipleri gösterir. | `BP_` adı bir adaydır. **Open asset** yalnızca açıkça kaydedilmiş ve geçerli `/Game/` varlıklarında sunulur. |
-| Shader ve materyal | Kayda başlamadan önce `Pipeline Cache State` için Cold veya Warm seç. **pipeline_activity**, shader kuyruğunu, PSO kapsamlarını ve proje tarafından tamamlanınca `ReportPipelineStateCreated` ile bildirilen süreleri takılmalarla eşleştirir. | Ayar önbelleği temizlemez. CLI seçeneği `--cache-state cold` veya `--cache-state warm` değerini alır. Kimliği bildirilmeyen bir materyale GPU süresi yazılmaz. |
-| Cook | [Paket ve parça listelerini](CookManifest.md) ayarlardaki `Cook Manifest` ve `Baseline Cook Manifest` alanlarına ver. CLI karşılığı `--cook-manifest current.json --baseline-cook-manifest previous.json`. **cook_packages** ve **cook_chunks** sonuçlarını incele. | Platform, sıkıştırma ve paketleme ayarları eşleşmelidir. Ortak paket genel toplamda bir kez sayılır. Bilinmeyen sıkıştırılmış boyut boş kalır. |
+| Blueprint | **timer_costs** içinde kendi süresine veya çağrı sayısına göre sırala. `ReportMetric` ile ölçülen değeri kaydet. | Bir zamanlayıcı adı, varlığın sahibi için yeterli kanıt sağlamaz. |
+| Shader ve materyal | Kayda başlamadan önce `Pipeline Cache State` için Cold veya Warm seç. **pipeline_activity**, shader kuyruğunu, PSO kapsamlarını ve proje tarafından tamamlanınca `ReportPipelineStateCreated` ile bildirilen süreleri takılmalarla eşleştirir. | Ayar önbelleği temizlemez. CLI seçeneği `--cache-state cold` veya `--cache-state warm` değerini alır. Bir takılmayla zaman çakışması, materyal başına GPU maliyetini göstermez. |
+| Paket inceleme | [Foundation geçiş kılavuzunu](AssetMigration.md) izle. | Zaman seçimi için ölçümlerin aynı koşu ve iz saatinden geldiğini doğrula. |
 | World Partition | Her ziyaret için `NewOccurrenceId` üret. `ReportWorldPartitionCell` ile aynı kimlik, rota, hücre ve sırasıyla Requested, Loaded, Activated, Removed aşamalarını bildir. İki farklı rotayı **world_cells** içinde karşılaştır. | İstek ve etkinleşme çiftiyle süre hesaplanır. Kimlik yoksa **runtime_engine_events** içindeki seviye olayları kullanılabilir. |
 
 ## Bütçeler, veri kalitesi ve gizlilik

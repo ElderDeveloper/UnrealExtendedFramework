@@ -1,0 +1,1 @@
+python perf_sentinel_analyze.py --trace trace.utrace --metadata trace.metadata.json --native-evidence native.json --telemetry-events telemetry.ndjson --out capture --cook-manifest cook.json --cache-state cold --frame-budget-ms 33.33 --hitch-threshold-ms 50

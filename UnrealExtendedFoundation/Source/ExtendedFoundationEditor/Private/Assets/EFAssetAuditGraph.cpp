@@ -41,12 +41,20 @@ namespace EFAssetAudit
 		FString Relation;
 	};
 
-	// Multi-source breadth-first search. Keep only a parent index and edge per visited package.
+	// Multi-source breadth-first search. Retain every distinct edge and the first (shortest) parent.
 	FReport Traverse(const FOptions& Options, const FSources& Sources, TArray<FName> Candidates, FExpand Expand)
 	{
 		FReport Report;
 		Report.Gaps = Sources.Gaps;
 		Report.Notes = Sources.Notes;
+		Report.Settings = Options;
+		Report.Active = Sources.Active.Array();
+		Report.Active.Sort();
+		for (const auto& Expected : Options.ExpectedSources)
+		{
+			if (!Sources.Active.Contains(Expected)) Report.Gaps.AddUnique(TEXT("Missing source: ") + Expected);
+		}
+		const int32 EdgeLimit = FMath::Clamp(Options.MaxEdges, 1, 500000);
 		if (!Options.Gaps.IsEmpty()) Report.Gaps.Add(Options.Gaps);
 		const int32 MaxDepth = FMath::Clamp(Options.MaxDepth, 0, 32);
 		const int32 Limit = FMath::Clamp(Options.MaxPackages, 1, 50000);
@@ -68,7 +76,11 @@ namespace EFAssetAudit
 		Sources.Roots.GetKeys(Roots);
 		Roots.Sort(FNameLexicalLess());
 		if (Roots.IsEmpty()) Report.Gaps.Add(TEXT("No valid roots supplied."));
-		for (FName Root : Roots) Admit(Root, INDEX_NONE, 0, TEXT("Root"));
+		for (FName Root : Roots)
+		{
+			Admit(Root, INDEX_NONE, 0, TEXT("Root"));
+			if (Seen.Contains(Root)) Report.Roots.Add(Root, Sources.Roots.FindChecked(Root));
+		}
 
 		int32 Unknown = 0;
 		TArray<FLink> Links;
@@ -84,9 +96,26 @@ namespace EFAssetAudit
 			}
 			Links.Sort([](const FLink& A, const FLink& B)
 			{
-				return A.Package == B.Package ? A.Kind < B.Kind : A.Package.LexicalLess(B.Package);
+				if (A.Package != B.Package) return A.Package.LexicalLess(B.Package);
+				return A.Kind == B.Kind ? A.Scope < B.Scope : A.Kind < B.Kind;
 			});
-			for (const auto& Link : Links) Admit(Link.Package, Index, Depth + 1, Link.Kind);
+			const FLink* Previous = nullptr;
+			for (const auto& Link : Links)
+			{
+				if (Previous && Link.Package == Previous->Package && Link.Kind == Previous->Kind && Link.Scope == Previous->Scope) continue;
+				Previous = &Link;
+				if (Report.Edges.Num() >= EdgeLimit)
+				{
+					Report.Gaps.AddUnique(TEXT("Edge limit reached."));
+					break;
+				}
+				Admit(Link.Package, Index, Depth + 1, Link.Kind);
+				if (Seen.Contains(Link.Package))
+				{
+					const int32 Edge = Report.Edges.Add(FEdge{ Current, Link.Package, Link.Kind, Link.Scope });
+					Report.Incoming.Add(Link.Package, Edge);
+				}
+			}
 		}
 		if (Unknown > 12) Report.Gaps.Add(FString::Printf(TEXT("%d additional unreadable packages."), Unknown - 12));
 		Report.Visited = Visits.Num();

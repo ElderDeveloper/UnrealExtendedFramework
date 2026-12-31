@@ -5,12 +5,9 @@
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelAgentService.h"
 #include "PerfSentinelEditorMenu.h"
-#include "Editor.h"
+#include "PerfSentinelInspectorLibrary.h"
 #include "Json/EFJsonTypes.h"
-#include "Misc/PackageName.h"
 #include "Serialization/JsonWriter.h"
-#include "Subsystems/AssetEditorSubsystem.h"
-#include "UObject/SoftObjectPath.h"
 #include "Widgets/Layout/SExpandableArea.h"
 #include "Widgets/Layout/SWrapBox.h"
 
@@ -58,12 +55,6 @@ bool MatchesPlaytest(const TSharedPtr<FJsonObject>& Data, const FString& Request
 		&& Data->TryGetStringField(TEXT("run_id"), Id) && Id.Equals(Requested, ESearchCase::CaseSensitive);
 }
 
-bool IsProjectAsset(const FString& AssetPath)
-{
-	return AssetPath.StartsWith(TEXT("/Game/")) && !AssetPath.Contains(TEXT(":"))
-		&& FPackageName::IsValidObjectPath(AssetPath);
-}
-
 FString ReadString(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, const FString& Default = TEXT("-"))
 {
 	FString Value;
@@ -80,6 +71,44 @@ TSharedPtr<FJsonObject> ReportObject(const TSharedPtr<FJsonObject>& Parent, cons
 {
 	const TSharedPtr<FJsonObject>* Child = nullptr;
 	return Parent.IsValid() && Parent->TryGetObjectField(Field, Child) && Child ? *Child : nullptr;
+}
+
+bool HasTraceInterval(const TSharedPtr<FJsonObject>& Row)
+{
+	const double Start = ReadNumber(Row, TEXT("start_seconds"), -1.0);
+	const double End = ReadNumber(Row, TEXT("end_seconds"), -1.0);
+	return ReadString(Row, TEXT("timebase")) == TEXT("trace_seconds") &&
+		FMath::IsFinite(Start) && FMath::IsFinite(End) && Start >= 0.0 && End > Start;
+}
+
+FPerfSentinelTraceSelection MakeInspectorSelection(const TSharedPtr<FJsonObject>& DashboardData,
+	const TSharedPtr<FJsonObject>& Row, const TSharedPtr<FJsonObject>& Record)
+{
+	FPerfSentinelTraceSelection Selection;
+	const TSharedPtr<FJsonObject> Context = ReportObject(DashboardData, TEXT("context"));
+	Selection.BuildId = ReadString(Context, TEXT("build_id"), TEXT(""));
+	if (Selection.BuildId == TEXT("unknown")) { Selection.BuildId.Reset(); }
+	Selection.RunId = ReadString(Context, TEXT("run_id"), TEXT(""));
+	Selection.SessionId = ReadString(Context, TEXT("session_id"), TEXT(""));
+	Selection.ProcessId = ReadString(Context, TEXT("process_id"), TEXT(""));
+	if (Context && Context->HasTypedField<EJson::Number>(TEXT("process_id")))
+	{
+		Selection.ProcessId = FString::Printf(TEXT("%.0f"), ReadNumber(Context, TEXT("process_id")));
+	}
+	Selection.StartSeconds = ReadNumber(Row, TEXT("start_seconds"), -1.0);
+	Selection.EndSeconds = ReadNumber(Row, TEXT("end_seconds"), -1.0);
+	if (ReadString(Row, TEXT("table_name")) == TEXT("load_requests"))
+	{
+		Selection.RequestId = ReadString(Record, TEXT("id"), TEXT(""));
+	}
+	// Only derive a path below the configured trace directory. A report cannot nominate an arbitrary file.
+	const FString TraceName = ReadString(DashboardData, TEXT("trace_name"), TEXT(""));
+	const FString Base = FPaths::GetBaseFilename(TraceName);
+	if (IsReportSessionKey(TraceName) && IsReportSessionKey(Base) && TraceName.EndsWith(TEXT(".utrace")))
+	{
+		Selection.TraceName = TraceName;
+	}
+	return Selection;
 }
 
 FString FormatReportMetric(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, const TCHAR* Unit, bool bSigned = false)
@@ -655,21 +684,22 @@ void SPerfSentinelReportView::AddLink(const FString& Label, const FString& Name,
 	];
 }
 
-FReply SPerfSentinelReportView::OpenAsset(FString AssetPath)
+void SPerfSentinelReportView::AddInspectorLink(const FObject& Row, const FObject& Record)
 {
-	// A report is untrusted. Only resolve an explicit, mounted project asset on a user click.
-	if (GEditor && IsProjectAsset(AssetPath))
+	if (!HasTraceInterval(Row)) { return; }
+	const TSharedRef<SButton> Button = SNew(SButton)
+		.Text(LOCTEXT("FoundationInspector", "Inspect in Foundation Asset Inspector"));
+	const FPerfSentinelTraceSelection Selection = MakeInspectorSelection(Dashboard, Row, Record);
+	Button->SetEnabled(UPerfSentinelInspectorLibrary::IsFoundationInspectorAvailable());
+	Button->SetOnClicked(FOnClicked::CreateLambda([this, Selection]
 	{
-		const FSoftObjectPath Path(AssetPath);
-		UObject* Asset = Path.TryLoad();
-		UAssetEditorSubsystem* Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
-		if (Editors && IsValid(Asset) && Asset->IsAsset() && Editors->OpenEditorForAsset(Asset))
+		if (!UPerfSentinelInspectorLibrary::OpenFoundationAssetInspector(Selection))
 		{
-			return FReply::Handled();
+			StatusText->SetText(LOCTEXT("InspectorUnavailable", "Foundation could not open the selected trace interval."));
 		}
-	}
-	StatusText->SetText(LOCTEXT("MissingAsset", "The recorded asset could not be opened in this project."));
-	return FReply::Handled();
+		return FReply::Handled();
+	}));
+	ResultsBox->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(4)[Button];
 }
 
 void SPerfSentinelReportView::DisplayPage(const FObject& Data)
@@ -699,7 +729,6 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 		const bool bCalls = PageRequest->HasField(TEXT("sort_by"));
 		if (!bCalls) { Sort->SetStringField(TEXT("sort_by"), TEXT("calls")); }
 		AddLink(bCalls ? TEXT("Sort by self time") : TEXT("Sort by call count"), Table, Sort);
-		AddMessage(LOCTEXT("OwnerPolicy", "Timer names suggest candidates. Only recorded owner paths can open assets."));
 	}
 	if (Table == TEXT("Run timeline"))
 	{
@@ -737,13 +766,15 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 				*ReadString(Record, TEXT("operation")), *ReadString(Record, TEXT("stage")),
 				*FormatReportMetric(Row, TEXT("local_delta_ms"), TEXT(" ms")));
 		}
-		else if (Table == TEXT("cook_packages") || Table == TEXT("cook_chunks"))
+		else if (Table == TEXT("load_requests"))
 		{
-			const FString Name = Table == TEXT("cook_packages") ? ReadString(Record, TEXT("package"))
-				: FString::Printf(TEXT("Chunk %.0f"), ReadNumber(Record, TEXT("chunk")));
-			Label = FString::Printf(TEXT("%s   %s   %s   change %s   compressed %s"), *Name, *ReadString(Record, TEXT("status"), TEXT("")),
-				*FormatReportMetric(Record, TEXT("bytes"), TEXT(" B")), *FormatReportMetric(Record, TEXT("delta_bytes"), TEXT(" B"), true),
-				*FormatReportMetric(Record, TEXT("compressed_bytes"), TEXT(" B")));
+			Label = FString::Printf(TEXT("Load request   %s elapsed   at %s"),
+				*FormatReportMetric(Record, TEXT("duration_ms"), TEXT(" ms")), *FormatReportMetric(Record, TEXT("start_seconds"), TEXT(" s")));
+		}
+		else if (Table == TEXT("loading_work"))
+		{
+			Label = FString::Printf(TEXT("Loading work   main %s   async %s"),
+				*FormatReportMetric(Record, TEXT("main_thread_ms"), TEXT(" ms")), *FormatReportMetric(Record, TEXT("async_loading_thread_ms"), TEXT(" ms")));
 		}
 		else if (Table == TEXT("game_frames"))
 		{
@@ -769,7 +800,7 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 		else if (Label.IsEmpty())
 		{
 			Label = FString::Printf(TEXT("%s   %s   %s"), *ReadString(Row, TEXT("table_name")),
-				*ReadString(Record, TEXT("timer"), ReadString(Record, TEXT("package"), ReadString(Record, TEXT("event"), ReadString(Record, TEXT("event_type"))))),
+				*ReadString(Record, TEXT("timer"), ReadString(Record, TEXT("event"), ReadString(Record, TEXT("event_type")))),
 				*ReadString(Record, TEXT("status"), TEXT("")));
 		}
 		FString JsonText;
@@ -824,16 +855,6 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 				AddLink(TEXT("All retained thread scopes for this frame"), TEXT("timing_events"), Frame);
 			}
 		}
-		if (Table == TEXT("load_request_costs") && ReadString(Record, TEXT("status")) != TEXT("ambiguous"))
-		{
-			AddMessage(FText::FromString(FString::Printf(TEXT("Main %s   |   async %s   |   serialized %s"),
-				*FormatReportMetric(Record, TEXT("main_thread_ms"), TEXT(" ms")),
-				*FormatReportMetric(Record, TEXT("async_loading_thread_ms"), TEXT(" ms")),
-				*FormatReportMetric(Record, TEXT("serialized_bytes"), TEXT(" B")))));
-			FObject Filter = MakeShared<FJsonObject>();
-			Filter->SetStringField(TEXT("request_id"), ReadString(Record, TEXT("request_id")));
-			AddLink(TEXT("Packages for this request"), TEXT("package_loads"), Filter);
-		}
 		if (Table == TEXT("telemetry_events") && !ReadString(Record, TEXT("occurrence_id"), TEXT("")).IsEmpty()
 			&& !ReadString(Record, TEXT("run_id"), TEXT("")).IsEmpty())
 		{
@@ -865,15 +886,7 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 				AddLink(TEXT("Slowest frames first"), TEXT("hitch_details"));
 			}
 		}
-		const FString Asset = ReadString(Record, TEXT("asset_path"), TEXT(""));
-		const FString Attribution = ReadString(Record, TEXT("attribution"));
-		if (IsProjectAsset(Asset) && (Attribution == TEXT("observed_live_object") || Attribution == TEXT("explicit_provider")))
-		{
-			ResultsBox->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(4)
-			[
-				SNew(SButton).Text(LOCTEXT("OpenAsset", "Open asset")).OnClicked(this, &SPerfSentinelReportView::OpenAsset, Asset)
-			];
-		}
+		AddInspectorLink(Row, Record);
 	}
 	AddNavigation();
 }
@@ -966,9 +979,9 @@ void SPerfSentinelReportView::DisplayReport(const FObject& Root)
 		}
 		const TSharedRef<SWrapBox> Links = SNew(SWrapBox).UseAllottedSize(true);
 		ResultsBox->AddSlot().AutoHeight().Padding(4)[Links];
-		for (const TCHAR* Key : { TEXT("Metrics"), TEXT("hitch_details"), TEXT("transition_phases"), TEXT("phase_memory"), TEXT("load_request_costs"),
-			TEXT("class_trends"), TEXT("timer_costs"), TEXT("blueprint_owners"), TEXT("pipeline_activity"), TEXT("world_cells"),
-			TEXT("runtime_engine_events"), TEXT("cook_packages"), TEXT("cook_chunks"), TEXT("runtime_network_samples"), TEXT("telemetry_events"), TEXT("Run timeline") })
+		for (const TCHAR* Key : { TEXT("Metrics"), TEXT("hitch_details"), TEXT("transition_phases"), TEXT("phase_memory"), TEXT("load_requests"), TEXT("loading_work"),
+			TEXT("class_trends"), TEXT("timer_costs"), TEXT("pipeline_activity"), TEXT("world_cells"),
+			TEXT("runtime_engine_events"), TEXT("runtime_network_samples"), TEXT("telemetry_events"), TEXT("Run timeline") })
 		{
 			const FString Name(Key);
 			const int32 Count = static_cast<int32>(ReadNumber(Counts, Key));
@@ -983,15 +996,6 @@ void SPerfSentinelReportView::DisplayReport(const FObject& Root)
 					return FReply::Handled();
 				})
 			];
-		}
-		const FObject Cook = ReportObject(Studies, TEXT("cook"));
-		if (const FObject Inventory = ReportObject(Cook, TEXT("summary")))
-		{
-			const FObject Build = ReportObject(Cook, TEXT("context"));
-			AddMessage(FText::FromString(FString::Printf(TEXT("Cook %s / %s / %s   |   total %s   |   change %s   |   compressed %s"),
-				*ReadString(Build, TEXT("platform")), *ReadString(Build, TEXT("packaging")), *ReadString(Build, TEXT("compression")),
-				*FormatReportMetric(Inventory, TEXT("total_bytes"), TEXT(" B")), *FormatReportMetric(Inventory, TEXT("delta_bytes"), TEXT(" B"), true),
-				*FormatReportMetric(Inventory, TEXT("compressed_bytes"), TEXT(" B")))));
 		}
 		bool bThresholdMismatch = false;
 		if (Studies && Studies->TryGetBoolField(TEXT("hitch_threshold_mismatch"), bThresholdMismatch) && bThresholdMismatch)
@@ -1202,9 +1206,29 @@ bool FPerfSentinelDashboardNavigationTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Run ID must be a string"), MatchesPlaytest(Row, TEXT("42")));
 	Row->SetStringField(TEXT("run_id"), TEXT(""));
 	TestFalse(TEXT("A missing playtest cannot match legacy reports"), MatchesPlaytest(Row, TEXT("")));
-	TestTrue(TEXT("Project asset"), IsProjectAsset(TEXT("/Game/Maps/BP_Harbor.BP_Harbor")));
-	TestFalse(TEXT("World subobject"), IsProjectAsset(TEXT("/Game/Harbor.Harbor:PersistentLevel.Actor")));
-	TestFalse(TEXT("Class name alone"), IsProjectAsset(TEXT("BP_Harbor_C")));
+	Row->SetNumberField(TEXT("start_seconds"), 1.0);
+	Row->SetNumberField(TEXT("end_seconds"), 1.08);
+	Row->SetStringField(TEXT("timebase"), TEXT("process_platform_seconds"));
+	TestFalse(TEXT("Reject unrelated clocks"), HasTraceInterval(Row));
+	Row->SetStringField(TEXT("timebase"), TEXT("trace_seconds"));
+	TestTrue(TEXT("Trace interval can be inspected"), HasTraceInterval(Row));
+	const TSharedRef<FJsonObject> Context = MakeShared<FJsonObject>();
+	Context->SetStringField(TEXT("run_id"), TEXT("Run_Test"));
+	Context->SetStringField(TEXT("session_id"), TEXT("capture-guid"));
+	Context->SetNumberField(TEXT("process_id"), 57);
+	const TSharedRef<FJsonObject> Data = MakeShared<FJsonObject>();
+	Data->SetObjectField(TEXT("context"), Context);
+	Data->SetStringField(TEXT("trace_name"), TEXT("../untrusted.utrace"));
+	Row->SetStringField(TEXT("table_name"), TEXT("load_requests"));
+	Row->SetStringField(TEXT("id"), TEXT("99"));
+	const FPerfSentinelTraceSelection Selection = MakeInspectorSelection(Data, Row, Row);
+	TestTrue(TEXT("Reject trace outside the configured directory"), Selection.TraceName.IsEmpty());
+	TestEqual(TEXT("Capture session, not report directory"), Selection.SessionId, FString(TEXT("capture-guid")));
+	TestEqual(TEXT("Numeric PID"), Selection.ProcessId, FString(TEXT("57")));
+	TestEqual(TEXT("Preserve request id"), Selection.RequestId, FString(TEXT("99")));
+	TestEqual(TEXT("Preserve interval"), Selection.EndSeconds, 1.08);
+	Row->SetNumberField(TEXT("end_seconds"), 0.5);
+	TestFalse(TEXT("Reject reversed interval"), HasTraceInterval(Row));
 	return true;
 }
 

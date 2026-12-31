@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Assets/EFAssetInspectorBridge.h"
 #include "Assets/EFAssetDiagnostics.h"
 
 #if !UE_BUILD_SHIPPING
@@ -11,7 +12,7 @@ class SWidget;
 namespace EFAssetInspector
 {
 	extern const FName TabId;
-	using FAuditPage = TSharedRef<SWidget> (*)(const FString& Root);
+	using FAuditPage = TSharedRef<SWidget> (*)(const FString& Root, const FEFAssetInspectorSelection* Selection, TFunction<bool(const FString&)>& Focus);
 	void RegisterTab(FAuditPage MakePage = nullptr);
 	void UnregisterTab();
 

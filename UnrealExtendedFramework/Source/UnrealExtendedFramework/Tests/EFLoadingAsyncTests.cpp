@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Assets/EFAssetLoadSubsystem.h"
+#include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Systems/Loading/EFAsyncWaitLoadingTransition.h"
@@ -62,6 +63,32 @@ bool FEFLoadingProfileTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	Profile->RequiredAssets.Emplace(UTexture2D::StaticClass());
+	const int64 Both = Screen->BeginLoadingTransition(TEXT("L_Separate"), Profile);
+	TestTrue(TEXT("Independent required and visual requests"), Screen->TrackedRequired.Request.IsValid() &&
+		Screen->TrackedVisuals.Request.IsValid() == bVisual &&
+		Screen->TrackedRequired.Request != Screen->TrackedVisuals.Request);
+	Assets->PumpForTests();
+	TestTrue(TEXT("Both groups retain independently"), Screen->ActiveTransition.bAssetsPrepared &&
+		Screen->TrackedRequired.Lease.IsValid() && Screen->TrackedVisuals.Lease.IsValid() == bVisual);
+	Screen->CancelLoadingTransition(Both);
+
+#if WITH_EDITOR
+	// Simulate a dedicated PIE instance without changing the process-wide server flag.
+	FWorldContext* Context = GEngine->GetWorldContextFromWorld(Game.GetWorld());
+	if (!TestNotNull(TEXT("Game instance context"), Context)) return false;
+	const bool bWasDedicated = Context->RunAsDedicated;
+	Context->RunAsDedicated = true;
+	const int64 Server = Screen->BeginLoadingTransition(TEXT("L_Dedicated"), Profile);
+	TestTrue(TEXT("Dedicated server prepares only required assets"), !Screen->CanPresent() &&
+		Screen->TrackedRequired.Request.IsValid() && !Screen->TrackedVisuals.Request.IsValid());
+	Assets->PumpForTests();
+	TestTrue(TEXT("Dedicated server can travel"), Screen->ActiveTransition.bAssetsPrepared &&
+		Screen->TrackedRequired.Lease.IsValid() && !Screen->TrackedVisuals.Lease.IsValid());
+	Screen->CancelLoadingTransition(Server);
+	Context->RunAsDedicated = bWasDedicated;
+#endif
+	Profile->RequiredAssets.Reset();
 	Profile->RequiredAssets.Emplace(Texture);
 	Profile->RequiredAssets.Emplace(Texture);
 	Profile->OptionalVisuals.Emplace(Texture);

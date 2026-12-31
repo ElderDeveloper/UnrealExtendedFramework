@@ -62,7 +62,7 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.11.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.12.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -78,7 +78,7 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 | [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
 | [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, catalog-based unlocks and scores, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation status](META_PLAN.md) | `0.2.0` experimental |
 | [**UnrealExtendedDiscord**](UnrealExtendedDiscord/README.md) | Discord Rich Presence and game invites | Shows the platform layer's presence on the player's Discord profile, pictures, group size, play time and buttons, joining friends from Discord; talks to the Discord app directly, without an SDK or a login | `0.1.0` beta |
-| [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
+| [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `2.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
 
 ### Editor menu
@@ -144,7 +144,8 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 |:--|:--|
 | [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
 | [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md). |
-| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading analysis, memory and network evidence, [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md). |
+| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading latency, memory and network evidence, [asset migration](UnrealExtendedPerfSentinel/Docs/AssetMigration.md). |
+| [Foundation](UnrealExtendedFoundation/Docs/UnifiedAssetSystem.md) | [Shared asset loading, dependency graph, packaging and trace analysis](UnrealExtendedFoundation/Docs/AssetManagement.md). |
 
 The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It has [a test run of its own](UnrealExtendedSave/Docs/DevelopmentPlan.md#step-1-the-check-in-unreal) for UE 5.6, 5.8 and 5.9.
 

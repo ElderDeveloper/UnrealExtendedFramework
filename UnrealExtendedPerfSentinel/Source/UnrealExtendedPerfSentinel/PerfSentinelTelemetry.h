@@ -40,7 +40,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
 	static bool ReportWorldPartitionCell(FGuid VisitId, FName Route, FName CellId, EPerfSentinelCellPhase Phase);
 
-	/** Report an observed PSO creation at completion. Only supply a material if the caller knows its identity. */
+	/** Report an observed PSO creation at completion. The legacy material argument is ignored. */
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
 	static bool ReportPipelineStateCreated(float DurationMilliseconds, UMaterialInterface* MaterialAsset = nullptr);
 
@@ -57,7 +57,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
 	static bool ReportClockAlignment(FGuid OccurrenceId, float OffsetMilliseconds, float UncertaintyMilliseconds, FName Source);
 
-	/** Emits an explicitly measured metric. Aggregation is gauge, counter, or duration; counts never imply CPU/GPU costs. */
+	/** Emits a process metric. The legacy Owner argument is ignored. Aggregation is gauge, counter, or duration; counts never imply CPU/GPU costs. */
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
 	static bool ReportMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, UObject* Owner = nullptr);
 

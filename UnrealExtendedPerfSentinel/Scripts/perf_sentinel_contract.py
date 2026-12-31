@@ -15,8 +15,8 @@ from collections import defaultdict
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-CONTRACT_VERSION = "4.0.0"
-RULESET_VERSION = "1.0.0"
+CONTRACT_VERSION = "5.0.0"
+RULESET_VERSION = "2.0.0"
 STATUSES = {"measured", "unavailable", "unsupported", "disabled", "truncated"}
 COMPARISON_BUILD_FIELDS = ("build_configuration", "build_target", "engine_build_version", "platform")
 
@@ -33,7 +33,6 @@ RULES = {
     "task_queue_delay": ("tasks", "measured", "scheduled-to-start duration >= 5ms"),
     "stack_sampling": ("cpu", "correlated", "symbol sampled in retained hitch windows"),
     "file_io": ("loading", "measured", "file operation duration >= 5ms"),
-    "asset_loading": ("loading", "attributed", "named package aggregated thread work >= 10ms"),
     "load_request_latency": ("loading", "measured", "load-request duration >= 20ms"),
     "memory_tag_growth": ("memory", "attributed", "observed tag growth >= 50MiB"),
     "memory_leak_suspected": ("memory", "hypothesis", "physical memory growth >100MiB and15%; final >=95% of peak"),
@@ -55,10 +54,9 @@ RULES = {
 TABLE_DOMAINS = {
     "transition_phases": ("frame", "analysis.transitions"), "hitch_details": ("frame", "analysis.hitches"),
     "phase_memory": ("memory", "analysis.transitions"),
-    "load_request_costs": ("loading", "analysis.loading"), "class_trends": ("objects", "analysis.census"),
-    "timer_costs": ("cpu", "analysis.timing"), "blueprint_owners": ("cpu", "analysis.owners"),
+    "loading_work": ("loading", "native.load_time"), "class_trends": ("objects", "analysis.census"),
+    "timer_costs": ("cpu", "analysis.timing"),
     "pipeline_activity": ("gpu", "analysis.pipeline"), "world_cells": ("loading", "analysis.cells"),
-    "cook_packages": ("cook", "analysis.cook"), "cook_chunks": ("cook", "analysis.cook"),
     "runtime_engine_events": ("gameplay", "runtime.events"),
     "hitch_windows": ("frame", "native.timing"),
     "game_frames": ("frame", "native.frames"), "render_frames": ("frame", "native.frames"),
@@ -66,8 +64,8 @@ TABLE_DOMAINS = {
     "counters": ("counters", "native.counters"), "bookmarks": ("gameplay", "native.bookmarks"),
     "tasks": ("tasks", "native.tasks"), "stack_frames": ("cpu", "native.stack_samples"),
     "stack_sample_events": ("cpu", "native.stack_samples"), "context_switches": ("cpu", "native.context_switches"),
-    "file_activity": ("loading", "native.file_activity"), "package_loads": ("loading", "native.load_time"),
-    "export_loads": ("loading", "native.load_time"), "load_requests": ("loading", "native.load_time"),
+    "file_activity": ("loading", "native.file_activity"),
+    "load_requests": ("loading", "native.load_time"),
     "memory_tags": ("memory", "native.memory_tags"), "allocation_summary": ("memory", "native.allocations"),
     "object_snapshots": ("objects", "native.objects"), "object_classes": ("objects", "native.objects"),
     "logs": ("logs", "native.logs"), "network_connections": ("network", "native.network"),
@@ -86,6 +84,68 @@ TABLE_DOMAINS = {
     "runtime_metric_measurements": ("runtime", "runtime.instrumented_metrics"),
     "timer_statistics": ("timing", "insights.timer_statistics"), "thread_summary": ("coverage", "insights.threads"),
 }
+
+
+# Audit both ingestion and read-only projection of historical evidence. Provider
+# payloads can contain nested objects, even when the indexed columns are clean.
+_TIMING_FIELDS = {
+    "load_requests": {"id", "start_seconds", "duration_ms", "end_seconds"},
+    "loading_work": {"main_thread_ms", "async_loading_thread_ms"},
+    "file_activity": {"id", "operation_count", "failure_count", "actual_bytes", "total_ms", "max_ms", "open_at_trace_end"},
+    "timer_costs": {"timer", "kind", "calls", "self_ms", "calls_rank"},
+    "pipeline_activity": {"source", "timer", "frame_index", "start_seconds", "end_seconds", "duration_ms", "shader_jobs_remaining",
+                          "precache_active", "cache_state", "hitch_frames", "hitch_frames_truncated", "alignment", "uncertainty_ms", "label"},
+    "metadata": {"session_id", "run_id", "process_id", "process_role", "build_id", "build_configuration", "build_target",
+                 "engine_build_version", "platform", "capture_profile", "capture_profile_name", "channels", "enabled_channels",
+                 "active_channels", "unavailable_channels", "clock_offset_ms", "clock_uncertainty_ms", "duration_seconds"},
+}
+_TIMING_FIELDS["telemetry_events"] = set((
+    "event_type event_id session_id process_id process_role run_id occurrence_id source stage operation result status timestamp "
+    "timebase platform_seconds capture_elapsed_seconds duration_ms clock_offset_ms clock_uncertainty_ms alignment_source "
+    "schema_version cell_id route cache_state transport transport_scope bytes_semantics http_observation measured_wire_bytes "
+    "received_payload_bytes retry_count sent_payload_bytes wire_bytes_measured metrics collectors collector_budget_ms "
+    "collector_overhead_ms budget_semantics active_capture_enabled enabled estimated_retained_bytes expired_after_read_rows "
+    "dropped_or_expired_rows dropped_or_expired_rows_semantics history_capacity history_enabled history_seconds retained_rows"
+).split())
+_TIMING_FIELDS["runtime_metric_measurements"] = set((
+    "metric_id domain status source value unit aggregation scope instance_id event_id occurrence_id run_id process_id "
+    "process_role timestamp platform_seconds capture_elapsed_seconds timebase"
+).split())
+
+
+def performance_fields(value: Any) -> Any:
+    """Filter structured content metadata, including nested v4 telemetry and metric scopes."""
+    if isinstance(value, dict):
+        if value.get("level") == "asset":
+            return {"level": "unavailable"}
+        return {key: performance_fields(item) for key, item in value.items()
+                if (key == "asset_compiles_remaining" or not key.startswith(("asset_", "package", "cook_", "export_load")))
+                and key not in {"class_asset_path", "material_asset_path", "object_path", "class_path", "serialized_bytes",
+                                "raw", "row_json", "record_json", "payload", "owner_attribution_status"}}
+    if isinstance(value, list):
+        return [performance_fields(item) for item in value]
+    return value
+
+
+def project_evidence(table: str, row: dict[str, Any], index: int = 0) -> dict[str, Any]:
+    fields = _TIMING_FIELDS.get(table)
+    if fields is not None:
+        row = {key: value for key, value in row.items() if key in fields}
+    if table == "file_activity":
+        row["id"] = index
+    if table == "load_requests":
+        start, duration = number(row.get("start_seconds")), number(row.get("duration_ms"))
+        if start is not None and duration is not None and duration >= 0:
+            row["end_seconds"] = start + duration / 1000
+    if table == "telemetry_events" and isinstance(row.get("metrics"), list):
+        row["metrics"] = [project_evidence("runtime_metric_measurements", spec) for spec in row["metrics"]
+                          if isinstance(spec, dict) and str(spec.get("domain")).casefold() != "foundationassets"]
+    if table == "runtime_metric_measurements":
+        if row.get("scope") == "asset":
+            row["scope"] = "unavailable"
+        if "/" in str(row.get("instance_id") or ""):
+            row.pop("instance_id", None)
+    return performance_fields(row)
 
 
 def number(value: Any) -> float | None:
@@ -206,7 +266,7 @@ class EvidenceStore:
         self.duplicates: dict[str, int] = defaultdict(int)
 
     def add(self, table: str, row: dict[str, Any], row_index: int = 0) -> str:
-        row = safe_json(row)
+        row = safe_json(project_evidence(table, row, row_index))
         base = f"ev:{self.context['session_id']}:{table}:{digest(row)}"
         duplicate = self.duplicates[base]
         self.duplicates[base] += 1
@@ -219,9 +279,7 @@ class EvidenceStore:
             collector = str(row.get("source") or "runtime.telemetry")
         start, end, timebase = row_window(table, row)
         source_file = row.get("source_file", row.get("file"))
-        # An explicit package field is asset evidence. Timer/class names are not.
-        asset = row.get("asset_path", row.get("package"))
-        instance = row.get("instance_id", row.get("object_instance_id", row.get("net_object_id", row.get("object_id", row.get("object_path")))))
+        instance = row.get("instance_id", row.get("object_instance_id", row.get("net_object_id", row.get("object_id"))))
         if table == "runtime_metric_measurements":
             domain, collector = str(row.get("domain") or "runtime"), str(row.get("source") or "runtime.instrumented_metrics")
         item = {
@@ -229,7 +287,7 @@ class EvidenceStore:
             "collector_id": collector, "table_name": table, "row_index": row_index,
             "start_seconds": start, "end_seconds": end, "timebase": timebase,
             "source_file": str(source_file) if source_file else None, "source_line": row.get("line"),
-            "asset_path": str(asset) if asset else None, "instance_id": str(instance) if instance is not None else None,
+            "instance_id": str(instance) if instance is not None else None,
             "occurrence_id": row.get("occurrence_id"), "run_id": row.get("run_id") if table in {"telemetry_events", "runtime_metric_measurements"} else str(row.get("run_id") or self.context["run_id"]),
             "stage": row.get("stage"), "process_role": str(row.get("process_role") or ("unknown" if table in {"telemetry_events", "runtime_metric_measurements"} else self.context["process_role"])),
             "process_id": row.get("process_id", self.context["process_id"]), "row": row,
@@ -240,13 +298,15 @@ class EvidenceStore:
 
     def populate(self, native: dict[str, Any], extras: dict[str, Any]) -> None:
         for table, value in {**{key: native.get(key) for key in TABLE_DOMAINS if key in native}, **extras}.items():
+            if table not in TABLE_DOMAINS or table in {"runtime_metric_measurements", "evidence_table_summaries"}:
+                continue
             if isinstance(value, dict) and value:
                 self.add(table, value)
             elif isinstance(value, list):
                 for index, row in enumerate(value):
                     if isinstance(row, dict):
                         self.add(table, row, index)
-        for event in extras.get("telemetry_events", []):
+        for event in (entry["row"] for entry in self.by_table.get("telemetry_events", [])):
             if not isinstance(event, dict) or not isinstance(event.get("metrics"), list):
                 continue
             for spec in event["metrics"]:
@@ -439,18 +499,17 @@ def metric_records(report: dict[str, Any], native: dict[str, Any], store: Eviden
             builder.add(f"{domain}.scope.{field}", domain, row.get(field), unit, aggregate, ("timing_scope_totals",),
                         scope=scope, window=scope_window, state="truncated" if truncated else None, evidence_ids=[item["evidence_id"]])
     for table, field_specs in {
-        "package_loads": (("total_ms", "ms", "sum_parallel_thread_work"), ("serialized_bytes", "bytes", "sum")),
         "object_classes": (("count", "count", "gauge_final_snapshot"), ("total_bytes", "bytes", "sum_final_snapshot")),
         "network_content_costs": (("exclusive_bits", "bits", "sum_exclusive"), ("inclusive_bits", "bits", "sum_inclusive_nested")),
     }.items():
         for item in store.by_table.get(table, []):
             row = item["row"]
             domain = TABLE_DOMAINS[table][0]
-            scope = {"level": "asset" if item["asset_path"] else ("class" if table == "object_classes" else "scope"),
+            scope = {"level": "class" if table == "object_classes" else "scope",
                      "identity": str(row.get("id", row.get("class", f"{row.get('identity')}:type:{row.get('event_type_index')}"))),
-                     "role": context["process_role"], "asset_path": item["asset_path"], "instance_id": item["instance_id"]}
-            if item["asset_path"] or table == "object_classes":
-                scope["comparison_key"] = f"{scope['level']}:{item['asset_path'] or row.get('class')}:{context['process_role']}"
+                     "role": context["process_role"], "instance_id": item["instance_id"]}
+            if table == "object_classes":
+                scope["comparison_key"] = f"{scope['level']}:{row.get('class')}:{context['process_role']}"
             for field, unit, aggregate in field_specs:
                 measurement_status = None
                 snapshots = native.get("object_snapshots", [])
@@ -463,7 +522,8 @@ def metric_records(report: dict[str, Any], native: dict[str, Any], store: Eviden
     for table, fields in {
         "tasks": (("queue_delay_ms", "ms", "scheduled_to_start"), ("execution_ms", "ms", "start_to_finish")),
         "file_activity": (("actual_bytes", "bytes", "sum_completed_operations"), ("total_ms", "ms", "sum_operation_duration"), ("max_ms", "ms", "max_operation_duration"), ("failure_count", "count", "count")),
-        "load_requests": (("duration_ms", "ms", "request_lifetime"), ("package_count", "count", "count")),
+        "load_requests": (("duration_ms", "ms", "request_lifetime"),),
+        "loading_work": (("main_thread_ms", "ms", "sum_thread_work"), ("async_loading_thread_ms", "ms", "sum_thread_work")),
         "memory_tags": (("growth_bytes", "bytes", "end_minus_start"), ("peak_bytes", "bytes", "peak_gauge"), ("last_bytes", "bytes", "final_gauge")),
         "allocation_summary": (("growth_bytes", "bytes", "end_minus_start"), ("peak_bytes", "bytes", "peak_gauge"), ("last_bytes", "bytes", "final_gauge")),
         "object_snapshots": (("object_count", "count", "snapshot_gauge"), ("traced_object_count", "count", "snapshot_gauge")),
@@ -474,7 +534,9 @@ def metric_records(report: dict[str, Any], native: dict[str, Any], store: Eviden
             row = item["row"]
             domain = TABLE_DOMAINS[table][0]
             scope = {"level": "connection" if table == "network_connections" else "observation", "identity": str(row.get("identity", row.get("id", row.get("path", row.get("name", f"{row.get('tracker')}:{row.get('tag_id')}"))))), "role": item["process_role"]}
-            if table in {"file_activity", "memory_tags"}:
+            if table == "loading_work":
+                scope = {"level": "session", "identity": context["session_id"], "role": context["process_role"]}
+            if table == "memory_tags":
                 scope["comparison_key"] = f"{table}:{scope['identity']}:{scope['role']}"
             for field, unit, aggregate in fields:
                 builder.add(f"{domain}.{table}.{field}", domain, row.get(field), unit, aggregate, (table,), scope=scope,
@@ -520,9 +582,7 @@ def metric_records(report: dict[str, Any], native: dict[str, Any], store: Eviden
         spec = item["row"]
         raw_scope = spec.get("scope")
         scope = dict(raw_scope) if isinstance(raw_scope, dict) else {"level": str(raw_scope or "process"), "identity": item["instance_id"] or context["session_id"], "role": item["process_role"]}
-        scope.update({"asset_path": item["asset_path"], "instance_id": item["instance_id"], "class_path": spec.get("class_path"),
-                      "class_asset_path": spec.get("class_asset_path"), "owner_attribution_status": spec.get("owner_attribution_status"),
-                      "attribution": "explicit runtime metric owner fields only"})
+        scope["instance_id"] = item["instance_id"]
         start, end, timebase = row_window("runtime_metric_measurements", spec)
         builder.add(str(spec.get("metric_id") or "runtime.unknown"), str(spec.get("domain") or "runtime"), spec.get("value"),
                     str(spec.get("unit") or "unknown"), str(spec.get("aggregation") or "gauge"), ("runtime_metric_measurements",),
@@ -596,7 +656,7 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
     context = context_for(metadata, report)
     generation = uuid.uuid4().hex
     context["report_generation_id"] = generation
-    report.update({"schema_version": 4, "schema_name": "perf_sentinel.report", "contract_version": CONTRACT_VERSION,
+    report.update({"schema_version": 5, "schema_name": "perf_sentinel.report", "contract_version": CONTRACT_VERSION,
                    "ruleset_version": RULESET_VERSION, "report_generation_id": generation, "context": context})
     store = EvidenceStore(context)
     store.populate(native, {**extras, "metadata": metadata, "report_coverage": report.get("coverage", {}),
@@ -620,7 +680,7 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
                    "diagnostic_rules": [{"rule_id": f"PS.{key}", "rule_version": RULESET_VERSION, "domain": value[0], "evidence_level": value[1], "expression": value[2]} for key, value in sorted(RULES.items())]})
     report["summary"]["finding_count"] = len(findings)
     report["summary"]["severity_counts"] = {severity: sum(row.get("severity") == severity for row in findings) for severity in ("error", "warning", "info")}
-    evidence_index = {"schema_version": 4, "contract_version": CONTRACT_VERSION, "session_id": context["session_id"], "report_generation_id": generation,
+    evidence_index = {"schema_version": 5, "contract_version": CONTRACT_VERSION, "session_id": context["session_id"], "report_generation_id": generation,
                       "database": report.get("artifacts", {}).get("evidence_database"), "evidence_id_format": "ev:<session>:<table>:<canonical-row-sha256-128>[:duplicateN]",
                       "resolver": "SELECT * FROM evidence_items WHERE evidence_id = ?", "row_count": len(store.rows),
                       "tables": [{"table_name": table, "row_count": len(rows), "domain": rows[0]["domain"], "collector_id": rows[0]["collector_id"],
@@ -632,7 +692,7 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
     compact_regression = {key: regression[key] for key in ("status", "reason", "deltas", "network_deltas") if key in regression}
     if regression.get("baseline_path"):
         compact_regression["baseline_key"] = PureWindowsPath(regression["baseline_path"]).stem
-    overview = {"schema_version": 4, "contract_version": CONTRACT_VERSION, "ruleset_version": RULESET_VERSION, "report_generation_id": generation,
+    overview = {"schema_version": 5, "contract_version": CONTRACT_VERSION, "ruleset_version": RULESET_VERSION, "report_generation_id": generation,
                 "session_id": context["session_id"], "run_id": context["run_id"], "context": context,
                 "comparison_fingerprint": report["comparison_fingerprint"], "coverage": {"collectors": collectors,
                 "complete_for_requested_profile": report.get("coverage", {}).get("complete_for_requested_profile", False)},
@@ -647,7 +707,7 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
                 "causal_operations_truncated": len(operations) > 30,
                 "unresolved_measurements": [row["collector_id"] for row in collectors if row["status"] != "measured"],
                 "capture_channels": {key: metadata.get(key, []) for key in ("channels", "enabled_channels", "active_channels", "unavailable_channels")},
-                "limitations": report.get("network", {}).get("limitations", []) + ["Source/asset/instance attribution uses explicit provider fields only; scope names do not establish owners.",
+                "limitations": report.get("network", {}).get("limitations", []) + ["Source/instance attribution uses explicit provider fields only; scope names do not establish owners.",
                 "Diagnostic evidence levels are deterministic rule categories, not calibrated likelihoods. Correlation and missing stages do not establish root cause."],
                 "artifacts": {key: report.get("artifacts", {}).get(key) for key in ("evidence_database", "evidence_index_json", "network_summary_json")}}
     definitions: dict[tuple[str, str, str, str], dict[str, Any]] = {}
@@ -656,7 +716,7 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
         entry = definitions.setdefault(key, {"metric_id": key[0], "domain": key[1], "unit": key[2], "aggregation": key[3], "record_count": 0, "statuses": {}})
         entry["record_count"] += 1
         entry["statuses"][row["status"]] = entry["statuses"].get(row["status"], 0) + 1
-    metric_catalog = {"schema_version": 4, "contract_version": CONTRACT_VERSION, "session_id": context["session_id"], "report_generation_id": generation,
+    metric_catalog = {"schema_version": 5, "contract_version": CONTRACT_VERSION, "session_id": context["session_id"], "report_generation_id": generation,
                       "record_count": len(records), "metric_count": len(definitions), "database": evidence_index["database"],
                       "resolver": "SELECT * FROM metric_records WHERE session_id = ? AND metric_id = ?", "metrics": list(definitions.values()),
                       "statuses": sorted(STATUSES), "missing_value_policy": "unknown values are null; measured zero requires an observation"}
@@ -667,14 +727,14 @@ def persist_agent_contract(database: Path, report: dict[str, Any], bundle: dict[
     store: EvidenceStore = bundle["store"]
     connection = sqlite3.connect(database)
     try:
-        connection.execute("CREATE TABLE evidence_items (evidence_id TEXT PRIMARY KEY, session_id TEXT, domain TEXT, collector_id TEXT, table_name TEXT, row_index INTEGER, start_seconds REAL, end_seconds REAL, timebase TEXT, source_file TEXT, source_line INTEGER, asset_path TEXT, instance_id TEXT, occurrence_id TEXT, run_id TEXT, stage TEXT, process_role TEXT, process_id INTEGER, row_json TEXT NOT NULL)")
-        fields = ("evidence_id", "session_id", "domain", "collector_id", "table_name", "row_index", "start_seconds", "end_seconds", "timebase", "source_file", "source_line", "asset_path", "instance_id", "occurrence_id", "run_id", "stage", "process_role", "process_id")
+        connection.execute("CREATE TABLE evidence_items (evidence_id TEXT PRIMARY KEY, session_id TEXT, domain TEXT, collector_id TEXT, table_name TEXT, row_index INTEGER, start_seconds REAL, end_seconds REAL, timebase TEXT, source_file TEXT, source_line INTEGER, instance_id TEXT, occurrence_id TEXT, run_id TEXT, stage TEXT, process_role TEXT, process_id INTEGER, row_json TEXT NOT NULL)")
+        fields = ("evidence_id", "session_id", "domain", "collector_id", "table_name", "row_index", "start_seconds", "end_seconds", "timebase", "source_file", "source_line", "instance_id", "occurrence_id", "run_id", "stage", "process_role", "process_id")
         connection.executemany("INSERT INTO evidence_items VALUES (" + ",".join("?" for _ in range(len(fields) + 1)) + ")",
                                (tuple(row.get(field) for field in fields) + (json.dumps(row["row"], ensure_ascii=False, allow_nan=False),) for row in store.rows))
         # Queries filter on domain or table without a session id; the session-leading indexes alone forced full scans.
         for name, columns in {"evidence_domain": "domain,table_name", "evidence_table": "table_name",
                               "evidence_domain_time": "session_id,domain,timebase,start_seconds", "evidence_table_time": "session_id,table_name,start_seconds",
-                              "evidence_source": "source_file,source_line", "evidence_asset": "asset_path", "evidence_instance": "instance_id",
+                              "evidence_source": "source_file,source_line", "evidence_instance": "instance_id",
                               "evidence_occurrence": "run_id,occurrence_id,stage"}.items():
             connection.execute(f"CREATE INDEX idx_{name} ON evidence_items({columns})")
         connection.execute("CREATE TABLE metric_records (record_id TEXT PRIMARY KEY,session_id TEXT,metric_id TEXT,domain TEXT,value REAL,unit TEXT,aggregation TEXT,status TEXT,scope_identity TEXT,role TEXT,timebase TEXT,start_seconds REAL,end_seconds REAL,collector_id TEXT,record_json TEXT NOT NULL)")

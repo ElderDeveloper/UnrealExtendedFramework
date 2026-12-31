@@ -4,6 +4,7 @@
 
 #include "Animation/AnimInstance.h"
 #include "CoreMinimal.h"
+#include "Assets/EFAssetLoadTypes.h"
 #include "GameplayTagContainer.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
 
@@ -11,7 +12,7 @@
 
 class UAnimMontage;
 class UEGAnimationSet;
-struct FStreamableHandle;
+class UEFAssetLoadSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGPlayMontageAsyncDelegate, FName, NotifyName);
 
@@ -61,7 +62,8 @@ public:
 
 private:
 	void StartPlayback();
-	void HandleLoaded();
+	void RequestMontage();
+	friend class FEGMontageAssetTest;
 	void Finish();
 
 	UFUNCTION()
@@ -99,7 +101,9 @@ private:
 	TObjectPtr<UAnimMontage> Montage;
 
 	TSoftObjectPtr<UAnimMontage> PendingMontage;
-	TSharedPtr<FStreamableHandle> LoadHandle;
+	TWeakObjectPtr<UEFAssetLoadSubsystem> AssetLoader;
+	FEFAssetRequestId LoadRequest;
+	bool bActivated = false;
 
 	float PlayRate = 1.0f;
 	FName StartSection;

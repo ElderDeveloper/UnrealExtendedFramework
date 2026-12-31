@@ -29,7 +29,6 @@ struct FPerfSentinelAgentFilter
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString Status;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString Table;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString SourceFile;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString AssetPath;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString InstanceId;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString OccurrenceId;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PerfSentinel Agent") FString Timebase;

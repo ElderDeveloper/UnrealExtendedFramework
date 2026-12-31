@@ -2,6 +2,7 @@
 
 
 #include "EFPlayerSettingsComponent.h"
+#include "Assets/EFAssetLoading.h"
 
 #include "Engine/ActorChannel.h"
 #include "Engine/World.h"
@@ -126,7 +127,7 @@ void UEFPlayerSettingsComponent::BeginPlay()
     {
       for (const TSoftObjectPtr<UEFModularSettingsContainer>& ContainerPtr : ProjectSettings->PlayerSettingsContainers) 
       {
-        if (UEFModularSettingsContainer* Container = ContainerPtr.LoadSynchronous()) 
+        if (UEFModularSettingsContainer* Container = EFAssets::Resolve(ContainerPtr, TEXT("Settings.Player")))
         {
           for (UEFModularSettingsBase* Template : Container->Settings) 
           {
@@ -405,7 +406,7 @@ void UEFPlayerSettingsComponent::OnRep_SettingDefinitions()
       continue;
     }
 
-    UEFModularSettingsBase*Template = Def.Template.LoadSynchronous();
+    UEFModularSettingsBase* Template = EFAssets::Resolve(Def.Template, TEXT("Settings.Player"));
     if (!Template) 
     {
       UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent] Failed to load template for ""tag %s"),*Def.Tag.ToString());

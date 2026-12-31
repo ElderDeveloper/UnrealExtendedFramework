@@ -10,7 +10,8 @@
 #include "Components/TextRenderComponent.h"
 #include "DrawDebugHelpers.h"
 #include "EGChessInteraction_Sit.h"
-#include "Engine/AssetManager.h"
+#include "Assets/EFAssetLoadSubsystem.h"
+#include "Subsystems/EFSubsystems.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -70,16 +71,6 @@ namespace EGChessTablePrivate
 			Result = Result * It->GetRelativeTransform();
 		}
 		return Result;
-	}
-
-	FStreamableManager& Streamable()
-	{
-		if (UAssetManager* Manager = UAssetManager::GetIfInitialized())
-		{
-			return Manager->GetStreamableManager();
-		}
-		static FStreamableManager Fallback;
-		return Fallback;
 	}
 
 	constexpr float DefaultSquareSize = 5.0f;
@@ -266,14 +257,9 @@ void AEGChessTableActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		FreeSeat(EEGChessSeat::B, false, true);
 	}
 
-	if (VisualContentHandle.IsValid())
-	{
-		VisualContentHandle->CancelHandle();
-	}
-	if (InteractionContentHandle.IsValid())
-	{
-		InteractionContentHandle->CancelHandle();
-	}
+	VisualContent.Cancel();
+	InteractionContent.Cancel();
+	bVisualsReady = false;
 	if (IconCapture)
 	{
 		IconCapture->Shutdown();
@@ -313,8 +299,75 @@ UEGChessAnimationSet* AEGChessTableActor::GetAnimationSetFor(const APawn* Pawn) 
 	return Config ? Config->AnimationSet : nullptr;
 }
 
+void AEGChessTableActor::FContentGroup::Cancel()
+{
+	++Generation;
+	const auto Service = Loader;
+	const auto Pending = Request;
+	const auto Held = Lease;
+	Request = {};
+	Lease = {};
+	Loader.Reset();
+	if (Pending.IsValid() && Service.IsValid()) Service->CancelRequest(Pending);
+	if (Held.IsValid() && Service.IsValid()) Service->ReleaseLease(Held);
+}
+
+void AEGChessTableActor::RequestContent(const TArray<FSoftObjectPath>& Paths, bool bVisual)
+{
+	FContentGroup& Group = bVisual ? VisualContent : InteractionContent;
+	if (Group.IsActive()) return;
+	auto* Loader = EF::GetGameInstanceSubsystem<UEFAssetLoadSubsystem>(this);
+	if (Paths.IsEmpty() || !Loader)
+	{
+		if (bVisual) OnVisualContentLoaded();
+		return;
+	}
+	TArray<FEFAssetItem> Items;
+	Items.Reserve(Paths.Num());
+	for (const auto& Path : Paths)
+	{
+		auto& Item = Items.AddDefaulted_GetRef();
+		Item.Path = Path;
+		Item.bRequired = false; // The table has fallback meshes and optional feedback.
+	}
+	FEFAssetRequestOptions Options;
+	Options.Group = bVisual ? TEXT("Chess.Visuals") : TEXT("Chess.Interaction");
+	const uint32 Generation = ++Group.Generation;
+	const TWeakObjectPtr<AEGChessTableActor> Weak(this);
+	const TWeakObjectPtr<UEFAssetLoadSubsystem> Service(Loader);
+	const auto Ticket = Loader->RequestAssets(this, Items, Options,
+		[Weak, Service, bVisual](const FEFAssetBatchResult& Batch)
+		{
+			if (auto* Table = Weak.Get())
+			{
+				FContentGroup& Current = bVisual ? Table->VisualContent : Table->InteractionContent;
+				if (Current.Request == Batch.RequestId)
+				{
+					Current.Request = {};
+					Current.Lease = Batch.Lease;
+					if (bVisual && Batch.Result.IsSuccess()) Table->OnVisualContentLoaded();
+					return;
+				}
+			}
+			if (Batch.Lease.IsValid() && Service.IsValid()) Service->ReleaseLease(Batch.Lease);
+		});
+	if (Group.Generation != Generation || !Weak.IsValid())
+	{
+		if (Ticket.IsValid() && Service.IsValid()) Service->CancelRequest(Ticket);
+		return;
+	}
+	Group.Loader = Service;
+	Group.Request = Ticket;
+	if (bVisual && !Ticket.IsValid()) OnVisualContentLoaded();
+}
+
 void AEGChessTableActor::ResolveConfigLoads()
 {
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		if (const auto* Style = GetTableStyle()) BoardSurface->SetRelativeTransform(Style->BoardSurfaceTransform);
+		return;
+	}
 	TArray<FSoftObjectPath> Paths;
 	if (const UEGChessTableStyle* Style = GetTableStyle())
 	{
@@ -325,16 +378,7 @@ void AEGChessTableActor::ResolveConfigLoads()
 		Set->GatherSoftPaths(Paths);
 	}
 
-	if (Paths.Num() == 0)
-	{
-		OnVisualContentLoaded();
-		return;
-	}
-	VisualContentHandle = EGChessTablePrivate::Streamable().RequestAsyncLoad(Paths, FStreamableDelegate::CreateUObject(this, &AEGChessTableActor::OnVisualContentLoaded));
-	if (!VisualContentHandle.IsValid())
-	{
-		OnVisualContentLoaded();
-	}
+	RequestContent(Paths, true);
 }
 
 void AEGChessTableActor::OnVisualContentLoaded()
@@ -360,7 +404,7 @@ void AEGChessTableActor::OnVisualContentLoaded()
 
 void AEGChessTableActor::EnsureInteractionContentLoaded()
 {
-	if (InteractionContentHandle.IsValid())
+	if (InteractionContent.IsActive())
 	{
 		return;
 	}
@@ -375,6 +419,12 @@ void AEGChessTableActor::EnsureInteractionContentLoaded()
 		{
 			Set->GatherSoftPaths(Paths);
 		}
+	}
+	// Seat montage timing is authoritative. Sound, effects and widgets are presentation only.
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		RequestContent(Paths, false);
+		return;
 	}
 	if (const UEGChessSoundSet* Sounds = GetSoundSet())
 	{
@@ -394,10 +444,7 @@ void AEGChessTableActor::EnsureInteractionContentLoaded()
 			}
 		}
 	}
-	if (Paths.Num() > 0)
-	{
-		InteractionContentHandle = EGChessTablePrivate::Streamable().RequestAsyncLoad(Paths, FStreamableDelegate());
-	}
+	RequestContent(Paths, false);
 }
 
 void AEGChessTableActor::ApplyStyle(bool bEditorPreview)

@@ -5,6 +5,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Assets/EFAsyncLoadAssetGroup.h"
+#include "Assets/EFAssetDiagnosticsInternal.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/ScopeExit.h"
 #include "EFTestAsyncAction.h"
 #include "Messages/EFGameplayTrace.h"
 #include "Status/EFServiceStatus.h"
@@ -434,6 +438,121 @@ bool FEFAssetDiagnosticsTest::RunTest(const FString&)
 	const FString Status = FEFServiceStatusRegistry::FormatReport();
 	TestTrue(TEXT("Process and instance scopes"), Status.Contains(TEXT("Assets.Process")) &&
 		Status.Contains(Id.Session.ToString().Left(8)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetTraceIdentityTest, "ExtendedFoundation.Assets.TraceIdentity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetTraceIdentityTest::RunTest(const FString&)
+{
+	TGuardValue<bool> Enabled(EFAssetMetricsPrivate::TestEnabled(), true);
+	FEFAssetLoadEvent Previous;
+	EFAssetLoadingPrivate::Stamp(Previous);
+	const double Start = FPlatformTime::Seconds();
+	EFAssets::BeginTraceContext(TEXT("BuildA"), TEXT("RunA"), TEXT("CaptureA"), Start);
+	EFAssets::EndTraceContext(TEXT("capturea"));
+	ON_SCOPE_EXIT
+	{
+		EFAssets::EndTraceContext(TEXT("CaptureA"));
+		if (!Previous.CaptureSessionId.IsEmpty())
+			EFAssets::BeginTraceContext(Previous.BuildId, Previous.RunId, Previous.CaptureSessionId,
+				Previous.PlatformSeconds - Previous.CaptureElapsedSeconds);
+	};
+
+	FEFAssetLease FirstLease, SecondLease;
+	FEFAssetLoadTestAccess A, B;
+	if (!TestTrue(TEXT("Two initialized game instances"), A.Loader && B.Loader)) return false;
+	TArray<FEFAssetLoadEvent> Events;
+	int32 RequestSamples = 0;
+	auto Observer = EFAssets::OnAssetEvent().AddLambda([&](const UGameInstance* Game, const FEFAssetLoadEvent& Event)
+	{
+		if (Game == A.Game.Get() || Game == B.Game.Get()) Events.Add(Event);
+	});
+	const auto MetricObserver = EFAssets::OnAssetMetric().AddLambda([&](const FGuid& Session, FName Id, const FEFAssetMetric& Sample)
+	{
+		if (Session.IsValid() && Id == TEXT("RequestCount") && Sample.Value == 1 && Sample.Samples == 1) ++RequestSamples;
+	});
+	ON_SCOPE_EXIT
+	{
+		if (Observer.IsValid()) EFAssets::OnAssetEvent().Remove(Observer);
+		EFAssets::OnAssetMetric().Remove(MetricObserver);
+	};
+	const auto Actor = A.ResidentClass();
+	const auto First = A.Loader->RequestAssets(A.Game.Get(), { Actor, Actor }, {}, [&](const auto& Batch) { FirstLease = Batch.Lease; });
+	const auto Second = B.Loader->RequestAssets(B.Game.Get(), { Actor }, {}, [&](const auto& Batch) { SecondLease = Batch.Lease; });
+	if (!TestTrue(TEXT("Same local ticket in different sessions"), First.IsValid() && Second.IsValid() &&
+		First.Id == Second.Id && First.Session != Second.Session)) return false;
+	A.Now += .125;
+	B.Now += .25;
+	A.Tick();
+	B.Tick();
+	TestTrue(TEXT("Releasing A leaves B's lease intact"), A.Loader->ReleaseLease(FirstLease) &&
+		EFAssets::GetMetrics(First.Session).FindRef(TEXT("ActiveLeases")).Value == 0 &&
+		EFAssets::GetMetrics(Second.Session).FindRef(TEXT("ActiveLeases")).Value == 1);
+	B.CloseWorld();
+	TestFalse(TEXT("World cleanup released second lease"), B.Loader->ReleaseLease(SecondLease));
+	if (!TestEqual(TEXT("Two requests, two completions, two releases"), Events.Num(), 6)) return false;
+	for (const auto& Event : Events)
+	{
+		TestTrue(TEXT("Capture identity independent of game instance"), Event.BuildId == TEXT("BuildA") &&
+			Event.RunId == TEXT("RunA") && Event.CaptureSessionId == TEXT("CaptureA") &&
+			Event.ProcessId == FPlatformProcess::GetCurrentProcessId() && Event.PlatformSeconds >= Start &&
+			Event.CaptureElapsedSeconds == Event.PlatformSeconds - Start && Event.QueueMs < 0);
+	}
+	const auto Json = EFAssets::ToJson(Events, 2);
+	TestTrue(TEXT("Partial trace carries both session IDs, loss and clock"), Json.Contains(First.Session.ToString()) &&
+		Json.Contains(Second.Session.ToString()) && Json.Contains(TEXT("\"droppedEvents\":2")) &&
+		Json.Contains(TEXT("\"timebase\":\"process_platform_seconds\"")) &&
+		Json.Contains(TEXT("\"captureSessionId\":\"CaptureA\"")) && Json.Contains(TEXT("\"captureElapsedSeconds\":")) &&
+		!Json.Contains(TEXT("\"queueMs\"")));
+	TestTrue(TEXT("Two independent millisecond totals and no synthetic queue sample"),
+		EFAssets::GetMetrics(First.Session).FindRef(TEXT("RequestMs")).Value == 125 &&
+		EFAssets::GetMetrics(Second.Session).FindRef(TEXT("RequestMs")).Value == 250 &&
+		!EFAssets::GetMetrics(First.Session).Contains(TEXT("QueueMs")) && RequestSamples == 2);
+
+	FEFAssetLoadLimits Limits;
+	Limits.MaxConcurrent = Limits.MaxQueued = 1;
+	Limits.AgeSeconds = 1;
+	if (!TestTrue(TEXT("Limit to one active request"), A.Loader->ConfigureLoadLimits(Limits))) return false;
+	auto Ignore = [](const FEFAssetBatchResult&) {};
+	const auto Active = A.Loader->RequestAssets(A.Game.Get(), { A.PendingObject() }, {}, Ignore);
+	FEFAssetRequestOptions Options;
+	Options.TimeoutSeconds = .25f;
+	const auto Waiting = A.Loader->RequestAssets(A.Game.Get(), { A.PendingObject() }, Options, Ignore);
+	if (!TestTrue(TEXT("Only the waiting group occupies queue capacity"), A.Replies.Num() == 1 &&
+		EFAssets::GetMetrics(First.Session).FindRef(TEXT("QueuedRequests")).Value == 1)) return false;
+	A.Now += .25;
+	A.Tick();
+	A.Loader->CancelRequest(Active);
+	A.Tick();
+	A.Replies[0](false);
+	A.Tick();
+	const auto Metrics = EFAssets::GetMetrics(First.Session);
+	TestTrue(TEXT("Exactly one outcome per request despite late completion"), Metrics.FindRef(TEXT("RequestCount")).Value == 3 &&
+		Metrics.FindRef(TEXT("RequestMs")).Samples == 3 && Metrics.FindRef(TEXT("TimeoutCount")).Value == 1 &&
+		Metrics.FindRef(TEXT("CancelledCount")).Value == 1 && Metrics.FindRef(TEXT("ReadyCount")).Value == 1 &&
+		Metrics.FindRef(TEXT("LeaseReleaseCount")).Value == 1 && RequestSamples == 4);
+	TestTrue(TEXT("Only the real wait contributed a sample"), Metrics.FindRef(TEXT("QueueMs")).Samples == 1 &&
+		Metrics.FindRef(TEXT("QueueMs")).Value == 250 && Metrics.FindRef(TEXT("QueuedRequests")).Value == 0 &&
+		Events.ContainsByPredicate([&](const auto& Event)
+		{
+			return Event.Session == Waiting.Session && Event.RequestId == Waiting.Id &&
+				Event.Stage == TEXT("Completed") && Event.QueueMs == 250;
+		}));
+	TestTrue(TEXT("Other instance totals unchanged"), EFAssets::GetMetrics(Second.Session).FindRef(TEXT("RequestCount")).Value == 1);
+	{
+		TGuardValue<bool> Disabled(EFAssetMetricsPrivate::TestEnabled(), false);
+		A.Loader->RequestAssets(A.Game.Get(), {}, {}, Ignore);
+		A.Tick();
+		TestEqual(TEXT("Raw inspector observer does not enable metrics"), RequestSamples, 4);
+	}
+	EFAssets::OnAssetEvent().Remove(Observer);
+	Observer.Reset();
+	A.Loader->RequestAssets(A.Game.Get(), {}, {}, Ignore);
+	A.Tick();
+	TestTrue(TEXT("Counters work independently of the trace observer"),
+		RequestSamples == 5 && EFAssets::GetMetrics(First.Session).FindRef(TEXT("ReadyCount")).Value == 2);
 	return true;
 }
 #endif

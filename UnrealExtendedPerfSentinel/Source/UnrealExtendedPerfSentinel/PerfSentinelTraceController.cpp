@@ -5,6 +5,10 @@
 #include "PerfSentinelRuntimeMonitor.h"
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelTelemetry.h"
+#include "EFFoundationVersion.h"
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 12)
+#include "Assets/EFAssetDiagnostics.h"
+#endif
 #include "ProfilingDebugging/MiscTrace.h"
 #include "ProfilingDebugging/TraceAuxiliary.h"
 #include "Net/Core/Trace/NetTrace.h"
@@ -130,7 +134,12 @@ FPerfSentinelTraceController::FPerfSentinelTraceController()
 FPerfSentinelTraceController::~FPerfSentinelTraceController()
 {
 	CancelAutoStop();
-	if (bOwnsTrace) { StopCapture(); }
+	if (bOwnsTrace && !StopCapture())
+	{
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 12)
+		EFAssets::EndTraceContext(CurrentSession.SessionId);
+#endif
+	}
 }
 
 bool FPerfSentinelTraceController::HasCompletedTrace() const
@@ -244,6 +253,9 @@ bool FPerfSentinelTraceController::StartCapture(const FString& ScenarioName)
 	TRACE_BOOKMARK(TEXT("PerfSentinel.CaptureStart"));
 	FPerfSentinelTelemetry::Get().SetCaptureContext(CurrentSession.SessionId, CurrentSession.RunId, CurrentSession.ProcessRole,
 		CurrentSession.ClockOffsetMilliseconds, CurrentSession.ClockUncertaintyMilliseconds);
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 12)
+	EFAssets::BeginTraceContext(CurrentSession.BuildId, CurrentSession.RunId, CurrentSession.SessionId, CurrentSession.StartedPlatformSeconds);
+#endif
 
 	if (RuntimeMonitor)
 	{
@@ -308,6 +320,9 @@ bool FPerfSentinelTraceController::StopCapture()
 		RuntimeMonitor->Deactivate();
 	}
 
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 12)
+	EFAssets::EndTraceContext(CurrentSession.SessionId);
+#endif
 	CurrentSession.StoppedAt = FDateTime::UtcNow();
 
 	if (!WaitForTraceFile(CurrentSession.TracePath))

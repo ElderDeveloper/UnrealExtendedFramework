@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
-    from perf_sentinel_cook import compare_cook_manifests
+    from ef_asset_cook import compare_cook_manifests
 finally:
     sys.path.pop(0)
 

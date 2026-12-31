@@ -1,0 +1,26 @@
+name: Foundation asset checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check loaders and the PerfSentinel boundary
+        run: python -B -m unittest discover -s Tests/PluginPlans
+      - name: Exercise both plugins
+        run: python -B Tests/PluginPlans/validate.py --asset-checks
+      - name: Compare isolated and integrated reports
+        run: python -B Tests/PluginPlans/asset_acceptance.py --output AssetEvidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foundation-asset-evidence
+          path: AssetEvidence
+          if-no-files-found: error

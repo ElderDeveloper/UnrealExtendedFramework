@@ -10,7 +10,6 @@
 #include "EAnimSubsystem.generated.h"
 
 class UEAnimSurfaceComponent;
-struct FStreamableHandle;
 
 USTRUCT(BlueprintType)
 struct EXTENDEDANIMATION_API FEAnimHandle
@@ -101,7 +100,7 @@ private:
 	TArray<int32> FreeSlots;
 	int64 WorldId = 0, Generation = 0;
 	TEFPendingCalls<const FEFResult&> Replies, Loads;
-	TMap<int64, TSharedPtr<FStreamableHandle>> InFlight;
+	TMap<int64, TFunction<void()>> InFlight;
 	TMap<int64, TStrongObjectPtr<UEAnimMotionProgram>> Ready;
 	TSharedPtr<FSlot> Find(FEAnimHandle Handle) const;
 	bool StepSlot(FEAnimStep Step, EEAnimDriver Driver);
@@ -135,7 +134,7 @@ public:
 	virtual void TickComponent(float DeltaSeconds, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 private:
 	TWeakObjectPtr<UEAnimSubsystem> Runtime;
-	TSharedPtr<FStreamableHandle> PendingParts;
+	TFunction<void()> CancelParts;
 	TSharedPtr<FEAnimFabric> GarmentState;
 	uint64 LastTeleport = 0;
 	bool bSurfacePaused = false;

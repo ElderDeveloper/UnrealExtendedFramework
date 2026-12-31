@@ -169,7 +169,7 @@ for the rules.
 | `Credentials/EFCredentialStore.h` | Per-user secrets (DPAPI / Keychain) |
 | `Subsystems/EFSubsystems.h` | Subsystem lookup from any world context |
 | `Assets/EFAssetLoading.h` | Preload soft references, resolve loaded assets and report synchronous fallback. |
-| `Assets/EFAssetLoadSubsystem.h` | Track groups per game instance, check types, cancel pending work and release leases. [Usage and packaging audit (Turkish)](Docs/AssetManagement.md) · [Design history](Docs/AssetManagementPlan.md) |
+| `Assets/EFAssetLoadSubsystem.h` | Track groups per game instance, check types, cancel pending work and release leases. [Usage and packaging audit (Turkish)](Docs/AssetManagement.md) · [Unified asset plan](Docs/UnifiedAssetSystem.md) · [Consumers](Docs/AssetCallers.md) |
 | `Status/EFServiceStatus.h` | Reporting to the `Extended.Status` console command |
 | `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` | Message bus, Broadcast Message, Listen For Message |
 | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` | Analytics events, consent, `IEFAnalyticsSink` |

@@ -195,8 +195,6 @@ struct UNREALEXTENDEDPERFSENTINEL_API FPerfSentinelAnalysisRequest
 	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")
 	FString BaselineKey;
 
-	FString CookManifestPath;
-	FString BaselineCookManifestPath;
 	float PostGcWindowSeconds = 30.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")

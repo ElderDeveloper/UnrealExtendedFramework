@@ -2,6 +2,7 @@
 
 #include "EAnimSubsystem.h"
 #include "Assets/EFAssetLoading.h"
+#include "EAnimAssetLoading.h"
 #include "Engine/World.h"
 #include "Rendering/EAnimSurfaceComponent.h"
 #include "Rendering/EAnimGarmentSurface.h"
@@ -20,7 +21,7 @@ void UEAnimSubsystem::Deinitialize()
 	auto Retired = MoveTemp(Slots);
 	FreeSlots.Reset();
 	auto Requests = MoveTemp(InFlight);
-	for (auto& Pair : Requests) if (Pair.Value) Pair.Value->CancelHandle();
+	for (auto& Pair : Requests) if (Pair.Value) Pair.Value();
 	Ready.Reset();
 	const auto Result = FEFResult::Cancelled(TEXT("Animation"));
 	Loads.CompleteAll(Result);
@@ -270,9 +271,11 @@ int64 UEAnimSubsystem::Preload(TSoftObjectPtr<UEAnimMotionProgram> Asset, FReply
 	if (Asset.IsValid() || Asset.IsNull()) Complete();
 	else
 	{
-		auto Request = EFAssets::Preload({Asset.ToSoftObjectPath()}, Complete);
-		if (!Request) Complete();
-		else if (auto* Pending = InFlight.Find(Id)) *Pending = MoveTemp(Request);
+		auto Cancel = EAnimAssetLoading::Request(this, TEXT("Animation.Program"), UEAnimMotionProgram::StaticClass(),
+			{Asset.ToSoftObjectPath()}, Complete);
+		if (!Cancel) Complete();
+		else if (auto* Pending = InFlight.Find(Id)) *Pending = MoveTemp(Cancel);
+		else Cancel();
 	}
 	return Id;
 }
@@ -280,9 +283,9 @@ int64 UEAnimSubsystem::Preload(TSoftObjectPtr<UEAnimMotionProgram> Asset, FReply
 bool UEAnimSubsystem::CancelPreload(int64 Request)
 {
 	if (Ready.Remove(Request)) return true;
-	TSharedPtr<FStreamableHandle> Pending;
+	TFunction<void()> Pending;
 	if (!InFlight.RemoveAndCopyValue(Request, Pending)) return false;
-	if (Pending) Pending->CancelHandle();
+	if (Pending) Pending();
 	Loads.Complete(Request, FEFResult::Cancelled(TEXT("Animation")));
 	return true;
 }
@@ -327,9 +330,9 @@ void UEAnimPlaybackComponent::PrepareSurface(UEAnimMotionBank* Source)
 #if !UE_SERVER
 	SurfaceError.Reset();
 	bLoadingParts = false;
-	if (PendingParts) PendingParts->CancelHandle();
-	PendingParts.Reset();
-	if (!Surface || !FApp::CanEverRender() || Source->Parts.IsEmpty()) return;
+	if (CancelParts) CancelParts();
+	CancelParts = nullptr;
+	if (!Surface || !FApp::CanEverRender() || Source->Parts.IsEmpty() || GetNetMode() == NM_DedicatedServer) return;
 	TArray<FSoftObjectPath> Paths;
 	for (const auto& Slot : Source->Parts) Paths.Add(Slot.Part.ToSoftObjectPath());
 	bLoadingParts = true;
@@ -339,17 +342,18 @@ void UEAnimPlaybackComponent::PrepareSurface(UEAnimMotionBank* Source)
 		auto* Self = Weak.Get();
 		if (!Self || !Self->Runtime.IsValid() || Self->Active.Handle != Handle || !Self->bLoadingParts) return;
 		Self->bLoadingParts = false;
+		Self->CancelParts = nullptr;
 		const auto* P = Self->Runtime->Inspect(Handle);
 		if (!P || !Self->Surface) return;
 		auto* Assets = P->GetProgram()->Bank.Get();
 		TArray<UEAnimPart*> Parts;
 		for (const auto& Slot : Assets->Parts) Parts.Add(EFAssets::TryResolve(Slot.Part));
 		if (Self->Surface->Configure(Assets, Parts, Self->SurfaceError) && Self->Active.Serial) Self->Present(true);
-		Self->PendingParts.Reset();
 	};
-	auto Loading = EFAssets::Preload(MoveTemp(Paths),Complete);
-	if (!Loading) Complete();
-	else if (bLoadingParts) PendingParts = MoveTemp(Loading);
+	auto Cancel = EAnimAssetLoading::Request(this, TEXT("Animation.Parts"), UEAnimPart::StaticClass(), MoveTemp(Paths), Complete);
+	if (!Cancel) Complete();
+	else if (bLoadingParts && Active.Handle == Handle) CancelParts = MoveTemp(Cancel);
+	else Cancel();
 #endif
 }
 
@@ -387,8 +391,8 @@ void UEAnimPlaybackComponent::BeginPlay()
 void UEAnimPlaybackComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	bLoadingParts = false;
-	if (PendingParts) PendingParts->CancelHandle();
-	PendingParts.Reset();
+	if (CancelParts) CancelParts();
+	CancelParts = nullptr;
 	if (Runtime.IsValid()) Runtime->Release(Active.Handle);
 	Active = {};
 	Runtime.Reset();

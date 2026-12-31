@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "platform": "Windows",
+  "packaging": "IoStore",
+  "compression": "Oodle",
+  "packages": [
+    {
+      "package": "/Game/Boat",
+      "bytes": 150,
+      "chunks": [
+        1,
+        2
+      ]
+    }
+  ]
+}

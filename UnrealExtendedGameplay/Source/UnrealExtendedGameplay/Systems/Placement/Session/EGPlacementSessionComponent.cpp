@@ -38,7 +38,9 @@ UEGPlacementSessionComponent::UEGPlacementSessionComponent()
 
 bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InSelection)
 {
-	if (bFinishing || bEndingPlay)
+	// A preview is local presentation. A dedicated PIE instance may share a process with clients.
+	const UGameInstance* Game = EF::GetGameInstance(this);
+	if (bFinishing || bEndingPlay || GetNetMode() == NM_DedicatedServer || (Game && Game->IsDedicatedServerInstance()))
 	{
 		return false;
 	}
