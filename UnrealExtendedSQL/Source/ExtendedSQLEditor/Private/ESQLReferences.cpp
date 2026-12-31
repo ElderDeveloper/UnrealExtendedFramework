@@ -12,6 +12,7 @@
 #include "Engine/Level.h"
 #include "Engine/LevelScriptBlueprint.h"
 #include "Engine/World.h"
+#include "Misc/EngineVersionComparison.h"
 #include "UObject/AssetRegistryTagsContext.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UnrealType.h"
@@ -66,10 +67,15 @@ namespace ESQL::Properties
 			{
 				if (!Root) return;
 				Scan(Root->GetClass(), Root);
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+				constexpr bool Nested = true;
+#else
+				constexpr auto Nested = EGetObjectsFlags::IncludeNestedObjects;
+#endif
 				ForEachObjectWithOuter(Root, [&Scan](UObject* Inner)
 				{
 					if (!Inner->HasAnyFlags(RF_Transient)) Scan(Inner->GetClass(), Inner);
-				}, true, RF_NoFlags, EInternalObjectFlags::Garbage);
+				}, Nested, RF_NoFlags, EInternalObjectFlags::Garbage);
 			};
 			ScanObject(Asset);
 			const UBlueprint* Blueprint = Cast<UBlueprint>(Asset);

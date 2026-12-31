@@ -16,6 +16,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/ScopeExit.h"
+#include "Tests/ESQLTestProperty.h"
 #include "UObject/EnumProperty.h"
 #include "UObject/Package.h"
 #include "UObject/StructOnScope.h"
@@ -49,38 +50,37 @@ namespace ESQL::StressMapping
 
 	static FProperty* MakeProperty(EKind Kind, FFieldVariant Owner, FName Name)
 	{
-		const EObjectFlags Flags = RF_Public;
 		const auto Struct = [&](UScriptStruct* Type)
 		{
-			auto* Property = new FStructProperty(Owner, Name, Flags);
+			auto* Property = ESQL::NewTestProperty<FStructProperty>(Owner, Name);
 			Property->Struct = Type;
 			return Property;
 		};
 		switch (Kind)
 		{
-		case EKind::Int8: return new FInt8Property(Owner, Name, Flags);
-		case EKind::Int16: return new FInt16Property(Owner, Name, Flags);
-		case EKind::Int32: return new FIntProperty(Owner, Name, Flags);
-		case EKind::Int64: return new FInt64Property(Owner, Name, Flags);
-		case EKind::UInt8: return new FByteProperty(Owner, Name, Flags);
-		case EKind::UInt16: return new FUInt16Property(Owner, Name, Flags);
-		case EKind::UInt32: return new FUInt32Property(Owner, Name, Flags);
-		case EKind::UInt64: return new FUInt64Property(Owner, Name, Flags);
-		case EKind::Float: return new FFloatProperty(Owner, Name, Flags);
-		case EKind::Double: return new FDoubleProperty(Owner, Name, Flags);
+		case EKind::Int8: return ESQL::NewTestProperty<FInt8Property>(Owner, Name);
+		case EKind::Int16: return ESQL::NewTestProperty<FInt16Property>(Owner, Name);
+		case EKind::Int32: return ESQL::NewTestProperty<FIntProperty>(Owner, Name);
+		case EKind::Int64: return ESQL::NewTestProperty<FInt64Property>(Owner, Name);
+		case EKind::UInt8: return ESQL::NewTestProperty<FByteProperty>(Owner, Name);
+		case EKind::UInt16: return ESQL::NewTestProperty<FUInt16Property>(Owner, Name);
+		case EKind::UInt32: return ESQL::NewTestProperty<FUInt32Property>(Owner, Name);
+		case EKind::UInt64: return ESQL::NewTestProperty<FUInt64Property>(Owner, Name);
+		case EKind::Float: return ESQL::NewTestProperty<FFloatProperty>(Owner, Name);
+		case EKind::Double: return ESQL::NewTestProperty<FDoubleProperty>(Owner, Name);
 		case EKind::Bool:
 		{
-			auto* Property = new FBoolProperty(Owner, Name, Flags);
+			auto* Property = ESQL::NewTestProperty<FBoolProperty>(Owner, Name);
 			Property->SetBoolSize(sizeof(bool), true);
 			return Property;
 		}
-		case EKind::String: return new FStrProperty(Owner, Name, Flags);
-		case EKind::Name: return new FNameProperty(Owner, Name, Flags);
-		case EKind::Text: return new FTextProperty(Owner, Name, Flags);
+		case EKind::String: return ESQL::NewTestProperty<FStrProperty>(Owner, Name);
+		case EKind::Name: return ESQL::NewTestProperty<FNameProperty>(Owner, Name);
+		case EKind::Text: return ESQL::NewTestProperty<FTextProperty>(Owner, Name);
 		case EKind::Enum:
 		{
-			auto* Property = new FEnumProperty(Owner, Name, Flags);
-			Property->AddCppProperty(new FByteProperty(Property, TEXT("Underlying"), Flags));
+			auto* Property = ESQL::NewTestProperty<FEnumProperty>(Owner, Name);
+			Property->AddCppProperty(ESQL::NewTestProperty<FByteProperty>(Property, TEXT("Underlying")));
 			Property->SetEnum(StaticEnum<EESQLType>());
 			return Property;
 		}
@@ -281,10 +281,10 @@ namespace ESQL::StressMapping
 				if (Kind < EKind::Simple) Property = MakeProperty(Kind, Type, Name);
 				else if (Kind == EKind::Bytes || Kind == EKind::Array)
 				{
-					auto* Array = new FArrayProperty(Type, Name, RF_Public);
+					auto* Array = ESQL::NewTestProperty<FArrayProperty>(Type, Name);
 					if (Kind == EKind::Array && Depth > 0 && Random.RandRange(0, 1))
 					{
-						auto* Inner = new FStructProperty(Array, TEXT("Inner"), RF_Public);
+						auto* Inner = ESQL::NewTestProperty<FStructProperty>(Array, TEXT("Inner"));
 						Inner->Struct = RandomStruct(Random, Depth - 1);
 						Array->AddCppProperty(Inner);
 					}
@@ -303,13 +303,13 @@ namespace ESQL::StressMapping
 					};
 					if (Kind == EKind::Set)
 					{
-						auto* Set = new FSetProperty(Type, Name, RF_Public);
+						auto* Set = ESQL::NewTestProperty<FSetProperty>(Type, Name);
 						Set->AddCppProperty(Hashed(Set, TEXT("Element")));
 						Property = Set;
 					}
 					else
 					{
-						auto* Map = new FMapProperty(Type, Name, RF_Public);
+						auto* Map = ESQL::NewTestProperty<FMapProperty>(Type, Name);
 						Map->AddCppProperty(Hashed(Map, TEXT("Key")));
 						Map->AddCppProperty(MakeProperty(Simple(), Map, TEXT("Value")));
 						Property = Map;
@@ -317,7 +317,7 @@ namespace ESQL::StressMapping
 				}
 				else if (Depth > 0)
 				{
-					auto* Struct = new FStructProperty(Type, Name, RF_Public);
+					auto* Struct = ESQL::NewTestProperty<FStructProperty>(Type, Name);
 					Struct->Struct = RandomStruct(Random, Depth - 1);
 					Property = Struct;
 				}
@@ -496,7 +496,7 @@ bool FESQLStressMappingTags::RunTest(const FString&)
 	const auto Child = FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL.Ready"), false);
 	auto* Type = MakeStruct([](UScriptStruct* S)
 	{
-		auto* Tags = new FStructProperty(S, TEXT("Tags"), RF_Public);
+		auto* Tags = ESQL::NewTestProperty<FStructProperty>(S, TEXT("Tags"));
 		Tags->Struct = FGameplayTagContainer::StaticStruct();
 		S->AddCppProperty(Tags);
 	});
@@ -605,7 +605,7 @@ bool FESQLStressMappingBulk::RunTest(const FString&)
 	// The last name of an engine enum with more than thirty values.
 	auto* Type = MakeStruct([](UScriptStruct* S)
 	{
-		auto* Channel = new FByteProperty(S, TEXT("Channel"), RF_Public);
+		auto* Channel = ESQL::NewTestProperty<FByteProperty>(S, TEXT("Channel"));
 		Channel->Enum = StaticEnum<ECollisionChannel>();
 		S->AddCppProperty(Channel);
 	});

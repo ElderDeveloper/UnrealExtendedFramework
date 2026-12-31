@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeExit.h"
+#include "Tests/ESQLTestProperty.h"
 #include "UObject/SavePackage.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UnrealType.h"
@@ -150,8 +151,8 @@ bool FESQLStressNativeTest::RunTest(const FString&)
 	Struct->SetMetaData(TEXT("ESQLProfile"), *UsageProfile);
 	Struct->SetMetaData(TEXT("ESQLContract"), TEXT("native_call"));
 	Struct->SetMetaData(TEXT("ESQLSignature"), *ESQL::Bindings::Signature(Entries[0].Shape));
-	Struct->AddCppProperty(new FBoolProperty(Struct, TEXT("bUseDefault_amount"), RF_Public));
-	Struct->AddCppProperty(new FInt64Property(Struct, TEXT("Input_amount"), RF_Public));
+	Struct->AddCppProperty(ESQL::NewTestProperty<FBoolProperty>(Struct, TEXT("bUseDefault_amount")));
+	Struct->AddCppProperty(ESQL::NewTestProperty<FInt64Property>(Struct, TEXT("Input_amount")));
 	Struct->Bind();
 	Struct->StaticLink(true);
 	const auto Reported = [&]

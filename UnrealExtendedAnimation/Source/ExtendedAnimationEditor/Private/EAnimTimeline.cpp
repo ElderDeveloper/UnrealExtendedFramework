@@ -29,7 +29,7 @@ namespace EAnimEditor
 		virtual int32 OnPaint(const FPaintArgs& Args,const FGeometry& Geometry,const FSlateRect& CullingRect,
 			FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bEnabled) const override
 		{
-			const FLinearColor Aqua(.08,.7,.58), Amber(.9,.46,.12), Purple(.48,.31,.85);
+			const FLinearColor Aqua(.08f,.7f,.58f), Amber(.9f,.46f,.12f), Purple(.48f,.31f,.85f);
 			const float Width = Geometry.GetLocalSize().X;
 			const auto Label = [&](float X,float Y,const FString& Text)
 			{
@@ -46,7 +46,7 @@ namespace EAnimEditor
 			{
 				const float X = Width * i / 10.f;
 				Label(X+4,1,FString::Printf(TEXT("%.2f"), Preview->Span * i / 10));
-				Bar(X,14,1,78,FLinearColor(.11,.13,.16));
+				Bar(X,14,1,78,FLinearColor(.11f,.13f,.16f));
 			}
 			Visit([&](FName Id, double At, double End, int32 Lane)
 			{

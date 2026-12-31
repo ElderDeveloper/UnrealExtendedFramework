@@ -14,7 +14,11 @@
 #include "PropertyHandle.h"
 #include "ScopedTransaction.h"
 #include "SGraphPin.h"
+#if __has_include("Widgets/Input/SSearchableComboBox.h")
+#include "Widgets/Input/SSearchableComboBox.h"
+#else
 #include "SSearchableComboBox.h"
+#endif
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
 

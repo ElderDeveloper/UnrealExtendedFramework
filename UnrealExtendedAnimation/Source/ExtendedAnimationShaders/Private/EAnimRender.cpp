@@ -9,6 +9,7 @@
 #include "MeshMaterialShader.h"
 #include "MeshElementCollector.h"
 #include "Misc/Crc.h"
+#include "Misc/EngineVersionComparison.h"
 #include "PrimitiveSceneProxy.h"
 #include "RawIndexBuffer.h"
 #include "RenderGraphBuilder.h"
@@ -76,8 +77,13 @@ public:
 			Elements.Add(AccessStreamComponent(FVertexStreamComponent(
 				Data, I * sizeof(FVector4f), sizeof(EAnimRender::FVertex), VET_Float4), I));
 		}
+#if UE_VERSION_OLDER_THAN(5, 9, 0)
 		if (GetType()->SupportsPrimitiveIdStream())
 			AddPrimitiveIdStreamElement(EVertexInputStreamType::Default, Elements, 13, 13);
+#else
+		if (GetType()->SupportsGPUScene(GetFeatureLevel()))
+			AddPrimitiveIdStreamElement(EVertexInputStreamType::Default, Elements, 13);
+#endif
 		InitDeclaration(Elements);
 	}
 
@@ -94,7 +100,10 @@ public:
 	using FEAnimVertexFactory::FEAnimVertexFactory;
 	static bool ShouldCompilePermutation(const FVertexFactoryShaderPermutationParameters& P)
 	{
-		return UseGPUScene(P.Platform) && FEAnimVertexFactory::ShouldCompilePermutation(P);
+#if UE_VERSION_OLDER_THAN(5, 9, 0)
+		if (!UseGPUScene(P.Platform)) return false;
+#endif
+		return FEAnimVertexFactory::ShouldCompilePermutation(P);
 	}
 	static void ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& P, FShaderCompilerEnvironment& Env)
 	{
@@ -241,10 +250,15 @@ IMPLEMENT_VERTEX_FACTORY_TYPE(FEAnimVertexFactory, "/Plugin/UnrealExtendedAnimat
 	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsDynamicLighting |
 	EVertexFactoryFlags::SupportsPrecisePrevWorldPos | EVertexFactoryFlags::SupportsPSOPrecaching);
 IMPLEMENT_VERTEX_FACTORY_PARAMETER_TYPE(FEAnimSceneFactory, SF_Vertex, FEAnimVFParameters);
+#if UE_VERSION_OLDER_THAN(5, 9, 0)
+static constexpr auto EAnimSceneFlag = EVertexFactoryFlags::SupportsPrimitiveIdStream;
+#else
+static constexpr auto EAnimSceneFlag = EVertexFactoryFlags::SupportsGPUScene;
+#endif
 IMPLEMENT_VERTEX_FACTORY_TYPE(FEAnimSceneFactory, "/Plugin/UnrealExtendedAnimation/Private/EAnimVertexFactory.ush",
 	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsDynamicLighting |
 	EVertexFactoryFlags::SupportsPrecisePrevWorldPos | EVertexFactoryFlags::SupportsPSOPrecaching |
-	EVertexFactoryFlags::SupportsPrimitiveIdStream);
+	EAnimSceneFlag);
 
 namespace EAnimRender
 {
@@ -384,7 +398,11 @@ namespace EAnimRender
 			: FPrimitiveSceneProxy(Component)
 			, Extension(AcquireExtension())
 			, Factory(GetScene().GetFeatureLevel(), &VertexBuffer)
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 			, Relevance(Component->GetMaterialRelevance(GetScene().GetFeatureLevel()))
+#else
+			, Relevance(Component->GetMaterialRelevance(GetScene().GetShaderPlatform()))
+#endif
 			, Sections(MoveTemp(Mesh.Sections))
 			, Rest(MoveTemp(Mesh.Rest))
 			, Keys(MoveTemp(Mesh.Keys))

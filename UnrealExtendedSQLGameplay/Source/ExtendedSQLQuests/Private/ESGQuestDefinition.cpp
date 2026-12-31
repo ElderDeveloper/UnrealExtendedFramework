@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGQuestPolicies.h"
 #include "ESGValidation.h"
+#include <bit>
 
 // A definition is checked as a whole before anybody plays it. A name that is not known, a value that means nothing and a
 // quest that nobody could ever finish are refused here, because later they would only look like a quest that hangs.
@@ -280,7 +281,7 @@ namespace ESG::Quests
 				for (int32 I = 0; I < Steps.Num(); ++I)
 					if (!Steps[I].bReplaced && Opens(I, Done, Gone) && !(Steps[I].Closes & ~(Done | Gone))) { Done |= Steps[I].Counts; bMoved = true; }
 			}
-			if (FMath::CountBits(Done & Required) >= Goal) return true;
+			if (std::popcount(Done & Required) >= Goal) return true;
 			// Too many choices to try them all. The designer gets the benefit of the doubt.
 			if (--Left < 0) return true;
 			bool bKnown = false;
@@ -294,7 +295,7 @@ namespace ESG::Quests
 		{
 			const FStep& Step = Steps[I];
 			if ((Done | Gone) >> I & 1) return false;
-			return Step.For == INDEX_NONE ? int32(FMath::CountBits(Step.Needs & Done)) >= Step.Count : !((Done | Gone) >> Step.For & 1);
+			return Step.For == INDEX_NONE ? std::popcount(Step.Needs & Done) >= Step.Count : !((Done | Gone) >> Step.For & 1);
 		}
 	};
 

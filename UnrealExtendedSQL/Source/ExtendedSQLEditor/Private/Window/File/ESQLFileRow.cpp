@@ -436,7 +436,7 @@ void FFileGuest::ActOnTree(const FString& Name, const FString& Id)
 	}
 	else if (const int32 At = Tree.Doc.Find(Target); At != INDEX_NONE && Name != TEXT("dbRowJUpdate"))
 	{
-		const FNode& Item = Tree.Doc.Node(At);
+		const JsonText::FNode& Item = Tree.Doc.Node(At);
 		if (Name == TEXT("dbRowJAdd") && Item.IsContainer())
 		{
 			FStep Step = Item.Kind == EKind::Array ? FStep(Item.Count) : FStep(TEXT("new_key"));

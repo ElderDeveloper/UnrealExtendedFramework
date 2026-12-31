@@ -2,7 +2,7 @@
 
 [30 Aralık 2026 doğrulama kaydı](Verification.md) çevrimdışı kontrolleri ve motor denemelerini ayrı gösterir.
 
-Python 3.9+ ve UE 5.6 veya 5.8 kullan. Birleşik varlık raporu için Python 3.10+ gerekir. Her motor sürümünü ayrı bir dizinde çalıştır. Motorun yerel C++ araç zinciri kurulu olmalı.
+Python 3.9+ ve UE 5.6, 5.8 veya 5.9 kullan. Birleşik varlık raporu için Python 3.10+ gerekir. Her motor sürümünü ayrı bir dizinde çalıştır. Motorun yerel C++ araç zinciri kurulu olmalı.
 
 ## Kendi oyununu kullanmadan dene
 
@@ -11,6 +11,7 @@ Aşağıdaki komutları depo kökünden çalıştır. Örnek Windows yollarını
 ```sh
 python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --trial-dir "D:/Trials/P56" --asset-report
 python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/P58" --asset-report
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.9" --trial-dir "D:/Trials/P59" --asset-report
 ```
 
 `--trial-dir` depo dışında, henüz oluşturulmamış bir dizin bekler. [PlanTrial şablonu](Trial/PlanTrial.uproject) ile Foundation, Framework, Debug ve PerfSentinel eklentilerini oraya kopyalar. Kaynak ve test dizinleri kopyalandığı anda sabitlenir. Kod değiştiğinde yeni dizin seç. Bu seçenekle hedefleri ayrıca verme. `--dry-run` yalnızca komutları planlar.

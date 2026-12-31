@@ -183,7 +183,7 @@ bool FEFBBlueprintsListenersAndLibraryTest::RunTest(const FString&)
 	// Cancellation and owner destruction also apply within a single delivery.
 	{
 		UEFBMessagingSubsystem* Messaging = Env.Get<UEFBMessagingSubsystem>();
-		UObject* Owner = NewObject<UObject>();
+		UEFBTestBlueprintReceiver* Owner = NewObject<UEFBTestBlueprintReceiver>(GetTransientPackage());
 		int32 FirstCount = 0, RemovedCount = 0, ExpiredCount = 0, AddedCount = 0;
 		FEFBListenerHandle First, Removed, Added;
 		First = Messaging->AddMessageListener(nullptr, [&](const FEFBRemoteMessage&)

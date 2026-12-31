@@ -1,6 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGPlan.h"
-#include "Serialization/BufferReader.h"
+#include "Serialization/MemoryReader.h"
 #include "Serialization/JsonReader.h"
 
 namespace ESGAttributes::Frames
@@ -55,7 +55,7 @@ namespace ESGAttributes::Frames
 		int32 OwnerEnd=INDEX_NONE;
 		bool HasGeneration=false, HasRevision=false, HasOp=false, HasSource=false;
 
-		bool Read(TJsonReader<>& Reader,FBufferReader& Stream,const FString& Owner,const FString& Field,int64 Generation,int64 Revision)
+		bool Read(TJsonReader<>& Reader,FArchive& Stream,const FString& Owner,const FString& Field,int64 Generation,int64 Revision)
 		{
 			EJsonNotation Token;
 			if (!Reader.ReadNext(Token) || Token!=EJsonNotation::ObjectStart) return false;
@@ -120,7 +120,7 @@ namespace ESGAttributes::Frames
 			Sample=Hit;
 		}
 
-		bool Consume(FStringView Input,FBufferReader& Stream,const FString& Owner) const
+		bool Consume(FStringView Input,FArchive& Stream,const FString& Owner) const
 		{
 			auto Next=Input.Mid(int32(Stream.Tell()/sizeof(TCHAR)));
 			if (Prefix.IsEmpty() || !Next.StartsWith(TEXT(','))) return false;
@@ -140,7 +140,7 @@ namespace ESGAttributes::Frames
 	{
 		const int32 Count=Read.Rows.Num()-1;
 		if (Count<1 || Count>128) return false;
-		FBufferReader Stream(*Input,Input.Len()*sizeof(TCHAR));
+		FMemoryReaderView Stream(FMemoryView(*Input, Input.Len() * sizeof(TCHAR)));
 		auto Reader=TJsonReaderFactory<>::Create(&Stream);
 		EJsonNotation Token;
 		auto Action=[&]()

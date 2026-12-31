@@ -113,7 +113,7 @@ void FEAnimGraphView::Rebuild(const UEAnimMotionProgram& Program)
 		const bool bEntry = State.Id == Program.Entry;
 		auto* Node = MakeNode(TEXT("States"), State.Id,
 			FString::Printf(TEXT("%s%s\n%s"), bEntry ? TEXT("Entry  ") : TEXT(""), *State.Id.ToString(), *State.Clip.ToString()),
-			bEntry ? FLinearColor(0,.65,.4) : FLinearColor(.08,.35,.60), FVector2D(500*(i%3), 340*(i/3)));
+			bEntry ? FLinearColor(0,.65f,.4f) : FLinearColor(.08f,.35f,.60f), FVector2D(500*(i%3), 340*(i/3)));
 		States.Add(State.Id, Node);
 	}
 	int32 Index = 0;
@@ -122,7 +122,7 @@ void FEAnimGraphView::Rebuild(const UEAnimMotionProgram& Program)
 		auto* From = States.FindRef(Rule.From);
 		auto* To = States.FindRef(Rule.To);
 		const FString Label = FString::Printf(TEXT("%s  [%d]\n%s"), *Rule.Trigger.ToString(), Rule.Priority, *Rule.Id.ToString());
-		auto* Node = MakeNode(TEXT("Rules"), Rule.Id, Label, FLinearColor(.57,.28,.08),
+		auto* Node = MakeNode(TEXT("Rules"), Rule.Id, Label, FLinearColor(.57f,.28f,.08f),
 			FVector2D(240 + 500*(Index%3), 110 + 340*(Index/3)));
 		if (From) From->Pins[1]->MakeLinkTo(Node->Pins[0]);
 		if (To) Node->Pins[1]->MakeLinkTo(To->Pins[0]);

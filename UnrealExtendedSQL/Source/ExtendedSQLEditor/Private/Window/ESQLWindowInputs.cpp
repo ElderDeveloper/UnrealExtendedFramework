@@ -6,6 +6,7 @@
 #include "ESQLWindowSyntax.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SEditableText.h"
@@ -266,7 +267,13 @@ namespace
 		/** The text of a redraw can be shorter, and Slate crashes at a place behind its end. */
 		FTextLocation Inside(const FTextLocation& Place) const
 		{
-			const int32 Line = FMath::Clamp(Place.GetLineIndex(), 0, FMath::Max(0, Edit->GetTextLineCount() - 1));
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+			const int32 LineCount = Edit->GetTextLineCount();
+#else
+			const SMultiLineEditableText& TextBox = *Edit;
+			const int32 LineCount = TextBox.GetTextLineCount();
+#endif
+			const int32 Line = FMath::Clamp(Place.GetLineIndex(), 0, FMath::Max(0, LineCount - 1));
 			FString Text;
 			Edit->GetTextLine(Line, Text);
 			return FTextLocation(Line, Line == Place.GetLineIndex() ? FMath::Clamp(Place.GetOffset(), 0, Text.Len()) : Text.Len());

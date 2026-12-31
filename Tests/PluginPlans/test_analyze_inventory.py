@@ -170,7 +170,10 @@ class CopiedTrial(unittest.TestCase):
         def extract(command, **options):
             if command[0] == sys.executable:
                 return run(command, **options)
-            self.assertIn("-run=PerfSentinelAnalyze", command)
+            if isinstance(command, str):
+                self.assertIn(' -run="PerfSentinelAnalyze" ', command)
+            else:
+                self.assertIn("-run=PerfSentinelAnalyze", command)
             # Simulate only the native UE extractor. The Python analyzer and its SQLite output are real.
             marks = [(.5, "PerfSentinel.CaptureStart"), (.6, "PerfSentinel: I1_A1_T2_InventorySyncStart"),
                      (1, "PerfSentinel: I1_A1_T2_HarborTravelStart"), (2, "PerfSentinel: I1_A1_T2_HarborMapLoaded"),

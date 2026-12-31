@@ -60,26 +60,6 @@ namespace EFAssetAudit::CookRecords
 		uint64 Id;
 		int64 Bytes;
 	};
-
-	// Use the registry's package index. Asset rows alone omit packages without a top-level asset.
-	template <typename TState, typename FVisitor>
-	static void VisitPackages(const TState& State, FVisitor Visit)
-	{
-		auto Continue = [&Visit](FName Name, const FAssetPackageData& Data)
-		{
-			Visit(Name, Data);
-			return true;
-		};
-		if constexpr (requires { State.EnumerateAllPackages(Continue); })
-		{
-			State.EnumerateAllPackages(Continue);
-		}
-		else
-		{
-			for (const auto& Pair : State.GetAssetPackageDataList())
-				if (Pair.Value) Visit(Pair.Key, *Pair.Value);
-		}
-	}
 }
 
 bool EFAssetAudit::ExportCookRecords(const FString& Registry, const FString& Profile, const FString& Destination, FString& Error)
@@ -139,27 +119,31 @@ bool EFAssetAudit::ExportCookRecords(const FString& Registry, const FString& Pro
 	int32 UnknownSizes = 0, InvalidPackages = 0;
 	int64 MinimumSize = 0;
 	bool bCollision = false;
-	VisitPackages(State, [&](FName Name, const FAssetPackageData& Data)
+	// The registry's package index also covers packages without a top-level asset.
+	for (const auto& Pair : State.GetAssetPackageDataMap())
 	{
-		if (MinimumSize > MaxBytes || bCollision) return;
+		if (MinimumSize > MaxBytes) break;
+		if (!Pair.Value) continue;
+		const FName Name = Pair.Key;
+		const FAssetPackageData& Data = *Pair.Value;
 		const FString Package = Name.ToString();
-		if (FPackageName::IsScriptPackage(Package)) return;
+		if (FPackageName::IsScriptPackage(Package)) continue;
 		if (!ValidPackage(Package))
 		{
 			++InvalidPackages;
-			return;
+			continue;
 		}
 		const uint64 Id = FPackageId::FromName(Name).Value();
 		if (Ids.Contains(Id))
 		{
 			bCollision = true;
-			return;
+			break;
 		}
 		Ids.Add(Id);
 		Records.Add({ Name, Id, Data.DiskSize });
 		MinimumSize += Package.Len() + 32;
 		if (Data.DiskSize < 0) ++UnknownSizes;
-	});
+	}
 	if (Records.IsEmpty() || bCollision || MinimumSize > MaxBytes)
 	{
 		Error = TEXT("Cook registry has no package data, contains conflicting IDs or exceeds the 64 MiB output limit.");

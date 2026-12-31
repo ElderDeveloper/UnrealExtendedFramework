@@ -167,7 +167,7 @@ namespace ExtendedAnalytics::IndexPrivate
                     default: return EStep::Error;
                 }
 #else
-                switch (Handle.Step(nullptr))
+                switch (Handle.Step())
                 {
                     case ESQLitePreparedStatementStepResult::Row: return EStep::Row;
                     case ESQLitePreparedStatementStepResult::Done: return EStep::Done;

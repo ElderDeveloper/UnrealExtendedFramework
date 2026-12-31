@@ -4,6 +4,7 @@
 
 #if WITH_EDITOR
 #include "GlobalShader.h"
+#include "Misc/EngineVersionComparison.h"
 #include "RenderGraphBuilder.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
@@ -86,7 +87,13 @@ namespace EAnimStudioFloor
 			P->StageRect=FVector4f(Out.Min.X,Out.Min.Y,Out.Width(),Out.Height());
 			P->StageOffsets=FVector4f(In.Min.X,In.Min.Y,In.Width(),In.Height());
 			P->View=View.ViewUniformBuffer;
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 			P->StageClipToWorld=FMatrix44f(View.ViewMatrices.GetInvViewProjectionMatrix());
+			const FMatrix& Projection=View.ViewMatrices.GetProjectionMatrix();
+#else
+			P->StageClipToWorld=FMatrix44f(View.ViewMatrices.GetClipToWorld());
+			const FMatrix& Projection=View.ViewMatrices.GetViewToClip();
+#endif
 			P->StageEye=FVector3f(View.ViewMatrices.GetViewOrigin());
 			P->StageShowFloor=Floor.bFloor;
 			// Forward shading and unsupported buffer layouts retain normal lit mode.
@@ -108,7 +115,7 @@ namespace EAnimStudioFloor
 				const auto Clip=View.WorldToScreen(FVector(E.X,E.Y,E.Z));
 				if (Clip.W<=1. || FMath::Abs(Clip.X)>=Clip.W || FMath::Abs(Clip.Y)>=Clip.W) continue;
 				P->StageLights[P->StageNumLights++]=FVector4f((.5+.5*Clip.X/Clip.W)*Out.Width(),
-					(.5-.5*Clip.Y/Clip.W)*Out.Height(),E.W*Out.Width()*.5*View.ViewMatrices.GetProjectionMatrix().M[0][0]/Clip.W,Clip.W);
+					(.5-.5*Clip.Y/Clip.W)*Out.Height(),E.W*Out.Width()*.5*Projection.M[0][0]/Clip.W,Clip.W);
 			}
 			P->StageNumContacts=0;
 			for (const auto& Contact : Floor.Contacts)
@@ -117,8 +124,8 @@ namespace EAnimStudioFloor
 				const auto Clip=View.WorldToScreen(FVector(Contact.X,Contact.Y,0.));
 				if (Clip.W<1.) continue;
 				const FVector4f Bounds((.5+.5*Clip.X/Clip.W)*Out.Width(),(.5-.5*Clip.Y/Clip.W)*Out.Height(),
-					Contact.Z*Out.Width()*.5*View.ViewMatrices.GetProjectionMatrix().M[0][0]/Clip.W,
-					Contact.W*Out.Height()*.5*View.ViewMatrices.GetProjectionMatrix().M[1][1]/Clip.W);
+					Contact.Z*Out.Width()*.5*Projection.M[0][0]/Clip.W,
+					Contact.W*Out.Height()*.5*Projection.M[1][1]/Clip.W);
 				P->StageContacts[P->StageNumContacts++]=Bounds;
 			}
 			P->RenderTargets[0]=Dest.GetRenderTargetBinding();

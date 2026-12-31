@@ -483,7 +483,7 @@ bool UEFRenderSettingsLibrary::PreviewRenderSettings(const UObject* WorldContext
 	auto& Session = FEFRenderSession::For(*Owner);
 	if (Session.bChanging || Session.Previewing()) return false;
 	TGuardValue<bool> Guard(Session.bChanging, true);
-	TArray<FChange> ChangesToApply;
+	TArray<EFRendering::FChange> ChangesToApply;
 	if (!Changes(*Owner, Request, ChangesToApply)) return false;
 	const bool bNative = Request.Mode == TEXT("Native");
 	const FIntPoint Target = Request.DisplayResolution == FIntPoint::ZeroValue ? OutputSize(*Owner) : Request.DisplayResolution;
@@ -547,7 +547,7 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 	const auto Session = Owner->RenderSession;
 	if (!Session->Previewing() || Session->bChanging) return false;
 	TGuardValue<bool> Guard(Session->bChanging, true);
-	TArray<FChange> ChangesToApply;
+	TArray<EFRendering::FChange> ChangesToApply;
 	if (Session->bQueued || !Session->MatchesOverrides() || FPlatformTime::Seconds() >= Session->Deadline ||
 		!Session->PreviewWorld.IsValid() || Session->PreviewWorld.Get() != Owner->GetWorld() ||
 		!Session->OutputStillCurrent(*Owner) ||
@@ -567,7 +567,7 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 	}
 
 	int32 Attempted = 0;
-	for (const FChange& Change : ChangesToApply)
+	for (const auto& Change : ChangesToApply)
 	{
 		++Attempted;
 		if (!Change.Row->RequestChange(Change.Value) ||
@@ -581,15 +581,15 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 	Session->Display.Confirm(*Owner);
 	if (Session->Display.IsActive())
 	{
-		for (const FChange& Change : ChangesToApply) Change.Row->RevertToSavedValue();
+		for (const auto& Change : ChangesToApply) Change.Row->RevertToSavedValue();
 		Session->Revert(*Owner);
 		return false;
 	}
-	for (const FChange& Change : ChangesToApply) Change.Row->SaveCurrentValue();
+	for (const auto& Change : ChangesToApply) Change.Row->SaveCurrentValue();
 	Session->EndPreview();
 	Session->Current = ReadRequest(*Owner);
 	Owner->SaveConfirmedToDiskAsync();
-	for (const FChange& Change : ChangesToApply) Owner->OnSettingsChanged.Broadcast(Change.Row);
+	for (const auto& Change : ChangesToApply) Owner->OnSettingsChanged.Broadcast(Change.Row);
 	return true;
 }
 
@@ -726,7 +726,7 @@ bool FEFRenderRowsTest::RunTest(const FString&)
 	TestTrue(TEXT("No change to the display on a render-only request"), Request.DisplayResolution == FIntPoint::ZeroValue);
 	Request.Mode = TEXT("Supersampling");
 	Request.Preset = TEXT("SS200");
-	TArray<FChange> Edits;
+	TArray<EFRendering::FChange> Edits;
 	TestTrue(TEXT("4K preset only needs mode and preset"), Changes(*Owner, Request, Edits) && Edits.Num() == 2);
 	TestTrue(TEXT("Validation is non-mutating"), Mode->GetValueAsString() == TEXT("Native") && !Preset->IsDirty());
 	Edits.Reset();

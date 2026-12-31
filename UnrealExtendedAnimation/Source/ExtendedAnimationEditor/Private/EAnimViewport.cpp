@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EAnimPreview.h"
+#include "Misc/EngineVersionComparison.h"
 #include "EAnimStudioFloor.h"
 
 #include "EditorViewportClient.h"
@@ -269,7 +270,11 @@ namespace EAnimEditor
 		virtual void Draw(const FSceneView* View, FPrimitiveDrawInterface* PDI) override
 		{
 			FEditorViewportClient::Draw(View,PDI);
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 			const auto& Matrix = View->ViewMatrices.GetProjectionMatrix();
+#else
+			const auto& Matrix = View->ViewMatrices.GetViewToClip();
+#endif
 			const FVector2D Current(Matrix.M[0][0],Matrix.M[1][1]);
 			bProjectionChanged |= !Projection.Equals(Current,.001);
 			Projection = Current;
@@ -339,7 +344,7 @@ namespace EAnimEditor
 			{
 				const auto& J = Rig.Joints[i];
 				const FVector Here = Pose[i].GetTranslation();
-				const auto Tint = Weights.IsValidIndex(i) ? FMath::Lerp(FLinearColor(.18,.2,.26), Aqua, Weights[i]) :
+				const auto Tint = Weights.IsValidIndex(i) ? FMath::Lerp(FLinearColor(.18f,.2f,.26f), Aqua, Weights[i]) :
 					(J.bPrivate ? Orange : Aqua);
 				PDI->DrawPoint(Here,i == Preview->InspectJoint ? Orange : Tint,i == Preview->InspectJoint ? 8.f : 5.f,SDPG_Foreground);
 				if (Pose.IsValidIndex(J.Parent))
@@ -494,7 +499,11 @@ namespace EAnimEditor
 		Map->MipGenSettings=TMGS_NoMipmaps;
 		Map->PostEditChange();
 		auto* Material=NewObject<UMaterial>(GetTransientPackage(),NAME_None,RF_Transient);
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 		Material->bUsedWithSkeletalMesh=true;
+#else
+		Material->SetUsageByFlag(MATUSAGE_SkeletalMesh, true);
+#endif
 		Material->TwoSided=bCloth;
 		auto* Sample=NewObject<UMaterialExpressionTextureSample>(Material);
 		Sample->Texture=Map;

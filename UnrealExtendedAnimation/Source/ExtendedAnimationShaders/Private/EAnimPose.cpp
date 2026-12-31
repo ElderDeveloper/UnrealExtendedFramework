@@ -3,6 +3,7 @@
 #include "EAnimPose.h"
 #include "DynamicRHI.h"
 #include "GlobalShader.h"
+#include "Misc/EngineVersionComparison.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "ShaderParameterStruct.h"
@@ -96,12 +97,23 @@ void EAnimRender::RequestComputePipelines(bool bCache, bool bDuringLoad)
 	ENQUEUE_RENDER_COMMAND(EAnimPrepareCompute)([bCache, bExplicit, bDuringLoad](FRHICommandListImmediate&)
 	{
 		auto* Shaders = GetGlobalShaderMap(GMaxRHIFeatureLevel);
+		const auto Precache = [bExplicit](FRHIComputeShader* Shader, const TCHAR* Name)
+		{
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+			PipelineStateCache::PrecacheComputePipelineState(Shader, Name, bExplicit);
+#else
+			FPSOPrecacheRequestParams Params;
+			Params.ResourceName = Name;
+			Params.bForcePrecache = bExplicit;
+			PipelineStateCache::PrecacheComputePipelineState(FComputePipelineStateInitializer(Shader), Params);
+#endif
+		};
 		TShaderMapRef<FEAnimPoseCS> PoseShader(Shaders);
-		PipelineStateCache::PrecacheComputePipelineState(PoseShader.GetComputeShader(), TEXT("EAnim.Solve"), bExplicit);
+		Precache(PoseShader.GetComputeShader(), TEXT("EAnim.Solve"));
 		if (bCache)
 		{
 			TShaderMapRef<FEAnimFinishCS> SurfaceShader(Shaders);
-			PipelineStateCache::PrecacheComputePipelineState(SurfaceShader.GetComputeShader(), TEXT("EAnim.FinishSurface"), bExplicit);
+			Precache(SurfaceShader.GetComputeShader(), TEXT("EAnim.FinishSurface"));
 		}
 		if (bDuringLoad)
 		{

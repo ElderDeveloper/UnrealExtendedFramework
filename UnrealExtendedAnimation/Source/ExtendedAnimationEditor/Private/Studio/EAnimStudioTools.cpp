@@ -751,7 +751,7 @@ namespace EAnimStudio
 
 		static FString BuildTarget()
 		{
-#if PLATFORM_WINDOWS && PLATFORM_64BITS
+#if PLATFORM_WINDOWS
 			const FString Platform = TEXT("Win64");
 #else
 			const FString Platform = FPlatformProperties::PlatformName();

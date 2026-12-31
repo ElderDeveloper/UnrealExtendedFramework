@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Rendering/EAnimSurfaceComponent.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Motion/EAnimMotion.h"
 #include "Materials/Material.h"
 #include "Engine/World.h"
@@ -811,7 +812,14 @@ bool UEAnimSurfaceComponent::ConfigureInternal(UEAnimMotionBank* Bank, const TAr
 		return false;
 	}
 	if (!Bank->Validate(*Bank->Rig, Error)) return false;
-	if (bGPUScene && (bIndirect || CastShadow || !UseGPUScene(GMaxRHIShaderPlatform, GMaxRHIFeatureLevel)))
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+	const bool bSupportsGPUScene = UseGPUScene(GMaxRHIShaderPlatform, GMaxRHIFeatureLevel);
+#elif UE_VERSION_OLDER_THAN(5, 9, 0)
+	const bool bSupportsGPUScene = UseGPUScene(GMaxRHIShaderPlatform);
+#else
+	const bool bSupportsGPUScene = GMaxRHIFeatureLevel >= ERHIFeatureLevel::SM5;
+#endif
+	if (bGPUScene && (bIndirect || CastShadow || !bSupportsGPUScene))
 	{
 		Error = TEXT("GPU Scene requires a supporting RHI and a non-shadow cell without explicit indirect arguments.");
 		return false;

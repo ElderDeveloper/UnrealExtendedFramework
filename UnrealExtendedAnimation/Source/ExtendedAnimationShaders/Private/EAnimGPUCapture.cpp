@@ -3,10 +3,19 @@
 #include "EAnimGPUCapture.h"
 #include "GPUProfiler.h"
 #include "Misc/CommandLine.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/Parse.h"
 
 #if !UE_BUILD_SHIPPING
-#if RHI_NEW_GPU_PROFILER && WITH_RHI_BREADCRUMBS
+// UE 5.8 made raw RHI event streams private. Aggregate GPU stats cannot supply
+// the queue, paired timestamps and frame boundaries required by this trial.
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+#define EANIM_HAS_EVENT_SINK (RHI_NEW_GPU_PROFILER && WITH_RHI_BREADCRUMBS)
+#else
+#define EANIM_HAS_EVENT_SINK 0
+#endif
+
+#if EANIM_HAS_EVENT_SINK
 namespace EAnimGPUCapture
 {
 	using FGPUEvent = UE::RHI::GPUProfiler::FEvent;
@@ -169,7 +178,7 @@ namespace EAnimGPUCapture
 
 void EAnimGPUCapture::Start()
 {
-#if RHI_NEW_GPU_PROFILER && WITH_RHI_BREADCRUMBS
+#if EANIM_HAS_EVENT_SINK
 	FScopeLock Guard(&Collector.Lock);
 	Collector.States.Reset();
 	Collector.ScopeFilters.Reset();
@@ -178,12 +187,14 @@ void EAnimGPUCapture::Start()
 	Collector.bScene = FParse::Param(FCommandLine::Get(), TEXT("TrialGPUTimings")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("TrialSceneGPUTimings"));
 	Collector.bRecording.Store(true);
+#else
+	UE_LOG(LogTemp, Warning, TEXT("EAnim GPU timing capture requires the public RHI event sink and breadcrumbs. This engine build does not expose them."));
 #endif
 }
 
 bool EAnimGPUCapture::Stop(TArray<FSample>& Samples)
 {
-#if RHI_NEW_GPU_PROFILER && WITH_RHI_BREADCRUMBS
+#if EANIM_HAS_EVENT_SINK
 	Collector.bRecording.Store(false);
 	FScopeLock Guard(&Collector.Lock);
 	Samples = MoveTemp(Collector.Samples);
@@ -191,7 +202,9 @@ bool EAnimGPUCapture::Stop(TArray<FSample>& Samples)
 	Collector.ScopeFilters.Empty();
 	return !Collector.bOverflow && !Samples.IsEmpty();
 #else
+	Samples.Reset();
 	return false;
 #endif
 }
+#undef EANIM_HAS_EVENT_SINK
 #endif

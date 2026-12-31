@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "ImageUtils.h"
+#include "Motion/EAnimMorphDeltas.h"
 #include "PreviewScene.h"
 #include "RenderingThread.h"
 #include "RHICommandList.h"
@@ -210,11 +211,10 @@ namespace EAnimConsumerStudy
 			if (!Morph || !Source.GetResourceForRendering()) return false;
 			const auto& LOD = Source.GetResourceForRendering()->LODRenderData[0];
 			const auto* Skin = LOD.GetSkinWeightVertexBuffer();
-			int32 N=0;
-			const auto* Deltas = Morph->GetMorphTargetDelta(0,N);
-			if (!Skin || !N || !Deltas || Actual.Num()!=Reference.Num()) return false;
+			const auto Deltas = EAnim::MorphDeltas(*Morph, 0);
+			if (!Skin || Deltas.IsEmpty() || Actual.Num()!=Reference.Num()) return false;
 			TMap<int32,const FMorphTargetDelta*> Map;
-			for (int32 I=0;I<N;++I) Map.Add(Deltas[I].SourceIdx,Deltas+I);
+			for (const auto& Delta : Deltas) Map.Add(Delta.SourceIdx, &Delta);
 			for (const auto& V : Part.Vertices)
 			{
 				const auto* const* Found = Map.Find(V.SourceVertex);

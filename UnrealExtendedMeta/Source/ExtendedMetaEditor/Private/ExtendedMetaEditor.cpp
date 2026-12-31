@@ -180,8 +180,8 @@ namespace EMetaDoctor
         const FString Path = FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("Custom"), Variant, TEXT("DefaultEngine.ini"));
         FConfigFile Config;
         const FString Base = FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("DefaultEngine.ini"));
-        if (FPaths::FileExists(Base)) Config.Combine(Base, true);
-        if (!FPaths::FileExists(Path) || !Config.Combine(Path, true))
+        if (FPaths::FileExists(Base)) Config.Combine(Base);
+        if (!FPaths::FileExists(Path) || !Config.Combine(Path))
             Messages.Add(FString::Printf(TEXT("Create or repair %s using Resources/Targets. Showing available project defaults."), *Path));
         CheckPlugins(Quest, Messages);
         auto Read = [&Config](const TCHAR* Section, const TCHAR* Key)

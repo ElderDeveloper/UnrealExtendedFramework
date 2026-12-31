@@ -28,11 +28,16 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/ScopeExit.h"
 #include "NodeFactory.h"
 #include "SESQLWorkbench.h"
 #include "SGraphPin.h"
+#if __has_include("Widgets/Input/SSearchableComboBox.h")
+#include "Widgets/Input/SSearchableComboBox.h"
+#else
 #include "SSearchableComboBox.h"
+#endif
 #include "UObject/Package.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SMultiLineEditableTextBox.h"
@@ -521,7 +526,12 @@ bool FESQLStressNamesTest::RunTest(const FString&)
 		ON_SCOPE_EXIT { Enum->MarkAsGarbage(); };
 		TArray<TPair<FName, int64>> Names;
 		for (int32 I = 0; I < Sizes[Case]; ++I) Names.Emplace(FName(*FString::Printf(TEXT("Value_%06dx"), I)), I);
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 		Enum->SetEnums(Names, UEnum::ECppForm::Regular);
+#else
+		Enum->SetEnums(Names, UEnum::ECppForm::Regular, UEnum::EUnderlyingType::int32,
+			EEnumFlags::None, UEnum::EAddMaxKeyIfMissing::Yes);
+#endif
 		const auto Field = MakeShared<FJsonObject>(), Fields = MakeShared<FJsonObject>(), Spec = MakeShared<FJsonObject>(), Metadata = MakeShared<FJsonObject>();
 		Field->SetStringField(TEXT("type"), TEXT("enum"));
 		Field->SetStringField(TEXT("enum"), Enum->GetPathName());

@@ -13,6 +13,7 @@
 #include "Misc/FeedbackContext.h"
 #include "Misc/ScopeExit.h"
 #include "SESQLWorkbench.h"
+#include "Tests/ESQLTestProperty.h"
 #include "UObject/UObjectIterator.h"
 #include "Widgets/Input/SButton.h"
 
@@ -331,7 +332,7 @@ bool FESQLStressWideTest::RunTest(const FString&)
 		auto* Struct = NewObject<UScriptStruct>(GetTransientPackage(), *(TEXT("StressRow_") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
 		TArray<FString> Columns;
 		for (int32 I = Widths[Case] - 1; I >= 0; --I)
-			Struct->AddCppProperty(new FInt64Property(Struct, *FString::Printf(TEXT("column_%dx"), I), RF_Public));
+			Struct->AddCppProperty(ESQL::NewTestProperty<FInt64Property>(Struct, *FString::Printf(TEXT("column_%dx"), I)));
 		for (int32 I = 0; I < Widths[Case]; ++I) Columns.Add(FString::Printf(TEXT("column_%dx"), I));
 		Struct->Bind();
 		Struct->StaticLink(true);

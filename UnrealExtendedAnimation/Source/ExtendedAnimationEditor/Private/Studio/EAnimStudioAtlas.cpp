@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Studio/EAnimStudioAtlas.h"
+#include "Misc/EngineVersionComparison.h"
 
 #include "AssetToolsModule.h"
 #include "EAnimProgram.h"
@@ -267,7 +268,11 @@ namespace EAnimStudio::Atlas
 		Palette.CompressionSettings = TC_EditorIcon;
 		Palette.MipGenSettings = TMGS_NoMipmaps;
 		Palette.PostEditChange();
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 		Material.bUsedWithSkeletalMesh = true;
+#else
+		Material.SetUsageByFlag(MATUSAGE_SkeletalMesh, true);
+#endif
 		auto* Sample = NewObject<UMaterialExpressionTextureSampleParameter2D>(&Material);
 		Sample->ParameterName=TEXT("EAnim Armor Palette");
 		Sample->Texture=&Palette;

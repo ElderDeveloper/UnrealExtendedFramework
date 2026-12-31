@@ -12,7 +12,7 @@ public:
 	virtual FName GetToolkitFName() const override { return TEXT("ExtendedAnimationEditor"); }
 	virtual FText GetBaseToolkitName() const override { return NSLOCTEXT("EAnim", "Editor", "Extended Animation"); }
 	virtual FString GetWorldCentricTabPrefix() const override { return TEXT("Extended Animation"); }
-	virtual FLinearColor GetWorldCentricTabColorScale() const override { return FLinearColor(.04,.5,.43); }
+	virtual FLinearColor GetWorldCentricTabColorScale() const override { return FLinearColor(.04f,.5f,.43f); }
 	virtual void RegisterTabSpawners(const TSharedRef<FTabManager>& Manager) override;
 	virtual void UnregisterTabSpawners(const TSharedRef<FTabManager>& Manager) override;
 	virtual void SaveAsset_Execute() override;

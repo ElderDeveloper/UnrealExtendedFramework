@@ -1,6 +1,7 @@
 // Copyright Csaba Molnar, Daniel Butum. All Rights Reserved.
 #include "EGQuestGraphConnectionDrawingPolicy.h"
 
+#include "Misc/EngineVersionComparison.h"
 #include "Rendering/DrawElements.h"
 
 #include "UnrealExtendedQuestEditor/Editor/Nodes/EGQuestGraphNode.h"
@@ -133,7 +134,11 @@ void FEGQuestGraphConnectionDrawingPolicy::DrawConnection(
 		const float QueryDistanceForCloseSquared = FMath::Square(FMath::Sqrt(QueryDistanceTriggerThresholdSquared) + Settings->SplineCloseTolerance);
 
 		// UE 5.8 renamed the cursor position the base policy keeps; it was always the absolute one.
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+		const FVector2f MousePosition = LocalMousePosition;
+#else
 		const FVector2f MousePosition = AbsoluteMousePosition;
+#endif
 
 		bool bCloseToSpline = false;
 		{

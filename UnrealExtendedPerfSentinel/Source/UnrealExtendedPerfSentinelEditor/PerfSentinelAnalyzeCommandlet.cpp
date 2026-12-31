@@ -23,6 +23,7 @@
 #include "TraceServices/Model/ContextSwitches.h"
 #include "TraceServices/Model/Counters.h"
 #include "TraceServices/Model/Frames.h"
+#include "TraceServices/Model/LoadTimeProfiler.h"
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 #include "Assets/EFAssetInspectorBridge.h"

@@ -512,8 +512,8 @@ def main(argv=None):
         check_perf_boundary(Path(__file__).resolve().parents[2] / "UnrealExtendedPerfSentinel")
         version = json.loads((engine / "Build" / "Build.version").read_text(encoding="utf-8-sig"))
         report["version"] = version
-        if not isinstance(version, dict) or (version.get("MajorVersion"), version.get("MinorVersion")) not in ((5, 6), (5, 8)):
-            raise ValueError("Expected UE 5.6 or 5.8 in Engine/Build/Build.version")
+        if not isinstance(version, dict) or (version.get("MajorVersion"), version.get("MinorVersion")) not in ((5, 6), (5, 8), (5, 9)):
+            raise ValueError("Expected UE 5.6, 5.8 or 5.9 in Engine/Build/Build.version")
         if not args.trial_dir and (project.suffix.lower() != ".uproject" or not project.is_file()):
             raise ValueError(f"Expected an existing host .uproject: {project}")
         if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", t) for t in (args.editor_target, args.game_target)):

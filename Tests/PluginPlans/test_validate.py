@@ -454,6 +454,14 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(report["status"], "planned")
         self.assertTrue(all(s["status"] == "planned" for s in report["steps"]))
 
+    def test_ue59_build_plan(self):
+        self.set_version(9)
+        report, count = self.invoke("success", "--dry-run")
+        self.assertEqual(count, 0)
+        self.assertEqual(report["version"]["MinorVersion"], 9)
+        self.assertEqual([s["command"][3] for s in report["steps"][:3]],
+                         ["Development", "Development", "Shipping"])
+
     def test_preflight(self):
         self.set_version(7)
         report, count = self.invoke("success", failed=True)

@@ -4,7 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Animation/AnimSequence.h"
-#include "Animation/MorphTarget.h"
+#include "Motion/EAnimMorphDeltas.h"
 #include "Assets/EFAssetLoading.h"
 #include "EAnimPlayback.h"
 #include "EAnimProviders.h"
@@ -241,8 +241,7 @@ namespace EAnimConsumerStudy
 				for (const auto& Morph : Look.Mesh->GetMorphTargets())
 				{
 					if (!Morph || !Morph->GetName().Contains(Probe)) continue;
-					int32 N = 0;
-					if (!Morph->GetMorphTargetDelta(0,N) || !N) continue;
+					if (EAnim::MorphDeltas(*Morph, 0).IsEmpty()) continue;
 					Shape = Morph->GetFName();
 					if (Probe != TEXT("jaw") || Morph->GetName().Contains(TEXT("open"))) break;
 				}

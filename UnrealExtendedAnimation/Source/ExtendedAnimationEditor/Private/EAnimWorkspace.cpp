@@ -218,7 +218,7 @@ namespace EAnimEditor
 				Navigation->AddSlot().Padding(1,2)
 				[
 					SNew(SButton).ContentPadding(FMargin(8,7))
-					.ButtonColorAndOpacity_Lambda([this,List](){ return Selected->List == List ? FLinearColor(.06,.53,.43) : FLinearColor::White; })
+					.ButtonColorAndOpacity_Lambda([this,List](){ return Selected->List == List ? FLinearColor(.06f,.53f,.43f) : FLinearColor::White; })
 					.Text(FText::FromString(Caption(List, !!Program)))
 					.OnClicked_Lambda([this,List]()
 					{
@@ -312,7 +312,7 @@ namespace EAnimEditor
 						return Capture ? FText::FromString(Capture->Status()) : FText::GetEmpty();
 					})]
 					+ SScrollBox::Slot()[SNew(STextBlock).AutoWrapText(true).Text_Lambda([this](){ return FText::FromString(Preview->Describe()); })]
-					+ SScrollBox::Slot()[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(.32,.9,.75))
+					+ SScrollBox::Slot()[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(.32f,.9f,.75f))
 						.Text_Lambda([this](){ return FText::FromString(Preview->Report); })]];
 			ChildSlot
 			[
@@ -320,7 +320,7 @@ namespace EAnimEditor
 				+ SVerticalBox::Slot().AutoHeight().Padding(4)[Toolbar]
 				+ SVerticalBox::Slot().AutoHeight().Padding(8,4)
 				[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity_Lambda([this]()
-					{ return bValid ? FLinearColor(.28,.91,.69) : FLinearColor(1,.56,.25); })
+					{ return bValid ? FLinearColor(.28f,.91f,.69f) : FLinearColor(1,.56f,.25f); })
 					.Text_Lambda([this](){ return FText::FromString(Preview->Status); })]
 				+ SVerticalBox::Slot().FillHeight(1)
 				[SNew(SSplitter)
@@ -533,7 +533,7 @@ namespace EAnimEditor
 				Rows->AddSlot().Padding(1)
 				[
 					SNew(SButton).HAlign(HAlign_Left).ContentPadding(FMargin(6,5))
-					.ButtonColorAndOpacity(Selected->Id == Id ? FLinearColor(.04,.5,.46) : FLinearColor::White)
+					.ButtonColorAndOpacity(Selected->Id == Id ? FLinearColor(.04f,.5f,.46f) : FLinearColor::White)
 					.Text(FText::FromString(Label))
 					.OnClicked_Lambda([this,List,Id](){ Select(List,Id); return FReply::Handled(); })
 				];
@@ -707,7 +707,7 @@ namespace EAnimEditor
 					const auto& Bone = Rig->Joints[i];
 					const float Weight = Program->Masks[Selected->Index].Weights.FindRef(Bone.Id);
 					Bones->AddSlot()[SNew(SButton).HAlign(HAlign_Left)
-						.ButtonColorAndOpacity(i == Joint ? FLinearColor(.08,.5,.42) : FLinearColor::White)
+						.ButtonColorAndOpacity(i == Joint ? FLinearColor(.08f,.5f,.42f) : FLinearColor::White)
 						.Text(FText::FromString(FString::Printf(TEXT("%s    %.2f    %s"), *Bone.Id.ToString(), Weight,
 							Bone.bPrivate ? TEXT("Private") : TEXT(""))))
 						.OnClicked_Lambda([this,i](){ Preview->InspectJoint = Joint = i; RebuildActions(); return FReply::Handled(); })];

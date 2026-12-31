@@ -5,7 +5,7 @@
 #include "Animation/AnimData/IAnimationDataModel.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AttributesRuntime.h"
-#include "Animation/MorphTarget.h"
+#include "Motion/EAnimMorphDeltas.h"
 #include "Animation/Skeleton.h"
 #include "AnimationRuntime.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -203,14 +203,13 @@ namespace EAnimImport
 		{
 			const UMorphTarget* Morph = Mesh.FindMorphTarget(Out.Shape);
 			if (!Morph) return Fail(TEXT("missing selected shape."));
-			int32 NumDeltas = 0;
-			const FMorphTargetDelta* Deltas = Morph->GetMorphTargetDelta(Out.LOD, NumDeltas);
-			if (!Deltas || !NumDeltas) return Fail(TEXT("shape has no deltas on this LOD."));
-			for (int32 I = 0; I < NumDeltas; ++I)
+			const auto Deltas = EAnim::MorphDeltas(*Morph, Out.LOD);
+			if (Deltas.IsEmpty()) return Fail(TEXT("shape has no deltas on this LOD."));
+			for (const auto& Delta : Deltas)
 			{
-				const uint32 Source = Deltas[I].SourceIdx;
+				const uint32 Source = Delta.SourceIdx;
 				if (Source >= LOD.GetNumVertices() || Shape.Contains(Source)) return Fail(TEXT("invalid split-vertex delta map."));
-				Shape.Add(Source, Deltas[I]);
+				Shape.Add(Source, Delta);
 			}
 		}
 		for (int32 I = 0; I < LOD.RenderSections.Num(); ++I)
