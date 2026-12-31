@@ -240,6 +240,7 @@ class DriverTest(unittest.TestCase):
 
         self.assertIn("-Controls", report["steps"][3]["command"])
         self.assertIn("-RequireAudio", report["steps"][-3]["command"])
+        self.assertIn("bEnableRenderSettings=True", (trial / "Config/DefaultGame.ini").read_text())
         self.assertIn("DA_TrialAudio.DA_TrialAudio", (trial / "Config/DefaultGame.ini").read_text())
         self.assertIn("bUseIoStore=False\nbUseZenStore=False", (trial / "Config/DefaultGame.ini").read_text())
         for step in report["steps"][-2:]:
@@ -281,6 +282,15 @@ class DriverTest(unittest.TestCase):
         report, _ = self.invoke("no-content", "--package-controls", failed=True)
         self.assertIn("Missing packaged content", report["steps"][-2]["reason"])
         self.assertEqual(report["steps"][-1]["status"], "skipped")
+
+    def test_render_and_device_checks_share_the_validation_plan(self):
+        required = {
+            "UnrealExtendedFramework.ModularSettings." + name
+            for name in ("MonitorModes", "UnconfirmedChange", "PlayerConfirm", "FieldOfView", "UIScale", "Language")
+        }
+        required.update("UnrealExtendedFramework.Rendering." + name for name in
+                        ("ResolutionMath", "Recommendations", "ModePolicy", "ModularRows", "Inspector"))
+        self.assertFalse(required - validate.EXPECTED, required - validate.EXPECTED)
 
     def test_suite_floor_matches_declared_automation(self):
         root = Path(__file__).resolve().parents[2]

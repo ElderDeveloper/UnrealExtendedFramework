@@ -175,6 +175,7 @@ A mix of levels reads as **Custom**, which the player cannot pick. An option a d
 | Setting | Tag | Notes |
 |:--|:--|:--|
 | Brightness, Contrast, Saturation | `Settings.Display.Brightness`, `.Contrast`, `.Saturation` | Multiplied into the final colour grading, on top of the cameras and volumes; 1 is the game's own look. The UI and scene captures stay as they are. A project that replaces the tonemapper with a material of its own has to use the values in that material. |
+| Render Settings | `Settings.Graphics.Rendering.Mode` | Enable Render Settings to use verified Native output modes, Custom, Supersampling, Upscaling or Dynamic. [Setup, previews and Render Inspector](RenderSettings.md). |
 | Display Monitor | `Settings.Display.DisplayMonitor` | Lists the attached screens and moves the window there in any window mode. While a chosen screen is unplugged, the save keeps the choice. The editor's windows are never moved. |
 | HDR | `Settings.Display.HDR` | Has a row only where the project allows HDR (`r.AllowHDR=1` in `DefaultEngine.ini`) and the screen can show it. Not applied in the editor. |
 | Field of View | `Settings.Display.FOV` | Widens or narrows what the player's cameras show, so a camera that zooms in still does. Set **Camera Field Of View** to what your cameras normally have, and the default to the same. Cameras placed in the level and those of a sequence keep their framing unless **Affects Placed Cameras** is on. |
@@ -246,6 +247,8 @@ What to know:
 | `Settings.Device.Refresh` | Reads the device rules again and applies every local setting, after an edit of `DeviceProfiles.ini` |
 | `Settings.Upscaler.Status` | Logs the upscaler settings |
 | `Settings.Upscaler.Set`, `.DLSS.Mode`, `.DLSS.RayReconstruction`, `.FSR.Mode`, `.FSR.Sharpness`, `.XeSS.QualityMode`, `.FrameGeneration`, `.ResolutionScale` | Change one of them |
+| `Settings.Render Native [<width>x<height> [seconds]]` | List the active display's selectable output sizes, or preview one at 100% render scale. |
+| `Settings.Render Preview <width>x<height> [seconds]` | Preview a scene render size while keeping the output unchanged. Use `Settings.Render Status`, `Settings.Render Confirm` or `Settings.Render Cancel`. |
 | `Settings.Display.TestAspect <Aspect> [Mode]` | Sets the largest resolution of that shape that fits the screen. The aspect is `16:9`, `19:9`, `21:9`, `32:9` or `Native`, the mode `Windowed`, `Fullscreen` or `Borderless` |
 
 ## Tests

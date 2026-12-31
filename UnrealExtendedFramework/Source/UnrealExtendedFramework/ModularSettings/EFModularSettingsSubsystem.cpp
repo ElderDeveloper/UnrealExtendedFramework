@@ -21,6 +21,7 @@
 #include "Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "Settings/EFModularSettingsBase.h"
 #include "Settings/Examples/EFGraphicsSettings.h"
+#include "Rendering/EFRenderSettings.h"
 #include "Async/Async.h"
 #include "Algo/StableSort.h"
 #include "DeviceProfiles/DeviceProfileManager.h"
@@ -228,6 +229,9 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 			}
 		}
 
+		if (!GetGameInstance()->IsDedicatedServerInstance())
+			UEFRenderSettingsLibrary::Install(*this, ProjectSettings->bEnableRenderSettings);
+
 		if (!GetGameInstance()->IsDedicatedServerInstance() && !ProjectSettings->AudioMixProfile.IsNull())
 		{
 			auto* Profile = ProjectSettings->AudioMixProfile.LoadSynchronous();
@@ -299,6 +303,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 
 void UEFModularSettingsSubsystem::Deinitialize()
 {
+	UEFRenderSettingsLibrary::Shutdown(*this);
 	if (DeviceProfileChangedHandle.IsValid() && UDeviceProfileManager::DeviceProfileManagerSingleton)
 	{
 		UDeviceProfileManager::Get().OnActiveDeviceProfileChanged().Remove(DeviceProfileChangedHandle);
@@ -895,6 +900,12 @@ void UEFModularSettingsSubsystem::ReapplyDeviceRules(const TCHAR* Reason, bool b
 		}
 	}
 
+	// On a multi-monitor system, registration can precede creation of the game window.
+	// Rebuild the row now that the output is known, before resolving defaults and any held save.
+	if (auto* Output = Cast<UEFResolutionSetting>(GetLocalSettingByTag(GetDefault<UEFResolutionSetting>()->SettingTag)))
+	{
+		if (!Output->HasUnappliedChange()) Output->RefreshValues();
+	}
 	ResolveDeviceRules();
 	ApplyDeviceRulesToSettings();
 	ApplyStoredValues();
@@ -1010,6 +1021,11 @@ void UEFModularSettingsSubsystem::RegisterConsoleCommands()
 		TEXT("Settings.Device.Refresh"),
 		TEXT("Resolve the device rules again and re-apply every local setting (after editing DeviceProfiles.ini in a running editor, or a dp.Override)."),
 		FConsoleCommandWithArgsDelegate::CreateWeakLambda(this, [this](const TArray<FString>&) { RefreshDeviceRules(); }));
+
+	RegisterConsoleCommand(
+		TEXT("Settings.Render"),
+		TEXT("Settings.Render Status | Native [<width>x<height> [seconds]] | Preview <width>x<height> [seconds] | Confirm | Cancel"),
+		FConsoleCommandWithArgsDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleRenderCommand));
 
 	RegisterConsoleCommand(
 		TEXT("Settings.Display.TestAspect"),
@@ -1923,6 +1939,49 @@ void UEFModularSettingsSubsystem::HandleUpscalerFrameGenerationCommand(const TAr
 }
 
 
+void UEFModularSettingsSubsystem::HandleRenderCommand(const TArray<FString>& Args)
+{
+	if (Args.IsEmpty() || (Args.Num() == 1 && Args[0] == TEXT("Status")))
+	{
+		const FEFRenderStatus S = UEFRenderSettingsLibrary::GetRenderStatus(this);
+		UE_LOG(LogTemp, Display, TEXT("Rendering %s / %s -> %s / %s. Output %dx%d, estimated %dx%d, r.ScreenPercentage %.3f, dynamic %d, preview %.1fs. %s"),
+			*S.RequestedMode, *S.RequestedUpscaler, *S.EffectiveMode, *S.EffectiveUpscaler,
+			S.OutputSize.X, S.OutputSize.Y, S.EstimatedRenderSize.X, S.EstimatedRenderSize.Y,
+			S.ScreenPercentage, static_cast<int32>(S.bDynamicResolution), S.PreviewSecondsRemaining, *S.Notice.ToString());
+		if (S.bHasMeasurement)
+		{
+			UE_LOG(LogTemp, Display, TEXT("First view measured %dx%d -> %dx%d"),
+				S.MeasuredRenderSize.X, S.MeasuredRenderSize.Y, S.MeasuredOutputSize.X, S.MeasuredOutputSize.Y);
+		}
+		else UE_LOG(LogTemp, Display, TEXT("No fresh view sample. Query again after a rendered frame."));
+		return;
+	}
+	if (Args.Num() == 1 && Args[0] == TEXT("Native"))
+	{
+		const auto Modes = UEFRenderSettingsLibrary::GetNativeResolutions(this);
+		UE_LOG(LogTemp, Display, TEXT("Selectable native output sizes (%d)"), Modes.Num());
+		for (const FIntPoint& Size : Modes)
+			UE_LOG(LogTemp, Display, TEXT("  %dx%d"), Size.X, Size.Y);
+		return;
+	}
+	bool bAccepted = false;
+	if (Args.Num() == 1 && Args[0] == TEXT("Confirm")) bAccepted = UEFRenderSettingsLibrary::ConfirmRenderPreview(this);
+	else if (Args.Num() == 1 && Args[0] == TEXT("Cancel")) bAccepted = UEFRenderSettingsLibrary::CancelRenderPreview(this);
+	else if ((Args.Num() == 2 || Args.Num() == 3) && (Args[0] == TEXT("Preview") || Args[0] == TEXT("Native")))
+	{
+		FString Width, Height;
+		FIntPoint Target = FIntPoint::ZeroValue;
+		float Seconds = 15.f;
+		if (Args[1].Split(TEXT("x"), &Width, &Height) && FDefaultValueHelper::ParseInt(Width, Target.X) &&
+			FDefaultValueHelper::ParseInt(Height, Target.Y) && (Args.Num() == 2 || FDefaultValueHelper::ParseFloat(Args[2], Seconds)))
+			bAccepted = Args[0] == TEXT("Native")
+				? UEFRenderSettingsLibrary::PreviewNativeResolution(this, Target, Seconds)
+				: UEFRenderSettingsLibrary::PreviewRenderResolution(this, Target, Seconds);
+	}
+	if (!bAccepted)
+		UE_LOG(LogTemp, Warning, TEXT("Render request rejected. Settings.Render Status | Native [<width>x<height> [seconds]] | Preview <width>x<height> [seconds] | Confirm | Cancel"));
+}
+
 void UEFModularSettingsSubsystem::HandleUpscalerResolutionScaleCommand(const TArray<FString>& Args)
 {
 	if (Args.Num() < 1)
@@ -2030,6 +2089,13 @@ void UEFModularSettingsSubsystem::HandleDisplayTestAspectCommand(const TArray<FS
 		WindowModeName = TEXT("Windowed");
 	}
 
+	const bool bSupported = UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions().Contains(TargetResolution);
+	if (!bSupported && WindowMode != EWindowMode::Windowed)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Settings.Display.TestAspect requires a supported output mode. Use Windowed for custom aspect ratios."));
+		return;
+	}
+
 	UserSettings->SetFullscreenMode(WindowMode);
 	UserSettings->SetScreenResolution(TargetResolution);
 	UserSettings->ApplySettings(false);
@@ -2055,20 +2121,18 @@ void UEFModularSettingsSubsystem::HandleDisplayTestAspectCommand(const TArray<FS
 
 	if (UEFModularSettingsMultiSelect* ResolutionSetting = Cast<UEFModularSettingsMultiSelect>(GetLocalSettingByTag(EFModularSettingsConsole::MakeTag(TEXT("Settings.Graphics.Resolution")))))
 	{
-		ResolutionSetting->RefreshNow();
-		if (!ResolutionSetting->Values.Contains(ResolutionString))
+		// A diagnostic window size is not a hardware mode. Never inject it into the saved choices.
+		ResolutionSetting->RefreshValues();
+		if (bSupported && !ResolutionSetting->HasUnappliedChange() && ResolutionSetting->IsEditableOnThisDevice()
+			&& ResolutionSetting->Validate(ResolutionString))
 		{
-			ResolutionSetting->Values.Add(ResolutionString);
-			ResolutionSetting->DisplayNames.Add(FText::FromString(ResolutionString));
+			ResolutionSetting->SetValueFromString(ResolutionString);
+			ResolutionSetting->SaveCurrentValue();
+			OnSettingsChanged.Broadcast(ResolutionSetting);
 		}
-
-		ResolutionSetting->SetValueFromString(ResolutionString);
-		ResolutionSetting->SaveCurrentValue();
-		ResolutionSetting->ClearDirty();
-		OnSettingsChanged.Broadcast(ResolutionSetting);
 	}
 
-	SaveToDisk();
+	SaveConfirmedToDiskAsync();
 
 	UE_LOG(LogTemp, Log, TEXT("Settings.Display.TestAspect applied %s as %s on monitor %dx%d using %s mode."),
 		*AspectLabel,

@@ -138,6 +138,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Upscaler")
 	static bool IsUpscalerAvailable(const FString& UpscalerName);
 
+	/** Execute the resolved selection without changing the saved preference. */
+	void ApplyEffectiveUpscaler(const FString& AppliedUpscaler);
+
 private:
 	/** Set while an Apply made before the vendor modules loaded is waiting for the PostEngineInit phase. */
 	FDelegateHandle UpscalerModulesLoadedHandle;
@@ -455,8 +458,8 @@ public:
 		ConfigCategory = TEXT("Graphics");
 		DefaultValue = 100.0f;
 		Value = 100.0f;
-		Min = 25.0f;
-		Max = 200.0f;
+		Min = DisplayMin = 25.0f;
+		Max = DisplayMax = 200.0f;
 	}
 
 	virtual void Apply_Implementation() override;

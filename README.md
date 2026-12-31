@@ -605,6 +605,8 @@ void UMyLeaderboardClient::FetchTop(UObject* WorldContext)
 
 Saved settings load and apply by themselves. The [guide](UnrealExtendedFramework/Docs/ModularSettings.md) covers the confirm flow, device rules, every built-in setting and settings of your own.
 
+For independent scene and output sizes, enable **Render Settings** in Extended Settings. See [Render modes and supersampling](UnrealExtendedFramework/Docs/RenderSettings.md) for a 4K scene on a 1080p display, UMG preview and rollback, dynamic resolution and the PIE Render Inspector.
+
 ### Start authoring quests
 
 1. Enable `UnrealExtendedQuest` and restart the editor.

@@ -72,6 +72,11 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, Config, Category = "Device Rules")
 	bool bApplyDeviceRules = true;
+
+	/** Register device-scoped render modes, manual scale, TSR and supersampling presets.
+	 * Existing authored rows take precedence. Off preserves the original upscaler-only setup. */
+	UPROPERTY(EditDefaultsOnly, Config, Category = "Rendering")
+	bool bEnableRenderSettings = false;
 };
 
 
@@ -252,6 +257,10 @@ public:
 	}
 
 private:
+	friend class UEFRenderSettingsLibrary;
+	friend struct FEFRenderSession;
+	TSharedPtr<struct FEFRenderSession> RenderSession;
+
 	friend struct FEFSettingsTestAccess;
 
 	/** The settings file. */
@@ -366,6 +375,7 @@ private:
 	void HandleUpscalerFSRSharpnessCommand(const TArray<FString>& Args);
 	void HandleUpscalerXeSSQualityModeCommand(const TArray<FString>& Args);
 	void HandleUpscalerFrameGenerationCommand(const TArray<FString>& Args);
+	void HandleRenderCommand(const TArray<FString>& Args);
 	void HandleUpscalerResolutionScaleCommand(const TArray<FString>& Args);
 	void HandleUpscalerStatusCommand(const TArray<FString>& Args);
 	void HandleDisplayTestAspectCommand(const TArray<FString>& Args);

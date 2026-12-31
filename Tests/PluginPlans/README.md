@@ -141,3 +141,7 @@ if ($LASTEXITCODE -ne 0) { throw "Shipping açılışı doğrulanamadı." }
 ```
 
 [PlanTrial](Trial/Source/PlanTrial/PlanTrial.cpp) yalnızca tek kullanımlık `-PlanTrialShippingCheck=<GUID>` ile açıldığında `Entry` dünyasında oyun başladıktan sonra yerel oyuncu ve pozitif boyutlu oyun görüntüsünü denetler. Sonucu çalıştırma kimliğine özel bir dosyaya yazar ve kapanır. Denetleyici aynı süreçte kapı ve envanter denemesinin seçeneklerini verir. Yeni `Saved/ExtendedDebug` ve `Saved/PerfSentinel` dizinlerinde dosya oluşursa veya 120 saniyede süreç kapanmazsa deneme başarısız olur. Bu kontrol diğer oyunların, girdi kısayollarının veya ağ davranışının doğrulaması değildir.
+
+## Render çözünürlüğü
+
+[Render Settings](../../UnrealExtendedFramework/Docs/RenderSettings.md) testleri, varsayılan otomasyon listesinde `UnrealExtendedFramework.Rendering` ve `UnrealExtendedFramework.ModularSettings.MonitorModes` altında çalışır. `--controls`, `--require-controls` ve `--package-controls` ile kurulan yeni PlanTrial projelerinde render modları etkinleştirilir. NullRHI testleri gerçek sahne boyutunu, sağlayıcı desteğini veya GPU maliyetini ölçmez. Bu kontrolleri Standalone Game ve hedef donanımda ayrıca çalıştır.
