@@ -4,7 +4,7 @@
 
 **Recommendation.** Let an online game ship a client that can use inventory, quests and shops without opening SQLite. For offline games, support packaged catalogs and an in-memory world that saves complete generations through the player's save service. Reserve a continuously writable SQLite database for targets where we can prove exclusive ownership, crash recovery and durable writes. Start that port on Linux dedicated servers.
 
-This document describes proposed work. The current SQL session implementation requires Windows. The [SQL descriptor](UnrealExtendedSQL.uplugin) and [SQL Gameplay descriptor](../UnrealExtendedSQLGameplay/UnrealExtendedSQLGameplay.uplugin) still mark both plugins experimental. No additional platform is qualified by this proposal.
+This is a proposal for future targets. It covers local SQLite and host-authoritative multiplayer. Both [SQL](UnrealExtendedSQL.uplugin) and [SQL Gameplay](../UnrealExtendedSQLGameplay/UnrealExtendedSQLGameplay.uplugin) are experimental. Today the SQL session requires the Windows file layer. The review below traces the source at the linked revision and includes a standalone SQLite experiment. It does not establish that any Unreal target builds, runs or meets platform requirements.
 
 [Target matrix](#proposed-target-matrix) · [Current blockers](#what-currently-blocks-a-port) · [First implementation](#first-implementation-slice) · [Online play](#online-clients-and-multiplayer) · [Platform saves](#offline-games-and-platform-saves) · [Linux storage](#durable-storage-on-linux-and-other-native-filesystems) · [SQLite reproduction](#reproduction-of-a-stale-but-valid-save) · [Release tests](#delivery-plan-and-release-tests)
 
@@ -12,13 +12,13 @@ This document describes proposed work. The current SQL session implementation re
 
 | Game requirement | What runs on the player's device | What survives a restart |
 | --- | --- | --- |
-| Online inventory, shop, quest progress | Send an intent and render an authorized view. No local SQL dependency required in the proposed client. | The host's persisted state and request receipts. A local view can always be replaced. |
+| Online inventory, shop, quest progress | Send an intent and render an authorized view. The proposed client can ship without SQL. | A durable host can retain state and receipts. Rebuild the local view after reconnecting. |
 | Static item definitions, dialogue or balancing tables | Read an immutable cooked catalog. | Content from the installed game or an explicitly mounted patch. |
-| Co-op guest that needs local SQL queries | Apply approved projections to an in-memory replica. | Rebuild from the host, unless a separate guest checkpoint has been validated. |
+| Co-op guest that needs local SQL queries | Apply approved projections to an in-memory replica. | Rejoin for a fresh host baseline. A guest checkpoint exports a player profile and cannot resume the replica. |
 | Offline campaign or small listen-server world | Run an in-memory authority and save verified generations through the platform. | The last successfully published generation. Commits since then can be lost. |
 | Large persistent world or dedicated server | One owner opens a private working database with a write-ahead log (WAL). | Recovered committed state, subject to the selected sync policy. Immutable checkpoints provide recovery points. |
 
-A purchase that must survive a crash requires a durable receipt before acknowledging fulfillment. A local autosave interval cannot provide that guarantee. For offline play, agree on the maximum progress a player can lose and expose the last confirmed save. For online transactions, keep that responsibility on the authority.
+For an in-game purchase that must survive a crash, commit the grant and its receipt together on a durable authority before acknowledging fulfillment. Retain receipts for the full retry window. External store validation and settlement require their own integration. For offline play, agree on the maximum progress a player can lose and expose the last confirmed save.
 
 ### Proposed target matrix
 
@@ -40,8 +40,9 @@ Console save APIs and restrictions vary. Keep restricted SDK details in the appr
 
 | Boundary | Evidence in the repository | Engineering consequence |
 | --- | --- | --- |
-| Module availability | [ExtendedSQL](Source/ExtendedSQL/ExtendedSQL.Build.cs) links SQLiteCore. [The descriptor](UnrealExtendedSQL.uplugin) limits SQLNet, nodes and editor to Win64. All 14 [SQL Gameplay modules](../UnrealExtendedSQLGameplay/UnrealExtendedSQLGameplay.uplugin) specify Win64. | An unrestricted base module can still fail at runtime. Keep authoring on a supported host while qualifying individual runtime modules. |
-| Session startup | [Module startup](Source/ExtendedSQL/Private/ExtendedSQLModule.cpp) records one readiness flag. [FESQLSession::Open](Source/ExtendedSQL/Private/ESQLSession.cpp#L690-L707) calls `IsSupported()` and `Register()` before choosing a connection. | Every session, including memory and replica sessions, fails this check outside Windows. |
+| Module availability | [ExtendedSQL](Source/ExtendedSQL/ExtendedSQL.Build.cs) links SQLiteCore. [The descriptor](UnrealExtendedSQL.uplugin) limits SQLNet, nodes and editor to Win64. All 14 [SQL Gameplay modules](../UnrealExtendedSQLGameplay/UnrealExtendedSQLGameplay.uplugin) specify Win64. | Check each runtime module and its dependencies. Keep authoring on a supported host. |
+| Character width | The [resident key comparator](Source/ExtendedSQL/Private/ESQLResident.cpp#L35-L56) asserts `sizeof(TCHAR) == 2` at compile time. | A build with any other width fails before a runtime check can help. Verify the actual engine and target configuration. |
+| Session startup | [Module startup](Source/ExtendedSQL/Private/ExtendedSQLModule.cpp) records readiness. After profile validation, [FESQLSession::Open](Source/ExtendedSQL/Private/ESQLSession.cpp#L690-L697) requires [Windows file layer support](Source/ExtendedSQL/Private/ESQLFileLayer.cpp#L23-L31) and successful registration. | Where the module builds outside Windows, a valid open returns `Unsupported` even for memory and replica sessions. |
 | Connection setup | [Connect](Source/ExtendedSQL/Private/ESQLConnection.cpp#L103-L121) selects `esql-fs` even for `:memory:`. [Registration and Configure](Source/ExtendedSQL/Private/ESQLFileLayer.cpp#L615-L706) return false outside Windows. | Removing the session guard alone leaves both the named SQLite virtual filesystem (VFS) and SQL function installation unavailable. |
 | Role and source | [Profile validation](Source/ExtendedSQL/Private/ESQLProfile.cpp#L44-L104) and [connection opening](Source/ExtendedSQL/Private/ESQLConnection.cpp#L433-L541) distinguish role, storage, open mode and source. | An `Inspector` on `Image` or a `Memory` restore with `SnapshotPath` still needs native file access. An immutable `Catalog` image takes a different path. |
 | Additional entry points | [World upgrades](Source/ExtendedSQL/Private/ESQLWorld.cpp), [persistence](Source/ExtendedSQL/Private/ESQLPersistence.cpp), [packs](Source/ExtendedSQL/Private/ESQLPacks.cpp), [reports](Source/ExtendedSQL/Private/ESQLReport.cpp) and [PIE](Source/ExtendedSQL/Private/ESQLPIE.cpp) check registration directly. [Network policy](Source/ExtendedSQLNet/Private/ESQLPolicy.cpp#L725-L737) opens SQLite itself. | Audit every direct caller. A working memory session would leave several independent failures. |
@@ -64,24 +65,40 @@ Keep [the public role, storage and open-mode enums](Source/ExtendedSQL/Public/ES
 | Native slot publication | Prove directory locking, atomic publication without replacement, deletion recovery and retention. |
 | SQL replica | Confirm the network module is built, memory SQL works and host and guest agree on the projection and catalog. |
 
-Return [`Unsupported`](Source/ExtendedSQL/Public/ESQLStatement.h#L174-L202) with the missing capability before any side effect. A requested durable profile must never silently degrade to memory. Keep `InvalidProfile` for invalid combinations. Report the enabled capabilities, backend and last refusal through `Extended.Status` without printing account identifiers or save paths.
+Return [`Unsupported`](Source/ExtendedSQL/Public/ESQLStatement.h#L174-L202) with the missing capability before creating directories or files. Check the [subsystem creation path](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L344-L364) too, since it can prepare a new durable world before opening a session. A requested durable profile must never silently degrade to memory. Keep `InvalidProfile` for invalid combinations. Report the enabled capabilities, backend and last refusal through `Extended.Status` without printing account identifiers or save paths.
 
 ### Make in-memory SQL independent of native files
 
-1. Move the portable SQL functions, limits and connection policy out of the Windows block in [ESQLFileLayer.cpp](Source/ExtendedSQL/Private/ESQLFileLayer.cpp). Supply platform randomness, UTC time and sleep callbacks. Preserve the existing math, ASCII case conversion and LIKE semantics. Verify parity with compiled catalogs and the Python authoring tools.
-2. Keep `esql-fs` registered as a **non-default** VFS. For targets without native storage, provide the environment callbacks SQLite needs and refuse native file opens. Keep temp storage in memory and test unexpected spill or attach attempts. Never change the global default used by other engine plugins. Drain connection owners and asynchronous replica loads before unregistering.
+1. Separate [SQL function installation](Source/ExtendedSQL/Private/ESQLFileLayer.cpp#L682-L706) from the Windows backend. Preserve the project's functions, random values, math, ASCII case conversion and LIKE behavior. Keep the existing [connection protections and limits](Source/ExtendedSQL/Private/ESQLConnection.cpp) and [statement authorization and budgets](Source/ExtendedSQL/Private/ESQLExecution.cpp). Compare results with the authoring tools.
+2. Provide VFS randomness, UTC time and sleep callbacks. [Registration](Source/ExtendedSQL/Private/ESQLFileLayer.cpp#L615-L654) already passes zero for `makeDflt`. Require an engine default VFS first and verify `sqlite3_vfs_find(nullptr)` is unchanged. On a memory-only target, refuse native file opens and test unexpected spill or attachment attempts. Drain connection owners and asynchronous replica loads before unregistering.
 3. Centralize opening for session, policy, report, upgrade and slot paths. Preserve per-connection protection and the serialized worker. Keep replica handle transfer exclusive while the FIFO is idle. Test SDK builds with the actual [SQLiteCore](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/SQLiteCore) library linked into the game.
 4. Record `sqlite3_libversion()`, source ID, threading support and available compile options per target. Link and exercise the actual calls, including deserialize, backup, authorizer, progress handler, metadata, defensive configuration and WAL hooks where needed. A runtime flag cannot fix a missing link symbol. Compile unavailable features out or reject that target during the build. Avoid introducing a second SQLite library to satisfy one missing API.
 
 Start with an authority creating `Memory` without a snapshot, an immutable `Catalog` using `Image + ReadOnly` and a local `Replica`. Keep inspectors, path-based restores and native saves disabled until their own checks pass. [SQLite VFS](https://www.sqlite.org/vfs.html) · [Memory databases](https://www.sqlite.org/inmemorydb.html) · [Compile options](https://www.sqlite.org/compile.html)
 
+### Preserve text ordering and saved identities
+
+- **Resident keys.** The current comparator adjusts UTF-16 surrogate ordering to match SQLite's UTF-8 `BINARY` order. Implement equivalent ordering for each supported character width. Compare SQL and resident lookups on composite keys, including U+E000 and U+10000 in that order.
+- **Release history.** [FESQLWorld::Checksum](Source/ExtendedSQL/Private/ESQLWorld.cpp#L52-L67) normalizes CRLF and prefixes each field with `FString::Len()` before [UTF-8 conversion](Source/ExtendedSQL/Private/ESQLWorld.cpp#L124-L125). U+10000 takes two UTF-16 units and one UTF-32 unit. Changing that prefix can break [validation](Source/ExtendedSQL/Private/ESQLWorld.cpp#L517-L525) of [stored migration rows](Source/ExtendedSQL/Private/ESQLWorld.cpp#L923-L927) even with identical SQL.
+- **Gameplay records.** [Visitor history](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGTransfer.cpp#L413-L429) and [portable fact IDs](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGPortable.cpp#L41-L46) hash native `TCHAR` bytes. Width and byte order can change these keys even for ASCII identifiers.
+
+Preserve Win64 length counts and byte representations for existing formats, or implement a versioned migration. Upgrade a played Win64 world with supplementary characters in its seed. Verify release history, quest state, returning visitors and receipt replay on the new target before enabling cross-device saves.
+
 ### Ship catalogs through Unreal
 
-Keep the Win64 editor and Python tools on the build machine. [Cook discovery](Cooking.md) collects Unreal asset references. [Bundle staging](Studio.md#build-a-runtime-bundle) is a separate build step. Configure the source and `DirectoriesToAlwaysStageAsUFS` before UAT starts. Validate the selected generation in the final package, including the manifest, schema, seed where used, contract list, contract pairs and `Catalog.db` where present.
+Keep the Win64 editor and Python tools on the build machine. [Cook discovery](Cooking.md) collects Unreal asset references. [Bundle staging](Studio.md#build-a-runtime-bundle) is a separate build step. Configure the source and `DirectoriesToAlwaysStageAsUFS` before UAT starts.
 
-[Bundle resolution](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L34-L68) prefers an authored `Content/SQL/<id>/world.sql` if present. Exclude stale authored copies when shipping generated bundles. Check exact case, missing optional chunks and a patch arriving while an older catalog is open. Pin one generation per session and switch at a loading barrier.
+[Resolution](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L34-L68) prefers an authored `Content/SQL/<id>/world.sql`. Otherwise a generated bundle needs `Content/ExtendedSQLGenerated/<id>/Manifest.json`. Its `generation` selects a directory. Omitting that field selects the older flat layout. Exclude stale authored copies and check exact filename case in the packaged build.
 
-[The image reader](Source/ExtendedSQL/Private/ESQLConnection.cpp#L241-L273) already reads through `IFileManager`, validates the SQLite header and uses `SQLITE_DESERIALIZE_READONLY`. Preserve buffer lifetime through connection close. A path inside packaged content is an Unreal asset source, never a writable database path. Measure peak memory with the catalog, resident tables, live world, snapshot and compression buffers present together. The [default 64 MiB image limit](Source/ExtendedSQL/Public/ESQLSession.h#L190-L218) covers only one part of that peak.
+For a **generated** bundle, verify the following in the selected directory.
+
+- [ReadBundle](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L250-L315) requires `profile.json` and `contracts.txt`. Stage `<name>.sql` and `<name>.contract.json` for each listed contract.
+- [ReadRelease](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L84-L91) reads `world.sql` or `World.sql` and optionally `seed.sql`.
+- The loader sets the attachment path to `Catalog.db`. Include that file and declare `databases.world.attach` as `["catalog"]` and `databases.catalog.storage` as `"image"` in the [profile](Source/ExtendedSQL/Private/ESQLProfile.cpp#L111-L137). Match world storage to the selected opener.
+
+To reproduce the layout, run `python -B -m unittest discover -s Tools -p test_esql_studio.py` from `UnrealExtendedSQL`. The [authoring tests](Tools/test_esql_studio.py#L16-L71) stage both storage modes and inspect the generated files. Verify the packaged build separately. Test missing chunks and a patch arriving while an older catalog is open. Pin one generation per session and switch at a loading barrier.
+
+[The image reader](Source/ExtendedSQL/Private/ESQLConnection.cpp#L241-L273) already reads through `IFileManager`, requires SQLite header bytes 18 and 19 to both be 1, uses `SQLITE_DESERIALIZE_READONLY` and runs `quick_check(1)`. Preserve buffer lifetime through connection close. A path inside packaged content is an Unreal asset source, never a writable database path. Measure peak memory with the catalog, resident tables, live world, snapshot and compression buffers present together. The [default 64 MiB image limit](Source/ExtendedSQL/Public/ESQLSession.h#L190-L218) covers only one part of that peak.
 
 ## Online clients and multiplayer
 
@@ -89,42 +106,55 @@ Keep the Win64 editor and Python tools on the build machine. [Cook discovery](Co
 
 Use [intents and views](../UnrealExtendedSQLGameplay/Docs/GuestViews.md) as the public boundary. A console player opening a shop needs the visible offers, a way to request a purchase and a receipt. The client does not need the world's database, prices for hidden items or the host's rule plans.
 
-1. Extract the transport, reflected data types and Blueprint view readers from [ESGIntentComponent.h](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGIntentComponent.h), [ESGBlueprint.h](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGBlueprint.h) and [ESGView.h](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGView.h) into a small shared runtime plugin. Give it no dependency on SQL Gameplay, SQLNet or SQLiteCore. Inject an authority handler from Rules. Preserve reflected RPC signatures on both peers and use Core Redirects for moved Blueprint types. Validate a cooked asset made before the move.
-2. Authenticate the player and choose the scope on the host. Recheck authorization and the offer inside the transaction. Preserve request ID, world, epoch and timeline across a lost reply. Use [persisted receipts](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGPlan.h) for paid actions. A stale offer requires a fresh decision. Clear pending views on revocation, logout or a world switch.
-3. Version the wire format. [Current packing](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L132-L172) copies a native `int32` length, and offer generation hashes native `TCHAR` bytes. Pass offer tokens back unchanged. Specify byte order, bounded decoded length and UTF-8 for portable messages. Test non-ASCII text, interrupted deltas and mixed versions. Reject incompatible versions before applying state.
+1. **Separate the client.** Extract the transport, reflected data types and Blueprint view readers from [ESGIntentComponent.h](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGIntentComponent.h), [ESGBlueprint.h](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGBlueprint.h) and [ESGView.h](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Public/ESGView.h) into a small shared runtime plugin. Give it no dependency on SQL Gameplay, ExtendedSQL, ExtendedSQLNet or SQLiteCore. Inject an authority handler from Rules. Preserve reflected RPC signatures on both peers and use Core Redirects for moved Blueprint types. Validate a cooked asset made before the move.
+2. **Authorize on the host.** [Bind the authenticated player](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L216-L235) to a scope and issuer on a managed authority with a positive world epoch. Today [DecideIntent](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L800-L852) captures view permission before submission. The resolver checks the binding and recomputes the visible offer when required. [Plan evaluation](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGPlan.cpp#L782-L800) precedes the [revision-guarded write](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGPlan.cpp#L848-L883). The SQL transaction does not recheck external permissions. If those can change in flight, include permission changes in the guarded state and test revocation between decision and commit.
+3. **Recover a lost reply.** For actions that must survive reconnects, [call `PinGameplayIntent`](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L664-L721) while bound. On success, persist the complete pinned value before sending. `SendGameplayIntent` addresses a copy and [rebinding](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L261-L272) can clear the queue. Retry under the same authenticated scope and issuer with the original request ID, world, epoch, timeline, verb, target, selection, version, view and offer. [An older epoch or different valid timeline](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L778-L817) routes an eligible request to receipt lookup only. Reconcile an unknown result before issuing another purchase. Refresh stale offers and ask the player to decide again.
+4. **Version view messages.** [Packing](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGIntentComponent.cpp#L132-L174) already uses UTF-8 JSON, optionally compressed, with a native `int32` prefix for uncompressed length or zero. The offer mark hashes native `TCHAR` bytes. Echo it unchanged. Specify byte order and decoding limits. Test non-ASCII text, interrupted deltas and mixed versions before accepting updates.
 
 A project can prototype this today with its own client RPCs and the existing Windows host. The proposed reusable client plugin requires implementation. A listen server additionally needs the authority modules and a persistence provider on the hosting device.
 
 ### Guests that query SQL locally
 
-[Replica opening](Source/ExtendedSQLNet/Private/ESQLReplica.cpp#L85-L105) creates an actual SQLite session from the guest schema. Enable SQLNet only after the memory backend passes and the policy compiler can open its own connection. Preserve [join fingerprints and projection permissions](Networking.md). Treat [guest checkpoint files](Source/ExtendedSQLNet/Private/ESQLGuestCheckpoint.cpp) as a separate capability. A guest with no local checkpoint provider should rejoin from the host. It should never promote a cached projection into an authority.
+[Replica opening](Source/ExtendedSQLNet/Private/ESQLReplica.cpp#L85-L105) creates a SQLite session from the guest schema. Enable SQLNet only after memory SQL works and the policy compiler can open its own connection. Preserve [join fingerprints and projection permissions](Networking.md). A cold start needs a fresh baseline. An [in-process reconnect](Source/ExtendedSQLNet/Private/ESQLChannel.cpp#L114-L133) can present a retained stream ID and applied position. On a [world or epoch change](Source/ExtendedSQLNet/Private/ESQLChannel.cpp#L198-L216), reconcile unanswered SQLNet requests marked `OutcomeUnknown` before spending again.
 
-For host builds, either qualify SQLNet together with Rules and Items, or move the shared attachment schema out of the transport dependency. Preserve the schema when loading existing worlds. Verify packaged feature registration from `DefaultGame.ini`, including modules whose loading phase is `None`.
+A [guest checkpoint](GuestCheckpoints.md) is a separate, authorized [export of player rows](Source/ExtendedSQLNet/Private/ESQLGuestCheckpoint.cpp#L230-L251). The chosen columns can extend beyond the live replication policy. Review export permissions independently and apply the receiving game's import policy. Keep this feature disabled until both ends can provide the required storage, including [host scratch files](Source/ExtendedSQLNet/Private/ESQLGuestCheckpoint.cpp#L442-L469).
+
+Check SQLNet compatibility separately from gameplay views. Its [v2 body reader and writer](Source/ExtendedSQLNet/Private/ESQLWireBuffer.h#L9-L61) copy native scalars. [Stream cells](Source/ExtendedSQLNet/Private/ESQLStream.cpp#L174-L195) use packed integers but native doubles and blob lengths. [Checkpoint cells](Source/ExtendedSQLNet/Private/ESQLGuestCheckpoint.cpp#L110-L151) also copy native 64-bit integers. Restrict peers to compatible encodings or version these formats separately, specifying byte order, IEEE 754 representation and size limits. Test against saved wire samples from Win64.
+
+For host builds, qualify SQLNet with Rules and Items or split out the attachment storage API and isolate the transport. [Rules](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGPlan.cpp#L29-L32) and [release history](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGReleases.cpp#L94-L101) use its schema. The Items module also [writes payloads](../UnrealExtendedSQLGameplay/Source/ExtendedSQLItems/Private/ESGItemPayloads.cpp#L70-L84), [fetches them](../UnrealExtendedSQLGameplay/Source/ExtendedSQLItems/Private/ESGItemAttachments.cpp#L150-L155) and [binds the network component](../UnrealExtendedSQLGameplay/Source/ExtendedSQLItems/Private/ESGItemAttachments.cpp#L10-L24). Preserve the schema for existing worlds. Verify packaged feature registration from `DefaultGame.ini`, including modules with loading phase `None`.
 
 ## Offline games and platform saves
 
 ### A managed snapshot without a writable database path
 
-The existing [bundle opener](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L214-L247) creates a managed world for a durable slot. Opening the same bundle without a slot produces an ordinary memory world. [Scheduled checkpoints](Source/ExtendedSQL/Private/ESQLCheckpoints.cpp) still expect a managed authority and a directory. Pairing a `USaveGame` today [serializes its bytes](Source/ExtendedSQL/Private/ESQLSession.cpp#L1515-L1538) alongside a file generation. It does not route the database through a console save API.
+**Existing paths**
 
-Add a managed memory creation and restore path that reuses [world identity, release history and upgrade checks](Worlds.md). Introduce a store interface with asynchronous read, publish, enumerate and delete operations keyed by platform user, profile and slot. Bind requests to a user-session token so late completions cannot change another player's state. Evaluate Unreal's [ISaveGameSystem](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/ISaveGameSystem) and the [Save plugin's user mapping](../UnrealExtendedSave/Source/ExtendedSave/Private/ESaveFile.cpp#L399-L408) as integration points. Verify each provider's atomicity and quota separately.
+- [OpenDurableProfile](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L142-L160) requires a nonempty slot ID and opens a managed authority. `OpenMemoryProfile` selects an ordinary unmanaged memory world. [The bundle loader](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L214-L274) rejects a declared storage mismatch. Omitting the slot cannot convert a durable profile to memory.
+- The lower-level session API already supports [managed memory restore](Source/ExtendedSQL/Private/Tests/ESQLCheckpointTests.cpp#L130-L138) with `bManagedWorld` and a native `SnapshotPath`. [InitialImagePath](Source/ExtendedSQL/Private/ESQLProfile.cpp#L70-L77) seeds an unmanaged world and [rejects managed metadata](Source/ExtendedSQL/Private/ESQLConnection.cpp#L498-L518).
+- [Scheduled checkpoints](Source/ExtendedSQL/Private/ESQLCheckpoints.cpp#L166-L214) use managed authorities and file slots. [SaveGameSlot](Source/ExtendedSQL/Private/ESQLSession.cpp#L1515-L1546) pairs serialized `USaveGame` bytes with a native generation. The platform save service still needs an adapter.
 
-**Publication protocol**
+**Durability limits.** [Gameplay plans](../UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGPlan.cpp#L848-L883) request full sync for non-preview writes. [SQL execution](Source/ExtendedSQL/Private/ESQLExecution.cpp#L840-L854) applies that flag only to durable groups. A memory receipt can disappear with all changes since the last published save. The [SQL ledger](Source/ExtendedSQL/Private/ESQLLedgerInternal.cpp#L356-L372) explicitly requires durable sessions for random decisions and transfers. [Live slot switching](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L331-L333) also requires an idle durable authority. Keep these operations disabled for snapshot-only worlds.
 
-1. **Collect.** At a session barrier, collect game-owned changes on the game thread. Serialize paired actor or SaveGame data at the same boundary. Keep unrelated writes out until a consistent database image is captured. A committed collection can outlive a failed or cancelled copy.
+**Proposed extension.** Accept and return managed database bytes through a user save provider. Reuse [world identity and upgrade checks](Worlds.md) and the [private in-memory staging step](Source/ExtendedSQL/Private/ESQLWorld.cpp#L1051-L1080) that currently precedes export to a candidate file. Add asynchronous read, publish, enumerate and delete operations keyed by platform user, profile and slot. Bind requests to a user-session token so late completions cannot change another player's state. Evaluate Unreal's [ISaveGameSystem](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/ISaveGameSystem) and the [Save plugin's user mapping](../UnrealExtendedSave/Source/ExtendedSave/Private/ESaveFile.cpp#L399-L408) as integration points. Verify each provider's atomicity and quota separately.
+
+**Proposed publication protocol**
+
+1. **Collect.** Match the current paired-save order. Drain earlier writes and start on an idle managed writer. Serialize the game object on the game thread before [SQL collection](Source/ExtendedSQL/Private/ESQLSession.cpp#L254-L281). The existing API accepts 1 byte through 64 MiB and rejects SQL-only mode and statement transforms. The [worker stamps the collected revision](Source/ExtendedSQL/Private/ESQLSession.cpp#L531-L544) before publishing. Keep unrelated writes out of this capture. A committed collection can outlive a failed or cancelled copy.
 2. **Capture.** On the serialized worker, capture the pure memory database or produce a standalone SQLite backup. Include the managed metadata, receipts and revision. Carry the catalog fingerprint separately. Keep UObject access on the game thread. Bound both stored and decompressed sizes before allocating.
-3. **Validate.** Reopen a fresh connection. Check the format, expected profile, world ID, epoch, revision, release history, required packs, catalog identity, integrity and foreign keys. Match paired bytes to the same generation. Reject missing, oversized, stale or mismatched parts.
+3. **Validate.** Reopen a fresh connection. Check the format, expected profile, world ID, epoch, revision, release history, required packs, catalog identity, integrity and foreign keys. Match paired bytes to the same generation. Preserve [paired-slot protections](Source/ExtendedSQL/Private/ESQLSlot.cpp#L450-L462) against SQL-only changes. Reject missing, oversized, stale or mismatched parts.
 4. **Publish.** Write a versioned envelope containing the identifiers, generation ID, lengths, checksums, database and optional paired bytes. Prefer one atomic provider update. For independent records use two slots with monotonically numbered generations, writing only the inactive slot. Require recoverable provider semantics and verify the new generation before retiring an older one. Serialize publishers per user and slot.
 5. **Confirm.** Record the confirmed generation only after provider completion and validation. Report local commit, local save and cloud synchronization separately. A timeout after submission is `OutcomeUnknown`. Reopen and check the generation ID or receipt before retrying. Acknowledge only the captured revision if newer writes arrived during upload.
-6. **Recover.** On launch, wait for the correct user and provider readiness. Resolve cloud divergence before selecting a generation. Never choose between different timelines by revision alone. Within one history, try an older verified generation only for confirmed damage. Preserve unsupported newer data, denied access and unavailable storage. Persist deletions so stale cloud copies cannot revive an erased slot.
+6. **Recover.** On launch, wait for the correct user and provider readiness. Resolve cloud divergence before selecting a generation. Never choose between different timelines by revision alone. Within one history, try an older verified generation only for confirmed damage. Preserve saves from newer releases. Stop on access denial or unavailable storage. Persist deletions so stale cloud copies cannot revive an erased slot.
 
-The native [slot reader](Source/ExtendedSQL/Private/ESQLSlot.cpp#L324-L337) already distinguishes damage from other failures. Preserve that distinction. Treat a checksum as evidence of accidental damage only. Never use a player-controlled save as proof of an online entitlement.
+**Fallback hazard.** The native [Latest](Source/ExtendedSQL/Private/ESQLSlot.cpp#L324-L333) loop skips only `Damaged` generations. However, [ReadBlocks](Source/ExtendedSQL/Private/ESQLSlot.cpp#L76-L103) can classify a generic open or read failure as `Damaged`. A transient failure could select an older save. Distinguish confirmed corruption from access denial, incomplete downloads and temporary I/O failures before permitting fallback. Treat a checksum as a check for accidental damage. Never use a player-controlled save as proof of an online entitlement.
 
 **Capacity example.** A 12 MiB database plus 2 MiB of paired data takes at least 28 MiB for two uncompressed generations. A provider that stages another full copy can need 42 MiB before metadata. Account for device quota, peak working memory and cloud limits independently. If the game cannot afford the worst case, reduce the persisted set, keep progression on a server or qualify native storage. Do not discard the previous good generation to make a risky write fit.
 
 ### What to do when the game loses focus
 
-[Writable sessions](Source/ExtendedSQL/Private/ESQLSession.cpp#L748-L756) currently call `Suspend()` on backgrounding and ignore its result. [Suspend](Source/ExtendedSQL/Private/ESQLSession.cpp#L1549-L1585) flushes frame writes before starting its default five-second wait budget, can cancel pending copies, snapshots and reports, and may return `Busy` or `OutcomeUnknown`. A flush of an in-memory world does not publish a platform save.
+[Writable sessions](Source/ExtendedSQL/Private/ESQLSession.cpp#L748-L756) currently call `Suspend()` on backgrounding and ignore its result. [Suspend](Source/ExtendedSQL/Private/ESQLSession.cpp#L1549-L1585) flushes frame writes before starting its [default five-second wait budget](Source/ExtendedSQL/Public/ESQLSession.h#L316-L321), can cancel pending copies, snapshots and reports, and may return `Busy` or `OutcomeUnknown`. A flush of an in-memory world does not publish a platform save.
+
+[Scheduled saves](Source/ExtendedSQL/Private/ESQLCheckpoints.cpp#L289-L325) depend on session updates, normally [driven by world ticks](Source/ExtendedSQL/Private/ESQLSubsystem.cpp#L119-L134). A final tick is never guaranteed. [Close](Source/ExtendedSQL/Private/ESQLSession.cpp#L1646-L1679) can wait for queued work without a deadline. Keep that blocking path out of time-limited background callbacks.
 
 - **During play**, save after meaningful milestones, coalesce dirty revisions and measure the age of the last confirmed generation. Keep enough time and memory for publication during normal play.
 - **On deactivation**, stop admitting expensive new work, capture the pending revision and use the platform's remaining budget. Coordinate all sessions under one deadline. Avoid a separate blocking wait per world. If time runs out, retain the last verified generation and reconcile outstanding work on resume.
@@ -161,11 +191,15 @@ First evaluate a wrapper around a target-provided SQLite VFS if it exists and it
 
 [SQLite I/O methods](https://www.sqlite.org/c3ref/io_methods.html) · [Lock and file hazards](https://www.sqlite.org/howtocorrupt.html) · [Sync behavior](https://www.sqlite.org/pragma.html#pragma_synchronous) · [Native slot protocol](Slots.md)
 
-The writer [checkpoints between groups at 1,024 WAL frames](Source/ExtendedSQL/Private/ESQLConnection.cpp#L567-L575). Checkpoint errors must not change an already delivered commit result. Preserve the [clean-close proof](Source/ExtendedSQL/Private/ESQLConnection.cpp#L214-L239), including world identity, epoch, revision, checksum and timestamp semantics. A coarse timestamp alone cannot prove freshness. Test both process death and power loss. `NORMAL` can lose recent commits after a power failure. Use `FULL` for operations requiring that stronger guarantee and qualify it on the real device.
+The writer checks the [1,024-frame WAL threshold](Source/ExtendedSQL/Private/ESQLConnection.cpp#L567-L575) after a group and **before** callback delivery. A [failed automatic checkpoint](Source/ExtendedSQL/Private/ESQLSession.cpp#L498-L529) faults the session while preserving the ordinary write result. An explicit durable flush that fails its checkpoint or finds a fault reports `OutcomeUnknown`.
+
+[Durable close](Source/ExtendedSQL/Private/ESQLConnection.cpp#L624-L652) attempts a final checkpoint. A clean managed world can receive a best-effort proof. [Verification](Source/ExtendedSQL/Private/ESQLConnection.cpp#L214-L239) checks the file checksum and uses world state and modification time to interpret a mismatch. A coarse timestamp alone cannot prove freshness. [Slot cleanup](Source/ExtendedSQL/Private/ESQLSlot.cpp#L289-L303) can remove stray sidecars beside checksum-matched immutable generations. Never apply that cleanup to the working world's recovery log.
+
+Test both process death and power loss. `NORMAL` can lose recent commits after a power failure. Use `FULL` for operations requiring that stronger guarantee and qualify it on the real device.
 
 ### Reproduction of a stale but valid save
 
-A Linux host probe with Python 3.12.14 and SQLite 3.53.1 produced the following results. This exercises upstream SQLite on temporary files. It does not execute the Unreal plugin or simulate a power failure.
+This standalone experiment exercises SQLite on temporary files. It deliberately omits the WAL in one copy to show why an integrity check alone cannot establish freshness. It neither runs the Unreal plugin nor simulates power loss. The results matched across two Linux builds (Python 3.12.14 with SQLite 3.53.1, and Python 3.13.5 with SQLite 3.46.1).
 
 | Observation after committing 10, checkpointing, then committing 5 | Result |
 | --- | --- |
@@ -175,12 +209,14 @@ A Linux host probe with Python 3.12.14 and SQLite 3.53.1 produced the following 
 | SQLite backup to a separate file, switched to DELETE mode and closed | Both header bytes were 1. Deserializing returned 15 and `quick_check` passed. |
 | Database created solely in memory | Serialized image reopened with total 15. |
 
-Use Python 3.11 or later with SQLite serialization enabled. The intentionally incomplete copy below is confined to the disposable test directory.
+Use Python 3.11 or later with SQLite serialization enabled. Keep this experiment isolated with one writer and no concurrent activity during the copy. A helper process makes the deliberately incomplete copy because opening and closing a second descriptor in the owner process can release [traditional POSIX file locks](https://www.sqlite.org/howtocorrupt.html).
 
 ```python
 from contextlib import closing
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import tempfile
 
 def inspect_image(data):
@@ -212,7 +248,12 @@ with tempfile.TemporaryDirectory() as folder:
         require_mode(live, "PRAGMA wal_checkpoint(TRUNCATE)", 0)
         live.execute("INSERT INTO tally VALUES (5)")
         print("Live", live.execute("SELECT sum(n) FROM tally").fetchone()[0])
-        isolated.write_bytes(world.read_bytes())  # Deliberately omit the test WAL.
+        # Disposable test only. Omit the WAL to demonstrate stale data.
+        subprocess.run([
+            sys.executable, "-I", "-c",
+            "import shutil, sys; shutil.copyfile(sys.argv[1], sys.argv[2])",
+            str(world), str(isolated),
+        ], check=True)
         with closing(sqlite3.connect(isolated.as_uri() + "?immutable=1", uri=True)) as stale:
             print("Main only", stale.execute("SELECT sum(n) FROM tally").fetchone()[0],
                   stale.execute("PRAGMA quick_check").fetchone()[0])
@@ -222,6 +263,7 @@ with tempfile.TemporaryDirectory() as folder:
                 print("WAL source", list(image[18:20]), inspect_image(image))
         with closing(sqlite3.connect(export, isolation_level=None)) as target:
             live.backup(target)
+            require_mode(target, "PRAGMA locking_mode=EXCLUSIVE", "exclusive")
             require_mode(target, "PRAGMA journal_mode=DELETE", "delete")
         data = export.read_bytes()
         print("Standalone", list(data[18:20]), inspect_image(data))
@@ -235,23 +277,23 @@ with tempfile.TemporaryDirectory() as folder:
 
 ## Delivery plan and release tests
 
-The online client and memory backend can proceed independently. The snapshot adapter depends on managed memory support. Linux durability depends on both the VFS and native slot contracts. Port the editor only if the project's authoring hosts require it.
+The online client and memory backend can proceed independently. The snapshot adapter needs managed import and export through provider bytes. Linux durability depends on both the VFS and native slot contracts. Port the editor only if the project's authoring hosts require it.
 
 | Change | First deliverable | Evidence required to enable it |
 | --- | --- | --- |
 | 1. Identify capabilities | Preserve Win64 behavior. Record why each unsupported request failed. | Existing Windows suites and old-world fixtures pass. Unsupported operations leave no files or half-open sessions. |
-| 2. Split portable gameplay transport | A packaged client can buy one item from a Windows host. | Verify no SQL dependency from the new client plugin in the target receipt. Drop the reply, reconnect and recover one grant. Revoke the view and switch users. |
-| 3. Port memory and catalogs | Read a cooked item and create a disposable world on Linux, Android and iOS. | Build, cook and launch each target. Reject damaged images, excess budgets and stale catalog revisions. Exercise replicas separately. |
-| 4. Add managed snapshot providers | Save, quit and resume an offline campaign on a device. | Kill during collection, publication and callback delivery. Recover the expected revision and paired actor state. Test both generations damaged, quota full, protected storage, cloud conflicts, rollback and upgrades. |
+| 2. Split portable gameplay transport | A packaged client can buy one item from a Windows host. | Verify no SQL dependency from the new client plugin in the build receipt. Drop the reply, reconnect and recover one grant. Revoke permission mid-request, switch users and restore an older timeline. |
+| 3. Port memory and catalogs | Read a cooked item and create a disposable world on Linux, Android and iOS. | Build, cook and launch each target. Compare text ordering and release checksums with Win64. Reject damaged images, excess budgets and stale catalog revisions. Exercise replicas separately. |
+| 4. Add managed snapshot providers | Save, quit and resume an offline campaign on a device. | Kill during collection, publication and callback delivery. Recover the expected revision and paired actor state. Test two damaged generations, transient read failure, missing ticks, cancellation after collection, replies after sign-out, shared suspend deadlines, quotas, protected storage, cloud conflicts and upgrades. |
 | 5. Qualify a Linux authority | Recover an existing world and accept a reconnecting client. | Run two competing processes, disk-full and short-write injection, failed sync, checkpoint interruption, restart and old-release migration on the deployment volume. Verify every acknowledged full-sync receipt exactly once. |
 | 6. Qualify each console and optional native backend | One supported configuration per approved SDK and storage API. | Pass platform-specific save, user, lifecycle and certification tests. Enable only the proven modules and roles for that target. |
 
 ### Test inventory
 
-Many [session](Source/ExtendedSQL/Private/Tests/ESQLSessionTests.cpp) and [network tests](Source/ExtendedSQLNet/Private/Tests/ESQLReplicaTests.cpp) are guarded by `PLATFORM_WINDOWS`. Split portable cases from OS-specific fixtures and register them in appropriate target contexts. Require named tests in exported reports. An empty test selection must fail qualification.
+These are source references and proposed qualification runs. Many [session](Source/ExtendedSQL/Private/Tests/ESQLSessionTests.cpp) and [network tests](Source/ExtendedSQLNet/Private/Tests/ESQLReplicaTests.cpp) are guarded by `PLATFORM_WINDOWS`. Split portable cases from OS-specific fixtures and register them in appropriate target contexts. Require named tests in exported reports. An empty test selection must fail qualification.
 
 - **Core and storage** — `UnrealExtendedSQL.Session.ProfileAndLifecycle`, `UnrealExtendedSQL.Session.ProjectedWrite`, `UnrealExtendedSQL.Storage.Ownership`, `UnrealExtendedSQL.Storage.Recovery` and `UnrealExtendedSQL.Storage.WalBatch`. Keep the batching-specific assertions on backends that implement batching.
-- **Recovery and upgrade** — `UnrealExtendedSQL.Persistence.Generations`, `UnrealExtendedSQL.World.ReleaseUpgrade`, `UnrealExtendedSQL.Stress.Crash` and `UnrealExtendedSQL.Stress.Closed`. Retain a played world from each supported prior release and a newer unsupported fixture.
+- **Recovery and upgrade** — `UnrealExtendedSQL.Persistence.Generations`, `UnrealExtendedSQL.World.ReleaseUpgrade` and the `UnrealExtendedSQL.Stress.Crash` and `UnrealExtendedSQL.Stress.Closed` test groups. Retain a played world from each supported prior release and a newer unsupported fixture.
 - **Multiplayer** — `UnrealExtendedSQL.Network.Replica`, `UnrealExtendedSQL.Network.GuestCheckpoints`, `UnrealExtendedSQLGameplay.Rules.ControllerIntent` and `UnrealExtendedSQLGameplay.Rules.GuestViews`. Run separate host and client processes, including hosts and clients on different architectures.
 - **Packaging and performance** — inspect Development and Shipping contents, launch without editor tools, time cold open and recovery, and measure p95/p99 game-thread stalls, worker latency, save time, memory high-water mark, bytes written and free space. Set thresholds against the game's actual frame and save budgets. Include the lowest supported device.
 
