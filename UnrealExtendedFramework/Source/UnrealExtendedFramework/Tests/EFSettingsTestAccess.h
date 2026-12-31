@@ -27,6 +27,7 @@ struct FEFSettingsTestAccess
 		for (const TCHAR* Slot : { LocalSlot, PlayerSlot })
 		{
 			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			UGameplayStatics::DeleteGameInSlot(FString(Slot) + TEXT("_v1"), 0);
 			UGameplayStatics::DeleteGameInSlot(EFSettingsSlots::GetUnreadableSlotName(Slot), 0);
 		}
 	}
@@ -37,6 +38,7 @@ struct FEFSettingsTestAccess
 	static void Empty(UEFModularSettingsSubsystem& Subsystem)
 	{
 		Subsystem.SaveSlotName = LocalSlot;
+		Subsystem.SlotGuard = FEFSettingsSlotGuard();
 		Subsystem.Settings.Reset();
 		Subsystem.PreviousSettingsSnapshot.Reset();
 		Subsystem.LoadedUserValues.Reset();
@@ -58,13 +60,33 @@ struct FEFSettingsTestAccess
 	/** What the save that follows a setting applied at once writes. */
 	static const UEFSettingsSaveGame* BuildConfirmedSave(UEFModularSettingsSubsystem& Subsystem) { return Subsystem.BuildSaveGame(/*bConfirmedOnly*/ true); }
 
+	static void FailBackup(UEFModularSettingsSubsystem& Subsystem, bool bFail)
+	{
+		Subsystem.SlotGuard.bFailBackupForTest = bFail;
+	}
+
+	static uint64 BeginAsyncLoad(UEFModularSettingsSubsystem& Subsystem) { return Subsystem.BeginAsyncLoad(); }
+
+	static void CompleteAsyncLoad(UEFModularSettingsSubsystem& Subsystem, uint64 Request, USaveGame* Loaded)
+	{
+		Subsystem.HandleAsyncLoadComplete(LocalSlot, 0, Loaded, Request);
+	}
+
 	// ---- UEFPlayerSettingsComponent ----
 
-	static UEFPlayerSettingsComponent* AddPlayerComponent(AActor& Owner, bool bBeginPlay)
+	static void FailBackup(UEFPlayerSettingsComponent& Component, bool bFail)
+	{
+		Component.SlotGuard.bFailBackupForTest = bFail;
+	}
+
+	static void WritePlayer(UEFPlayerSettingsComponent& Component) { Component.WritePlayerSettings(); }
+
+	static UEFPlayerSettingsComponent* AddPlayerComponent(AActor& Owner, bool bBeginPlay, bool bFailBackup = false, int32 PlatformUser = 0)
 	{
 		UEFPlayerSettingsComponent* Component = NewObject<UEFPlayerSettingsComponent>(&Owner);
 		Component->FirstSaveSlotName = PlayerSlot;
-		Component->TestPlatformUser = 0;
+		Component->TestPlatformUser = PlatformUser;
+		FailBackup(*Component, bFailBackup);
 		Component->RegisterComponent();
 		if (bBeginPlay && !Component->HasBegunPlay())
 		{

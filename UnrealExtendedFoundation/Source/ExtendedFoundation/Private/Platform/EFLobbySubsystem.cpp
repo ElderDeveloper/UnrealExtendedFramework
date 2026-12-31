@@ -256,28 +256,65 @@ int64 UEFLobbySubsystem::BeginEntry(FOnLobby OnDone)
 	return LiveEntry.Id;
 }
 
+bool UEFLobbySubsystem::FLiveEntry::CanReturnWith(const UEFPlatformProviderSubsystem* Provider) const
+{
+	if (!Provider || PreviousProvider.Get() != Provider || PreviousUserId.IsEmpty())
+	{
+		return false;
+	}
+	const FEFPlatformUser User = Provider->GetLocalUser();
+	return User.bSignedIn && User.UserId.Equals(PreviousUserId, ESearchCase::CaseSensitive);
+}
+
+void UEFLobbySubsystem::FLiveEntry::Answer(const FEFResult& Result, const FEFLobbyInfo& Lobby) const
+{
+	if (!OnDone)
+	{
+		return;
+	}
+	if (SwitchFailure.IsSet() && !Result.IsCancelled())
+	{
+		FEFResult Original = SwitchFailure.GetValue();
+		Original.Message += Result.IsSuccess() && Lobby.Id == PreviousId
+			? TEXT(" Returned to the previous lobby.") : TEXT(" Could not return to the previous lobby.");
+		OnDone(Original, FEFLobbyInfo());
+		return;
+	}
+	OnDone(Result, Lobby);
+}
+
 void UEFLobbySubsystem::AnswerEntry(int64 EntryId, const FEFResult& Result)
 {
 	if (!IsLive(EntryId))
 	{
 		return;
 	}
-	const FOnLobby OnDone = MoveTemp(LiveEntry.OnDone);
+	const FLiveEntry Entry = MoveTemp(LiveEntry);
 	LiveEntry = FLiveEntry();
 	if (!Result.IsSuccess() && !Result.IsCancelled())
 	{
 		UE_LOG(LogExtendedFoundation, Log, TEXT("Lobby: could not enter: %s"), *Result.ToString());
 	}
-	if (OnDone)
-	{
-		// A copy, because the callback may leave the lobby again.
-		const FEFLobbyInfo Lobby = Result.IsSuccess() ? Current : FEFLobbyInfo();
-		OnDone(Result, Lobby);
-	}
+	// A copy, because the callback may leave the lobby again.
+	const FEFLobbyInfo Lobby = Result.IsSuccess() ? Current : FEFLobbyInfo();
+	Entry.Answer(Result, Lobby);
 }
 
 void UEFLobbySubsystem::FinishEntry(int64 EntryId, const FEFResult& Result)
 {
+	if (bReady && IsLive(EntryId) && !Result.IsSuccess() && !Result.IsCancelled() && !Current.IsValid()
+		&& LiveEntry.PreviousId.IsValid() && !LiveEntry.SwitchFailure.IsSet())
+	{
+		// EOS must release its one named session before joining. A final slot can disappear in
+		// between. Stay in this step and use the normal admission checks for one return attempt.
+		LiveEntry.SwitchFailure = Result;
+		if (LiveEntry.CanReturnWith(LiveEntry.PreviousProvider.Get()))
+		{
+			const FEFLobbyId Previous = LiveEntry.PreviousId;
+			RunJoin(EntryId, Previous);
+			return;
+		}
+	}
 	FinishStep();
 	AnswerEntry(EntryId, Result);
 }
@@ -403,6 +440,11 @@ void UEFLobbySubsystem::RunJoin(int64 EntryId, const FEFLobbyId& LobbyId)
 		FinishEntry(EntryId, Problem);
 		return;
 	}
+	if (LiveEntry.SwitchFailure.IsSet() && !LiveEntry.CanReturnWith(Provider))
+	{
+		FinishEntry(EntryId, EFLobbyPrivate::Missing(TEXT("the original account")));
+		return;
+	}
 	if (Current.Id == LobbyId)
 	{
 		FinishEntry(EntryId, FEFResult::Success(LobbyId.Provider));
@@ -500,6 +542,20 @@ void UEFLobbySubsystem::RunNativeJoin(int64 EntryId, FProviderPtr WeakProvider, 
 	{
 		FinishEntry(EntryId, EFLobbyPrivate::Missing(TEXT("the store")));
 		return;
+	}
+	if (LiveEntry.SwitchFailure.IsSet())
+	{
+		if (!LiveEntry.CanReturnWith(Provider))
+		{
+			FinishEntry(EntryId, EFLobbyPrivate::Missing(TEXT("the original account")));
+			return;
+		}
+	}
+	else if (Current.IsValid() && CurrentProvider.Get() == Provider && !EFLobbyData::IsSameText(Current.Id.Id, LobbyId))
+	{
+		LiveEntry.PreviousId = Current.Id;
+		LiveEntry.PreviousProvider = Provider;
+		LiveEntry.PreviousUserId = Provider->GetLocalUser().UserId;
 	}
 	TWeakObjectPtr<UEFLobbySubsystem> WeakThis(this);
 	const FString Id = LobbyId;
@@ -601,7 +657,7 @@ void UEFLobbySubsystem::HandleEntryAnswer(int64 EntryId, FProviderPtr WeakProvid
 	if (Entry.OnDone)
 	{
 		const FEFLobbyInfo Lobby = Current;
-		Entry.OnDone(Lobby.IsValid() ? FEFResult::Success(Lobby.Id.Provider) : FEFResult::Cancelled(EFLobbyPrivate::Source), Lobby);
+		Entry.Answer(Lobby.IsValid() ? FEFResult::Success(Lobby.Id.Provider) : FEFResult::Cancelled(EFLobbyPrivate::Source), Lobby);
 	}
 }
 
@@ -687,6 +743,11 @@ void UEFLobbySubsystem::EndLobby(EEFLobbyLeaveReason Reason)
 	if (!LobbyId.IsValid())
 	{
 		return;
+	}
+	if (Reason != EEFLobbyLeaveReason::Left && LobbyId == LiveEntry.PreviousId)
+	{
+		// A kick, disconnect or closure is not a voluntary release during the switch.
+		LiveEntry.PreviousProvider.Reset();
 	}
 	const TArray<FMemberWait> Waits = ResetLobby();
 	UE_LOG(LogExtendedFoundation, Log, TEXT("Lobby: out of %s (%s)."), *LobbyId.ToString(), EFLobby::ReasonToString(Reason));
@@ -1249,6 +1310,10 @@ void UEFLobbySubsystem::HandleProviderShutdown(UEFPlatformProviderSubsystem& Pro
 		{
 			Request.Provider.Reset();
 		}
+	}
+	if (LiveEntry.PreviousProvider.Get() == &Provider)
+	{
+		LiveEntry.PreviousProvider.Reset();
 	}
 	if (CurrentProvider.Get() == &Provider)
 	{

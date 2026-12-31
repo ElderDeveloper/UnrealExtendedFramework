@@ -211,7 +211,7 @@ void UEFPlayerSettingsComponent::BeginPlay()
 
 void UEFPlayerSettingsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-  if (bSavePending)
+  if (bSavePending || SlotGuard.HasPendingBackup())
   {
     WritePlayerSettings(/*bEndingPlay*/ true);
   }
@@ -883,9 +883,16 @@ void UEFPlayerSettingsComponent::ApplyPlayerControllerSettings()
   }
 }
 
-int32 UEFPlayerSettingsComponent::ResolveLocalUserIndex() const
+int32 UEFPlayerSettingsComponent::ResolveLocalUserIndex(bool bEndingPlay) const
 {
   const APlayerController* PC = GetLocalController();
+  if (bEndingPlay && !PC)
+  {
+    // Travel may already have detached the controller. Only finish the already queued
+    // write to its captured slot. A surviving local player can still signal an account switch.
+    const ULocalPlayer* Player = LoadedPlayer.Get();
+    return Player ? Player->GetPlatformUserId().GetInternalId() : LoadedUserIndex;
+  }
   if (!PC) return INDEX_NONE;
 #if WITH_DEV_AUTOMATION_TESTS
   if (TestPlatformUser.IsSet()) return TestPlatformUser.GetValue();
@@ -905,17 +912,9 @@ int32 UEFPlayerSettingsComponent::ResolveLocalUserIndex() const
   return INDEX_NONE;
 }
 
-bool UEFPlayerSettingsComponent::OwnsLoadedSettings(bool bEndingPlay) const
+bool UEFPlayerSettingsComponent::OwnsLoadedSettings() const
 {
-  int32 User = ResolveLocalUserIndex();
-  if (bEndingPlay && !GetLocalController())
-  {
-    // Travel may already have detached the controller. Only finish the already queued
-    // write to its captured slot. A surviving local player can still signal an account switch.
-    const ULocalPlayer* Player = LoadedPlayer.Get();
-    User = Player ? Player->GetPlatformUserId().GetInternalId() : LoadedUserIndex;
-  }
-  return EFPlayerSettingsStorage::CanAccess(LoadedUserIndex, User, bSlotReadable);
+  return EFPlayerSettingsStorage::CanAccess(LoadedUserIndex, ResolveLocalUserIndex(), bSlotReadable);
 }
 
 FString UEFPlayerSettingsComponent::GetPlayerSettingsSaveSlotName() const
@@ -973,17 +972,25 @@ void UEFPlayerSettingsComponent::SavePlayerSettings()
 
 void UEFPlayerSettingsComponent::WritePlayerSettings(bool bEndingPlay)
 {
-  bSavePending = false;
   if (UWorld* World = GetWorld())
   {
     World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
   }
 
   // Check again after the coalescing delay. The controller or platform user may have changed.
-  if (!OwnsLoadedSettings(bEndingPlay))
+  const int32 User = ResolveLocalUserIndex(bEndingPlay);
+  bSavePending = false;
+  if (User == INDEX_NONE || User != LoadedUserIndex)
   {
     return;
   }
+
+  // Backup retries are allowed only for the owner. A successful copy does not unlock the slot.
+  if (!SlotGuard.CanWrite(SaveSlotName, LoadedUserIndex) || !bSlotReadable)
+  {
+    return;
+  }
+  bSavePending = true;
 
   UEFSettingsSaveGame* SaveGameInstance = Cast<UEFSettingsSaveGame>(UGameplayStatics::CreateSaveGameObject(UEFSettingsSaveGame::StaticClass()));
 
@@ -992,6 +999,9 @@ void UEFPlayerSettingsComponent::WritePlayerSettings(bool bEndingPlay)
     UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent] Failed to create save game object."));
     return;
   }
+
+  // A change raised while gathering the values may schedule a new save of its own.
+  bSavePending = false;
 
   // Write ONLY player settings — no read-modify-write of other data
   SaveGameInstance->PlayerSettings.Empty();
@@ -1017,6 +1027,7 @@ void UEFPlayerSettingsComponent::WritePlayerSettings(bool bEndingPlay)
   } 
   else 
   {
+    bSavePending = true;
     UE_LOG(LogTemp, Error,TEXT("[UEFPlayerSettingsComponent] Failed to save player settings to slot: %s"),*SaveSlotName);
   }
 }
@@ -1062,17 +1073,17 @@ void UEFPlayerSettingsComponent::LoadPlayerSettings()
   bSlotReadable = false;
   PendingLoadedValues.Reset();
 
-  if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, LoadedUserIndex))
+  const UEFSettingsSaveGame* LoadedGame = SlotGuard.Load(SaveSlotName, LoadedUserIndex);
+  if (LoadedGame)
   {
-    // Keep the backup provided by Load and protect the original even when copying failed.
-    // An explicit reload after recovery may restore access to this user's file.
-    const UEFSettingsSaveGame* LoadedGame = EFSettingsSlots::Load(SaveSlotName, LoadedUserIndex);
-    if (!LoadedGame)
-    {
-      LoadState = EPlayerSettingsLoadState::Ready;
-      return;
-    }
     PendingLoadedValues = LoadedGame->PlayerSettings;
+  }
+  else if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, LoadedUserIndex))
+  {
+    // Even a verified backup is not permission to replace a player's unreadable profile.
+    // An explicit reload after recovery may restore access to this user's file.
+    LoadState = EPlayerSettingsLoadState::Ready;
+    return;
   }
   else if (!TryMigrateFromOldSaveFormat())
   {

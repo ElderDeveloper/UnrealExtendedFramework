@@ -23,7 +23,7 @@ names.
 | `SubmitScore` | `FindLeaderboard` (handle cached per name), then `UploadLeaderboardScore`, keep-best. |
 | `QueryLeaderboard` | `DownloadLeaderboardEntries`: Top → Global `1..Count`, AroundUser → GlobalAroundUser centred on the user, Friends → Friends trimmed to `Count`. |
 | `WriteCloudFile` / `ReadCloudFile` | `FileWriteAsync` / `FileReadAsync` (Steam Cloud). |
-| `WriteCloudFileNow` | `FileWrite`: Steam has the file when the call returns. An older `WriteCloudFile` of the same file does not come after it. |
+| `WriteCloudFileNow` | `FileWrite`: Steam has the file when the call returns. An older `WriteCloudFile` of the same file does not come after it. If that call is still pending after 500 ms, the immediate write fails before touching the file. |
 | `DeleteCloudFile` / `ListCloudFiles` | `FileDelete` / `GetFileCount`, `GetFileNameAndSize`, `GetFileTimestamp`. |
 | `SetPresence` | `SetRichPresence`: Status → `status`, each property → its own key. |
 | `CreateLobby` | `CreateLobby` with the type that fits the visibility, then `SetLobbyData` per attribute. |

@@ -45,7 +45,13 @@ bool FESGNamedProject::RunTest(const FString&)
 	const FString Oversize=TEXT(R"({"version":1,"rules":[)")+FString::Join(TooMany,TEXT(","))+TEXT("]}");
 	TestFalse(TEXT("oversized registry"),InstallSQLRules(T.Db.ToSharedRef(),Oversize,Problem));
 	TestTrue(TEXT("reports the entry limit"),Problem.Contains(TEXT("1024")));
-	if (!TestTrue(TEXT("install"),InstallSQLRules(T.Db.ToSharedRef(),Large,Problem))) { AddError(Problem); return false; }
+	{
+		FString Boundary = Large.Replace(TEXT("Reputation with"),TEXT("R\u00E9putation with"),ESearchCase::CaseSensitive);
+		Boundary += FString::ChrN(4 * 1024 * 1024 - FTCHARToUTF8(*Boundary).Length(), TEXT(' '));
+		TestFalse(TEXT("one UTF-8 byte over the limit"),InstallSQLRules(T.Db.ToSharedRef(),Boundary+TEXT(" "),Problem));
+		TestTrue(TEXT("size diagnostic"),Problem.Contains(TEXT("4 MiB")));
+		if (!TestTrue(TEXT("install at exactly 4 MiB"),InstallSQLRules(T.Db.ToSharedRef(),Boundary,Problem))) { AddError(Problem); return false; }
+	}
 	TestFalse(TEXT("immutable during session"),InstallSQLRules(T.Db.ToSharedRef(),Doc,Problem));
 	FESGContext Switched;
 	Switched.Authority=T.Db;

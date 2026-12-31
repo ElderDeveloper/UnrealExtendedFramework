@@ -6,7 +6,7 @@ from threading import local
 
 from esql_memory import Memory, remembered
 import esql_source
-from esql_source import digest, encoded
+from esql_source import digest, encoded, repository_of
 
 SETTLED = 2 * 10**9  # Two writes within one tick of a file system's clock can leave the same time. An older file cannot hide one.
 
@@ -58,17 +58,9 @@ def tree(source):
     return files
 
 
-def repository_of(source):
-    """A nested checkout may have appeared since the last editor request.
-
-    Its parent's index can still exist and look unchanged. Only cache index
-    results after resolving the closest repository for this request.
-    """
-    return next((p / ".git" for p in (source, *source.parents) if (p / ".git").exists()), None)
-
-
 def unmerged(source):
     """Git replaces its index file with every change. While that file is the same, so is the answer."""
+    # Resolve on each request. A nested checkout can appear while its parent's index stays unchanged.
     repository = repository_of(source)
     if not repository:
         return []

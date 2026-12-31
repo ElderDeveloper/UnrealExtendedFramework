@@ -37,6 +37,7 @@ void UEFBMessagingSubsystem::Deinitialize()
 		Bridge.Reset();
 	}
 #endif
+	for (const FMessageListenerEntry& Entry : Listeners) Entry.Handle.MarkEnded();
 	Listeners.Reset();
 	Super::Deinitialize();
 }
@@ -157,29 +158,36 @@ FEFBListenerHandle UEFBMessagingSubsystem::AddMessageListener(UObject* Owner, FO
 	Entry.Owner = Owner;
 	Entry.bHasOwner = (Owner != nullptr);
 	Entry.Callback = MoveTemp(Callback);
-	Listeners.Add(MoveTemp(Entry));
 
 	TWeakObjectPtr<UEFBMessagingSubsystem> WeakObj(this);
-	return FEFBListenerHandle([WeakObj, Id]()
+	Entry.Handle = FEFBListenerHandle([WeakObj, Id]()
 	{
 		if (UEFBMessagingSubsystem* Self = WeakObj.Get())
 		{
 			Self->Listeners.RemoveAll([Id](const FMessageListenerEntry& E) { return E.Id == Id; });
 		}
 	});
+	return Listeners.Add_GetRef(MoveTemp(Entry)).Handle;
 }
 
 void UEFBMessagingSubsystem::DispatchIncomingMessage(const FEFBRemoteMessage& Message)
 {
+	// The bus and each callback can add listeners, cancel a later listener or
+	// shut down the subsystem. Copies share their handle's cancellation state.
+	Listeners.RemoveAll([](const FMessageListenerEntry& E)
+	{
+		if (E.bHasOwner && !E.Owner.IsValid()) E.Handle.MarkEnded();
+		return !E.Handle.IsValid();
+	});
+	const TArray<FMessageListenerEntry> Snapshot = Listeners;
 	FEFBMessagingReceivedMessage BusMsg;
 	BusMsg.Message = Message;
 	BroadcastFirebaseMessage(EFBTags::MessagingMessageReceived, BusMsg);
 
-	Listeners.RemoveAll([](const FMessageListenerEntry& E) { return E.bHasOwner && !E.Owner.IsValid(); });
-	TArray<FMessageListenerEntry> Snapshot = Listeners;
 	for (const FMessageListenerEntry& E : Snapshot)
 	{
-		if (E.Callback) E.Callback(Message);
+		if (E.bHasOwner && !E.Owner.IsValid()) E.Handle.MarkEnded();
+		if (E.Handle.IsValid() && E.Callback) E.Callback(Message);
 	}
 }
 

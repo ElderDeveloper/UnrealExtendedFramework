@@ -59,17 +59,16 @@ public:
  * Reads the settings files without losing one.
  *
  * A file that is there but cannot be read (cut short by a crash or a full disk, damaged by a cloud sync) counts as
- * no file, and the next save would replace it with the defaults. It is copied to "<slot>_unreadable" first, so the
- * player's choices can still be recovered from it.
+ * no file. Writers use FEFSettingsSlotGuard to protect it until a recovery copy has been verified.
  */
 namespace EFSettingsSlots
 {
-  /** The settings in a slot. Null when the slot is empty, and when its file cannot be read (which keeps a copy of it). */
+  /** The settings in a slot. Null when the slot is empty, and when its file cannot be read (tries to keep a copy). */
   UNREALEXTENDEDFRAMEWORK_API UEFSettingsSaveGame* Load(const FString& SlotName, int32 UserIndex);
 
   /**
    * For a load that came back with nothing, such as an asynchronous one: keeps a copy when there is a file after all.
-   * True when there is one, so the settings start over although the player had saved some.
+   * True only when the copy is safe. Use FEFSettingsSlotGuard when the caller also writes settings.
    */
   UNREALEXTENDEDFRAMEWORK_API bool KeepUnreadable(const FString& SlotName, int32 UserIndex);
 
@@ -79,3 +78,21 @@ namespace EFSettingsSlots
   /** Copies a file as it is, through the save system, so it works on every platform and a cloud save keeps it too. */
   UNREALEXTENDEDFRAMEWORK_API bool Copy(const FString& FromSlotName, const FString& ToSlotName, int32 UserIndex);
 }
+
+/** Recovery belongs to the writer of one slot. A failed backup must gate every subsequent write. */
+struct UNREALEXTENDEDFRAMEWORK_API FEFSettingsSlotGuard
+{
+  UEFSettingsSaveGame* Load(const FString& SlotName, int32 UserIndex);
+  /** Called for asynchronous reads as well. Returns true if it made a recovery copy. */
+  bool AfterLoad(const FString& SlotName, int32 UserIndex, const UEFSettingsSaveGame* Loaded);
+  void RequireLegacyBackup(const FString& SlotName) { PendingBackup = SlotName + TEXT("_v1"); }
+  bool HasPendingBackup() const { return !PendingBackup.IsEmpty(); }
+  bool CanWrite(const FString& SlotName, int32 UserIndex);
+
+private:
+  FString PendingBackup;
+#if WITH_DEV_AUTOMATION_TESTS
+  friend struct FEFSettingsTestAccess;
+  bool bFailBackupForTest = false;
+#endif
+};

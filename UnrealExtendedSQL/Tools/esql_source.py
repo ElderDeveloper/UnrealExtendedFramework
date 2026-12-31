@@ -223,8 +223,26 @@ def rows_path(table, info):
     return f"seeds/{table}.rows.sql" if info.get("storage") == "world" else f"rows/{table}.rows.sql"
 
 
+def repository_of(source):
+    """Ignore empty .git placeholders, but keep looking for an enclosing checkout."""
+    for folder in (source, *source.parents):
+        marker = folder / ".git"
+        try:
+            info = marker.lstat()
+        except FileNotFoundError:
+            continue
+        # A worktree uses a file. Let Git inspect it, links and any nonempty
+        # directory. A permission error must stop publication.
+        if stat.S_ISDIR(info.st_mode) and not getattr(info, "st_reparse_tag", 0):
+            with os.scandir(marker) as entries:
+                if next(entries, None) is None:
+                    continue
+        return marker
+    return None
+
+
 def index_entries(source):
-    if not any((p / ".git").exists() for p in (source, *source.parents)):
+    if repository_of(source) is None:
         return []
     try:
         result = subprocess.run(["git", "--no-optional-locks", "-C", str(source), "ls-files", "-u", "-z", "--", "."],

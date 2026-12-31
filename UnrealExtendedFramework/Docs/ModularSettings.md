@@ -96,7 +96,11 @@ The save also keeps what cannot be used right now, and hands it back once it can
 
 Automatic local saves keep the last confirmed values of rows awaiting a decision. The explicit **Save to Disk** and **Save to Disk Async** nodes include edits still on screen. Use **Apply All Changes** to confirm a menu.
 
-When a file cannot be read, the loader attempts a backup in `<slot>_unreadable`. A player component blocks writes to the original slot until the file can be loaded again. After recovering the file, call **Load Player Settings** to retry.
+A new load supersedes any older asynchronous load. Wait for the latest load to finish before saving. A write requested while a read is pending is refused. An asynchronous save reports success via `OnSettingsSaved` and failure via `OnSettingsSaveFailed`. Bind both if your UI waits for completion.
+
+When a file cannot be read, the loader attempts a backup in `<slot>_unreadable`. Local settings also keep the original version 1 file in `<slot>_v1` when migrating it. If a backup cannot be written and read back byte for byte, later saves retry the backup before replacing a local file.
+
+A player component keeps the original slot locked even after the backup succeeds. It retries a failed backup at EndPlay only for the same platform user. After recovering the file, call **Load Player Settings** to restore access.
 
 Platform user 0 keeps `EFPlayerSettings` and can import the original shared `PlayerSettingsSave`. Other platform users have separate slots named `EFPlayerSettings_User_<id>`. Older positional files such as `EFPlayerSettings_2` remain on disk. They are not automatically imported because the former split-screen position does not identify an account. For a shared platform ID, only the first local player can access its file. Create a new player component on account switch. A delayed write from the previous component cannot follow the new user.
 

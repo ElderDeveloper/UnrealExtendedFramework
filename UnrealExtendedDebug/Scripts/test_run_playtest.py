@@ -140,6 +140,14 @@ class PlaytestTests(unittest.TestCase):
                 cli.verify_capture(base, "Run_Test", "InventoryMenu")
             trace.write_bytes(b"fake")
             cli.verify_capture(base, "Run_Test", "InventoryMenu")
+            context = capture / "runtime_context.json"
+            context.write_text(json.dumps({"session": trace.stem, "rhi": "D3D12"}))
+            cli.verify_capture(base, "Run_Test", "InventoryMenu", "D3D12")
+            with self.assertRaises(cli.InvalidReport):
+                cli.verify_capture(base, "Run_Test", "InventoryMenu", "D3D11")
+            context.write_text(json.dumps({"session": "older", "rhi": "D3D12"}))
+            with self.assertRaises(cli.InvalidReport):
+                cli.verify_capture(base, "Run_Test", "InventoryMenu", "D3D12")
             for change in ({"scenario": "InventoryHarbor"}, {"run_id": "Old"}, {"trace_file": str(metadata)},
                            {"duration_seconds": 0}, {"duration_seconds": True}, {"process_role": "server"}):
                 metadata.write_text(json.dumps(record | change))
@@ -356,7 +364,7 @@ class PlaytestTests(unittest.TestCase):
                 with patch.object(cli.subprocess, "run", side_effect=success):
                     self.assertEqual(cli.main(args), 0)
 
-    def test_packaged_dx11_is_explicit_and_cannot_hide_a_crash(self):
+    def test_packaged_renderer_is_explicit_and_cannot_hide_a_crash(self):
         with tempfile.TemporaryDirectory() as folder:
             args = ["--executable", sys.executable, "--saved", folder, "--scenario", "InventoryHarbor",
                     "--map", "L_Menu", "--inventory-example", "--capture"]
@@ -364,10 +372,15 @@ class PlaytestTests(unittest.TestCase):
                 run.return_value = subprocess.CompletedProcess([], 777003)
                 self.assertEqual(cli.main(args), 2)
                 self.assertNotIn("-dx11", run.call_args.args[0])
+                self.assertNotIn("-dx12", run.call_args.args[0])
+                self.assertEqual(cli.main(args + ["--dx12"]), 2)
+                self.assertIn("-dx12", run.call_args.args[0])
+                self.assertNotIn("-dx11", run.call_args.args[0])
                 self.assertEqual(cli.main(args + ["--dx11"]), 2)
                 self.assertIn("-dx11", run.call_args.args[0])
             with patch.object(cli.sys, "platform", "linux"), patch.object(cli.subprocess, "run") as run:
                 self.assertEqual(cli.main(args + ["--dx11"]), 2)
+                self.assertEqual(cli.main(args + ["--dx12"]), 2)
                 run.assert_not_called()
 
     def test_launch_fresh_result_and_reject_crash(self):

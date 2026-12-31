@@ -38,7 +38,7 @@ SUITES = {
     "UnrealExtendedFramework.Rendering": "ResolutionMath Recommendations ModePolicy ModularRows Inspector",
     "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
     "UnrealExtendedFramework.ModularSettings": (
-        "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row "
+        "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row LocalBeforeWorld "
         "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm PlayerProfile FieldOfView UIScale Language "
         "MonitorModes LocalPersistence"
     ),

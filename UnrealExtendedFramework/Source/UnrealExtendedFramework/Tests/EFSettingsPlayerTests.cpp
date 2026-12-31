@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EFSettingsTestAccess.h"
+#include "ModularSettings/Components/EFPlayerSettingsStorage.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
@@ -99,6 +100,29 @@ bool FEFSettingsPlayerSavingTest::RunTest(const FString&)
 	FEFSettingsTestAccess::EndPlay(*Machines.Owner);
 	TestTrue(TEXT("and written although the player leaves at once"), FMath::IsNearlyEqual(FCString::Atof(*Fixture.ReadPlayer(Amount)), 0.75f));
 	TestEqual(TEXT("with everything that was in the file"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
+
+	// An unreadable file belongs to this player's slot. Even a forced write must wait for its backup.
+	APlayerController* Controller = Fixture.Game.GetWorld()->SpawnActor<APlayerController>();
+	Controller->SetAsLocalPlayerController();
+	Controller->SetRole(ROLE_AutonomousProxy);
+	constexpr int32 User = 7;
+	const FString Slot = EFPlayerSettingsStorage::Slot(User, FEFSettingsTestAccess::PlayerSlot);
+	const FString Backup = EFSettingsSlots::GetUnreadableSlotName(Slot);
+	UGameplayStatics::DeleteGameInSlot(Backup, User);
+	TestTrue(TEXT("seed a foreign secondary file"), UGameplayStatics::SaveGameToSlot(NewObject<UEFDeviceControlsSave>(), Slot, User));
+	TArray<uint8> Before, After;
+	TestTrue(TEXT("read the player file"), UGameplayStatics::LoadDataFromSlot(Before, Slot, User));
+	UEFPlayerSettingsComponent* Player = FEFSettingsTestAccess::AddPlayerComponent(*Controller, /*bBeginPlay*/ true, /*bFailBackup*/ true, User);
+	FEFSettingsTestAccess::WritePlayer(*Player);
+	TestFalse(TEXT("backup failed initially"), UGameplayStatics::DoesSaveGameExist(Backup, User));
+	TestTrue(TEXT("player write is blocked"), UGameplayStatics::LoadDataFromSlot(After, Slot, User) && After == Before);
+	FEFSettingsTestAccess::FailBackup(*Player, false);
+	FEFSettingsTestAccess::EndPlay(*Player);
+	TestTrue(TEXT("player retry kept the original"), UGameplayStatics::LoadDataFromSlot(After, Backup, User) && After == Before);
+	TestTrue(TEXT("a verified backup still requires explicit recovery"), UGameplayStatics::LoadDataFromSlot(After, Slot, User) && After == Before);
+	TestEqual(TEXT("the first user's slot was untouched"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
+	UGameplayStatics::DeleteGameInSlot(Backup, User);
+	UGameplayStatics::DeleteGameInSlot(Slot, User);
 	return true;
 }
 

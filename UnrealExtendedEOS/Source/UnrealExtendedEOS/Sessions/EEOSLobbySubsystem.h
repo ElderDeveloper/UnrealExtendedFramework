@@ -314,6 +314,13 @@ public:
 	/** Whether the one search EOS runs at a time is taken, here or by another subsystem. Joining needs it as well. */
 	bool IsSearchBusy() const;
 
+	/** A delayed SDK reply must belong to the same lobby, membership and signed-in account. */
+	bool IsCurrentLobbyMembership(const FString& LobbyId, int64 Generation) const
+	{
+		return !bShuttingDown && bInLobby && GetLobbyGeneration() == Generation
+			&& CurrentLobbyId.Equals(LobbyId, ESearchCase::CaseSensitive) && IsEOSContextCurrent(LobbyContext);
+	}
+
 	/** The current lobby as the SDK knows it, with all members. False when the user is in none. */
 	bool ReadLobby(FEEOSLobbyDetails& OutLobby) const;
 

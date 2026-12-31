@@ -8,6 +8,7 @@
 #include "PerfSentinelTraceController.h"
 #include "PerfSentinelTelemetry.h"
 #include "EFFoundationVersion.h"
+#include "Misc/CoreDelegates.h"
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 0, "UnrealExtendedPerfSentinel");
 
@@ -24,6 +25,9 @@ void FUnrealExtendedPerfSentinelModule::StartupModule()
 	FPerfSentinelTelemetry::Get().Initialize();
 	TraceController = MakeUnique<FPerfSentinelTraceController>();
 	AnalysisManager = MakeShared<FPerfSentinelAnalysisManager>();
+	// Finishing a capture still uses UObjects, render commands and worker threads.
+	// Module unload during engine shutdown can be too late for all three.
+	EnginePreExitHandle = FCoreDelegates::OnEnginePreExit.AddRaw(this, &FUnrealExtendedPerfSentinelModule::ShutdownRuntime);
 
 #if !WITH_EDITOR
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
@@ -38,6 +42,15 @@ void FUnrealExtendedPerfSentinelModule::StartupModule()
 
 void FUnrealExtendedPerfSentinelModule::ShutdownModule()
 {
+	FCoreDelegates::OnEnginePreExit.Remove(EnginePreExitHandle);
+	EnginePreExitHandle.Reset();
+	ShutdownRuntime();
+}
+
+void FUnrealExtendedPerfSentinelModule::ShutdownRuntime()
+{
+	if (Instance != this) return;
+	Instance = nullptr;
 	ConsoleCommands.Reset();
 	if (AnalysisManager)
 	{
@@ -46,7 +59,6 @@ void FUnrealExtendedPerfSentinelModule::ShutdownModule()
 	AnalysisManager.Reset();
 	TraceController.Reset();
 	FPerfSentinelTelemetry::Get().Shutdown();
-	Instance = nullptr;
 }
 
 TSharedPtr<FPerfSentinelAnalysisManager> FUnrealExtendedPerfSentinelModule::GetAnalysisManager()

@@ -78,8 +78,9 @@ public:
 
 	/**
 	 * Joins a lobby from a search, an invite or a saved id. Fails with LobbyFull, LobbyLocked,
-	 * LobbyKicked, VersionMismatch or NotFound (see EFPlatformResultCodes); the user then stays in the
-	 * lobby they were in, unless the store only noticed after they had left it.
+	 * LobbyKicked, VersionMismatch or NotFound (see EFPlatformResultCodes). If the store already
+	 * released the old lobby, we try to rejoin it once. The caller still gets the target failure.
+	 * Check GetCurrentLobby after the callback to see whether the old lobby could be restored.
 	 */
 	void JoinLobby(const FEFLobbyId& LobbyId, FOnLobby OnDone = nullptr);
 
@@ -227,6 +228,7 @@ public:
 	void HandleProviderShutdown(UEFPlatformProviderSubsystem& Provider);
 
 private:
+	friend class FEFLobbyCallsTest;
 	using FProviderPtr = TWeakObjectPtr<UEFPlatformProviderSubsystem>;
 
 	/** The create or join the game is waiting for. Id is 0 when there is none. */
@@ -234,6 +236,15 @@ private:
 	{
 		int64 Id = 0;
 		FOnLobby OnDone;
+		/** Taken before the native join. A refresh may notice the departure before the join answers. */
+		FEFLobbyId PreviousId;
+		FProviderPtr PreviousProvider;
+		FString PreviousUserId;
+		/** Set only for the single recovery attempt. Never turn a recovery into a successful switch. */
+		TOptional<FEFResult> SwitchFailure;
+
+		bool CanReturnWith(const UEFPlatformProviderSubsystem* Provider) const;
+		void Answer(const FEFResult& Result, const FEFLobbyInfo& Lobby) const;
 	};
 
 	/** A create, join or leave. They run one at a time, in order. */

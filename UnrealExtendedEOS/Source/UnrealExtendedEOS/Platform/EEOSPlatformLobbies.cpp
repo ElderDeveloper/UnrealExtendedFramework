@@ -161,6 +161,7 @@ void UEEOSPlatformLobbies::Stop()
 	Calls.Reset();
 	for (const FCall& Call : Pending)
 	{
+		CloseUnconfirmed(Call);
 		Answer(Call, FEFResult::Cancelled(UEEOSPlatformProvider::ProviderName));
 	}
 }
@@ -192,6 +193,12 @@ void UEEOSPlatformLobbies::Tick()
 		const FCall* Call = FindCall(Id);
 		if (!Call)
 		{
+			continue;
+		}
+		if (Call->CreatedGeneration != INDEX_NONE)
+		{
+			// The create already answered. Only the permission write could arrive late.
+			FinishCreate(Id, FEFResult::TimedOut(UEEOSPlatformProvider::ProviderName, EEOSPlatformLobbiesPrivate::CallTimeoutSeconds), FEEOSLobbyDetails());
 			continue;
 		}
 		if (Call->bStarted && (Call->Kind == ECall::Create || Call->Kind == ECall::Join) && Id != LookupCall)
@@ -274,6 +281,12 @@ void UEEOSPlatformLobbies::StartCall(int64 Id)
 	{
 		return;
 	}
+	// The native session is available again before a permission correction completes.
+	if ((Call->Kind == ECall::Create || Call->Kind == ECall::Join || Call->Kind == ECall::Leave)
+		&& Calls.ContainsByPredicate([](const FCall& Pending) { return Pending.CreatedGeneration != INDEX_NONE; }))
+	{
+		return;
+	}
 	switch (Call->Kind)
 	{
 	case ECall::Create:  StartCreate(Id); break;
@@ -337,14 +350,22 @@ void UEEOSPlatformLobbies::FinishCall(int64 Id, const FEFResult& Result)
 	}
 }
 
-void UEEOSPlatformLobbies::LeaveAbandoned(bool bEntered)
+void UEEOSPlatformLobbies::LeaveAbandoned(bool bEntered, const FString& LobbyId, bool bCreated)
 {
 	if (AbandonedCalls.Remove(EFCallContext::GetActive()) > 0 && Lobbies.IsValid())
 	{
+		const FString EnteredId = LobbyId;
 		CheckCurrent();
-		if (bEntered)
+		if (bEntered && Lobbies.IsValid() && !EnteredId.IsEmpty() && Lobbies->GetCurrentLobbyId().Equals(EnteredId, ESearchCase::CaseSensitive))
 		{
-			Lobbies->LeaveLobby();
+			if (bCreated && Lobbies->IsLobbyOwner())
+			{
+				Lobbies->DestroyLobby();
+			}
+			else
+			{
+				Lobbies->LeaveLobby();
+			}
 		}
 	}
 }
@@ -488,6 +509,7 @@ void UEEOSPlatformLobbies::StartCreate(int64 Id)
 	FEEOSLobbyOptions Options;
 	Options.MaxMembers = Call->Settings.MaxMembers;
 	Options.Permission = ToPermission(Call->Settings.Visibility);
+	Call->RequestedPermission = Options.Permission;
 	Options.bVoiceChat = Call->Settings.bVoiceChat;
 	Options.bHostMigration = !Call->Settings.bCloseWhenOwnerLeaves;
 	Options.Attributes = Call->Settings.Attributes;
@@ -503,34 +525,96 @@ void UEEOSPlatformLobbies::StartCreate(int64 Id)
 
 void UEEOSPlatformLobbies::HandleLobbyCreated(bool bSuccess, const FString& LobbyId)
 {
-	FCall Call;
-	if (!Lobbies.IsValid() || !TakeAnsweredCall(ECall::Create, Call))
+	const int64 Id = EFCallContext::GetActive();
+	FCall* Call = FindCall(Id);
+	if (!Lobbies.IsValid() || !Call || Call->Kind != ECall::Create)
 	{
-		LeaveAbandoned(bSuccess);
+		LeaveAbandoned(bSuccess, LobbyId, /*bCreated*/ true);
+		return;
+	}
+	if (Call->CreatedGeneration != INDEX_NONE)
+	{
 		return;
 	}
 	if (!bSuccess)
 	{
-		CheckCurrent();
-		Answer(Call, MakeProblem(Lobbies->GetLastOperationOutcome(TEXT("CreateLobby"))));
+		FinishCreate(Id, MakeProblem(Lobbies->GetLastOperationOutcome(TEXT("CreateLobby"))), FEEOSLobbyDetails());
 		return;
 	}
 
-	Enter(LobbyId, Call.Settings.bCloseWhenOwnerLeaves);
+	Call->LobbyId = LobbyId;
+	Call->CreatedGeneration = Lobbies->GetLobbyGeneration();
 	FEEOSLobbyDetails Details;
-	const bool bReadable = Lobbies->ReadLobby(Details);
-	const EEOSLobbyPermission Permission = ToPermission(Call.Settings.Visibility);
-	if (bReadable && Details.Permission != Permission)
+	if (IsCreatedLobby(*Call) && Lobbies->ReadLobby(Details) && Details.LobbyId.Equals(Call->LobbyId, ESearchCase::CaseSensitive)
+		&& Details.Permission != Call->RequestedPermission)
 	{
-		// The engine works the permission out from its session flags, and not in the same way in every version.
-		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSPlatformLobbies: the online subsystem made the lobby with permission %d; setting it to %d"),
-			static_cast<int32>(Details.Permission), static_cast<int32>(Permission));
+		// Engines derive the initial permission differently. Keep the call and its original deadline
+		// until the SDK both accepts the correction and shows it on this exact membership.
 		FEEOSLobbyChanges Changes;
-		Changes.Permission = Permission;
-		Lobbies->ApplyLobbyChanges(Changes, [](const FEEOSOperationOutcome&) {});
+		Changes.Permission = Call->RequestedPermission;
+		TWeakObjectPtr<UEEOSPlatformLobbies> WeakThis(this);
+		Lobbies->ApplyLobbyChanges(Changes, [WeakThis, Id](const FEEOSOperationOutcome& Outcome)
+		{
+			UEEOSPlatformLobbies* This = WeakThis.Get();
+			const FCall* Pending = This ? This->FindCall(Id) : nullptr;
+			if (!Pending)
+			{
+				return;
+			}
+			FEEOSLobbyDetails Updated;
+			if (Outcome.bSuccess && This->IsCreatedLobby(*Pending))
+			{
+				This->Lobbies->ReadLobby(Updated);
+			}
+			This->FinishCreate(Id, MakeProblem(Outcome), Updated);
+		});
+		return;
 	}
-	Details.LobbyId = LobbyId;
-	Answer(Call, EEOSPlatformLobbiesPrivate::Ok(), MakeInfo(Details));
+	FinishCreate(Id, EEOSPlatformLobbiesPrivate::Ok(), Details);
+}
+
+bool UEEOSPlatformLobbies::IsCreatedLobby(const FCall& Call) const
+{
+	return Call.CreatedGeneration != INDEX_NONE && Lobbies.IsValid() && !Call.LobbyId.IsEmpty()
+		&& Lobbies->IsCurrentLobbyMembership(Call.LobbyId, Call.CreatedGeneration);
+}
+
+bool UEEOSPlatformLobbies::ConfirmsPermission(const FCall& Call, const FEEOSLobbyDetails& Details)
+{
+	return Details.LobbyId.Equals(Call.LobbyId, ESearchCase::CaseSensitive) && !Details.Members.IsEmpty()
+		&& Call.RequestedPermission != EEOSLobbyPermission::Unknown && Details.Permission == Call.RequestedPermission;
+}
+
+void UEEOSPlatformLobbies::CloseUnconfirmed(const FCall& Call)
+{
+	if (IsCreatedLobby(Call))
+	{
+		// Do not hand an unconfirmed lobby to another member when the owner leaves.
+		Lobbies->SetHandOverOnExit(false);
+		if (!(Lobbies->IsLobbyOwner() ? Lobbies->DestroyLobby() : Lobbies->LeaveLobby()))
+		{
+			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlatformLobbies: could not start closing a lobby with unconfirmed visibility."));
+		}
+	}
+}
+
+void UEEOSPlatformLobbies::FinishCreate(int64 Id, const FEFResult& Result, const FEEOSLobbyDetails& Details)
+{
+	FCall Call;
+	if (!TakeCall(Id, Call))
+	{
+		return;
+	}
+	if (Result.IsSuccess() && IsCreatedLobby(Call) && ConfirmsPermission(Call, Details))
+	{
+		Enter(Call.LobbyId, Call.Settings.bCloseWhenOwnerLeaves);
+		Answer(Call, Result, MakeInfo(Details));
+		return;
+	}
+	CloseUnconfirmed(Call);
+	CheckCurrent();
+	Answer(Call, Result.IsSuccess() ? EEOSPlatformLobbiesPrivate::Fail(EFResultCodes::Failed,
+		TEXT("EOS could not confirm the requested lobby visibility."), /*bRetryable*/ true) : Result);
 }
 
 void UEEOSPlatformLobbies::Join(const FString& LobbyId, FOnLobby OnDone)
@@ -572,7 +656,7 @@ void UEEOSPlatformLobbies::HandleLobbyJoined(bool bSuccess, const FString& Lobby
 	FCall Call;
 	if (!Lobbies.IsValid() || !TakeAnsweredCall(ECall::Join, Call))
 	{
-		LeaveAbandoned(bSuccess);
+		LeaveAbandoned(bSuccess, LobbyId, /*bCreated*/ false);
 		return;
 	}
 	const FEEOSOperationOutcome Outcome = Lobbies->GetLastOperationOutcome(TEXT("JoinLobby"));

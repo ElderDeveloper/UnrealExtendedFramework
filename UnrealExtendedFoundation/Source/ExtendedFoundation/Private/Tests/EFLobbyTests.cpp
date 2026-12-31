@@ -892,6 +892,52 @@ bool FEFLobbyCallsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("only the second lobby was ever entered"), S.Ada().Events(), TEXT("entered"));
 	});
 
+	// Model a store with one named session. After preflight the store leaves the original lobby,
+	// then the target disappears. Bypass only preflight so the real callbacks and refreshes run.
+	FSession::Then(Session, TEXT("joining before switching"), [](FSession& S)
+	{
+		S.Ben().Lobbies->JoinLobby(S.Ada().Lobbies->GetCurrentLobby().Id, S.OnLobby(TEXT("before switch")));
+	});
+	const auto LoseTarget = [](FSession& S, const TCHAR* Name)
+	{
+		UEFLobbySubsystem* Lobbies = S.Ben().Lobbies;
+		UEFLocalPlatformProvider* Local = S.Ben().Local;
+		const int64 EntryId = Lobbies->BeginEntry(S.OnLobby(Name));
+		Lobbies->EnqueueStep([Lobbies, Local, EntryId]
+		{
+			Local->LeaveLobby(Lobbies->GetCurrentLobby().Id.Id, [](const FEFResult&) {});
+			Lobbies->RunNativeJoin(EntryId, Local, TEXT("vanished-target"));
+		});
+	};
+	FSession::Then(Session, TEXT("the last slot disappeared"), [this, LoseTarget](FSession& S)
+	{
+		TestTrue(TEXT("the first membership is active"), S[TEXT("before switch")].Succeeded());
+		S.Ben().Events();
+		LoseTarget(S, TEXT("switch"));
+	});
+	FSession::Then(Session, TEXT("the previous lobby is still open"), [this](FSession& S)
+	{
+		TestTrue(TEXT("the target error survives recovery"), S[TEXT("switch")].FailedWith(EFPlatformResultCodes::NotFound)
+			&& !S[TEXT("switch")].Lobby.IsValid());
+		TestTrue(TEXT("the game and the store agree on the restored membership"),
+			S.Ben().Lobbies->GetCurrentLobby().Id == S.Ada().Lobbies->GetCurrentLobby().Id
+			&& S.Ada().Lobbies->GetCurrentLobby().Members.Num() == 2);
+		TestEqual(TEXT("the UI sees the loss and the return"), S.Ben().Events(), TEXT("out Left, entered"));
+		S.Ben().Lobbies->CreateLobby(EFLobbyTestPrivate::MakeSettings(), S.OnLobby(TEXT("alone")));
+	});
+	FSession::Then(Session, TEXT("the last member leaves"), [this, LoseTarget](FSession& S)
+	{
+		TestTrue(TEXT("the player owns an otherwise empty lobby"), S[TEXT("alone")].Succeeded());
+		LoseTarget(S, TEXT("both gone"));
+	});
+	FSession::Then(Session, TEXT("a return cannot recursively switch again"), [this](FSession& S)
+	{
+		TestTrue(TEXT("a failed return answers the original request once and releases the step"),
+			S[TEXT("both gone")].FailedWith(EFPlatformResultCodes::NotFound)
+			&& S[TEXT("both gone")].Result->Message.Contains(TEXT("Could not return"))
+			&& !S.Ben().Lobbies->IsInLobby() && !S.Ben().Lobbies->IsEntering());
+	});
+
 	// A join takes a few frames: it looks at the lobby, then joins. Cancel it after each of them.
 	for (int32 Frames = 0; Frames < 7; ++Frames)
 	{

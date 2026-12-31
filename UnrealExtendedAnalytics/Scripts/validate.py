@@ -104,7 +104,12 @@ def main():
         def compile_source(path):
             obj = build / (path.stem + (".obj" if msvc else ".o"))
             output = ["/c", path, "/Fo:" + str(obj)] if msvc else ["-c", path, "-o", obj]
-            subprocess.run([*flags, *output], cwd=build, check=True)
+            # libstdc++ installs the decimal-comma facet via dynamic_cast. Keep RTTI
+            # local to its test translation unit, never the production reader.
+            compile_flags = flags
+            if not msvc and path == ROOT / "Tests/ReaderTests.cpp":
+                compile_flags = [flag for flag in flags if flag != "-fno-rtti"]
+            subprocess.run([*compile_flags, *output], cwd=build, check=True)
             return obj
 
         print("Compiling portable model and tests", flush=True)

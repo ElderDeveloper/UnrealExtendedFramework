@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "UnrealExtendedFramework/ModularSettings/Components/EFSettingsList.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
+#include "UnrealExtendedFramework/ModularSettings/SaveGame/EFSettingsSaveGame.h"
 #include "EFPlayerSettingsComponent.generated.h"
 
 class APlayerController;
@@ -361,6 +362,7 @@ private:
   // read the file would replace the file with defaults.
   void ReadSavedValuesOnce();
   bool bReadSavedValues = false;
+  FEFSettingsSlotGuard SlotGuard;
 
   // ---- Changes of the owning client on their way to the server ----
   struct FOwnChange
@@ -410,8 +412,8 @@ private:
   void ExecutePendingSave(); // Actually writes to disk
 
   // An account change must not send this component's values to either user's file.
-  int32 ResolveLocalUserIndex() const;
-  bool OwnsLoadedSettings(bool bEndingPlay = false) const;
+  int32 ResolveLocalUserIndex(bool bEndingPlay = false) const;
+  bool OwnsLoadedSettings() const;
   void WritePlayerSettings(bool bEndingPlay = false);
 
   FString FirstSaveSlotName = NewSaveSlotName;

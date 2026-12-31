@@ -66,13 +66,13 @@ Paketli oyunda ayrıca `--saved` ile oyunun gerçek Saved dizinini belirt. `repo
 
 ### Win64 Development paketinde liman kaydı
 
-Paketin `Windows/PlanTrial` dizinini ve bu paketi üreten deneme projesini kullan. UE 5.8.4'te D3D12 ile iz yazıldıktan sonra oyun 777003 ile kapandı. Bu [başarısız deneme](Verification.md#perfsentinel) ve temiz kapanan D3D11 denemesi ayrı değerlendirilir. `--dx11` yalnızca belirtilen oyun sürecini etkiler. Projenin kendi grafik API'sini sınamak için bu seçeneği kaldır.
+Paketin `Windows/PlanTrial` dizinini ve bu paketi üreten deneme projesini kullan. UE 5.8.4'te D3D12 ile iz yazıldıktan sonra oyun 777003 ile kapandı. Bu [başarısız deneme](Verification.md#perfsentinel) sonrasında PerfSentinel artık kapanıştan önce izlemeyi durduruyor ve D3D12'de açtığı GPU iz kanalını kapatmadan önce bekleyen çizim komutlarını tamamlıyor. Düzeltmeyi yeni bir pakette önce `--dx12`, ardından ayrı bir çalıştırmada `--dx11` ile dene. Çalıştırıcı her iki durumda da temiz süreç çıkışı ve aynı oturumun `runtime_context.json` dosyasında istenen grafik API'sini arar. Projenin varsayılanını sınamak için iki seçeneği de kaldır.
 
 ```powershell
 $package = "D:/Reports/Trial/Development/Windows/PlanTrial"
 python -B UnrealExtendedDebug/Scripts/run_playtest.py --executable "$package/Binaries/Win64/PlanTrial.exe" `
     --saved "$package/Saved" --map L_Menu --inventory-example --scenario InventoryHarbor `
-    --capture --gameplay-trace --asset-trace --dx11
+    --capture --gameplay-trace --asset-trace --dx12
 if ($LASTEXITCODE -ne 0) { throw "Liman kaydı doğrulanamadı." }
 ```
 

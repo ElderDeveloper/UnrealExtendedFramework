@@ -27,6 +27,13 @@ bool FESQLSessionTest::RunTest(const FString& Parameters)
 		const auto Parse=FESQLSession::Open(Broken,Candidate);
 		TestTrue(TEXT("Syntax failure locates the next statement"),Parse.Status==EESQLStatus::SchemaMismatch
 			&& Parse.Message.Contains(TEXT("statement 2 (starting line 2)")) && !Parse.Message.Contains(TEXT("private_name")));
+		Broken.InitialSchema=TEXT("CREATE TABLE parent(id INTEGER PRIMARY KEY);\n"
+			"CREATE TABLE child(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);\n"
+			"INSERT INTO child VALUES(7);\nCREATE TABLE unrelated(private_name);\n");
+		const auto Deferred=FESQLSession::Open(Broken,Candidate);
+		TestTrue(TEXT("A deferred failure belongs to COMMIT, not the last successful statement"),
+			Deferred.Status==EESQLStatus::SchemaMismatch && Deferred.Message.Contains(TEXT("COMMIT"))
+			&& !Deferred.Message.Contains(TEXT("statement")) && !Deferred.Message.Contains(TEXT("private_name")));
 		Broken.InitialSchema=TEXT("CREATE TABLE retry(x); -- trailing comment");
 		TestTrue(TEXT("A fresh session can retry"),FESQLSession::Open(Broken,Candidate).IsSuccess());
 		if (Candidate) Candidate->Close();

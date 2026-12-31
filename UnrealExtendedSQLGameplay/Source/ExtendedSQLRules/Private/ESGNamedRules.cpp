@@ -235,8 +235,15 @@ bool ESG::InstallSQLRules(TSharedRef<FESQLSession> Session, const FString& Regis
 	check(IsInGameThread());
 	Error = TEXT("Invalid or duplicate gameplay SQL registry");
 	TSharedPtr<FJsonObject> Root;
-	if (!Session->IsOpen() || Session->NumPending() || Named::Registry.Contains(&Session.Get()) || Registry.Len()>4194304 ||
-		!Decode(Registry,Root) || Int(*Root,TEXT("version"))!=1) return false;
+	if (!Session->IsOpen() || Session->NumPending() || Named::Registry.Contains(&Session.Get())) return false;
+	// Match the generator's encoded document limit before parsing or allocating converted text.
+	constexpr int32 MaxBytes = 4 * 1024 * 1024;
+	if (Registry.Len()>MaxBytes || FPlatformString::ConvertedLength<UTF8CHAR>(*Registry,Registry.Len())>MaxBytes)
+	{
+		Error = TEXT("Gameplay SQL registry exceeds 4 MiB in UTF-8.");
+		return false;
+	}
+	if (!Decode(Registry,Root) || Int(*Root,TEXT("version"))!=1) return false;
 	Named::FIndex Index;
 	const auto& Rules = Arr(*Root,TEXT("rules"));
 	// This is the session registry, not a plan. The document size and

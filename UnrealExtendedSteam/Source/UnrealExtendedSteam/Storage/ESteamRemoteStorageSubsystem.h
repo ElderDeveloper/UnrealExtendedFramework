@@ -45,8 +45,8 @@ public:
 
 	/**
 	 * Writes the bytes to a cloud file (created or overwritten). Synchronous; may block on large files. A File Write Async
-	 * of the same file that was asked for before does not come after it. Returns false on failure, and also when Steam
-	 * stays busy with such an older write, which may then still replace this one.
+	 * of the same file that was asked for before does not come after it. If Steam is still busy with an earlier
+	 * write after half a second, returns false without starting another write or retiring queued requests.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Steam|Storage")
 	bool FileWrite(const FString& FileName, const TArray<uint8>& Data);

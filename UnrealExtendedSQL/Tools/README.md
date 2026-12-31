@@ -73,6 +73,8 @@ If publication stops, `status` lists pending files. Keep all staged bytes and th
 
 Windows cannot replace an open file, so the tool tries again for about a second while a virus scanner or an indexer reads it. Copies left behind by a stopped or failed publication are removed by the next one.
 
+On Linux the Python tools use advisory file locks and check the current process's open descriptors through `/dev/fd`. Close other editors before replacing a database. An idle external reader or a program that ignores those locks can keep using the old file after a rename. The Unreal editor target remains Win64.
+
 Several workspaces can share one source folder, for example the editor's and a script's. They publish one after another. If another workspace changed a source file since the preview, `sync` refuses and keeps the draft. Preview again and publish the merged result. If somebody saves a source file while its replacement is prepared, the publication stops instead of replacing that file. While an interrupted publication waits for `recover`, the source folder holds a mixture of old and new files. Builds, deployments and publications from other workspaces then refuse it and name the workspace to recover.
 
 ## Authoring actions

@@ -540,7 +540,7 @@ void UEEOSLobbySubsystem::ApplyLobbyChanges(const FEEOSLobbyChanges& Changes, FO
 	Options.ApiVersion = EOS_LOBBY_UPDATELOBBY_API_LATEST;
 	Options.LobbyModificationHandle = Modification;
 	EEOSLobbyNativePrivate::FRequest* Request = new EEOSLobbyNativePrivate::FRequest{ this, Platform,
-		[Needed, Id = CurrentLobbyId, OnDone = MoveTemp(OnDone)](UEEOSLobbySubsystem& Self, EOS_EResult Answer)
+		[Needed, Id = CurrentLobbyId, Generation = GetLobbyGeneration(), OnDone = MoveTemp(OnDone)](UEEOSLobbySubsystem& Self, EOS_EResult Answer)
 		{
 			if (Self.bShuttingDown)
 			{
@@ -548,7 +548,12 @@ void UEEOSLobbySubsystem::ApplyLobbyChanges(const FEEOSLobbyChanges& Changes, FO
 			}
 			const bool bApplied = Answer == EOS_EResult::EOS_Success || Answer == EOS_EResult::EOS_NoChange;
 			const FString AnswerText = EEOSLobbyNativePrivate::ToText(Answer);
-			if (bApplied && Self.CurrentLobbyId == Id)
+			if (!Self.IsCurrentLobbyMembership(Id, Generation))
+			{
+				OnDone(Self.MakeRequestOutcome(Operation, EEOSOperationCode::Canceled, TEXT("The original lobby membership ended."), AnswerText));
+				return;
+			}
+			if (bApplied)
 			{
 				Self.MirrorLobbyChanges(Needed);
 			}

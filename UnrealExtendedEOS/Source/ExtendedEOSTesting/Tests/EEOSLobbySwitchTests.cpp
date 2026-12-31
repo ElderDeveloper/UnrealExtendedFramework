@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "Platform/EEOSPlatformLobbies.h"
 #include "Sessions/EEOSLobbyJoinRequest.h"
 #include "Sessions/EEOSLobbySubsystem.h"
 #include "Engine/GameInstance.h"
@@ -72,6 +73,66 @@ struct FEEOSLobbyTestAccess
 		Subsystem->CreateLobbyCompleteHandle = bPending ? FDelegateHandle(FDelegateHandle::GenerateNewHandle) : FDelegateHandle();
 	}
 };
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSLobbyVisibilityTest,
+	"UnrealExtendedEOS.Lobbies.Lifecycle.ConfirmCreationPermission",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEEOSLobbyVisibilityTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* Game = NewObject<UGameInstance>();
+	UEEOSLobbySubsystem* Native = NewObject<UEEOSLobbySubsystem>(Game);
+	FNamedOnlineSession Session(UEEOSLobbySubsystem::GetLobbySessionName(), MakeLobbyResult(TEXT("private")).Session);
+	Session.SessionState = EOnlineSessionState::Pending;
+	FEEOSLobbyTestAccess::Refresh(Native, &Session);
+	UEEOSPlatformLobbies* Bridge = NewObject<UEEOSPlatformLobbies>();
+	Bridge->Lobbies = Native;
+	TArray<FEFResult> Answers;
+	const auto Begin = [Bridge, Native, &Answers]()
+	{
+		auto& Call = Bridge->AddCall(UEEOSPlatformLobbies::ECall::Create, TEXT("private"));
+		Call.bStarted = true;
+		Call.CreatedGeneration = Native->GetLobbyGeneration();
+		Call.RequestedPermission = EEOSLobbyPermission::InviteOnly;
+		Call.OnLobby = [&Answers](const FEFResult& Result, const FEFLobbyInfo&) { Answers.Add(Result); };
+		return Call.Id;
+	};
+	const FEFResult Ok = FEFResult::Success(TEXT("EOS"));
+	const int64 First = Begin();
+	FEEOSLobbyDetails Details;
+	Details.LobbyId = TEXT("private");
+	Details.Members.AddDefaulted();
+	Details.Permission = EEOSLobbyPermission::Public;
+	TestFalse(TEXT("the engine's public permission cannot confirm a private lobby"),
+		UEEOSPlatformLobbies::ConfirmsPermission(*Bridge->FindCall(First), Details));
+	Details.Permission = EEOSLobbyPermission::InviteOnly;
+	TestTrue(TEXT("a matching SDK read can confirm it"), UEEOSPlatformLobbies::ConfirmsPermission(*Bridge->FindCall(First), Details));
+	TestTrue(TEXT("creation is pending and not advertised to the game"), Bridge->Current.IsEmpty() && Answers.IsEmpty());
+
+	// A new membership can have the very same id. Neither a late success nor its cleanup may touch it.
+	FEEOSLobbyTestAccess::Refresh(Native, nullptr);
+	FEEOSLobbyTestAccess::Refresh(Native, &Session);
+	Bridge->FinishCreate(First, Ok, Details);
+	Bridge->FinishCreate(First, Ok, Details);
+	TestTrue(TEXT("one failure for the old membership"), Answers.Num() == 1 && !Answers[0].IsSuccess() && Bridge->Current.IsEmpty());
+	const int64 Confirmed = Begin();
+	Bridge->FinishCreate(Confirmed, Ok, Details);
+	TestTrue(TEXT("the confirmed membership is published"), Answers.Num() == 2 && Answers[1].IsSuccess() && Bridge->Current == Details.LobbyId);
+
+	// No SDK calls during this offline test. Retire the membership before the error answers.
+	const int64 Denied = Begin();
+	const int64 Overdue = Begin();
+	FEEOSLobbyTestAccess::Refresh(Native, nullptr);
+	Bridge->FinishCreate(Denied, FEFResult::Failure(TEXT("EOS"), TEXT("Denied"), TEXT("Permission refused")), Details);
+	Bridge->FindCall(Overdue)->DeadlineSeconds = 0.;
+	Bridge->Tick();
+	Bridge->FinishCreate(Overdue, Ok, Details);
+	TestTrue(TEXT("denial and timeout answer once, without a late success"),
+		Answers.Num() == 4 && Answers[2].HasCode(TEXT("Denied")) && Answers[3].IsTimedOut() && Bridge->Current.IsEmpty());
+	TestTrue(TEXT("a pending correction is not an abandoned native create"),
+		Bridge->AbandonedCalls.IsEmpty() && Bridge->GetPendingCallCount() == 0);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSLobbySwitchWaitTest,
 	"UnrealExtendedEOS.Lobbies.Switch.WaitForLeaveAndKeepTarget",

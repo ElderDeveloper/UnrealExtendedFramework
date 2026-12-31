@@ -262,7 +262,7 @@ class Schema(unittest.TestCase):
         self.assertEqual(read_tree(self.src), dict(original, **{"columns/links.json": payload.decode()}))
         self.assertTrue(self.call("status")["pending"])
 
-    @unittest.skipUnless(os.name == "nt", "Win64 file sharing")
+    @unittest.skipUnless(os.name == "nt" or Path("/dev/fd").is_dir(), "Requires local open-file detection")
     def test_busy_discard_preserves_draft(self):
         self.create()
         draft = self.work / DRAFT

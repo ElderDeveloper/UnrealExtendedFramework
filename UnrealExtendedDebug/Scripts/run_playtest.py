@@ -140,7 +140,7 @@ def verify(report, plan, run_id, exit_code, door_fault=False, windows_game=False
     return int(outcome != "passed")
 
 
-def verify_capture(saved, run_id, scenario):
+def verify_capture(saved, run_id, scenario, expected_rhi=None):
     # Check only the invocation's directory. Never follow an arbitrary metadata path to a trace.
     folder = saved / "PerfSentinel" / run_id
     metadata = list(folder.glob("*/*.metadata.json"))
@@ -153,6 +153,10 @@ def verify_capture(saved, run_id, scenario):
             and type(data.get("duration_seconds")) in (float, int) and data["duration_seconds"] > 0
             and trace.is_file() and trace.stat().st_size > 0
             and Path(data.get("trace_file", "")).resolve() == trace.resolve(), "Incomplete or unrelated trace")
+    if expected_rhi:
+        context = read_json(trace.with_name("runtime_context.json"), 4 * 1024 * 1024)
+        require(context.get("session") == trace.stem and context.get("rhi") == expected_rhi,
+                f"Capture did not confirm {expected_rhi} for this session")
     print("PerfSentinel", metadata[0], flush=True)
     return metadata[0], trace, data
 
@@ -302,8 +306,8 @@ def launch(args):
                 "Unexpected inventory map or scenario")
     require(not args.inject_door_fault or args.depot_example, "Fault injection requires the demo")
     require(not args.capture or args.inventory_example, "Capture requires the PlanTrial inventory example")
-    require(not args.dx11 or (args.capture and sys.platform == "win32" and not args.editor_project),
-            "--dx11 is only for packaged Windows inventory captures")
+    require(not args.rhi or (args.capture and sys.platform == "win32" and not args.editor_project),
+            "An explicit Direct3D version is only for packaged Windows inventory captures")
     if args.depot_example or args.inventory_example:
         fixture = Path(__file__).resolve().parents[1] / "Tests" / "Fixtures" / scenario.name
         if not scenario.exists():
@@ -340,8 +344,8 @@ def launch(args):
         require(not (root.parent / "PerfSentinel" / run_id).exists(), "Trace folder already exists")
         command.extend(["-PlanInventoryCapture", "-PerfSentinelRunId=" + run_id, "-PerfSentinelRole=standalone",
                         "-tracetailmb=0"])
-        if args.dx11:
-            command.append("-dx11")
+        if args.rhi:
+            command.append("-dx12" if args.rhi == "D3D12" else "-dx11")
         # The game starts this trace mid-session. UE 5.6 cannot restore earlier metadata stacks.
         settings = "[/Script/UnrealExtendedPerfSentinel.PerfSentinelSettings]:"
         overrides = [settings + "CaptureProfile=LightweightBaseline"]
@@ -362,7 +366,7 @@ def launch(args):
                     windows_game=sys.platform == "win32")
     capture = None
     if args.capture:
-        _, _, capture = verify_capture(root.parent, run_id, args.scenario)
+        _, _, capture = verify_capture(root.parent, run_id, args.scenario, args.rhi)
     if args.gameplay_trace:
         verify_trace(report, folder, run_id)
     if args.asset_trace:
@@ -383,7 +387,9 @@ def main(argv=None):
     example.add_argument("--depot-example", action="store_true")
     example.add_argument("--inventory-example", action="store_true", help="Enable the PlanTrial inventory adapter")
     parser.add_argument("--capture", action="store_true", help="Require a matching PerfSentinel trace for PlanTrial inventory")
-    parser.add_argument("--dx11", action="store_true", help="Use Direct3D 11 for this packaged Windows inventory capture")
+    renderer = parser.add_mutually_exclusive_group()
+    renderer.add_argument("--dx11", dest="rhi", action="store_const", const="D3D11", help="Require Direct3D 11 in a packaged Windows capture")
+    renderer.add_argument("--dx12", dest="rhi", action="store_const", const="D3D12", help="Require Direct3D 12 in a packaged Windows capture")
     parser.add_argument("--inject-door-fault", action="store_true")
     parser.add_argument("--gameplay-trace", action="store_true",
                         help="Save local Gameplay Event Inspector evidence and check run correlation")

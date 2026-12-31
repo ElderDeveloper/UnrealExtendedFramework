@@ -7,9 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from esql_setup import setup_project
-from esql_source import cell, encoded, manifest, read_tree
+from esql_source import cell, encoded, manifest, read_tree, repository_of
 from esql_work import execute
 from test_esql_stress_roundtrip import project
 
@@ -107,6 +108,25 @@ class Paths(unittest.TestCase):
         (self.root / ".git/index").write_bytes(b"damaged")
         with self.subTest(case="damaged index"), self.assertRaisesRegex(ValueError, "Could not verify Git index.*index file"):
             read_tree(source)
+
+    def test_only_empty_git_directories_are_ignored(self):
+        source = project(self.root / "source", TABLE, ROW)
+        before = repository_of(source)
+        marker = source / ".git"
+        marker.mkdir()
+        self.assertEqual(repository_of(source), before)
+        with patch("os.scandir", side_effect=PermissionError), self.assertRaises(PermissionError):
+            repository_of(source)
+        outer = self.root / ".git"
+        outer.mkdir()
+        (outer / "HEAD").write_text("broken")
+        self.assertEqual(repository_of(source), outer)
+        (marker / "index").write_bytes(b"damaged")
+        self.assertEqual(repository_of(source), marker)
+        (marker / "index").unlink()
+        marker.rmdir()
+        marker.write_text("gitdir: missing")
+        self.assertEqual(repository_of(source), marker)
 
     def test_ids_that_windows_reserves_are_refused_before_there_is_data(self):
         source, work = project(self.root / "source", TABLE, ROW), self.root / "work"

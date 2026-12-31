@@ -495,6 +495,11 @@ void UESaveSubsystem::WriteAndUploadProfile(const TSharedRef<FESaveSlotSync>& Sy
 				: FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 			return;
 		}
+		if (!This->IsCloudOwnerCurrent(Sync->CloudOwner, Sync->bSteam))
+		{
+			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+			return;
+		}
 		// What the cloud has is in it now. If sending it fails, it is simply sent the next time.
 		This->NoteCommonSave(Sync->SlotName, Sync->CloudSeal.Revision);
 		Sync->LocalBytes = Write.Bytes;

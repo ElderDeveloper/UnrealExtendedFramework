@@ -670,6 +670,7 @@ private:
 	UEFPlatformProviderSubsystem* GetCloudProvider() const;
 	/** The same, or null when the store or its user is not the one slots were last compared with. */
 	UEFPlatformProviderSubsystem* GetComparedProvider() const;
+	bool IsCloudOwnerCurrent(const FString& Owner, bool bSteam) const;
 	FString GetCloudFileName(const FString& SlotName) const;
 	/** The slot a cloud file belongs to, or empty when it is not one of this plugin's. */
 	FString GetSlotOfCloudFile(const FString& FileName) const;
@@ -695,8 +696,8 @@ private:
 	EESaveSyncAction ResolveConflict(FESaveSlotSync& Sync, const FESaveSlotInfo& Local, FEFResult& OutProblem);
 	void UploadSlot(const TSharedRef<FESaveSlotSync>& Sync);
 	void UploadBytes(const TSharedRef<FESaveSlotSync>& Sync, const TSharedRef<TArray<uint8>>& Bytes);
-	/** Whether the answer to upload Number of the slot, which was for Owner, still says what the cloud has. */
-	bool DoesAnswerCount(const FString& SlotName, int64 Number, const FString& Owner) const;
+	/** Writes a revision or a deletion marker for the account that was compared. */
+	void WriteCloudRevision(const TSharedRef<FESaveSlotSync>& Sync, const TArray<uint8>& Bytes, FGuid Revision, EESaveSyncAction Action);
 	/** The cloud has a save that came from here. The list still has to be written. */
 	void NoteUploaded(const FString& SlotName, const FGuid& Revision);
 	void DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync);

@@ -1423,6 +1423,11 @@ void UEFModularSettingsSubsystem::SaveLocalSettings(bool bConfirmedOnly)
 		return;
 	}
 
+	if (bAwaitingAsyncLoad || !SlotGuard.CanWrite(SaveSlotName, SettingsUserIndex))
+	{
+		return;
+	}
+
 	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(bConfirmedOnly))
 	{
 		if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, SettingsUserIndex))
@@ -1567,7 +1572,10 @@ void UEFModularSettingsSubsystem::LoadFromDisk()
 		return;
 	}
 
-	ProcessLoadedSave(EFSettingsSlots::Load(SaveSlotName, SettingsUserIndex));
+	// A synchronous load supersedes any pending asynchronous read.
+	++LoadSequence;
+	bAwaitingAsyncLoad = false;
+	ProcessLoadedSave(SlotGuard.Load(SaveSlotName, SettingsUserIndex));
 }
 
 
@@ -1604,7 +1612,8 @@ void UEFModularSettingsSubsystem::StartAsyncSave(bool bConfirmedOnly)
 		return;
 	}
 
-	UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(bConfirmedOnly);
+	const bool bCanSave = !bAwaitingAsyncLoad && SlotGuard.CanWrite(SaveSlotName, SettingsUserIndex);
+	UEFSettingsSaveGame* SaveGameInstance = bCanSave ? BuildSaveGame(bConfirmedOnly) : nullptr;
 	if (!SaveGameInstance)
 	{
 		HandleAsyncSaveComplete(SaveSlotName, SettingsUserIndex, false);
@@ -1618,6 +1627,13 @@ void UEFModularSettingsSubsystem::StartAsyncSave(bool bConfirmedOnly)
 		SaveSlotName,
 		SettingsUserIndex,
 		FAsyncSaveGameToSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncSaveComplete));
+}
+
+
+uint64 UEFModularSettingsSubsystem::BeginAsyncLoad()
+{
+	bAwaitingAsyncLoad = true;
+	return ++LoadSequence;
 }
 
 
@@ -1641,7 +1657,7 @@ void UEFModularSettingsSubsystem::LoadFromDiskAsync()
 	UGameplayStatics::AsyncLoadGameFromSlot(
 		SaveSlotName,
 		SettingsUserIndex,
-		FAsyncLoadGameFromSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncLoadComplete));
+		FAsyncLoadGameFromSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncLoadComplete, BeginAsyncLoad()));
 }
 
 
@@ -1693,28 +1709,9 @@ void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedG
 }
 
 
-void UEFModularSettingsSubsystem::BackupVersion1Save() const
-{
-	const FString BackupSlotName = SaveSlotName + TEXT("_v1");
-	if (UGameplayStatics::DoesSaveGameExist(BackupSlotName, SettingsUserIndex))
-	{
-		return;
-	}
-
-	if (EFSettingsSlots::Copy(SaveSlotName, BackupSlotName, SettingsUserIndex))
-	{
-		UE_LOG(LogEFDeviceSettings, Log, TEXT("Settings migration: kept the version 1 save as '%s'"), *BackupSlotName);
-	}
-	else
-	{
-		UE_LOG(LogEFDeviceSettings, Warning, TEXT("Settings migration: could not back up the version 1 save as '%s'"), *BackupSlotName);
-	}
-}
-
-
 void UEFModularSettingsSubsystem::MigrateVersion1Save(const UEFSettingsSaveGame& LoadedGame)
 {
-	BackupVersion1Save();
+	SlotGuard.RequireLegacyBackup(SaveSlotName);
 
 	// A version 1 save holds every value, many of them picked by the old first-launch benchmark rather
 	// than the player, from builds whose graphics tiers meant something else, and possibly from another
@@ -1762,22 +1759,25 @@ void UEFModularSettingsSubsystem::HandleAsyncSaveComplete(const FString& SlotNam
 	if (bSuccess)
 	{
 		UE_LOG(LogTemp, Log, TEXT("Modular settings saved asynchronously to slot: %s"), *SlotName);
+		OnSettingsSaved.Broadcast();
 	}
 	else
 	{
 		UE_LOG(LogTemp, Error, TEXT("Failed to save modular settings asynchronously to slot: %s (user %d)"), *SlotName, UserIndex);
+		OnSettingsSaveFailed.Broadcast();
 	}
-	OnSettingsSaved.Broadcast();
 }
 
 
-void UEFModularSettingsSubsystem::HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, USaveGame* LoadedGame)
+void UEFModularSettingsSubsystem::HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, USaveGame* LoadedGame, uint64 Request)
 {
-	UEFSettingsSaveGame* SettingsSave = Cast<UEFSettingsSaveGame>(LoadedGame);
-	if (!SettingsSave && !EFSettingsSlots::KeepUnreadable(SlotName, UserIndex))
+	if (!bAwaitingAsyncLoad || Request != LoadSequence || SlotName != SaveSlotName || UserIndex != SettingsUserIndex)
 	{
-		UE_LOG(LogTemp, Verbose, TEXT("No modular settings data loaded from slot '%s' for user %d."), *SlotName, UserIndex);
+		return;
 	}
+	bAwaitingAsyncLoad = false;
+	UEFSettingsSaveGame* SettingsSave = Cast<UEFSettingsSaveGame>(LoadedGame);
+	SlotGuard.AfterLoad(SlotName, UserIndex, SettingsSave);
 	ProcessLoadedSave(SettingsSave);
 	OnSettingsLoaded.Broadcast();
 }

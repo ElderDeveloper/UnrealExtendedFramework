@@ -13,7 +13,7 @@ python3 -B Scripts/report.py --output Playtest.html
 python3 -B Tests/test_dashboard.py Playtest.html Overview.png Comparison.png
 ```
 
-The tested environment used Linux x86-64, GCC 14.2, Python 3.12 and the system SQLite 3.46.1 shared library. Both C++20 runs used warnings as errors, shadow warnings, pedantic mode, no exceptions and no RTTI. AddressSanitizer and UndefinedBehaviorSanitizer ran with leak detection disabled because the sandbox traces processes. Memory leaks remain unverified.
+The tested environment used Linux x86-64, GCC 14.2, Python 3.12 and the system SQLite 3.46.1 shared library. Both C++20 runs used warnings as errors, shadow warnings, pedantic mode, no exceptions and no RTTI in production code. The validator enables RTTI only for ReaderTests.cpp because libstdc++ uses dynamic_cast to install the custom decimal-comma locale facet. AddressSanitizer and UndefinedBehaviorSanitizer ran with leak detection disabled because the sandbox traces processes. Memory leaks remain unverified.
 
 ## Observed results
 

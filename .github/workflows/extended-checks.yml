@@ -1,0 +1,55 @@
+name: Extended offline checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test verification tools
+        run: |
+          python -B -m unittest discover -s UnrealExtendedSave/Scripts
+          python -B -m unittest discover -s UnrealExtendedMeta/Tests
+      - name: Prepare the integration host without launching Unreal
+        run: python -B Tests/PluginPlans/integration.py prepare "$RUNNER_TEMP/PlanTrial"
+  analytics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test portable Analytics with GCC and libstdc++
+        run: python -B UnrealExtendedAnalytics/Scripts/validate.py --jobs 2
+  sql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test SQL and SQL Gameplay tools
+        run: |
+          python -B -m unittest discover -s UnrealExtendedSQL/Tools
+          python -B -m unittest discover -s UnrealExtendedSQLGameplay/Tools

@@ -2,7 +2,7 @@
 
 The opened file is only read. Its private copy is version 0 in a session folder, and every edit writes a further version, so undo
 is a change of the number and a read never meets an edit. Only save touches the original."""
-from contextlib import closing, suppress
+from contextlib import closing, nullcontext, suppress
 from decimal import Decimal
 import hashlib
 import json
@@ -721,7 +721,7 @@ def settle(path):
 
 
 def held(path):
-    """Nobody else can open the file while this stream is open, and it fails if somebody has it open."""
+    """Use exclusive sharing on Windows and the writer's advisory locks on POSIX."""
     try:
         return patiently(lock_file, path)
     except OSError as exc:
@@ -738,8 +738,10 @@ def save_file(work, req, later):
     require(not target.exists() or os.access(target, os.W_OK), f"{target.name} is read-only.")
     if ours:
         require(target.exists(), f"{target.name} was moved or deleted. Save a copy instead.")
+    if target.exists():
+        held(target).close()  # Refuse before opening another descriptor or writing a backup.
+    if ours:
         require(file_print(target) == session["print"], f"Another program changed {target.name} after you opened it. Save a copy, then open the file again.")
-        held(target).close()  # Refuse before anything is written.
     candidate = target.with_name(f".esql-{uuid.uuid4().hex}")
     backup = None
     try:
@@ -753,24 +755,23 @@ def save_file(work, req, later):
         if target.exists():
             backup = keep_backup(target, Path(req["backups"]))
             settle(target)
-        if ours:
-            if len(session["print"]) > 1:  # The merged file says the same. A save that fails from here on may be repeated.
-                session["print"] = file_print(target)
-                remember(work, session)
-            expected = session["print"]
-            with held(target) as stream:
+        if ours and len(session["print"]) > 1:  # A failed save can retry against the merged file.
+            session["print"] = file_print(target)
+            remember(work, session)
+        written = file_print(candidate)
+        with (held(target) if ours or target.exists() else nullcontext()) as stream:
+            if ours:
                 seen, size = hashlib.sha256(), 0
                 while data := stream.read(4 * 1024**2):
                     seen.update(data)
                     size += len(data)
-                require([size, seen.hexdigest()] == expected[""], f"Another program changed {target.name} after you opened it. Save a copy, then open the file again.")
-        elif target.exists():
-            held(target).close()
-        written = file_print(candidate)
-        try:
-            patiently(replace, target, candidate)
-        except PermissionError as exc:
-            raise ValueError(f"Another program has {target.name} open. Close it there and save again.") from exc
+                require([size, seen.hexdigest()] == session["print"][""], f"Another program changed {target.name} after you opened it. Save a copy, then open the file again.")
+            if stream and os.name == "nt":
+                stream.close()  # ReplaceFileW requires us to release our own handle.
+            try:
+                patiently(replace, target, candidate)
+            except PermissionError as exc:
+                raise ValueError(f"Another program has {target.name} open. Close it there and save again.") from exc
     finally:
         for suffix in ("", *SIDECARS):
             with suppress(OSError):
@@ -796,8 +797,13 @@ def close_file(work, req, later):
     """Forget a session, and those that a crashed editor left beside it."""
     def forget(folder):
         with suppress(OSError):
-            (folder / "lock").unlink(missing_ok=True)  # Fails while an editor holds it open.
-            patiently(shutil.rmtree, folder)
+            marker = folder / "lock"
+            if os.name != "nt" and marker.exists():
+                with lock_file(marker):
+                    patiently(shutil.rmtree, folder)
+            else:
+                marker.unlink(missing_ok=True)  # Windows refuses while the editor holds it open.
+                patiently(shutil.rmtree, folder)
     if req.get("session", True):
         forget(work)
     for folder in work.parent.iterdir() if work.parent.is_dir() else ():

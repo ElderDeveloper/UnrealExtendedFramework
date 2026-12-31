@@ -236,7 +236,11 @@ class Serve(unittest.TestCase):
 
 def alive(pid):
     if os.name != "nt":
-        return Path(f"/proc/{pid}").exists()
+        # A container's PID 1 can leave a dead orphan in /proc until it reaps it.
+        try:
+            return Path(f"/proc/{pid}/stat").read_bytes().rsplit(b") ", 1)[1].split()[0] != b"Z"
+        except FileNotFoundError:
+            return False
     import ctypes
     handle = ctypes.windll.kernel32.OpenProcess(0x00100000, False, pid)
     if not handle:

@@ -2,7 +2,7 @@
 
 Create a server-only scalar question and a checked action in a project-owned [Extended SQL source profile](../../UnrealExtendedSQL/Tools/README.md). Use one profile for catalog, durable world, gameplay relations and project tables. Keep the generated gameplay distribution intact. The `test_extended_bundle` example composes the gameplay schema, queries and catalog for Rules and Quests in a temporary project profile, extends both table lists, and stages the combined result.
 
-A session can install one registry with 1 to 1,024 rules. The generator also checks the 4 MiB document limit. Keep each rule's callers, parameter bindings, allowed choices and execution budget specific to its task. Adding rules does not change command or plan budgets.
+A session can install one registry with 1 to 1,024 rules. The generator and the session both limit the complete UTF-8 document to 4 MiB, including whitespace. Keep each rule's callers, parameter bindings, allowed choices and execution budget specific to its task. Adding rules does not change command or plan budgets.
 
 ## Guild example
 

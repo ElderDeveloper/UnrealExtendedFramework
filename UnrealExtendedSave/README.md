@@ -276,13 +276,14 @@ What the player gets:
   from their other machines come down, saves made offline go up.
 - **After a save** the save node answers when the slot is on Steam too. That normally takes
   milliseconds, and never more than 3 seconds.
-- **When the game closes**, Steam has the last save and the profile before the game ends. The player can go on at
-  another machine as soon as Steam has uploaded them.
+- **When the game closes**, the game gives Steam the latest verified save and profile. If the latest file is
+  missing or damaged, an older backup cannot replace the copy on Steam during shutdown. A timed-out Steam
+  write leaves the local save for the next sync.
 - **Without Steam** (offline, not running, cloud full) the game saves on this machine as usual. The
   slots go to Steam by themselves once it is there again.
 - **On a shared machine** each Steam user has their own slots and profile. Those from before Steam saves were
   turned on go to the first Steam user who plays. When Steam is not running, the game goes on with the
-  saves of the user who played last.
+  saves of the user who played last. A cloud comparison stops if the account changes or Steam saves are turned off.
 - **A deleted slot** is deleted on their other machines as well, unless they have played it there
   since: progress is worth more than the delete.
 - **A slot that is being played** is never swapped under the running game.

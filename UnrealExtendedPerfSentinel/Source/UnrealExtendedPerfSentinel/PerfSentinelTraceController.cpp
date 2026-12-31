@@ -16,6 +16,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "DynamicRHI.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
@@ -29,6 +30,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "RenderingThread.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Trace/Trace.h"
@@ -134,11 +136,17 @@ FPerfSentinelTraceController::FPerfSentinelTraceController()
 FPerfSentinelTraceController::~FPerfSentinelTraceController()
 {
 	CancelAutoStop();
-	if (bOwnsTrace && !StopCapture())
+	if (bOwnsTrace && !StopCapture() && IsCapturing())
 	{
+		// A failed stop must not leave the monitor, background throttle or
+		// telemetry active. Never stop a different recorder on its behalf.
+		SetKeepFullSpeedWhenUnfocused(false);
+		CaptureActiveChanged.Broadcast(false);
+		RuntimeMonitor->Deactivate();
 #if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 		EFAssets::EndTraceContext(CurrentSession.SessionId);
 #endif
+		FPerfSentinelTelemetry::Get().ClearCaptureContext();
 	}
 }
 
@@ -577,13 +585,26 @@ bool FPerfSentinelTraceController::StartTraceFile(const FString& TracePath, cons
 bool FPerfSentinelTraceController::StopTraceFile()
 {
 	if (!bOwnsTrace) { return false; }
-	FString Destination = FPaths::ConvertRelativePathToFull(FTraceAuxiliary::GetTraceDestinationString());
-	FPaths::NormalizeFilename(Destination);
-	if (FTraceAuxiliary::IsConnected() && !Destination.Equals(CurrentSession.TracePath, ESearchCase::IgnoreCase))
+	const auto CanStop = [this]()
 	{
+		if (!FTraceAuxiliary::IsConnected()) return true;
+		FString Destination = FPaths::ConvertRelativePathToFull(FTraceAuxiliary::GetTraceDestinationString());
+		FPaths::NormalizeFilename(Destination);
+		if (Destination.Equals(CurrentSession.TracePath, ESearchCase::IgnoreCase)) return true;
 		UE_LOG(LogPerfSentinel, Error, TEXT("StopCapture: Trace output changed externally; refusing to stop another recording."));
 		return false;
+	};
+	if (!CanStop()) return false;
+#if PLATFORM_WINDOWS
+	// A packaged playtest can exit in the same tick as StopCapture. Drain queued
+	// render work after the stop bookmark, before disconnecting the writer.
+	if (IsInGameThread() && GDynamicRHI && CurrentSession.ActiveChannels.Contains(TEXT("gpu"))
+		&& FCString::Stricmp(GDynamicRHI->GetName(), TEXT("D3D12")) == 0)
+	{
+		FlushRenderingCommands();
+		if (!CanStop()) return false;
 	}
+#endif
 	const bool bWasStopped = FTraceAuxiliary::Stop();
 	if (!bWasStopped && UE::Trace::IsTracing()) { return false; }
 	bOwnsTrace = false;

@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "Storage/ESteamRemoteStorageSubsystem.h"
+#include "Storage/ESteamFileWriteOrder.h"
 #include "Shared/ESteamLog.h"
 #include "Shared/ESteamSDK.h"
 #include "Containers/Queue.h"
@@ -82,7 +83,7 @@ public:
 	bool EnqueueFileWrite(FESteamPendingFileWrite Request)
 	{
 		Request.CallContext = EFCallContext::GetActive();
-		Request.Number = ++LastWrite;
+		Request.Number = WriteOrder.NextRequest();
 		if (bWriteBusy)
 		{
 			WriteQueue.Enqueue(Request);
@@ -124,24 +125,19 @@ public:
 		return IssueUGCDownload(Request);
 	}
 
-	/**
-	 * Writes a file at once. What EnqueueFileWrite was asked for before does not come after it: a write of this file that
-	 * Steam is busy with is waited for, and those in the queue are never issued. Returns false when it was not written,
-	 * and also when Steam did not get done with the older write in time, which may still replace this one.
-	 */
+	/** Never issue a second write while Steam may still finish an older one for the same file. */
 	bool WriteFileNow(const FString& FileName, const void* Data, const int32 Size)
 	{
-		const bool bInOrder = WaitForFileWrite(FileName);
-		if (!SteamRemoteStorage()->FileWrite(TCHAR_TO_UTF8(*FileName), Data, Size))
+		const bool bReady = WaitForFileWrite(FileName);
+		if (!bReady)
 		{
-			return false;
+			UE_LOG(LogExtendedSteam, Warning, TEXT("Steam has not finished an older write of '%s'. The immediate write was not started."), *FileName);
 		}
-		WritesAtOnce.Add(FileName, LastWrite);
-		if (!bInOrder)
+		return WriteOrder.WriteNow(FileName, bReady, [&FileName, Data, Size]()
 		{
-			UE_LOG(LogExtendedSteam, Warning, TEXT("Steam is still busy with an older write of '%s', which may replace the one that was just written."), *FileName);
-		}
-		return bInOrder;
+			ISteamRemoteStorage* Storage = SteamRemoteStorage();
+			return Storage && Storage->FileWrite(TCHAR_TO_UTF8(*FileName), Data, Size);
+		});
 	}
 
 private:
@@ -154,16 +150,20 @@ private:
 		}
 		// The result still arrives through the callbacks. This only asks whether there is one.
 		const double GiveUp = FPlatformTime::Seconds() + 0.5;
-		bool bFailed = false;
-		while (SteamUtils() && !SteamUtils()->IsAPICallCompleted(PendingWrite, &bFailed) && !bFailed)
+		while (ISteamUtils* Utils = SteamUtils())
 		{
-			if (FPlatformTime::Seconds() > GiveUp)
+			bool bFailed = false;
+			if (Utils->IsAPICallCompleted(PendingWrite, &bFailed))
+			{
+				return true;
+			}
+			if (bFailed || FPlatformTime::Seconds() >= GiveUp)
 			{
 				return false;
 			}
 			FPlatformProcess::Sleep(0.001f);
 		}
-		return true;
+		return false;
 	}
 
 	// ---- FileWriteAsync (serialized) ----
@@ -214,7 +214,7 @@ private:
 			{
 				break;
 			}
-			if (Request.Number <= WritesAtOnce.FindRef(Request.FileName))
+			if (WriteOrder.WasSuperseded(Request.FileName, Request.Number))
 			{
 				// Something newer was written at once meanwhile. This counts as written just before that.
 				EFCallContext::FScope RequestScope(Request.CallContext);
@@ -441,10 +441,7 @@ private:
 	CCallResult<FESteamRemoteStorageCallbacks, RemoteStorageDownloadUGCResult_t> DownloadResult;
 
 	SteamAPICall_t PendingWrite = k_uAPICallInvalid;
-	/** The Number of the last write that was asked for. */
-	int64 LastWrite = 0;
-	/** File name -> LastWrite when the file was last written at once. */
-	TMap<FString, int64> WritesAtOnce;
+	FESteamFileWriteOrder WriteOrder;
 
 	// In-flight flags + FIFO queues, one per serialized operation type.
 	bool bWriteBusy = false;

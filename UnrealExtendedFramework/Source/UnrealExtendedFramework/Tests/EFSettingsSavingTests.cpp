@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EFSettingsTestAccess.h"
+#include "ModularSettings/Settings/InputBinding/EFInputTriggerBindingChord.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
 #include "NativeGameplayTags.h"
 
@@ -141,6 +142,50 @@ bool FEFSettingsUnreadableFileTest::RunTest(const FString&)
 	TestTrue(TEXT("under another name"), UGameplayStatics::LoadDataFromSlot(Kept, EFSettingsSlots::GetUnreadableSlotName(Slot), 0));
 	TestTrue(TEXT("as it was"), Kept == Damaged);
 	FEFSettingsTestAccess::DeleteFiles();
+
+	// A save of another class reads safely through the engine, but is not a settings file.
+	FEFSettingsFixture Fixture;
+	UEFModularSettingsSubsystem& Settings = *Fixture.Subsystem;
+	TestTrue(TEXT("seed a foreign file"), UGameplayStatics::SaveGameToSlot(NewObject<UEFInputChordSave>(), Slot, 0));
+	TArray<uint8> Original;
+	TestTrue(TEXT("read the original"), UGameplayStatics::LoadDataFromSlot(Original, Slot, 0));
+	AddExpectedMessage(TEXT("Failed to save modular settings asynchronously"), ELogVerbosity::Error, EAutomationExpectedMessageFlags::Contains, 3, false);
+	const uint64 First = FEFSettingsTestAccess::BeginAsyncLoad(Settings);
+	const uint64 Second = FEFSettingsTestAccess::BeginAsyncLoad(Settings);
+	UEFSettingsSaveGame* Stale = NewObject<UEFSettingsSaveGame>();
+	Stale->SaveVersion = UEFSettingsSaveGame::SparseSaveVersion;
+	FEFSettingsTestAccess::CompleteAsyncLoad(Settings, First, Stale);
+	Settings.SaveToDisk();
+	Settings.SaveToDiskAsync();
+	TestTrue(TEXT("a stale result cannot release a pending read"), UGameplayStatics::LoadDataFromSlot(Kept, Slot, 0) && Kept == Original);
+
+	FEFSettingsTestAccess::FailBackup(Settings, true);
+	Settings.LoadFromDisk();
+	FEFSettingsTestAccess::CompleteAsyncLoad(Settings, Second, Stale);
+	Settings.SaveToDisk();
+	TestTrue(TEXT("a late read cannot undo a synchronous load's failed backup"), UGameplayStatics::LoadDataFromSlot(Kept, Slot, 0) && Kept == Original);
+
+	const uint64 Latest = FEFSettingsTestAccess::BeginAsyncLoad(Settings);
+	FEFSettingsTestAccess::CompleteAsyncLoad(Settings, Latest, nullptr);
+	Settings.SaveToDiskAsync();
+	Settings.SaveConfirmedToDiskAsync();
+	TestTrue(TEXT("both async saves are blocked"), UGameplayStatics::LoadDataFromSlot(Kept, Slot, 0) && Kept == Original);
+	FEFSettingsTestAccess::FailBackup(Settings, false);
+	Settings.SaveToDisk();
+	TestTrue(TEXT("retry copies before replacing"), UGameplayStatics::LoadDataFromSlot(Kept, EFSettingsSlots::GetUnreadableSlotName(Slot), 0) && Kept == Original);
+	TestNotNull(TEXT("a save can now replace the file"), EFSettingsSlots::Load(Slot, 0));
+
+	TestTrue(TEXT("seed version 1"), UGameplayStatics::SaveGameToSlot(NewObject<UEFSettingsSaveGame>(), Slot, 0));
+	TestTrue(TEXT("read version 1"), UGameplayStatics::LoadDataFromSlot(Original, Slot, 0));
+	FEFSettingsTestAccess::FailBackup(Settings, true);
+	Settings.LoadFromDisk();
+	Settings.SaveToDisk();
+	TestTrue(TEXT("migration waits for a backup"), UGameplayStatics::LoadDataFromSlot(Kept, Slot, 0) && Kept == Original);
+	FEFSettingsTestAccess::FailBackup(Settings, false);
+	Settings.SaveToDisk();
+	TestTrue(TEXT("migration keeps version 1"), UGameplayStatics::LoadDataFromSlot(Kept, Slot + TEXT("_v1"), 0) && Kept == Original);
+	const UEFSettingsSaveGame* Migrated = EFSettingsSlots::Load(Slot, 0);
+	TestTrue(TEXT("migration can finish"), Migrated && Migrated->SaveVersion == UEFSettingsSaveGame::SparseSaveVersion);
 	return true;
 }
 

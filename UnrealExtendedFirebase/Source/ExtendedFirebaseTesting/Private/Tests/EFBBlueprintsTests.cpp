@@ -180,6 +180,34 @@ bool FEFBBlueprintsListenersAndLibraryTest::RunTest(const FString&)
 		TestEqual(TEXT("No failure on Cancel"), Recv->FailureCount, 0);
 	}
 
+	// Cancellation and owner destruction also apply within a single delivery.
+	{
+		UEFBMessagingSubsystem* Messaging = Env.Get<UEFBMessagingSubsystem>();
+		UObject* Owner = NewObject<UObject>();
+		int32 FirstCount = 0, RemovedCount = 0, ExpiredCount = 0, AddedCount = 0;
+		FEFBListenerHandle First, Removed, Added;
+		First = Messaging->AddMessageListener(nullptr, [&](const FEFBRemoteMessage&)
+		{
+			++FirstCount;
+			First.Remove();
+			Removed.Remove();
+			Owner->MarkAsGarbage();
+			Added = Messaging->AddMessageListener(nullptr, [&](const FEFBRemoteMessage&) { ++AddedCount; });
+		});
+		Removed = Messaging->AddMessageListener(nullptr, [&](const FEFBRemoteMessage&) { ++RemovedCount; });
+		FEFBListenerHandle Expired = Messaging->AddMessageListener(Owner, [&](const FEFBRemoteMessage&) { ++ExpiredCount; });
+		Messaging->DispatchIncomingMessage(FEFBRemoteMessage());
+		TestEqual(TEXT("New listener waits for next delivery"), AddedCount, 0);
+		TestFalse(TEXT("Owner expiration ends the handle"), Expired.IsValid());
+		Messaging->DispatchIncomingMessage(FEFBRemoteMessage());
+		TestEqual(TEXT("Self removal delivers once"), FirstCount, 1);
+		TestEqual(TEXT("Removed listener skipped during delivery"), RemovedCount, 0);
+		TestEqual(TEXT("Expired owner skipped during delivery"), ExpiredCount, 0);
+		TestEqual(TEXT("New listener gets the next delivery"), AddedCount, 1);
+		Added.Remove();
+		Expired.Remove();
+	}
+
 	// 2. Listener node fires OnFailure once (last) on NotAvailable (REST Firestore listener)
 	{
 		Recv->FailureCount = 0;

@@ -112,6 +112,7 @@ namespace ESaveTest
 		TOptional<FEFResult> Saved;
 		TOptional<FEFResult> Loaded;
 		TOptional<TArray<uint8>> CloudFile;
+		FGuid PreservedRevision;
 	};
 }
 
@@ -335,6 +336,18 @@ bool FESaveSteamSyncTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
 		TestFalse(TEXT("the slot stays deleted"), State->GetSave()->DoesSlotExist(State->Slot));
+
+		// The Local provider defers its reply. Turning Steam off before then must retire the pass,
+		// even when the same provider still serves ordinary cloud calls.
+		State->Saved.Reset();
+		State->GetSave()->SyncWithSteam([State](const FEFResult& Result, int32, int32) { State->Saved = Result; });
+		GetMutableDefault<UESaveSettings>()->bSaveToSteamInEditor = false;
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the superseded Steam pass"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("the old list cannot start more operations"), State->Saved.IsSet() && State->Saved->IsCancelled());
 		State->Finish();
 	}));
 	return true;
@@ -378,6 +391,38 @@ bool FESaveSteamQuitTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("both sides have the same"), State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate);
 		TestEqual(TEXT("and nobody is asked which save to keep"), State->GetSave()->GetCloudConflicts().Num(), 0);
+		UESaveSubsystem* Save = State->GetSave();
+		// Keep the current Steam copy, then leave only a stale backup on disk after a save.
+		// Closing must not send that backup in place of the revision the slot index names.
+		const int32 User = GetDefault<UESaveSettings>()->UserIndex;
+		const FString First = Save->GetFileName(State->Slot, 0);
+		TArray<uint8> Old;
+		TestTrue(TEXT("the first copy is available"), UGameplayStatics::LoadDataFromSlot(Old, First, User));
+		ESaveTest::Step(Save) = TEXT("safe on Steam");
+		TestTrue(TEXT("one newer save reaches Steam"), Save->SaveNow(State->Slot).IsSuccess());
+		for (const FESaveSlotInfo& Info : Save->GetSlots())
+		{
+			if (Info.SlotName == State->Slot) State->PreservedRevision = Info.Revision;
+		}
+		TestTrue(TEXT("recorded the revision on Steam"), State->PreservedRevision.IsValid());
+		{
+			TGuardValue<bool> Offline(GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage, false);
+			ESaveTest::Step(Save) = TEXT("unfinished");
+			TestTrue(TEXT("the latest save stays local"), Save->SaveNow(State->Slot).IsSuccess());
+		}
+		ESaveFile::WaitForWrites();
+		TestTrue(TEXT("put the old copy back"), UGameplayStatics::SaveDataToSlot(Old, First, User));
+		UGameplayStatics::DeleteGameInSlot(Save->GetFileName(State->Slot, 1), User);
+		State->Quit();
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->GetCloudFileName(), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the preserved cloud file"), [State]() { return State->CloudFile.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		FESaveSeal Seal;
+		TestTrue(TEXT("Steam kept its good copy"), State->CloudFile.IsSet() && ESaveFile::Check(State->CloudFile.GetValue(), Seal)
+			&& Seal.Revision == State->PreservedRevision);
 		State->Finish();
 	}));
 	return true;

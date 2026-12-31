@@ -46,16 +46,35 @@ def private_folder(**options):
             patiently(shutil.rmtree, folder)
 
 
-def install(path, data, check=lambda: None):
+def install(path, data, check=None):
     """Replace or delete one file. check runs directly before each attempt, after everything that takes time."""
+    def exchange(stage):
+        # POSIX rename/unlink ignore open files. Keep an advisory lock across the
+        # exchange and reject edits between the caller's check and taking the lock.
+        with ExitStack() as handles:
+            before = path.stat() if check and os.name != "nt" and path.exists() else None
+            if before:
+                reject_local_open(path, before)
+            if check:
+                check()
+            if before:
+                held = handles.enter_context(lock_file(path))
+                current = os.fstat(held.fileno())
+                require(os.path.samestat(before, current) and before.st_ctime_ns == current.st_ctime_ns,
+                        f"Changed during publication {path}")
+            if stage is None:
+                path.unlink()
+            else:
+                os.replace(stage, path)
+
     if data is None:
-        patiently(lambda: (check(), path.unlink()))
+        patiently(exchange, None)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     stage = path.with_name(".esql-" + uuid.uuid4().hex)
     try:
         write_new(stage, data)
-        patiently(lambda: (check(), os.replace(stage, path)))
+        patiently(exchange, stage)
     finally:
         with suppress(OSError):
             stage.unlink(missing_ok=True)
@@ -66,6 +85,20 @@ def sweep(folder):
     for stray in folder.glob(".esql-*"):
         with suppress(OSError):
             stray.unlink()
+
+
+def reject_local_open(path, target):
+    """POSIX record locks belong to a process. Closing a second fd can drop SQLite's own locks."""
+    if not Path("/dev/fd").is_dir():
+        return
+    for entry in os.listdir("/dev/fd"):
+        if entry.isdecimal():
+            try:
+                opened = os.fstat(int(entry))
+            except OSError:  # The directory's own descriptor has already closed.
+                continue
+            if os.path.samestat(opened, target):
+                raise OSError(f"Busy or unavailable {path} (already open in this process)")
 
 
 def lock_file(path, create=False):
@@ -85,15 +118,18 @@ def lock_file(path, create=False):
             error = ctypes.get_last_error()
             raise OSError(f"Busy or unavailable {path} (Windows error {error})")
         return os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY), "rb")
-    # Advisory locks agree with other POSIX SQLite processes. No mobile qualification.
+    # flock separates open handles. lockf also conflicts with SQLite's byte-range locks.
     import fcntl
+    if path.exists():
+        reject_local_open(path, path.stat())
     stream = path.open("a+b" if create else "r+b")
     try:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         fcntl.lockf(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return stream
-    except OSError:
+    except OSError as exc:
         stream.close()
-        raise
+        raise OSError(f"Busy or unavailable {path} ({exc})") from exc
 
 
 def beside(source, suffix):

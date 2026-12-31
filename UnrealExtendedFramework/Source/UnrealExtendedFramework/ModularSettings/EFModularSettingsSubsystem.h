@@ -13,10 +13,10 @@
 #include "Settings/EFModularSettingsBase.h"
 #include "UnrealExtendedFramework/ModularSettings/Device/EFModularSettingsDeviceRules.h"
 #include "UnrealExtendedFramework/ModularSettings/Rendering/EFViewAdjustments.h"
+#include "UnrealExtendedFramework/ModularSettings/SaveGame/EFSettingsSaveGame.h"
 #include "EFModularSettingsSubsystem.generated.h"
 
 class FEFSettingsViewExtension;
-class UEFSettingsSaveGame;
 class UEFAudioMixProfile;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSettingsSaved);
@@ -154,8 +154,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	TArray<UEFModularSettingsBase*> GetSettingsByCategory(FName Category) const;
 
+	/** The asynchronous settings write succeeded. */
 	UPROPERTY(BlueprintAssignable, Category = "Modular Settings")
 	FOnSettingsSaved OnSettingsSaved;
+
+	/** The asynchronous settings write failed, including when a backup could not be made. */
+	UPROPERTY(BlueprintAssignable, Category = "Modular Settings")
+	FOnSettingsSaved OnSettingsSaveFailed;
 
 	UPROPERTY(BlueprintAssignable, Category = "Modular Settings")
 	FOnSettingsLoaded OnSettingsLoaded;
@@ -268,6 +273,11 @@ private:
 
 	/** The settings file. */
 	FString SaveSlotName = TEXT("ModularSettingsSave");
+	FEFSettingsSlotGuard SlotGuard;
+	// Only the latest load may release the write guard or change the settings.
+	uint64 LoadSequence = 0;
+	bool bAwaitingAsyncLoad = false;
+	uint64 BeginAsyncLoad();
 
 	/** A saved value its setting could not take, and the value the setting got instead. */
 	struct FHeldValue
@@ -291,11 +301,10 @@ private:
 	/** Takes a save read from disk (or none): migrates version 1, remembers every bucket, applies values. */
 	void ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame);
 	void HandleAsyncSaveComplete(const FString& SlotName, int32 UserIndex, bool bSuccess);
-	void HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, class USaveGame* LoadedGame);
+	void HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, class USaveGame* LoadedGame, uint64 Request);
 
 	/** Keeps the version 1 file as <slot>_v1, then keeps the user-scoped values that are still valid. */
 	void MigrateVersion1Save(const UEFSettingsSaveGame& LoadedGame);
-	void BackupVersion1Save() const;
 
 	/** A version 2 save of the current state: sparse, user values plus every device family's bucket. */
 	UEFSettingsSaveGame* BuildSaveGame(bool bConfirmedOnly);

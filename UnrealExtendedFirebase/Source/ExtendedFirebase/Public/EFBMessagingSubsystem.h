@@ -64,6 +64,7 @@ private:
 		TWeakObjectPtr<UObject> Owner;
 		bool bHasOwner = false;
 		FOnMessageReceived Callback;
+		FEFBListenerHandle Handle;
 	};
 
 	bool Connect();

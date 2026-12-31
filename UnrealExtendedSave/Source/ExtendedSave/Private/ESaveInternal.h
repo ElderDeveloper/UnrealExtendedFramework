@@ -177,6 +177,9 @@ struct FESaveSlotSync
 	EFGameplayTrace::FContinuation Trace;
 #endif
 	FString SlotName;
+	/** A delayed response must still belong to the account and mode that started this read. */
+	FString CloudOwner;
+	bool bSteam = false;
 
 	/** Leaves this machine's files alone: only an upload may come of it. */
 	bool bUploadOnly = false;
@@ -214,6 +217,7 @@ struct FESaveSteamSync
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FContinuation Trace;
 #endif
+	FString CloudOwner;
 	TArray<FString> SlotNames;
 	int32 Next = 0;
 	int32 Downloaded = 0;

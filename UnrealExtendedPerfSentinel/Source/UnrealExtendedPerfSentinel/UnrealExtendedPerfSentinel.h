@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Delegates/Delegate.h"
 #include "Modules/ModuleManager.h"
 
 class FPerfSentinelTraceController;
@@ -19,6 +20,8 @@ public:
 	static TSharedPtr<FPerfSentinelAnalysisManager> GetAnalysisManager();
 
 private:
+	void ShutdownRuntime();
+	FDelegateHandle EnginePreExitHandle;
 	TUniquePtr<FPerfSentinelTraceController> TraceController;
 	TUniquePtr<FPerfSentinelConsoleCommands> ConsoleCommands;
 	TSharedPtr<FPerfSentinelAnalysisManager> AnalysisManager;

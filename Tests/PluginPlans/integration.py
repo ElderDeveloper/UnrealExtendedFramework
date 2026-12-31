@@ -8,7 +8,7 @@ import validate
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EXTRA_PLUGINS = ("UnrealExtendedGameplay", "UnrealExtendedSteam", "UnrealExtendedEOS")
+EXTRA_PLUGINS = ("UnrealExtendedGameplay", "UnrealExtendedSteam", "UnrealExtendedEOS", "UnrealExtendedFirebase")
 FEATURES = ("attributes", "dialogue", "director", "dynamic_actions", "effects", "interactions",
             "progression", "quests", "scenarios", "simulation")
 GROUPS = (
@@ -19,13 +19,19 @@ GROUPS = (
     "UnrealExtendedSQL.Stress.Assets",
     "UnrealExtendedSQL.Editor.CookPackages",
     "PlanTrial.Chest.SingleReward",
-    "UnrealExtendedSave.GameplayTrace",
+    "UnrealExtendedSave",
+    "UnrealExtendedFramework.ModularSettings",
+    "UnrealExtendedFirebase.Blueprints.ListenersAndLibrary",
     "UnrealExtendedSQLGameplay.Rules.Inspector",
+    "UnrealExtendedSQLGameplay.Rules.NamedProjectSQL",
+    "UnrealExtendedSQLGameplay.Items.ClearVariant",
+    "UnrealExtendedSQLGameplay.Loot.GrantVariant",
     "QuestPlugin.Actions",
     "QuestPlugin.IO.AtomicGraphImport",
     "QuestPlugin.IO.RejectMalformedEdge",
     "QuestPlugin.Editor.ActionRoutes",
     "UnrealExtendedSteam.Platform",
+    "UnrealExtendedSteam.Storage.OfflineState",
     "UnrealExtendedEOS.Platform",
     "UnrealExtendedEOS.Lobbies",
     "UnrealExtendedGameplay.Animation.Melee.ValidationAndReentrancy",
@@ -50,10 +56,23 @@ REQUIRED = GROUPS + tuple(sorted(test for test in validate.EXPECTED if test.star
     "UnrealExtendedGameplay.Assets.MontageCancellation",
     "UnrealExtendedGameplay.Assets.ChessContentGroups",
     "UnrealExtendedSQL.Assets.FoundationLease",
+    "UnrealExtendedSave.GameplayTrace",
+    "UnrealExtendedSave.SyncRules",
+    "UnrealExtendedSave.SteamSync",
+    "UnrealExtendedSave.SaveNowInTheQueue",
+    "UnrealExtendedSave.SteamQuitDuringASave",
+    "UnrealExtendedSave.SteamLostList",
+    "UnrealExtendedSave.SteamCrashDuringADelete",
+    "UnrealExtendedFramework.ModularSettings.UnreadableFile",
+    "UnrealExtendedFramework.ModularSettings.PlayerSaving",
+    "UnrealExtendedFramework.ModularSettings.LocalBeforeWorld",
+    "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+    "ExtendedFoundation.Platform.CloudFileAtOnce",
     "UnrealExtendedGameplay.Placement.Geometry",
     "UnrealExtendedGameplay.Placement.Decision",
     "UnrealExtendedGameplay.Placement.PreviewComparison",
     "ExtendedFoundation.Platform.Lobbies",
+    "ExtendedFoundation.Platform.Lobbies.OverlappingCalls",
     "QuestPlugin.Actions.Trace",
     "UnrealExtendedGameplay.Placement.EditorFit",
     "UnrealExtendedGameplay.Placement.InputLifetime",
@@ -61,6 +80,7 @@ REQUIRED = GROUPS + tuple(sorted(test for test in validate.EXPECTED if test.star
     "UnrealExtendedGameplay.SoftCollision.World",
     "UnrealExtendedEOS.Lobbies.Switch",
     "UnrealExtendedEOS.Lobbies.Lifecycle",
+    "UnrealExtendedEOS.Lobbies.Lifecycle.ConfirmCreationPermission",
 )
 PIE = "PlanTrial.Placement.PIE"
 

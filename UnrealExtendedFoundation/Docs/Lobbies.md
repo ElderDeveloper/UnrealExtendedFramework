@@ -63,8 +63,12 @@ Attributes, Kick Lobby Member, Promote Lobby Member, Announce Lobby Server and t
 **Good to know**
 
 - Every call answers once, on the game thread, never before it returns.
-- A player is in one lobby at a time. Joining another one leaves the first, but only when the new lobby
-  takes them.
+- A player is in one lobby at a time. Joining checks the target before leaving whenever possible.
+  EOS has to release its one named session before it can join the next lobby. If the last spot goes
+  in between, the layer tries to rejoin the previous lobby once with the same provider and account.
+  The caller still receives the original target error. Watch `OnLobbyLeft` and `OnLobbyEntered` and
+  read `GetCurrentLobby` after the callback. A full, closed or private lobby may no longer take the
+  player back. Cancelling the switch stops recovery too.
 - One create or join runs at a time; the next one answers `Busy`. `CancelPendingEntry` stops it.
 - When the owner leaves, another member becomes the owner. With `bCloseWhenOwnerLeaves` the lobby ends
   instead, which suits games where only the owner can host.

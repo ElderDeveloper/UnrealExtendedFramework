@@ -29,6 +29,16 @@ class IntegrationReport(unittest.TestCase):
                 partial = [row for row in tests if row["fullTestPath"] != name]
                 integration.verify(dict(report, tests=partial, succeeded=len(partial)), integration.REQUIRED)
 
+    def test_filter_includes_every_required_case_and_rejects_stale_save_builds(self):
+        for name in integration.REQUIRED:
+            self.assertTrue(any(name == group or name.startswith(group + ".") for group in integration.GROUPS), name)
+        for missing in ("UnrealExtendedSave.SteamQuitDuringASave", "UnrealExtendedSave.SteamCrashDuringADelete",
+                        "UnrealExtendedSave.SteamLostList", "UnrealExtendedSave.SaveNowInTheQueue"):
+            cases = [{"fullTestPath": name, "state": "Success"} for name in integration.REQUIRED if name != missing]
+            with self.assertRaisesRegex(ValueError, missing):
+                integration.verify({"tests": cases, "succeeded": len(cases), "succeededWithWarnings": 0},
+                                   integration.REQUIRED)
+
     def test_reject_partial_duplicate_and_error(self):
         for update in ({"notRun": 1}, {"succeeded": 2}, {"tests": self.report["tests"] * 2, "succeeded": 2}):
             with self.assertRaises(ValueError):

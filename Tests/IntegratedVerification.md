@@ -72,7 +72,7 @@ $gameCases | Where-Object { $_.warnings } | Select-Object fullTestPath, warnings
 
 ### PlanTrial on UE 5.8
 
-Use a short, fresh directory outside this repository. [The trial builder](PluginPlans/integration.py) copies the eleven plugins, enables all thirteen SQL Gameplay features, sets the online subsystem to Null and uses local cloud storage. The location of the editor layout matters. An existing open Gameplay Database tab blocks tests that need exclusive control of the tab.
+Use a short, fresh directory outside this repository. [The trial builder](PluginPlans/integration.py) now also includes Firebase and selects its offline listener test, the Save suite, modular settings, named SQL rules and both item variant regressions. The results above predate this expanded selection. The trial enables all thirteen SQL Gameplay features, sets the online subsystem to Null and uses local cloud storage. The location of the editor layout matters. An existing open Gameplay Database tab blocks tests that need exclusive control of the tab.
 
 ```powershell
 $engine = 'C:/Program Files/Epic Games/UE_5.8/Engine'

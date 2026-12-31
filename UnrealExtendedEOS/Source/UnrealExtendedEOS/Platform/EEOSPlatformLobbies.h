@@ -76,6 +76,8 @@ public:
 	static FEFResult MakeProblem(const FEEOSOperationOutcome& Outcome);
 
 private:
+	friend class FEEOSLobbyVisibilityTest;
+
 	enum class ECall : uint8
 	{
 		Create,
@@ -98,6 +100,9 @@ private:
 		/** The member to kick or promote, or the user to invite. */
 		FString UserId;
 		FEFLobbySettings Settings;
+		/** A create is still pending while EOS confirms the permission of this membership. */
+		int64 CreatedGeneration = INDEX_NONE;
+		EEOSLobbyPermission RequestedPermission = EEOSLobbyPermission::Unknown;
 		FEFLobbySearch Search;
 		double DeadlineSeconds = 0.0;
 		/** EOS has the request. Until then the next tick tries to start it. */
@@ -146,7 +151,12 @@ private:
 	/** Answers the call with Id, if it is still pending. */
 	void FinishCall(int64 Id, const FEFResult& Result);
 	/** A create or join that nobody waits for any more ended: leaves the lobby again when the user got in. */
-	void LeaveAbandoned(bool bEntered);
+	void LeaveAbandoned(bool bEntered, const FString& LobbyId, bool bCreated);
+
+	bool IsCreatedLobby(const FCall& Call) const;
+	static bool ConfirmsPermission(const FCall& Call, const FEEOSLobbyDetails& Details);
+	void CloseUnconfirmed(const FCall& Call);
+	void FinishCreate(int64 Id, const FEFResult& Result, const FEEOSLobbyDetails& Details);
 
 	void StartCreate(int64 Id);
 	void StartJoin(int64 Id);

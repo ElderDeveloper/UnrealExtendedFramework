@@ -54,7 +54,9 @@ namespace ESQL
 			const char* End=Cursor+Text.Length();
 			int32 Index=0,Line=1;
 			int Code=sqlite3_exec(Db,"BEGIN",nullptr,nullptr,nullptr);
-			while (Code==SQLITE_OK && Cursor<End)
+			if (Code!=SQLITE_OK)
+				return FESQLResult::Error(EESQLStatus::SchemaMismatch,TEXT("Initial schema failed at BEGIN."),Code);
+			while (Cursor<End)
 			{
 				while (Cursor<End && (*Cursor==' ' || *Cursor=='\t' || *Cursor=='\n' || *Cursor=='\r'))
 					if (*Cursor++=='\n') ++Line;
@@ -75,8 +77,14 @@ namespace ESQL
 				if (!Tail || Tail<=Cursor) { Code=SQLITE_ERROR; break; }
 				while (Cursor<Tail) if (*Cursor++=='\n') ++Line;
 			}
-			if (Code==SQLITE_OK) Code=sqlite3_exec(Db,"COMMIT",nullptr,nullptr,nullptr);
-			if (Code==SQLITE_OK) return FESQLResult();
+			if (Code==SQLITE_OK)
+			{
+				// Deferred constraints can fail after every statement has succeeded.
+				Code=sqlite3_exec(Db,"COMMIT",nullptr,nullptr,nullptr);
+				if (Code==SQLITE_OK) return FESQLResult();
+				Exec(Db,"ROLLBACK");
+				return FESQLResult::Error(EESQLStatus::SchemaMismatch,TEXT("Initial schema failed at COMMIT."),Code);
+			}
 			Exec(Db,"ROLLBACK");
 			return FESQLResult::Error(EESQLStatus::SchemaMismatch,FString::Printf(
 				TEXT("Initial schema failed at statement %d (starting line %d)."),Index,Line),Code);

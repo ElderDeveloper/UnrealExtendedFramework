@@ -229,6 +229,18 @@ class Workspace(unittest.TestCase):
             owner.execute("BEGIN EXCLUSIVE")
             with self.assertRaises(OSError):
                 self.call("preview")
+            # On POSIX even opening and closing an unrelated descriptor for the same
+            # inode would silently drop the transaction's locks in this process.
+            child("""
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1], timeout=0) as other:
+    try:
+        other.execute("BEGIN IMMEDIATE")
+    except sqlite3.OperationalError as exc:
+        assert exc.sqlite_errorcode & 255 == sqlite3.SQLITE_BUSY, exc
+    else:
+        raise AssertionError("Refused preview released the owner's SQLite lock")
+""", self.db)
         child("""
 import os, sqlite3, sys
 db = sqlite3.connect(sys.argv[1], isolation_level=None)

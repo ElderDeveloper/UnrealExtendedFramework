@@ -6,6 +6,7 @@
 #include "Engine/GameInstance.h"
 #include "ExtendedSteamSharedModule.h"
 #include "Storage/ESteamRemoteStorageSubsystem.h"
+#include "Storage/ESteamFileWriteOrder.h"
 #include "Screenshots/ESteamScreenshotsSubsystem.h"
 #include "Music/ESteamMusicSubsystem.h"
 #include "Video/ESteamVideoSubsystem.h"
@@ -31,6 +32,23 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESteamStorageOfflineStateTest,
 
 bool FESteamStorageOfflineStateTest::RunTest(const FString& Parameters)
 {
+	// This ordering test never needs a live Steam account.
+	FESteamFileWriteOrder Order;
+	const FString Slot = TEXT("Test.sav");
+	const int64 Queued = Order.NextRequest();
+	int32 Calls = 0;
+	const auto Write = [&Calls]() { ++Calls; return true; };
+	TestFalse(TEXT("a timeout refuses the immediate write"), Order.WriteNow(Slot, false, Write));
+	TestEqual(TEXT("no overlapping SDK call"), Calls, 0);
+	TestFalse(TEXT("timeout preserves queued writes"), Order.WasSuperseded(Slot, Queued));
+	TestFalse(TEXT("a failed write is reported"), Order.WriteNow(Slot, true, []() { return false; }));
+	TestFalse(TEXT("failure preserves queued writes"), Order.WasSuperseded(Slot, Queued));
+	TestTrue(TEXT("retry succeeds once ready"), Order.WriteNow(Slot, true, Write));
+	TestEqual(TEXT("only one write was issued by the retry"), Calls, 1);
+	TestTrue(TEXT("old queued bytes cannot replace it"), Order.WasSuperseded(Slot, Queued));
+	TestFalse(TEXT("other files still drain"), Order.WasSuperseded(TEXT("Other.sav"), Queued));
+	TestFalse(TEXT("later writes still drain"), Order.WasSuperseded(Slot, Order.NextRequest()));
+
 	UGameInstance* GameInstance = NewObject<UGameInstance>(GEngine);
 	UESteamRemoteStorageSubsystem* Storage = NewObject<UESteamRemoteStorageSubsystem>(GameInstance);
 	TestNotNull(TEXT("Storage subsystem constructed"), Storage);
