@@ -58,6 +58,7 @@ public:
 	virtual void SubmitScore(const FString& LeaderboardId, int64 Score, FOnResult OnDone) override;
 	virtual void QueryLeaderboard(const FString& LeaderboardId, EEFLeaderboardRange Range, int32 Count, FOnLeaderboard OnDone) override;
 	virtual void WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone) override;
+	virtual FEFResult WriteCloudFileNow(const FString& FileName, const TArray<uint8>& Data) override;
 	virtual void ReadCloudFile(const FString& FileName, FOnCloudFile OnDone) override;
 	virtual void DeleteCloudFile(const FString& FileName, FOnResult OnDone) override;
 	virtual void ListCloudFiles(FOnCloudFiles OnDone) override;
@@ -154,6 +155,9 @@ private:
 
 	FEFResult Ok() const;
 	FEFResult Fail(const FString& Code, const FString& Message, bool bRetryable = false) const;
+
+	bool CanWriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FEFResult& OutProblem) const;
+	FEFResult MakeCloudWriteResult(bool bWritten, const FString& FileName) const;
 
 	// Pending calls
 

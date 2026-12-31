@@ -19,7 +19,7 @@ FOUNDATION = "UnrealExtendedFoundation"
 ANALYTICS = "UnrealExtendedAnalytics"
 TARGET = "AnalyticsTrial"
 CONFIGURATIONS = ("Development", "Shipping")
-MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0")
+MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0")
 DISABLED_TESTS = ["ExtendedFoundation.Analytics.ConsentAndBatching"]
 EDITOR_TESTS = ["UnrealExtendedAnalytics.Editor.Settings", "UnrealExtendedAnalytics.Editor.Blueprint",
                 "UnrealExtendedAnalytics.Editor.ReportDefinitions", "UnrealExtendedAnalytics.Editor.ReportLayout",

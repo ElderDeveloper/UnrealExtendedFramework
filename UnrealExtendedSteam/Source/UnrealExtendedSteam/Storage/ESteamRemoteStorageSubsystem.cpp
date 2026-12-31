@@ -4,6 +4,8 @@
 #include "Shared/ESteamLog.h"
 #include "Shared/ESteamSDK.h"
 #include "Containers/Queue.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "Async/EFCallContext.h"
 
 #if WITH_EXTENDEDSTEAM_SDK
@@ -21,6 +23,8 @@ struct FESteamPendingFileWrite
 	FString FileName;
 	TArray<uint8> Data;
 	int64 CallContext = 0;
+	/** Counts up with every write that was asked for. */
+	int64 Number = 0;
 };
 
 /** Parameters captured to (re-)issue a queued FileReadAsync call. */
@@ -78,6 +82,7 @@ public:
 	bool EnqueueFileWrite(FESteamPendingFileWrite Request)
 	{
 		Request.CallContext = EFCallContext::GetActive();
+		Request.Number = ++LastWrite;
 		if (bWriteBusy)
 		{
 			WriteQueue.Enqueue(Request);
@@ -119,7 +124,48 @@ public:
 		return IssueUGCDownload(Request);
 	}
 
+	/**
+	 * Writes a file at once. What EnqueueFileWrite was asked for before does not come after it: a write of this file that
+	 * Steam is busy with is waited for, and those in the queue are never issued. Returns false when it was not written,
+	 * and also when Steam did not get done with the older write in time, which may still replace this one.
+	 */
+	bool WriteFileNow(const FString& FileName, const void* Data, const int32 Size)
+	{
+		const bool bInOrder = WaitForFileWrite(FileName);
+		if (!SteamRemoteStorage()->FileWrite(TCHAR_TO_UTF8(*FileName), Data, Size))
+		{
+			return false;
+		}
+		WritesAtOnce.Add(FileName, LastWrite);
+		if (!bInOrder)
+		{
+			UE_LOG(LogExtendedSteam, Warning, TEXT("Steam is still busy with an older write of '%s', which may replace the one that was just written."), *FileName);
+		}
+		return bInOrder;
+	}
+
 private:
+	/** Returns as soon as Steam is not busy with a write of this file, or false after half a second. */
+	bool WaitForFileWrite(const FString& FileName) const
+	{
+		if (!bWriteBusy || PendingWriteFileName != FileName)
+		{
+			return true;
+		}
+		// The result still arrives through the callbacks. This only asks whether there is one.
+		const double GiveUp = FPlatformTime::Seconds() + 0.5;
+		bool bFailed = false;
+		while (SteamUtils() && !SteamUtils()->IsAPICallCompleted(PendingWrite, &bFailed) && !bFailed)
+		{
+			if (FPlatformTime::Seconds() > GiveUp)
+			{
+				return false;
+			}
+			FPlatformProcess::Sleep(0.001f);
+		}
+		return true;
+	}
+
 	// ---- FileWriteAsync (serialized) ----
 
 	bool IssueFileWrite(const FESteamPendingFileWrite& Request)
@@ -137,6 +183,7 @@ private:
 			return false;
 		}
 		PendingWriteFileName = Request.FileName;
+		PendingWrite = Call;
 		WriteResult.Set(Call, this, &FESteamRemoteStorageCallbacks::HandleWriteComplete);
 		WriteContext = Request.CallContext;
 		bWriteBusy = true;
@@ -166,6 +213,16 @@ private:
 			if (!WriteQueue.Dequeue(Request))
 			{
 				break;
+			}
+			if (Request.Number <= WritesAtOnce.FindRef(Request.FileName))
+			{
+				// Something newer was written at once meanwhile. This counts as written just before that.
+				EFCallContext::FScope RequestScope(Request.CallContext);
+				if (UESteamRemoteStorageSubsystem* Subsystem = Owner.Get())
+				{
+					Subsystem->OnFileWriteComplete.Broadcast(true, Request.FileName);
+				}
+				continue;
 			}
 			if (!IssueFileWrite(Request))
 			{
@@ -383,6 +440,12 @@ private:
 	CCallResult<FESteamRemoteStorageCallbacks, RemoteStorageFileShareResult_t> ShareResult;
 	CCallResult<FESteamRemoteStorageCallbacks, RemoteStorageDownloadUGCResult_t> DownloadResult;
 
+	SteamAPICall_t PendingWrite = k_uAPICallInvalid;
+	/** The Number of the last write that was asked for. */
+	int64 LastWrite = 0;
+	/** File name -> LastWrite when the file was last written at once. */
+	TMap<FString, int64> WritesAtOnce;
+
 	// In-flight flags + FIFO queues, one per serialized operation type.
 	bool bWriteBusy = false;
 	bool bReadBusy = false;
@@ -440,7 +503,9 @@ bool UESteamRemoteStorageSubsystem::FileWrite(const FString& FileName, const TAr
 		UE_LOG(LogExtendedSteam, Warning, TEXT("FileWrite: refusing to write empty data to '%s'"), *FileName);
 		return false;
 	}
-	return SteamRemoteStorage()->FileWrite(TCHAR_TO_UTF8(*FileName), Data.GetData(), Data.Num());
+	return Callbacks
+		? Callbacks->WriteFileNow(FileName, Data.GetData(), Data.Num())
+		: SteamRemoteStorage()->FileWrite(TCHAR_TO_UTF8(*FileName), Data.GetData(), Data.Num());
 #else
 	return false;
 #endif
@@ -460,7 +525,9 @@ bool UESteamRemoteStorageSubsystem::FileWriteString(const FString& FileName, con
 		UE_LOG(LogExtendedSteam, Warning, TEXT("FileWriteString: refusing to write empty contents to '%s'"), *FileName);
 		return false;
 	}
-	return SteamRemoteStorage()->FileWrite(TCHAR_TO_UTF8(*FileName), Utf8.Get(), Utf8.Length());
+	return Callbacks
+		? Callbacks->WriteFileNow(FileName, Utf8.Get(), Utf8.Length())
+		: SteamRemoteStorage()->FileWrite(TCHAR_TO_UTF8(*FileName), Utf8.Get(), Utf8.Length());
 #else
 	return false;
 #endif

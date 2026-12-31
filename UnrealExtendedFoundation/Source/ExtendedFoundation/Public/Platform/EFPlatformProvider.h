@@ -135,6 +135,14 @@ public:
 
 	virtual void WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone);
 
+	/**
+	 * The same, done when it returns. For what has to be in the cloud before the game ends: by then the answer to
+	 * WriteCloudFile would come too late. When it succeeds, a WriteCloudFile of the same file from before does not come
+	 * after it. Only a store that keeps its files on this machine and uploads them later can do this, as Steam does. The
+	 * default fails with NotAvailable (Foundation 1.13).
+	 */
+	virtual FEFResult WriteCloudFileNow(const FString& FileName, const TArray<uint8>& Data);
+
 	/** Fails with code NotFound when the file does not exist. */
 	virtual void ReadCloudFile(const FString& FileName, FOnCloudFile OnDone);
 

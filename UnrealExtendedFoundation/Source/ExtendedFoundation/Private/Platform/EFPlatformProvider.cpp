@@ -105,7 +105,7 @@ bool UEFPlatformProviderSubsystem::IsAnyFeatureAvailable() const
 
 FEFResult UEFPlatformProviderSubsystem::NotSupported(const TCHAR* Operation) const
 {
-	return FEFResult::NotAvailable(GetProviderName(), FString::Printf(TEXT("%s is not supported by the %s provider"), Operation, *GetProviderName().ToString()));
+	return FEFResult::Failure(GetProviderName(), EFResultCodes::NotAvailable, FString::Printf(TEXT("%s is not supported by the %s provider."), Operation, *GetProviderName().ToString()));
 }
 
 void UEFPlatformProviderSubsystem::UnlockAchievement(const FString& AchievementId, FOnResult OnDone)
@@ -151,6 +151,11 @@ void UEFPlatformProviderSubsystem::QueryLeaderboard(const FString& LeaderboardId
 void UEFPlatformProviderSubsystem::WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone)
 {
 	OnDone(NotSupported(TEXT("WriteCloudFile")));
+}
+
+FEFResult UEFPlatformProviderSubsystem::WriteCloudFileNow(const FString& FileName, const TArray<uint8>& Data)
+{
+	return NotSupported(TEXT("WriteCloudFileNow"));
 }
 
 void UEFPlatformProviderSubsystem::ReadCloudFile(const FString& FileName, FOnCloudFile OnDone)

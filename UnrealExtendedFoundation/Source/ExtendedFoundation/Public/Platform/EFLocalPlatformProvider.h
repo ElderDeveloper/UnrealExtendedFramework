@@ -49,6 +49,7 @@ public:
 	virtual void SubmitScore(const FString& LeaderboardId, int64 Score, FOnResult OnDone) override;
 	virtual void QueryLeaderboard(const FString& LeaderboardId, EEFLeaderboardRange Range, int32 Count, FOnLeaderboard OnDone) override;
 	virtual void WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone) override;
+	virtual FEFResult WriteCloudFileNow(const FString& FileName, const TArray<uint8>& Data) override;
 	virtual void ReadCloudFile(const FString& FileName, FOnCloudFile OnDone) override;
 	virtual void DeleteCloudFile(const FString& FileName, FOnResult OnDone) override;
 	virtual void ListCloudFiles(FOnCloudFiles OnDone) override;
@@ -116,6 +117,7 @@ private:
 	FString GetProfilePath() const;
 	FString GetCloudFolder() const;
 	bool IsValidCloudFileName(const FString& FileName) const;
+	FEFResult SaveCloudFile(const FString& FileName, const TArray<uint8>& Data) const;
 
 	/** Runs Work on the next tick. When the provider shuts down first, runs Cancel instead, or Work when there is no Cancel. */
 	void Later(TFunction<void(UEFLocalPlatformProvider& This)> Work, TFunction<void()> Cancel = nullptr);
@@ -141,4 +143,9 @@ private:
 	/** Work from Later that has not run yet, oldest first. */
 	TArray<FPendingWork> PendingWork;
 	int64 LastWorkId = 0;
+
+	/** Counts the cloud writes, in the order they were asked for. */
+	int64 LastCloudWrite = 0;
+	/** File name -> the number of the last write that was done at once. */
+	TMap<FString, int64> CloudWritesAtOnce;
 };

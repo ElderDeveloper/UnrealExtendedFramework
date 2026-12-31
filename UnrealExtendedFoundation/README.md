@@ -162,7 +162,8 @@ UEFLobbySubsystem::Get(this)->CreateLobby(Settings, [](const FEFResult& Result, 
 `Extended.Platform.*`; `Platform/EFPlatformMessages.h` lists the channels.
 
 **Adding a store:** subclass `UEFPlatformProviderSubsystem`. It registers itself; see the header
-for the rules.
+for the rules. A store that keeps cloud files on this machine and uploads them later, as Steam does,
+also overrides `WriteCloudFileNow`: the last save of a game that ends goes there.
 
 | Header | Use it for |
 |:--|:--|

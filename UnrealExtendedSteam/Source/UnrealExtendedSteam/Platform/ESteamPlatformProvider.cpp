@@ -1231,22 +1231,38 @@ void UESteamPlatformProvider::HandleLeaderboardEntriesDownloaded(bool bSuccess, 
 
 // Cloud storage
 
-void UESteamPlatformProvider::WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone)
+bool UESteamPlatformProvider::CanWriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FEFResult& OutProblem) const
 {
-	FEFResult Problem;
-	if (!CanServe(EEFPlatformFeature::CloudStorage, Problem))
+	if (!CanServe(EEFPlatformFeature::CloudStorage, OutProblem))
 	{
-		OnDone(Problem);
-		return;
+		return false;
 	}
 	if (FileName.IsEmpty())
 	{
-		OnDone(FEFResult::InvalidArgument(ProviderName, TEXT("The cloud file name is empty.")));
-		return;
+		OutProblem = FEFResult::InvalidArgument(ProviderName, TEXT("The cloud file name is empty."));
+		return false;
 	}
 	if (Data.Num() == 0)
 	{
-		OnDone(FEFResult::InvalidArgument(ProviderName, FString::Printf(TEXT("Steam Cloud cannot store an empty file ('%s')."), *FileName)));
+		OutProblem = FEFResult::InvalidArgument(ProviderName, FString::Printf(TEXT("Steam Cloud cannot store an empty file ('%s')."), *FileName));
+		return false;
+	}
+	return true;
+}
+
+FEFResult UESteamPlatformProvider::MakeCloudWriteResult(const bool bWritten, const FString& FileName) const
+{
+	return bWritten
+		? Ok()
+		: Fail(EFResultCodes::Failed, FString::Printf(TEXT("Steam Cloud could not write '%s' (quota full, cloud not set up for the app, or a disk error)."), *FileName), /*bRetryable*/ true);
+}
+
+void UESteamPlatformProvider::WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (!CanWriteCloudFile(FileName, Data, Problem))
+	{
+		OnDone(Problem);
 		return;
 	}
 
@@ -1276,9 +1292,15 @@ void UESteamPlatformProvider::HandleFileWriteComplete(bool bSuccess, const FStri
 	}
 
 	FPendingCall Call = TakeCall(Index);
-	Answer(Call, bSuccess
-		? Ok()
-		: Fail(EFResultCodes::Failed, FString::Printf(TEXT("Steam Cloud could not write '%s' (quota full, cloud not set up for the app, or a disk error)."), *Call.Key), /*bRetryable*/ true));
+	Answer(Call, MakeCloudWriteResult(bSuccess, Call.Key));
+}
+
+FEFResult UESteamPlatformProvider::WriteCloudFileNow(const FString& FileName, const TArray<uint8>& Data)
+{
+	// Steam writes to its own folder on this machine and uploads once the game has quit, so this is quick. FileWrite also
+	// sees to it that an older write of the file does not come after this one.
+	FEFResult Problem;
+	return CanWriteCloudFile(FileName, Data, Problem) ? MakeCloudWriteResult(StorageSubsystem->FileWrite(FileName, Data), FileName) : Problem;
 }
 
 void UESteamPlatformProvider::ReadCloudFile(const FString& FileName, FOnCloudFile OnDone)

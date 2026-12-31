@@ -105,6 +105,7 @@ bool FESteamPlatformProviderOfflineTest::RunTest(const FString& Parameters)
 		[&Results](const FEFResult& Result, const TArray<FEFLeaderboardEntry>&) { Results.Add(Result); });
 
 	Provider->WriteCloudFile(TEXT("estest_file.bin"), TArray<uint8>{ 1, 2, 3 }, OnResult);
+	OnResult(Provider->WriteCloudFileNow(TEXT("estest_file.bin"), TArray<uint8>{ 1, 2, 3 }));
 	Provider->ReadCloudFile(TEXT("estest_file.bin"), [&Results](const FEFResult& Result, const TArray<uint8>&) { Results.Add(Result); });
 	Provider->DeleteCloudFile(TEXT("estest_file.bin"), OnResult);
 	Provider->ListCloudFiles([&Results](const FEFResult& Result, const TArray<FEFCloudFileInfo>&) { Results.Add(Result); });
@@ -127,8 +128,8 @@ bool FESteamPlatformProviderOfflineTest::RunTest(const FString& Parameters)
 	Provider->InviteToLobby(LobbyId, UserId, OnResult);
 	Provider->ShowLobbyInviteUI(LobbyId, OnResult);
 
-	// 22 calls above: three achievement, two stat, two leaderboard, four cloud, one presence, ten lobby.
-	TestEqual(TEXT("Every call answered exactly once"), Results.Num(), 22);
+	// 23 calls above: three achievement, two stat, two leaderboard, five cloud, one presence, ten lobby.
+	TestEqual(TEXT("Every call answered exactly once"), Results.Num(), 23);
 	for (int32 Index = 0; Index < Results.Num(); ++Index)
 	{
 		const FEFResult& Result = Results[Index];

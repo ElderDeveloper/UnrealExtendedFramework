@@ -6,6 +6,7 @@
 
 #include "HAL/FileManager.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Platform/EFPlatformAsyncActions.h"
@@ -254,6 +255,42 @@ bool FEFPlatformLocalProviderTest::RunTest(const FString& Parameters)
 		State->Game.Reset();
 		State->Settings.Reset();
 	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformWriteNowTest, "ExtendedFoundation.Platform.CloudFileAtOnce",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformWriteNowTest::RunTest(const FString& Parameters)
+{
+	const EFPlatformTestPrivate::FScopedPlatformTestSettings Settings;
+	TSharedPtr<EFTest::FScopedGameInstance> Game = MakeShared<EFTest::FScopedGameInstance>();
+	UEFLocalPlatformProvider* Local = Game->GetSubsystem<UEFLocalPlatformProvider>();
+	if (!TestNotNull(TEXT("the Local provider exists"), Local))
+	{
+		return false;
+	}
+	UEFTestPlatformProvider* Plain = NewObject<UEFTestPlatformProvider>(Game->Get());
+	TestTrue(TEXT("a store that cannot do it says so"), Plain->WriteCloudFileNow(TEXT("save.bin"), { 1 }).HasCode(EFResultCodes::NotAvailable));
+
+	int32 Answers = 0;
+	const auto Count = [&Answers](const FEFResult& Result) { Answers += Result.IsSuccess() ? 1 : 0; };
+	const auto Read = [&Settings](const TCHAR* FileName)
+	{
+		TArray<uint8> Data;
+		FFileHelper::LoadFileToArray(Data, *FPaths::Combine(Settings.Root, TEXT("Cloud"), FileName));
+		return Data;
+	};
+	Local->WriteCloudFile(TEXT("save.bin"), { 1 }, Count);
+	TestTrue(TEXT("this one is done when the call returns"), Local->WriteCloudFileNow(TEXT("save.bin"), { 2, 2 }).IsSuccess() && Read(TEXT("save.bin")) == TArray<uint8>({ 2, 2 }));
+	Local->WriteCloudFile(TEXT("other.bin"), { 3 }, Count);
+	TestTrue(TEXT("a name that leads out of the folder is refused"), Local->WriteCloudFileNow(TEXT("../save.bin"), { 4 }).HasCode(EFResultCodes::InvalidArgument));
+	TestEqual(TEXT("the others still wait for their turn"), Answers, 0);
+
+	Game.Reset();  // which finishes them
+	TestEqual(TEXT("and are answered"), Answers, 2);
+	TestTrue(TEXT("the older one has not come after the newer one"), Read(TEXT("save.bin")) == TArray<uint8>({ 2, 2 }));
+	TestTrue(TEXT("another file is written as always"), Read(TEXT("other.bin")) == TArray<uint8>({ 3 }));
 	return true;
 }
 

@@ -4,8 +4,8 @@
 #include "EFFoundationVersion.h"
 #include "Shared/ESteamLog.h"
 
-// 1.12: the lobbies of the platform layer (UEFPlatformProviderSubsystem) that UESteamPlatformProvider implements.
-EF_REQUIRE_FOUNDATION_VERSION(1, 12, "UnrealExtendedSteam");
+// 1.13: WriteCloudFileNow of the platform layer (UEFPlatformProviderSubsystem), which UESteamPlatformProvider implements.
+EF_REQUIRE_FOUNDATION_VERSION(1, 13, "UnrealExtendedSteam");
 
 void FUnrealExtendedSteamModule::StartupModule()
 {

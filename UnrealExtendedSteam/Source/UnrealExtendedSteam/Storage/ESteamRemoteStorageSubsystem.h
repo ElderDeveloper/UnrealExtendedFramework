@@ -43,11 +43,15 @@ public:
 
 	// --- Synchronous file operations ---
 
-	/** Writes the bytes to a cloud file (created or overwritten). Synchronous; may block on large files. */
+	/**
+	 * Writes the bytes to a cloud file (created or overwritten). Synchronous; may block on large files. A File Write Async
+	 * of the same file that was asked for before does not come after it. Returns false on failure, and also when Steam
+	 * stays busy with such an older write, which may then still replace this one.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Steam|Storage")
 	bool FileWrite(const FString& FileName, const TArray<uint8>& Data);
 
-	/** Writes a string to a cloud file as UTF-8. */
+	/** Writes a string to a cloud file as UTF-8, in the same way as File Write. */
 	UFUNCTION(BlueprintCallable, Category = "Steam|Storage")
 	bool FileWriteString(const FString& FileName, const FString& Contents);
 

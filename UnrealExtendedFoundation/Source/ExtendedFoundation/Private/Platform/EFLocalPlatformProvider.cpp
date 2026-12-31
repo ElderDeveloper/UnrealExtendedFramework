@@ -447,17 +447,32 @@ bool UEFLocalPlatformProvider::IsValidCloudFileName(const FString& FileName) con
 
 void UEFLocalPlatformProvider::WriteCloudFile(const FString& FileName, const TArray<uint8>& Data, FOnResult OnDone)
 {
-	Later([FileName, Data, OnDone = MoveTemp(OnDone)](UEFLocalPlatformProvider& This)
+	Later([FileName, Data, Number = ++LastCloudWrite, OnDone = MoveTemp(OnDone)](UEFLocalPlatformProvider& This)
 	{
-		if (!This.IsValidCloudFileName(FileName))
-		{
-			OnDone(FEFResult::InvalidArgument(ProviderName, FString::Printf(TEXT("'%s' is not a valid cloud file name"), *FileName)));
-			return;
-		}
-		IFileManager::Get().MakeDirectory(*This.GetCloudFolder(), /*Tree*/ true);
-		const bool bSaved = FFileHelper::SaveArrayToFile(Data, *FPaths::Combine(This.GetCloudFolder(), FileName));
-		OnDone(bSaved ? This.Ok() : This.Fail(EFResultCodes::Failed, FString::Printf(TEXT("could not write %s"), *FileName)));
+		// While it waited, a newer one may have been written at once.
+		OnDone(This.CloudWritesAtOnce.FindRef(FileName) > Number ? This.Ok() : This.SaveCloudFile(FileName, Data));
 	});
+}
+
+FEFResult UEFLocalPlatformProvider::WriteCloudFileNow(const FString& FileName, const TArray<uint8>& Data)
+{
+	const FEFResult Result = SaveCloudFile(FileName, Data);
+	if (Result.IsSuccess())
+	{
+		CloudWritesAtOnce.Add(FileName, ++LastCloudWrite);
+	}
+	return Result;
+}
+
+FEFResult UEFLocalPlatformProvider::SaveCloudFile(const FString& FileName, const TArray<uint8>& Data) const
+{
+	if (!IsValidCloudFileName(FileName))
+	{
+		return FEFResult::InvalidArgument(ProviderName, FString::Printf(TEXT("'%s' is not a valid cloud file name"), *FileName));
+	}
+	IFileManager::Get().MakeDirectory(*GetCloudFolder(), /*Tree*/ true);
+	const bool bSaved = FFileHelper::SaveArrayToFile(Data, *FPaths::Combine(GetCloudFolder(), FileName));
+	return bSaved ? Ok() : Fail(EFResultCodes::Failed, FString::Printf(TEXT("could not write %s"), *FileName));
 }
 
 void UEFLocalPlatformProvider::ReadCloudFile(const FString& FileName, FOnCloudFile OnDone)
