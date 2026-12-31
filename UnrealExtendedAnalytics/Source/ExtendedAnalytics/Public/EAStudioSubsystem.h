@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Analytics/EFAnalyticsTypes.h"
 #include "EAStudioSettings.h"
+#include "Result/EFResult.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Containers/Ticker.h"
 #include "EAStudioSubsystem.generated.h"
@@ -66,6 +67,10 @@ public:
     /** Explicit host grant for the current account. Renew after foregrounding. Empty matches anonymous events only. */
     UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
     FGuid StartLocalRecording(const FString& ExpectedUserId);
+
+    /** Same grant as StartLocalRecording with a Foundation result. OutCaptureId is invalid on failure. */
+    UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
+    FEFResult TryStartLocalRecording(const FString& ExpectedUserId, FGuid& OutCaptureId);
 
     /** Asynchronously seal events already delivered by Foundation. Never flushes other sinks. */
     UFUNCTION(BlueprintCallable, Category="Extended Framework|Analytics Studio")
@@ -135,6 +140,7 @@ private:
     bool TickRecording(float DeltaSeconds);
     TSharedPtr<FEALocalSink> LocalSink;
     FTSTicker::FDelegateHandle RecordingTicker;
+    FDelegateHandle CaptureInvalidatedHandle;
     FDelegateHandle BackgroundHandle;
     FDelegateHandle ForegroundHandle;
     int32 RecordingStatusHandle = 0;

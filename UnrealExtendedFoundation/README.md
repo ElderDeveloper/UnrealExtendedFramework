@@ -76,10 +76,25 @@ under **Project Settings → Extended Framework → Extended Analytics**.
 **What every event carries:** a session id, a sequence number, a UTC timestamp, the user id, and
 global attributes. Build, config, platform and engine are added automatically.
 
-**Consent:** `bRequireConsent` holds every event in memory until **Set Analytics Consent**
-(Granted). Denied deletes what waited and what sinks saved. The decision is remembered.
+With `bRequireConsent`, Foundation queues events in memory until **Set Analytics Consent**
+grants permission. Denial clears pending queues and calls `DiscardPending` on the registered
+sinks. Previously delivered data and debug history have independent retention policies.
+`bRememberConsent` controls storage of the decision. A flush while collection is disabled
+discards Foundation's queued rows. Denying and granting again inside a callback cannot
+resume the interrupted batch or forward the interrupted event to another sink.
 
-**Sinks:**
+### Account-bound recording in Foundation 1.15
+
+Use the game-instance subsystem on the game thread. [Analytics Studio](../UnrealExtendedAnalytics/Docs/Recording.md)
+uses these native APIs to keep its opt-in recorder separate from Foundation's other destinations.
+
+- `MatchesUserId(Expected)` compares the exact current ID. Empty matches anonymous users only.
+- `GetLastSequence()` includes the current `OnEventRecorded` row, so a new grant can exclude earlier events without copying debug history.
+- `HasSink(Name, ExpectedSink)` checks that the same instance still owns a registration. Omit the second argument to check the name alone.
+- `OnCaptureInvalidated` fires synchronously on an ID change, loss of granted consent or a flush that observes disabled collection. It carries no identifiers. Close local scopes idempotently and reject grants while `IsInvalidatingCapture()` is true. A changed user ID leaves the Foundation session, consent and other sinks' queues intact.
+
+### Destinations
+
 - **Log**
 - **File:** JSON lines per session under `Saved/Analytics`, for playtests.
 - **Http:** POSTs `{"events": [...]}` to your endpoint. It retries, and saves batches it could

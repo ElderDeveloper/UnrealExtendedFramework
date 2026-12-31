@@ -1,6 +1,6 @@
 # Unreal Extended Analytics
 
-**0.9.0 · Experimental desktop source**
+**0.9.1 · Experimental desktop source**
 
 Record a consenting desktop playtest, inspect attempts, compare builds and reopen the report from a local library. Analytics Studio works with Foundation JSONL and its own version 1 journals. Recording is off by default. The editor adds SQLiteCore on Editor targets. There is no upload module, vendor SDK or automatic provider interception.
 
@@ -12,13 +12,13 @@ Record a consenting desktop playtest, inspect attempts, compare builds and reope
 | Capture a new playtest | [Recording and recovery](Docs/Recording.md) |
 | Read an existing project's files | [Event format and mapping](Docs/EventFormat.md) |
 | Manage accepted sources and deletion | [Library and SQLite index](Docs/Index.md) |
-| Prepare an isolated project | [UE 5.8 host verification](Docs/Host.md) |
+| Prepare an isolated project | [UE 5.8 and 5.9 host verification](Docs/Host.md) |
 | Avoid duplicate actions | [Choose an owner for each event](Docs/Recording.md#choose-an-owner-for-each-event) |
 | Review release evidence | [Verification record](Docs/Verification.md) and [remaining checks](Docs/Verification.md#remaining-verification) |
 
 ## Try the sample
 
-1. Put `UnrealExtendedFoundation` and `UnrealExtendedAnalytics` alongside each other in a C++ project's `Plugins/` folder. Use the bundled Foundation plugin. The minimum version is 1.10.0. The reference host is UE 5.8 with SQLiteCore available. See the [verification record](Docs/Verification.md) for build and test coverage.
+1. Put `UnrealExtendedFoundation` and `UnrealExtendedAnalytics` alongside each other in a C++ project's `Plugins/` folder. Use the bundled Foundation 1.15 for immediate account checks. The minimum remains 1.10.0. The UE 5.8 and 5.9 editor hosts use SQLiteCore. See the [verification record](Docs/Verification.md) for build and test coverage.
 2. Enable both plugins in the project, regenerate project files and build the Editor target. For C++ gameplay code add `ExtendedAnalytics` and, for direct Foundation calls, `ExtendedFoundation` to the consuming module. Keep editor modules out of game targets.
 3. Open **Extended Framework → Analytics → Analytics Studio → Open sample**. The [synthetic fixture](Resources/Samples/TwoSessions.jsonl) interleaves two different sessions. The preview should accept 11 events with zero rejections, zero duplicates and eight omitted fields from empty legacy user IDs.
 
@@ -44,7 +44,7 @@ The editor saves session column widths, the failure filter and named filter pres
 
 ## Record a local PIE session
 
-For the private recorder, keep Foundation File, HTTP, log and external providers disabled. Use the [configuration and C++ example](Docs/Recording.md). In Blueprint, explicitly grant Foundation consent after host authorization, obtain the **EA Studio Subsystem**, and call **Start Local Recording** with the expected current Foundation user ID. Use an empty string only for an anonymous Foundation session. Check the returned GUID, then begin instrumentation. After gameplay, deliver the batch only if a global flush is permitted. **Stop Local Recording** seals previously delivered events. Wait for **Sealed** before ending instrumentation to keep this window. Open **Library** after sealing. Consent loss, revocation or ending instrumentation while a write is pending can discard the capture.
+For the private recorder, keep Foundation File, HTTP, log and external providers disabled. Use the [configuration and C++ example](Docs/Recording.md). In Blueprint, explicitly grant Foundation consent after host authorization, obtain the **EA Studio Subsystem**, and call **Try Start Local Recording** with the expected current Foundation user ID. Its Foundation result explains failures without echoing the ID. Use an empty string only for an anonymous Foundation session. Check the returned GUID, then begin instrumentation. After gameplay, deliver the batch only if a global flush is permitted. **Stop Local Recording** seals previously delivered events. Wait for **Sealed** before ending instrumentation to keep this window. Open **Library** after sealing. Consent loss, revocation or ending instrumentation while a write is pending can discard the capture.
 
 ### Alternative workflow using Foundation File
 
@@ -74,7 +74,7 @@ Confirm that File is allowed in Disabled Sinks. Keep HTTP empty and external des
 2. **Start Attempt** with level `harbor`. Save its return value. Check **Is Attempt Active** and use **Fail Attempt** with that handle, reason `fall` and score 0.
 3. Start another `harbor` attempt. Pass the **new** handle to **Complete Attempt** with score 85. Optionally use **Record Resource Source** with `gold`, 100, `win` and **Record Resource Sink** with `gold`, 30, `upgrade`. Use **Record Design Event** for a measurement such as `tutorial`, `hint_opened`, 1, `count`.
 4. Use **End Instrumentation**, then Foundation's **Flush Analytics**. Stop PIE and open the new file in Studio. For two simultaneous instances, run the sequence in each instance, select both files and check that the two session IDs and attempt IDs stay separate.
-5. Before logout, **before changing Foundation's user ID**, or when host authorization ends, always call **End Instrumentation**. Foundation has no user-change notification. Update consent for the next account and explicitly start a new scope only after permission. Foundation consent loss or subsystem shutdown invalidates open handles. Ending instrumentation also revokes pending private captures. It leaves Foundation and its other event producers running.
+5. Before logout, **before changing Foundation's user ID**, or when host authorization ends, always call **End Instrumentation**. Foundation 1.15 also closes the Studio scope automatically on ID changes, including a switch away and back without events. Older versions rely on the host for this step. Update consent for the next account and explicitly start a new scope only after permission. Foundation consent loss or subsystem shutdown invalidates open handles. Ending instrumentation also revokes pending private captures. It leaves Foundation and its other event producers running.
 
 ### C++ adoption
 

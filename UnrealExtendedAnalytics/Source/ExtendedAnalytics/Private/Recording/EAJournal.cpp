@@ -33,10 +33,15 @@ namespace EARecording
 
     bool FConfig::Valid(bool EraseOnly) const
     {
-        if (!Root.is_absolute() || !ValidProject(Project) || !Guid(Capture)) return false;
-        if (EraseOnly) return Session.empty() || Guid(Session);
-        if (!Guid(Session) || !Utc(StartedUtc) || Cutoff < 0 || !Label(Build, 64, true) ||
-            !Label(Platform) || !Label(Environment) || ExtraNames.size() > 128) return false;
+        if (!Root.is_absolute() || !Guid(Capture)) return false;
+        if (EraseOnly) return ValidProject(Project) && (Session.empty() || Guid(Session));
+        return Guid(Session) && Utc(StartedUtc) && Cutoff >= 0 && ValidSettings();
+    }
+
+    bool FConfig::ValidSettings() const
+    {
+        if (!ValidProject(Project) || !Label(Build, 64, true) || !Label(Platform) ||
+            !Label(Environment) || ExtraNames.size() > 128) return false;
         for (const auto& Name : ExtraNames) if (!Label(Name, 128)) return false;
         return QueueCount && QueueCount <= 16384 && QueueBytes >= EventBytes && QueueBytes <= (64u << 20) &&
             EventBytes >= 512 && EventBytes <= 8192 && SegmentBytes >= EventBytes && SegmentBytes <= (16u << 20) &&

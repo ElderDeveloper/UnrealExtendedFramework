@@ -99,13 +99,22 @@ namespace ExtendedAnalytics::IndexPrivate
 
     static bool PrivateFolder(const FS::path& Path)
     {
-        if (!Ensure(Path)) return false;
-#ifndef _WIN32
+#ifdef _WIN32
+        return Ensure(Path);
+#else
         std::error_code Error;
-        FS::permissions(Path, FS::perms::owner_all, FS::perm_options::replace, Error);
-        if (Error) return false;
+        const bool bCreated = FS::create_directory(Path, Error);
+        if (Error || !Folder(Path)) return false;
+        const auto Mode = FS::status(Path, Error).permissions();
+        constexpr auto Shared = FS::perms::group_all | FS::perms::others_all;
+        // Honor restrictions on existing directories, including a read-only store.
+        if (Error || (!bCreated && (Mode & FS::perms::owner_all) != FS::perms::owner_all)) return false;
+        if (bCreated)
+            FS::permissions(Path, FS::perms::owner_all, FS::perm_options::replace, Error);
+        else if ((Mode & Shared) != FS::perms::none)
+            FS::permissions(Path, Shared, FS::perm_options::remove, Error);
+        return !Error && (FS::status(Path, Error).permissions() & Shared) == FS::perms::none && !Error;
 #endif
-        return true;
     }
 
     static bool Entries(const FS::path& Path, std::vector<FS::path>& Out)

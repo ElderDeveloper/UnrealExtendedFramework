@@ -15,7 +15,6 @@
 #include "Misc/Paths.h"
 #include "Misc/MessageDialog.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
-#include "Json/EFJsonTypes.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
@@ -475,10 +474,9 @@ namespace ExtendedAnalytics
         FString Root;
         if (!Desktop || !Desktop->OpenDirectoryDialog(FSlateApplication::Get().FindBestParentWindowHandleForDialogs(AsShared()),
             TEXT("Preview JSONL folder"), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()), Root)) return FReply::Handled();
-        Root = FPaths::ConvertRelativePathToFull(Root);
-        if (!EFJson::IsFileAccessAllowed(Root, false, TEXT("AnalyticsStudio")))
+        if (!FStudioLoader::ValidatePreviewFolder(Root))
         {
-            Notice = LOCTEXT("DeniedFolder", "The project denied access to this folder.");
+            Notice = LOCTEXT("DeniedFolder", "Choose a permitted folder without links outside the managed store. Use Library for managed captures.");
             return FReply::Handled();
         }
         TArray<FString> Paths;

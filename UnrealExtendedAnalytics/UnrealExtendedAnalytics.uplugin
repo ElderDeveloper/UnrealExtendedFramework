@@ -1,7 +1,7 @@
 {
     "FileVersion": 3,
-    "Version": 2,
-    "VersionName": "0.9.0",
+    "Version": 3,
+    "VersionName": "0.9.1",
     "FriendlyName": "Unreal Extended Analytics",
     "Description": "Opt-in local playtest recording, session inspection, progression, funnels, economy and build comparison.",
     "Category": "Extended",

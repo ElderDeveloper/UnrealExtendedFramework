@@ -35,6 +35,9 @@ class EXTENDEDFOUNDATION_API UEFAnalyticsSubsystem : public UGameInstanceSubsyst
 public:
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnEventRecorded, const FEFAnalyticsEvent& /*Event*/);
 
+	/** Synchronous, game-thread-only invalidation. Never supplies either user ID. */
+	DECLARE_MULTICAST_DELEGATE(FOnCaptureInvalidated);
+
 	static UEFAnalyticsSubsystem* Get(const UObject* WorldContextObject);
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -67,6 +70,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Framework|Analytics")
 	void SetUserId(const FString& InUserId);
 
+	/** Exact comparison for an explicit host grant. An empty ID means anonymous. */
+	bool MatchesUserId(const FString& ExpectedUserId) const;
+
+	/** Last sequence assigned in this instance, including the event currently being broadcast. */
+	int64 GetLastSequence() const { return NextSequence - 1; }
+
+	/** Reject new grants until all subscribers have invalidated their previous capture. */
+	bool IsInvalidatingCapture() const { return bInvalidatingCapture; }
+
+	/** End account-bound work on a changed ID, loss of consent or a flush with collection disabled.
+	 * Handlers must be idempotent. A host must explicitly authorize its next capture. */
+	FOnCaptureInvalidated OnCaptureInvalidated;
+
 	/** Adds an attribute to every following event. An empty Value removes it. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Framework|Analytics")
 	void SetGlobalAttribute(const FString& Key, const FString& Value);
@@ -86,6 +102,9 @@ public:
 	void AddSink(TSharedRef<IEFAnalyticsSink> Sink);
 
 	void RemoveSink(FName SinkName);
+
+	/** Cheap registration check. Pass an instance to distinguish it from a same-name replacement. */
+	bool HasSink(FName SinkName, const IEFAnalyticsSink* Expected = nullptr) const;
 
 	TArray<TSharedRef<IEFAnalyticsSink>> GetSinks() const;
 
@@ -118,7 +137,10 @@ private:
 	void HandleForwardedMessage(FGameplayTag Channel, const FInstancedStruct& Payload);
 	void Enqueue(FEFAnalyticsEvent&& Event);
 	void DeliverBatch(bool bShuttingDown);
-	void DeliverToSink(FSinkEntry& Entry, const TArray<FEFAnalyticsEvent>& Batch, bool bShuttingDown);
+	void DeliverToSink(const TSharedRef<IEFAnalyticsSink>& Sink, const TArray<FEFAnalyticsEvent>& NewEvents,
+		bool bShuttingDown, uint64 Revision);
+	void InvalidateCapture();
+	bool CanDeliver(uint64 Revision);
 	bool TickFlush(float DeltaTime);
 	void LoadConsent();
 	void SaveConsent() const;
@@ -135,6 +157,8 @@ private:
 	FString SessionId;
 	FString UserId;
 	int64 NextSequence = 1;
+	uint64 DeliveryRevision = 0;
+	bool bInvalidatingCapture = false;
 	double SessionStartSeconds = 0.0;
 	FDateTime SessionStartUtc;
 	EEFAnalyticsConsent Consent = EEFAnalyticsConsent::Unknown;

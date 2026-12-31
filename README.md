@@ -62,11 +62,11 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.14.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.15.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.3.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
-| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, save report definitions, compare builds and export filtered reports. [Verification](UnrealExtendedAnalytics/Docs/Verification.md) | `0.9.0` experimental |
+| [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, save report definitions, compare builds and export filtered reports. [Verification](UnrealExtendedAnalytics/Docs/Verification.md) | `0.9.1` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
@@ -267,7 +267,7 @@ Save games for any genre, standalone on the foundation. Steam is optional:
 
 Open **Extended Framework → Analytics → Analytics Studio → Report sample**. Select **Failure rate** to inspect the two failed attempts, then compare builds A and B. You can also [generate the interactive report offline](UnrealExtendedAnalytics/README.md#run-without-unreal) without starting Unreal.
 
-[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
+[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. Foundation 1.15 closes Studio permissions immediately when the account changes. Use **Try Start Local Recording** to see why a grant failed. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
 
 ### 🛠️ Extended Debug
 
@@ -411,7 +411,7 @@ PerfSentinel.AnalysisStatus
 
 | Requirement | Notes |
 |:--|:--|
-| Unreal Engine | Main target **5.8**. [Atlassian](UnrealExtendedAtlassian/README.md) documents UE 5.6. See the experimental plugin targets below. |
+| Unreal Engine | Main target **5.8**. The maintainer also reported a suite-wide **5.9** compile before the Foundation 1.15 update. See [Analytics verification](UnrealExtendedAnalytics/Docs/Verification.md) for the current coverage. [Atlassian](UnrealExtendedAtlassian/README.md) documents UE 5.6. See the experimental plugin targets below. |
 | Project type | C++ project, or a Blueprint project converted to C++ by adding a native class |
 | Toolchain | A compiler supported by the engine version and target platform you are building |
 | Engine plugins | See the [descriptor dependencies](#-dependencies) for each plugin. |
@@ -423,7 +423,7 @@ PerfSentinel.AnalysisStatus
 
 | Plugin | Documented test environment | Setup |
 |:--|:--|:--|
-| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 host](UnrealExtendedAnalytics/Docs/Host.md). | Use Foundation 1.10.0 or later in the 1.x series and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
+| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 and 5.9 hosts](UnrealExtendedAnalytics/Docs/Host.md). | Use Foundation 1.10.0 or later in the 1.x series and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
 | [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
 | [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [authoring tools](UnrealExtendedSQL/Tools/README.md) use Python 3.11+ with SQLite 3.37+. |
 | [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |

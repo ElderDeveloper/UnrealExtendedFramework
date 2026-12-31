@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright Moon Punch Games. All Rights Reserved.
-"""Prepare fresh Analytics Studio on/off hosts. Only --run launches UE 5.8 on Win64."""
+"""Prepare fresh Analytics Studio on/off hosts. Only --run launches UE 5.8 or 5.9 on Win64."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +19,9 @@ FOUNDATION = "UnrealExtendedFoundation"
 ANALYTICS = "UnrealExtendedAnalytics"
 TARGET = "AnalyticsTrial"
 CONFIGURATIONS = ("Development", "Shipping")
-MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0")
+ENGINE_VERSIONS = ("5.8", "5.9")
+DEFAULT_ENGINE_VERSION = "5.8"
+MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0")
 DISABLED_TESTS = ["ExtendedFoundation.Analytics.ConsentAndBatching"]
 EDITOR_TESTS = ["UnrealExtendedAnalytics.Editor.Settings", "UnrealExtendedAnalytics.Editor.Blueprint",
                 "UnrealExtendedAnalytics.Editor.ReportDefinitions", "UnrealExtendedAnalytics.Editor.ReportLayout",
@@ -43,6 +45,27 @@ def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8", newline="\n") as output:
         output.write(text)
+
+
+def installed_engine(engine):
+    metadata = read_json(engine / "Engine/Build/Build.version")
+    major = metadata.get("MajorVersion")
+    minor = metadata.get("MinorVersion")
+    require(type(major) is int and type(minor) is int,
+            "Build.version requires integer MajorVersion and MinorVersion")
+    version = f"{major}.{minor}"
+    require(version in ENGINE_VERSIONS, f"Unsupported UE {version}. Expected UE 5.8 or 5.9")
+    return version, metadata
+
+
+def select_engine_version(engine, requested, *, running):
+    # Keep dry runs usable with a placeholder installation path. Actual builds always need metadata.
+    if running or (engine and (engine / "Engine/Build/Build.version").exists()):
+        version, _ = installed_engine(engine)
+        require(requested is None or requested == version,
+                f"Requested UE {requested} does not match UE {version} in Build.version")
+        return version
+    return requested or DEFAULT_ENGINE_VERSION
 
 
 def foundation_version(folder):
@@ -108,13 +131,13 @@ def copy_plugin(source, name, plugins):
         shutil.copytree(item, destination / part, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
 
-def stage_project(folder, enabled, foundation, analytics):
+def stage_project(folder, enabled, foundation, analytics, engine_version):
     plugins = folder / "Plugins"
     copy_plugin(foundation, FOUNDATION, plugins)
     copy_plugin(analytics, ANALYTICS, plugins)
     project = folder / (TARGET + ".uproject")
     write(project, json.dumps({
-        "FileVersion": 3, "EngineAssociation": "5.8", "DisableEnginePluginsByDefault": True,
+        "FileVersion": 3, "EngineAssociation": engine_version, "DisableEnginePluginsByDefault": True,
         "Modules": [{"Name": TARGET, "Type": "Runtime", "LoadingPhase": "Default"}],
         "Plugins": [{"Name": FOUNDATION, "Enabled": True}, {"Name": ANALYTICS, "Enabled": enabled}]
     }, indent=2))
@@ -169,11 +192,11 @@ bPersistUnsentHttpBatches=False
 +DisabledSinks=MetaAppEvents
 '''
     if enabled:
-        game += '''
+        game += f'''
 [/Script/ExtendedAnalytics.EAStudioSettings]
 bEnableLocalRecording=True
 ProjectId=analytics-trial
-BuildLabel=host-58
+BuildLabel=host-{engine_version.replace(".", "")}
 EnvironmentLabel=QA
 '''
     write(folder / "Config/DefaultGame.ini", game)
@@ -181,7 +204,8 @@ EnvironmentLabel=QA
     return project
 
 
-def prepare(directory, foundation, analytics=ROOT, *, pie=False):
+def prepare(directory, foundation, analytics=ROOT, *, pie=False, engine_version=DEFAULT_ENGINE_VERSION):
+    require(engine_version in ENGINE_VERSIONS, "Expected UE 5.8 or 5.9")
     target = directory.resolve()
     require(not directory.is_symlink() and not target.exists(), "Choose a new, unused destination")
     for source in (foundation, analytics):
@@ -194,7 +218,7 @@ def prepare(directory, foundation, analytics=ROOT, *, pie=False):
             plugins["SQLiteCore"].get("Enabled") is True and plugins["SQLiteCore"].get("TargetAllowList") == ["Editor"],
             "Check Foundation and editor-only SQLiteCore plugin references")
     target.mkdir(parents=True, exist_ok=False)
-    projects = {state: stage_project(target / state, state == "Enabled", foundation, analytics)
+    projects = {state: stage_project(target / state, state == "Enabled", foundation, analytics, engine_version)
                 for state in ("Disabled", "Enabled")}
     if pie:
         # Test-only editor code. Never add the two-world fixture to the shipped plugin or game target.
@@ -336,10 +360,13 @@ def run(engine, projects, tests, report, actions, evidence, *, pie=False):
     checks = list(suites(tests, report, pie))
     for _, _, folder in checks:
         require(not folder.exists() and not folder.is_symlink(), "Automation output must be fresh")
-    version = read_json(engine / "Engine/Build/Build.version")
-    require((version.get("MajorVersion"), version.get("MinorVersion")) == (5, 8), "Expected UE 5.8")
-    evidence["enginePatch"] = version.get("PatchVersion")
-    evidence["engineChangelist"] = version.get("Changelist")
+    version, metadata = installed_engine(engine)
+    for project in projects.values():
+        require(read_json(project).get("EngineAssociation") == version,
+                f"{project.parent.name} project does not match UE {version} in Build.version")
+    evidence["engineVersion"] = version
+    evidence["enginePatch"] = metadata.get("PatchVersion")
+    evidence["engineChangelist"] = metadata.get("Changelist")
     automation_start = len(actions) - len(checks)
     for number, action in enumerate(actions):
         require(Path(action[0]).is_file(), "Missing engine tool " + Path(action[0]).name)
@@ -401,23 +428,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="New directory for both hosts and verification evidence")
     parser.add_argument("--foundation", type=Path, default=ROOT.parent / FOUNDATION, help="Foundation plugin directory")
-    parser.add_argument("--engine", type=Path, help="UE 5.8 installation containing Engine/")
+    parser.add_argument("--engine", type=Path, help="UE 5.8 or 5.9 installation containing Engine/")
+    parser.add_argument("--engine-version", choices=ENGINE_VERSIONS,
+                        help="Select a dry-run version (default 5.8) or require a matching installed engine")
     parser.add_argument("--run", action="store_true", help="Actually build and run automation on Windows")
     parser.add_argument("--pie", action="store_true", help="Also exercise two local PIE instances and restart the editor")
     parser.add_argument("--packages", action="store_true", help="Cook Entry and compare Development and Shipping packages")
     args = parser.parse_args()
     if args.run and not args.engine:
         parser.error("--run requires --engine")
-    projects, version, tests = prepare(args.directory, args.foundation, pie=args.pie)
+    engine = args.engine.resolve() if args.engine else None
+    engine_version = select_engine_version(engine, args.engine_version, running=args.run)
+    projects, version, tests = prepare(args.directory, args.foundation, pie=args.pie, engine_version=engine_version)
     root = args.directory.resolve()
     report = root / "Automation"
-    engine = args.engine.resolve() if args.engine else Path("UE_5.8")
+    engine = engine or Path("UE_" + engine_version)
     actions = commands(engine, projects, tests, report, pie=args.pie)
-    evidence = {"status": "prepared", "foundation": version, "expectedTests": tests + EDITOR_TESTS,
+    evidence = {"status": "prepared", "foundation": version, "engineVersion": engine_version,
+                "expectedTests": tests + EDITOR_TESTS,
                 "disabledTests": DISABLED_TESTS,
                 "pieTests": list(PIE_TESTS.values()) if args.pie else [],
                 "commandsPassed": 0, "receiptChecks": []}
-    print("Foundation", version, "expected enabled tests", len(evidence["expectedTests"]),
+    print("UE", engine_version, "Foundation", version, "expected enabled tests", len(evidence["expectedTests"]),
           "disabled tests", len(DISABLED_TESTS))
     for action in actions:
         print(subprocess.list2cmdline(action), flush=True)

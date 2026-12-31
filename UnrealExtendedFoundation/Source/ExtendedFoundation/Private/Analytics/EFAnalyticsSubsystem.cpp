@@ -279,6 +279,18 @@ void UEFAnalyticsSubsystem::RemoveSink(FName SinkName)
 	Sinks.RemoveAll([SinkName](const FSinkEntry& Entry) { return !Entry.Sink.IsValid() || Entry.Sink->GetSinkName() == SinkName; });
 }
 
+bool UEFAnalyticsSubsystem::HasSink(FName SinkName, const IEFAnalyticsSink* Expected) const
+{
+	for (const FSinkEntry& Entry : Sinks)
+	{
+		if (Entry.Sink.IsValid() && (!Expected || Entry.Sink.Get() == Expected) && Entry.Sink->GetSinkName() == SinkName)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 TArray<TSharedRef<IEFAnalyticsSink>> UEFAnalyticsSubsystem::GetSinks() const
 {
 	TArray<TSharedRef<IEFAnalyticsSink>> Result;
@@ -353,10 +365,13 @@ void UEFAnalyticsSubsystem::Enqueue(FEFAnalyticsEvent&& Event)
 	{
 		UE_LOG(LogExtendedFoundation, Display, TEXT("Analytics #%lld %s (%d attribute(s))"), Event.Sequence, *Event.Name, Event.Attributes.Num());
 	}
+	// A listener may deny and re-grant consent synchronously. Never resurrect the in-flight row.
+	const uint64 Revision = DeliveryRevision;
+	const bool bBlocked = !UEFAnalyticsSettings::Get()->bEnabled || Consent == EEFAnalyticsConsent::Denied;
 	OnEventRecorded.Broadcast(Event);
 
 	const UEFAnalyticsSettings* Settings = UEFAnalyticsSettings::Get();
-	if (!Settings->bEnabled || Consent == EEFAnalyticsConsent::Denied)
+	if (bBlocked || Revision != DeliveryRevision || !Settings->bEnabled || Consent == EEFAnalyticsConsent::Denied)
 	{
 		return;
 	}
@@ -374,14 +389,43 @@ void UEFAnalyticsSubsystem::Enqueue(FEFAnalyticsEvent&& Event)
 	}
 }
 
+void UEFAnalyticsSubsystem::InvalidateCapture()
+{
+	if (!bInvalidatingCapture)
+	{
+		TGuardValue<bool> Guard(bInvalidatingCapture, true);
+		OnCaptureInvalidated.Broadcast();
+	}
+}
+
+bool UEFAnalyticsSubsystem::CanDeliver(uint64 Revision)
+{
+	if (Revision != DeliveryRevision) return false;
+	if (!UEFAnalyticsSettings::Get()->bEnabled)
+	{
+		// A project toggle closes admission. Leave independently persisted sink data alone.
+		++DeliveryRevision;
+		Batch.Reset();
+		AwaitingConsent.Reset();
+		for (FSinkEntry& Entry : Sinks) Entry.Waiting.Reset();
+		InvalidateCapture();
+		return false;
+	}
+	return IsCollecting();
+}
+
 void UEFAnalyticsSubsystem::Flush()
 {
+	const uint64 Revision = DeliveryRevision;
 	DeliverBatch(false);
-	for (FSinkEntry& Entry : Sinks)
+	if (!CanDeliver(Revision)) return;
+	for (const auto& Sink : GetSinks())
 	{
-		if (Entry.Sink.IsValid() && Entry.Sink->IsReady())
+		if (!CanDeliver(Revision)) break;
+		const FName Name = Sink->GetSinkName();
+		if (HasSink(Name, &Sink.Get()) && Sink->IsReady() && CanDeliver(Revision) && HasSink(Name, &Sink.Get()))
 		{
-			Entry.Sink->Flush(false);
+			Sink->Flush(false);
 		}
 	}
 }
@@ -394,54 +438,60 @@ bool UEFAnalyticsSubsystem::TickFlush(float DeltaTime)
 
 void UEFAnalyticsSubsystem::DeliverBatch(bool bShuttingDown)
 {
+	const uint64 Revision = DeliveryRevision;
+	if (!CanDeliver(Revision)) return;
 	TArray<FEFAnalyticsEvent> ToSend = MoveTemp(Batch);
 	Batch.Reset();
 
-	// A sink may record events or add sinks while it sends; iterate over a stable count.
-	const int32 SinkCount = Sinks.Num();
-	for (int32 Index = 0; Index < SinkCount && Index < Sinks.Num(); ++Index)
+	// Snapshot strong references. A callback may remove or replace any registration.
+	for (const auto& Sink : GetSinks())
 	{
-		DeliverToSink(Sinks[Index], ToSend, bShuttingDown);
+		if (!CanDeliver(Revision)) break;
+		DeliverToSink(Sink, ToSend, bShuttingDown, Revision);
 	}
 }
 
-void UEFAnalyticsSubsystem::DeliverToSink(FSinkEntry& Entry, const TArray<FEFAnalyticsEvent>& NewEvents, bool bShuttingDown)
+void UEFAnalyticsSubsystem::DeliverToSink(const TSharedRef<IEFAnalyticsSink>& Sink,
+	const TArray<FEFAnalyticsEvent>& NewEvents, bool bShuttingDown, uint64 Revision)
 {
-	const TSharedPtr<IEFAnalyticsSink> Sink = Entry.Sink;
-	if (!Sink.IsValid())
-	{
-		return;
-	}
+	const FName Name = Sink->GetSinkName();
+	if (!HasSink(Name, &Sink.Get())) return;
+	const bool bReady = Sink->IsReady();
+	if (!CanDeliver(Revision)) return;
 
+	// Never hold a reference into Sinks across a virtual call.
+	FSinkEntry* Entry = Sinks.FindByPredicate([&Sink](const FSinkEntry& Item) { return Item.Sink.Get() == &Sink.Get(); });
+	if (!Entry) return;
 	const UEFAnalyticsSettings* Settings = UEFAnalyticsSettings::Get();
-	if (!Sink->IsReady())
+	if (!bReady)
 	{
-		Entry.Waiting.Append(NewEvents);
-		const int32 Overflow = Entry.Waiting.Num() - FMath::Max(Settings->MaxEventsWaitingPerSink, 0);
+		Entry->Waiting.Append(NewEvents);
+		const int32 Overflow = Entry->Waiting.Num() - FMath::Max(Settings->MaxEventsWaitingPerSink, 0);
 		if (Overflow > 0)
 		{
-			UE_LOG(LogExtendedFoundation, Warning, TEXT("Analytics: sink %s is not ready; dropped its %d oldest waiting event(s)."), *Sink->GetSinkName().ToString(), Overflow);
-			EFAnalyticsPrivate::TrimOldest(Entry.Waiting, FMath::Max(Settings->MaxEventsWaitingPerSink, 0));
+			UE_LOG(LogExtendedFoundation, Warning, TEXT("Analytics: sink %s is not ready; dropped its %d oldest waiting event(s)."), *Name.ToString(), Overflow);
+			EFAnalyticsPrivate::TrimOldest(Entry->Waiting, FMath::Max(Settings->MaxEventsWaitingPerSink, 0));
 		}
-		if (bShuttingDown && Entry.Waiting.Num() > 0)
+		if (bShuttingDown && Entry->Waiting.Num() > 0)
 		{
-			UE_LOG(LogExtendedFoundation, Log, TEXT("Analytics: sink %s never became ready; %d event(s) were not sent."), *Sink->GetSinkName().ToString(), Entry.Waiting.Num());
+			UE_LOG(LogExtendedFoundation, Log, TEXT("Analytics: sink %s never became ready; %d event(s) were not sent."), *Name.ToString(), Entry->Waiting.Num());
 		}
 		return;
 	}
 
-	TArray<FEFAnalyticsEvent> All = MoveTemp(Entry.Waiting);
-	Entry.Waiting.Reset();
+	TArray<FEFAnalyticsEvent> All = MoveTemp(Entry->Waiting);
+	Entry->Waiting.Reset();
 	All.Append(NewEvents);
 
 	const int32 BatchSize = FMath::Max(Settings->MaxBatchSize, 1);
 	for (int32 Start = 0; Start < All.Num(); Start += BatchSize)
 	{
+		if (!CanDeliver(Revision) || !HasSink(Name, &Sink.Get())) return;
 		const TArray<FEFAnalyticsEvent> Chunk(All.GetData() + Start, FMath::Min(BatchSize, All.Num() - Start));
 		Sink->SendEvents(Chunk);
 	}
 
-	if (bShuttingDown)
+	if (bShuttingDown && CanDeliver(Revision) && HasSink(Name, &Sink.Get()))
 	{
 		Sink->Flush(true);
 	}
@@ -464,20 +514,32 @@ void UEFAnalyticsSubsystem::SetConsent(EEFAnalyticsConsent NewConsent)
 	Consent = NewConsent;
 	UE_LOG(LogExtendedFoundation, Log, TEXT("Analytics: consent is now %s."), EFAnalyticsPrivate::ConsentToString(Consent));
 
-	if (Consent == EEFAnalyticsConsent::Denied)
+	if (Consent != EEFAnalyticsConsent::Granted)
 	{
-		AwaitingConsent.Reset();
-		Batch.Reset();
-		for (FSinkEntry& Entry : Sinks)
+		// A detached batch can outlive a nested revoke/grant pair. Invalidate that delivery
+		// even if a subsequent permission check would see Granted again.
+		if (Consent == EEFAnalyticsConsent::Denied || UEFAnalyticsSettings::Get()->bRequireConsent)
 		{
-			Entry.Waiting.Reset();
-			if (Entry.Sink.IsValid())
-			{
-				Entry.Sink->DiscardPending();
-			}
+			++DeliveryRevision;
+		}
+		if (Consent == EEFAnalyticsConsent::Denied)
+		{
+			AwaitingConsent.Reset();
+			Batch.Reset();
+			for (FSinkEntry& Entry : Sinks) Entry.Waiting.Reset();
+			// Close existing scopes before a sink can re-grant from DiscardPending. Keep the
+			// original registrations alive even if an invalidation listener replaces one.
+			const auto ToDiscard = GetSinks();
+			InvalidateCapture();
+			TGuardValue<bool> Guard(bInvalidatingCapture, true);
+			for (const auto& Sink : ToDiscard) Sink->DiscardPending();
+		}
+		else
+		{
+			InvalidateCapture();
 		}
 	}
-	else if (Consent == EEFAnalyticsConsent::Granted && AwaitingConsent.Num() > 0)
+	else if (AwaitingConsent.Num() > 0)
 	{
 		Batch.Append(MoveTemp(AwaitingConsent));
 		AwaitingConsent.Reset();
@@ -527,7 +589,17 @@ void UEFAnalyticsSubsystem::SaveConsent() const
 
 void UEFAnalyticsSubsystem::SetUserId(const FString& InUserId)
 {
+	if (MatchesUserId(InUserId)) return;
 	UserId = InUserId;
+	// Keep the session, queues and other destinations intact. Only local account-bound
+	// scopes need to be closed, including a switch away and back with no event in between.
+	InvalidateCapture();
+}
+
+bool UEFAnalyticsSubsystem::MatchesUserId(const FString& ExpectedUserId) const
+{
+	return ExpectedUserId.Len() == UserId.Len() &&
+		FMemory::Memcmp(*UserId, *ExpectedUserId, UserId.Len() * sizeof(TCHAR)) == 0;
 }
 
 void UEFAnalyticsSubsystem::SetGlobalAttribute(const FString& Key, const FString& Value)

@@ -62,7 +62,9 @@ namespace ExtendedAnalytics
             return true;
         }
 
-        static bool SafePath(const FString& Name, bool bNew)
+        enum class EExternalPath { InputFile, OutputFile, InputFolder };
+
+        static bool SafePath(const FString& Name, EExternalPath Kind)
         {
             namespace FS = std::filesystem;
             std::error_code Error;
@@ -73,7 +75,7 @@ namespace ExtendedAnalytics
             auto Target = FS::u8path(Utf8);
 #endif
             if (!Target.is_absolute()) return false;
-            if (bNew)
+            if (Kind == EExternalPath::OutputFile)
             {
                 if (FS::symlink_status(Target, Error).type() != FS::file_type::not_found) return false;
                 Error.clear();
@@ -81,17 +83,22 @@ namespace ExtendedAnalytics
             }
             const auto Canonical = FS::canonical(Target, Error);
             if (Error || Canonical != Target.lexically_normal()) return false;
-            if (bNew) return FS::is_directory(Target, Error) && !Error;
+            if (Kind != EExternalPath::InputFile) return FS::is_directory(Target, Error) && !Error;
             return FS::is_regular_file(Target, Error) && !Error && FS::hard_link_count(Target, Error) == 1 && !Error;
         }
 
-        static bool Normalize(FString& Path, const FString& Extension, bool bNew)
+        static bool Normalize(FString& Path, EExternalPath Kind, const FString& Extension = {})
         {
-            if (!FPaths::GetExtension(Path).Equals(Extension, ESearchCase::IgnoreCase)) return false;
+            if (Path.IsEmpty() || FCString::Strlen(*Path) != Path.Len()) return false;
+            if (Kind != EExternalPath::InputFolder &&
+                !FPaths::GetExtension(Path).Equals(Extension, ESearchCase::IgnoreCase)) return false;
             Path = FPaths::ConvertRelativePathToFull(Path);
             FPaths::NormalizeFilename(Path);
-            return FPaths::CollapseRelativeDirectories(Path) && !FPaths::IsUnderDirectory(Path, FStudioLoader::LibraryPath()) &&
-                EFJson::IsFileAccessAllowed(Path, bNew, TEXT("AnalyticsStudio"));
+            if (!FPaths::CollapseRelativeDirectories(Path)) return false;
+            if (Kind == EExternalPath::InputFolder && Path.Len() > 1) FPaths::NormalizeDirectoryName(Path);
+            const FString Library = FStudioLoader::LibraryPath();
+            return !Path.Equals(Library, ESearchCase::IgnoreCase) && !FPaths::IsUnderDirectory(Path, Library) &&
+                EFJson::IsFileAccessAllowed(Path, Kind == EExternalPath::OutputFile, TEXT("AnalyticsStudio"));
         }
     }
 
@@ -123,7 +130,7 @@ namespace ExtendedAnalytics
             for (const FString& Path : Request.Paths)
             {
                 if (StopRequested.load()) return {};
-                if (!StudioLoaderPrivate::SafePath(Path, false)) return Error;
+                if (!StudioLoaderPrivate::SafePath(Path, StudioLoaderPrivate::EExternalPath::InputFile)) return Error;
                 TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*Path, FILEREAD_Silent | FILEREAD_AllowWrite));
                 if (!File) return Error;
                 int64 Left = File->TotalSize();
@@ -205,7 +212,8 @@ namespace ExtendedAnalytics
                 return {};
             }
             const auto& Path = Request.Destination;
-            if (!StudioLoaderPrivate::SafePath(Path, true)) return TEXT("Choose an existing destination folder without links.");
+            if (!StudioLoaderPrivate::SafePath(Path, StudioLoaderPrivate::EExternalPath::OutputFile))
+                return TEXT("Choose an existing destination folder without links.");
             auto& Manager = IFileManager::Get();
             TUniquePtr<FArchive> File(Manager.CreateFileWriter(*Path, FILEWRITE_NoReplaceExisting | FILEWRITE_Silent));
             if (!File) return TEXT("Choose a new writable file. Existing files are never overwritten.");
@@ -265,6 +273,13 @@ namespace ExtendedAnalytics
         return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("UnrealExtendedAnalytics"));
     }
 
+    bool FStudioLoader::ValidatePreviewFolder(FString& Path)
+    {
+        using namespace StudioLoaderPrivate;
+        check(IsInGameThread());
+        return Normalize(Path, EExternalPath::InputFolder) && SafePath(Path, EExternalPath::InputFolder);
+    }
+
 #if WITH_DEV_AUTOMATION_TESTS
     FString FStudioLoader::UseTemporaryLibrary()
     {
@@ -299,14 +314,15 @@ namespace ExtendedAnalytics
             if (Request.Paths.IsEmpty() || Request.Paths.Num() > MaxFiles)
                 return Fail(TEXT("Choose 1 to 16 session files."));
             for (FString& Path : Request.Paths)
-                if (!Normalize(Path, TEXT("jsonl"), false))
+                if (!Normalize(Path, EExternalPath::InputFile, TEXT("jsonl")))
                     return Fail(TEXT("Choose permitted .jsonl files outside the managed store. Use Library for managed captures."));
         }
         if (Action == EStudioAction::Accept && (Request.View->Input->bLibrary || Request.View->Input->bLive ||
             !Request.View->Input->Snapshot.Accepted))
             return Fail(TEXT("Preview closed files with accepted rows first."));
         if (bExport && !Request.Destination.IsEmpty() &&
-            !Normalize(Request.Destination, Action == EStudioAction::Csv ? TEXT("csv") : TEXT("jsonl"), true))
+            !Normalize(Request.Destination, EExternalPath::OutputFile,
+                       Action == EStudioAction::Csv ? TEXT("csv") : TEXT("jsonl")))
             return Fail(TEXT("Choose a permitted destination outside the managed store with the matching extension."));
 
         auto Root = LibraryPath();

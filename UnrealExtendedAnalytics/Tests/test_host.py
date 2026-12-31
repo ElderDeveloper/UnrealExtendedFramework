@@ -1,5 +1,7 @@
 # Copyright Moon Punch Games. All Rights Reserved.
 """Offline staging, receipt and automation tests. No Unreal process is launched."""
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import sys
@@ -32,6 +34,116 @@ class TrialHostTests(unittest.TestCase):
     def report(self, data):
         self.index.write_text(json.dumps(data), encoding="utf-8-sig")
         return host.verify_report(self.index, self.tests)
+
+    def cli(self, *args):
+        argv = ["verify_host.py", str(self.trial), "--foundation", str(self.foundation), *map(str, args)]
+        output = io.StringIO()
+        with patch.object(sys, "argv", argv), redirect_stdout(output):
+            host.main()
+        return output.getvalue()
+
+    def check_engine(self, version):
+        for state in ("Enabled", "Disabled"):
+            project = self.trial / state / "AnalyticsTrial.uproject"
+            self.assertEqual(host.read_json(project)["EngineAssociation"], version)
+        settings = (self.trial / "Enabled/Config/DefaultGame.ini").read_text(encoding="utf-8")
+        self.assertIn("BuildLabel=host-" + version.replace(".", "") + "\n", settings)
+        evidence = host.read_json(self.trial / "evidence.json")
+        self.assertEqual(evidence["engineVersion"], version)
+        return evidence
+
+    def test_engine_dry_runs(self):
+        self.fake_foundation("1.13.0")
+        for version, args in (("5.8", ()), ("5.9", ("--engine-version", "5.9"))):
+            self.trial = self.root / ("Preview " + version)
+            with self.subTest(version=version), patch.object(host.subprocess, "run") as launch:
+                output = self.cli(*args, "--pie", "--packages")
+                launch.assert_not_called()
+                for tool in ("UnrealBuildTool.exe", "UnrealEditor-Cmd.exe", "AutomationTool.exe"):
+                    self.assertTrue(any("UE_" + version in line and tool in line for line in output.splitlines()))
+                evidence = self.check_engine(version)
+                self.assertEqual(evidence["status"], "prepared")
+                self.assertEqual(evidence["commandsPassed"], 0)
+
+    def test_unavailable_unsupported_and_mismatched_engines(self):
+        self.fake_foundation()
+        metadata = self.engine / "Engine/Build/Build.version"
+        with patch.object(host.subprocess, "run") as launch:
+            with self.assertRaises(FileNotFoundError):
+                self.cli("--engine", self.engine, "--run", "--engine-version", "5.9")
+            metadata.parent.mkdir(parents=True)
+            for major, minor in ((5, 7), (5, 10), (6, 0), ("5", 9), (5, 9.0), (5, None)):
+                metadata.write_text(json.dumps({"MajorVersion": major, "MinorVersion": minor}))
+                with self.subTest(major=major, minor=minor), self.assertRaisesRegex(ValueError, "Build.version|Unsupported"):
+                    self.cli("--engine", self.engine, "--run")
+            metadata.write_text('{"MajorVersion":5,"MinorVersion":8}')
+            for args in ((), ("--run",)):
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    self.cli("--engine", self.engine, "--engine-version", "5.9", *args)
+            launch.assert_not_called()
+        self.assertFalse(self.trial.exists())
+
+    def test_recheck_project_associations_before_build(self):
+        self.fake_foundation()
+        projects, _, names = host.prepare(self.trial, self.foundation, engine_version="5.9")
+        report = self.trial / "Automation"
+        actions = host.commands(self.engine, projects, names, report)
+        host.write(self.engine / "Engine/Build/Build.version", '{"MajorVersion":5,"MinorVersion":9}')
+        with patch.object(host.platform, "system", return_value="Windows"), patch.object(host.subprocess, "run") as launch:
+            for state, project in projects.items():
+                original = project.read_text()
+                project.write_text(json.dumps({**json.loads(original), "EngineAssociation": "5.8"}))
+                with self.assertRaisesRegex(ValueError, state + " project does not match"):
+                    host.run(self.engine, projects, names, report, actions, {})
+                project.write_text(original)
+            launch.assert_not_called()
+
+    def test_run_detects_engine_from_build_version(self):
+        self.fake_foundation("1.15.0")
+        binaries = self.engine / "Engine/Binaries"
+        for tool in ("DotNET/UnrealBuildTool/UnrealBuildTool.exe", "Win64/UnrealEditor-Cmd.exe"):
+            host.write(binaries / tool, "dummy")
+        metadata = self.engine / "Engine/Build/Build.version"
+        metadata.parent.mkdir()
+
+        def simulate(action, *, check, timeout, shell):
+            self.assertTrue(check and timeout > 0 and not shell)
+            if action[0].endswith("UnrealEditor-Cmd.exe"):
+                prefix = "-ExecCmds=Automation RunTests "
+                names = next(arg[len(prefix):] for arg in action if arg.startswith(prefix)).split("+")
+                folder = Path(next(arg.split("=", 1)[1] for arg in action if arg.startswith("-ReportExportPath=")))
+                host.write(folder / "index.json", json.dumps({
+                    "tests": [{"fullTestPath": name, "state": "Success"} for name in names]}))
+            elif action[1] == host.TARGET:
+                root = Path(next(arg.split("=", 1)[1] for arg in action if arg.startswith("-Project="))).parent
+                config = action[3]
+                enabled = root.name == "Enabled"
+                host.write(root / "Binaries/Win64" / (config + ".target"), json.dumps({
+                    "TargetName": host.TARGET, "Configuration": config, "Platform": "Win64",
+                    "BuildProducts": [{"Type": "Executable", "Path": "AnalyticsTrial.exe"}],
+                    "RuntimeDependencies": [], "Plugins": {host.ANALYTICS: enabled}}))
+                plugins = root.as_posix() + "/Plugins"
+                lines = f'"{plugins}/UnrealExtendedFoundation/Intermediate/EF.obj"\n'
+                if enabled:
+                    lines += (f'"{plugins}/UnrealExtendedAnalytics/Intermediate/Build/Win64/x64/'
+                              f'UnrealGame/{config}/ExtendedAnalytics/Recording.obj"\n')
+                host.write(root / "Intermediate/Build/Win64/x64/AnalyticsTrial" / config / "AnalyticsTrial.exe.rsp", lines)
+
+        for minor in (8, 9):
+            version = f"5.{minor}"
+            self.trial = self.root / ("Run " + version)
+            metadata.write_text(json.dumps({"MajorVersion": 5, "MinorVersion": minor, "PatchVersion": 2,
+                                            "Changelist": 1234}), encoding="utf-8-sig")
+            with self.subTest(version=version), patch.object(host.platform, "system", return_value="Windows"), \
+                    patch.object(host.subprocess, "run", side_effect=simulate) as launch:
+                self.cli("--engine", self.engine, "--run", "--pie")
+                self.assertEqual(launch.call_count, 11)
+                evidence = self.check_engine(version)
+                self.assertEqual(evidence["foundation"], "1.15.0")
+                self.assertEqual(evidence["status"], "built-and-checked")
+                self.assertEqual((evidence["enginePatch"], evidence["engineChangelist"]), (2, 1234))
+                self.assertEqual(evidence["testsPassed"], len(evidence["expectedTests"]) + 4)
+                self.assertEqual(len(evidence["receiptChecks"]), 2)
 
     def test_stage_isolated_pair(self):
         self.fake_foundation("1.12.0")

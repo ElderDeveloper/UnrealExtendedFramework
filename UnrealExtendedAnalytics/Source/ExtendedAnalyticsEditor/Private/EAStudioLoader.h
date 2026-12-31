@@ -39,6 +39,8 @@ namespace ExtendedAnalytics
         ~FStudioLoader();
         static FString SamplePath(bool bAcceptance = false);
         static FString LibraryPath();
+        // Normalize and authorize on the game thread before enumerating any entries.
+        static bool ValidatePreviewFolder(FString& Path);
         bool Start(TArray<FString> Paths, const FString& LegacyProject, bool bSealed, FText& Error);
         bool Submit(FStudioRequest Request, FText& Error);
 #if WITH_DEV_AUTOMATION_TESTS

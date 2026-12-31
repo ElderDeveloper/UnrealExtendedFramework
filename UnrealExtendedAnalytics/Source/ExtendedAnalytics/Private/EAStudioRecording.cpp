@@ -4,6 +4,7 @@
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EAStudioSettings.h"
+#include "EFFoundationVersion.h"
 #include "HAL/Event.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformProperties.h"
@@ -199,10 +200,26 @@ public:
 
     bool Owned() const
     {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        return Stream.IsValid() && Stream->HasSink(GetSinkName(), this);
+#else
         if (Stream.IsValid())
             for (const auto& Sink : Stream->GetSinks())
                 if (&Sink.Get() == this) return true;
         return false;
+#endif
+    }
+
+    bool Registered() const
+    {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        return Stream.IsValid() && Stream->HasSink(GetSinkName());
+#else
+        if (Stream.IsValid())
+            for (const auto& Sink : Stream->GetSinks())
+                if (Sink->GetSinkName() == GetSinkName()) return true;
+        return false;
+#endif
     }
 
     bool CanAttach() const
@@ -220,6 +237,9 @@ public:
     {
         if (!Active || !Owned() || !Enabled() || !Session.Equals(Stream->GetSessionId(), ESearchCase::CaseSensitive))
             return false;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        if (Stream->IsInvalidatingCapture() || !Stream->MatchesUserId(Expected)) return false;
+#endif
         const auto& C = Active->Policy;
         const auto* S = GetDefault<UEAStudioSettings>();
         if (C.Project != EAStudio::Ascii(S->ProjectId) || C.Build != EAStudio::Ascii(S->BuildLabel) ||
@@ -231,22 +251,28 @@ public:
         return Allowed == C.ExtraNames;
     }
 
-    FGuid Start(const FString& ExpectedUser)
+    // Shared by the grant path and Extended.Status. No file operations, identifiers or implicit grant.
+    FEFResult CheckSetup(EARecording::FConfig& C) const
     {
-        if (Active || !Owned() || !Enabled() || ExpectedUser.Len() > 1024 ||
-            FCString::Strlen(*ExpectedUser) != ExpectedUser.Len()) return {};
-        for (const auto& Sink : Stream->GetSinks())
-            if (Sink->GetSinkName() == GetSinkName() && &Sink.Get() != this) return {};
+        const auto Source = GetSinkName();
         const auto* S = GetDefault<UEAStudioSettings>();
+        if (!Host.IsValid() || !Stream.IsValid()) return FEFResult::NotAvailable(Source, TEXT("Foundation analytics"));
+        if (!S->bEnableLocalRecording)
+            return FEFResult::Failure(Source, TEXT("RecordingDisabled"), TEXT("Local recording is disabled in Analytics Studio."));
+        if (UEFAnalyticsSettings::Get()->DisabledSinks.Contains(Source))
+            return FEFResult::Failure(Source, TEXT("SinkDisabled"), TEXT("LocalAnalytics is disabled in Foundation."));
+        if (!Owned())
+        {
+            if (Registered()) return FEFResult::Failure(Source, TEXT("SinkConflict"), TEXT("Another sink owns LocalAnalytics."));
+            return FEFResult::Failure(Source, TEXT("SinkPending"), TEXT("Wait for the recording sink to attach."), true);
+        }
         if (S->ExtraRecordedEventNames.Num() > 128 || S->MaxHistoryMiB < 2 || S->MaxHistoryMiB > 4096 ||
-            S->SegmentKiB < 64 || S->SegmentKiB > 16384 || S->MaxQueueKiB < 16 || S->MaxQueueKiB > 65536) return {};
-        const FGuid Id = FGuid::NewGuid();
-        auto C = EAStudio::BaseConfig(Id);
+            S->SegmentKiB < 64 || S->SegmentKiB > 16384 || S->MaxQueueKiB < 16 || S->MaxQueueKiB > 65536)
+            return FEFResult::InvalidArgument(Source, TEXT("Check recording storage limits and the event name budget."));
+        C.Project = EAStudio::Ascii(S->ProjectId);
         C.Build = EAStudio::Ascii(S->BuildLabel);
         C.Environment = EAStudio::Ascii(S->EnvironmentLabel);
         C.Platform = EAStudio::Ascii(FPlatformProperties::IniPlatformName());
-        C.Session = EAStudio::Ascii(Stream->GetSessionId());
-        C.StartedUtc = EAStudio::Ascii(FDateTime::UtcNow().ToIso8601());
         C.HistoryBytes = static_cast<std::size_t>(S->MaxHistoryMiB) << 20;
         C.SegmentBytes = static_cast<std::size_t>(S->SegmentKiB) << 10;
         C.QueueBytes = static_cast<std::size_t>(S->MaxQueueKiB) << 10;
@@ -254,17 +280,51 @@ public:
         C.EventBytes = static_cast<std::size_t>(S->MaxEventBytes);
         C.RetentionDays = S->RetentionDays;
         for (const auto& Name : S->ExtraRecordedEventNames)
-            if (!C.ExtraNames.emplace(EAStudio::Ascii(Name, 128)).second) return {};
-        // Only the latest sequence metadata. No debug or pre-grant payload is copied or replayed.
+            if (!C.ExtraNames.emplace(EAStudio::Ascii(Name, 128)).second)
+                return FEFResult::InvalidArgument(Source, TEXT("Remove duplicate approved recording names."));
+        if (!C.ValidSettings())
+            return FEFResult::InvalidArgument(Source, TEXT("Check the project slug, labels, approved events and recording limits."));
+        if (!UEFAnalyticsSettings::Get()->bEnabled)
+            return FEFResult::Failure(Source, TEXT("CollectionDisabled"), TEXT("Foundation analytics collection is disabled."));
+        if (!Enabled())
+            return FEFResult::Failure(Source, TEXT("ConsentRequired"), TEXT("Recording requires granted Foundation consent."));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        if (Stream->IsInvalidatingCapture())
+            return FEFResult::Failure(Source, TEXT("AccountTransition"), TEXT("Wait for the current permission change to finish."));
+#endif
+        return FEFResult::Success(Source);
+    }
+
+    FEFResult Start(const FString& ExpectedUser, FGuid& OutId)
+    {
+        const auto Source = GetSinkName();
+        if (Active) return FEFResult::Failure(Source, TEXT("AlreadyRecording"), TEXT("An active recording already exists."));
+        if (ExpectedUser.Len() > 1024 || FCString::Strlen(*ExpectedUser) != ExpectedUser.Len())
+            return FEFResult::InvalidArgument(Source, TEXT("Invalid expected account ID."));
+        const FGuid Id = FGuid::NewGuid();
+        auto C = EAStudio::BaseConfig(Id);
+        const auto Setup = CheckSetup(C);
+        if (!Setup.IsSuccess()) return Setup;
+        C.Session = EAStudio::Ascii(Stream->GetSessionId());
+        C.StartedUtc = EAStudio::Ascii(FDateTime::UtcNow().ToIso8601());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        if (!Stream->MatchesUserId(ExpectedUser))
+            return FEFResult::Failure(Source, TEXT("AccountMismatch"), TEXT("The host grant does not match the Foundation account."));
+        C.Cutoff = Stream->GetLastSequence();
+#else
+        // Older Foundation copies expose only the sequence on the latest debug row.
         const auto& Recent = Stream->GetRecentEvents();
         C.Cutoff = Recent.IsEmpty() ? 0 : Recent.Last().Sequence;
-        if (!C.Valid()) return {};
+#endif
+        if (!C.Valid()) return FEFResult::InvalidArgument(Source, TEXT("Check the saved folder and session metadata."));
         auto Job = std::make_shared<EARecording::FJournal>(std::move(C));
-        if (!Submit(Job, Id)) return {};
+        if (!Submit(Job, Id))
+            return FEFResult::Failure(Source, TEXT("WriterUnavailable"), TEXT("The journal writer is unavailable or at capacity."), true);
         Active = Job;
         Expected = ExpectedUser;
         Session = Stream->GetSessionId();
-        return Id;
+        OutId = Id;
+        return Setup;
     }
 
     void Stop()
@@ -405,8 +465,18 @@ void UEAStudioSubsystem::InitializeRecording()
             const auto S = Self->LocalSink->Status();
             if (!S.Error.IsEmpty() || S.FailedErasures.Num()) Out.State = EEFServiceState::Error;
             else if (S.Dropped || S.PendingErasures || Self->bOwnershipWarning) Out.State = EEFServiceState::Degraded;
-            else if (GetDefault<UEAStudioSettings>()->bEnableLocalRecording) Out.State = EEFServiceState::Ready;
+            EARecording::FConfig Config;
+            const auto Setup = Self->LocalSink->CheckSetup(Config);
+            if (Out.State == EEFServiceState::Unavailable)
+            {
+                if (Setup.HasCode(EFResultCodes::InvalidArgument) || Setup.HasCode(TEXT("SinkConflict")))
+                    Out.State = EEFServiceState::NotConfigured;
+                else if (Setup.HasCode(TEXT("SinkPending"))) Out.State = EEFServiceState::Starting;
+                else if (Setup.IsSuccess() && !Self->bRecordingSuspended) Out.State = EEFServiceState::Ready;
+            }
             Out.Summary = Self->LocalSink->DescribeStatus();
+            if (Self->bRecordingSuspended) Out.Details.Add(TEXT("Recording"), TEXT("Suspended until foreground."));
+            else if (!Setup.IsSuccess()) Out.Details.Add(TEXT("Recording"), Setup.ToString());
             Out.Details.Add(TEXT("Destinations"), Self->GetDestinationSummary());
         }
         return Out;
@@ -431,7 +501,7 @@ void UEAStudioSubsystem::HandleRecordingBackground()
 void UEAStudioSubsystem::HandleRecordingForeground()
 {
     if (!IsInGameThread()) return;
-    // Foundation has no current-account getter. Only the host can grant a new window.
+    // Foregrounding never renews the host grant.
     bRecordingSuspended = false;
 }
 
@@ -448,9 +518,7 @@ bool UEAStudioSubsystem::TickRecording(float)
         LocalSink->Detach();
         return true;
     }
-    for (const auto& Sink : Stream->GetSinks())
-        if (Sink->GetSinkName() == LocalSink->GetSinkName()) return true;
-    Stream->AddSink(LocalSink.ToSharedRef());
+    if (!LocalSink->Registered()) Stream->AddSink(LocalSink.ToSharedRef());
 #endif
     return true;
 }
@@ -473,11 +541,22 @@ void UEAStudioSubsystem::DeinitializeRecording()
 
 FGuid UEAStudioSubsystem::StartLocalRecording(const FString& ExpectedUserId)
 {
+    FGuid Id;
+    TryStartLocalRecording(ExpectedUserId, Id);
+    return Id;
+}
+
+FEFResult UEAStudioSubsystem::TryStartLocalRecording(const FString& ExpectedUserId, FGuid& OutCaptureId)
+{
+    OutCaptureId.Invalidate();
 #if EA_DESKTOP_JOURNAL
-    if (!IsInGameThread() || bRecordingSuspended || !CanSubmit() || !LocalSink) return {};
-    return LocalSink->Start(ExpectedUserId);
+    if (!IsInGameThread() || !LocalSink)
+        return FEFResult::NotAvailable(TEXT("LocalAnalytics"), TEXT("The game-thread recorder"));
+    if (bRecordingSuspended)
+        return FEFResult::Failure(TEXT("LocalAnalytics"), TEXT("Suspended"), TEXT("Recording is suspended until foreground."));
+    return LocalSink->Start(ExpectedUserId, OutCaptureId);
 #else
-    return {};
+    return FEFResult::NotAvailable(TEXT("LocalAnalytics"), TEXT("Recording on this platform"));
 #endif
 }
 

@@ -4,6 +4,14 @@
 
 **Library** reads the project's sealed recordings and previously accepted copies. **Rebuild index** regenerates the disposable database from those sources. Both operations run on the editor worker. If SQLite is busy, retry after other editor maintenance finishes. If the database cannot be opened or written, direct preview remains available.
 
+## File access
+
+Studio asks Foundation's optional JSON file policy for permission on the game thread. **Folder** checks the normalized directory before listing it. Linked folders and the managed store are excluded. Each preview file and export destination then receives its own full-path check. Without an installed policy, Studio still enforces its path, link and size checks.
+
+**Library** requests read and write access to the managed root, including for queries that can rebuild the cache or finish pending erasures. That decision covers the entire store. The worker does not call the policy for individual journals, database files or copies. Deny the root if the project cannot authorize the whole store. The [runtime recorder](Recording.md) uses its own recording permissions and fixed storage paths independently of the editor policy.
+
+On POSIX, the editor restricts its private directories to the owner. If an existing `.studio` or `Erased` directory lacks owner read, write or traversal permission, the affected operation fails. Studio leaves those restrictions in place. After an authorized owner restores access, reopen **Library** to retry pending cleanup.
+
 ## Storage and ownership
 
 All paths below are relative to the project's `Saved/UnrealExtendedAnalytics/`. Keep this root private, outside source control and save synchronization.

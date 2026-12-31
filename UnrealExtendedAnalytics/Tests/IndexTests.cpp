@@ -282,6 +282,34 @@ namespace
         assert(RunAt(Root, EIndexAction::Rebuild).Data.Accepted == 1);
     }
 
+#ifndef _WIN32
+    void DirectoryPermissions(const FS::path& Root)
+    {
+        const auto Studio = Root / ".studio";
+        const auto CaptureDir = Seal(Root, {Encode(Event(1)) + "\n"}, 1);
+        assert(RunAt(Root, EIndexAction::Rebuild).Data.Accepted == 1);
+        const auto ReadOnly = FS::perms::owner_read | FS::perms::owner_exec;
+        FS::permissions(Studio, ReadOnly);
+        RunAt(Root, EIndexAction::Query, nullptr, EIndexStatus::FileError);
+        assert(FS::status(Studio).permissions() == ReadOnly);
+
+        // After the owner grants access, remove group and other access.
+        FS::permissions(Studio, FS::perms::owner_all | FS::perms::group_read | FS::perms::others_exec);
+        assert(RunAt(Root, EIndexAction::Query).Data.Accepted == 1);
+        assert(FS::status(Studio).permissions() == FS::perms::owner_all);
+
+        const auto Markers = Root / "sample-game" / "Erased";
+        assert(FS::create_directory(Markers));
+        FS::permissions(Markers, ReadOnly);
+        RunAt(Root, EIndexAction::EraseSession, nullptr, EIndexStatus::FileError);
+        assert(FS::status(Markers).permissions() == ReadOnly);
+        assert(FS::exists(CaptureDir / "manifest.json"));
+        FS::permissions(Markers, FS::perms::owner_all);
+        assert(!RunAt(Root, EIndexAction::Query).Data.Accepted);
+        assert(!FS::exists(CaptureDir) && FS::exists(Markers / (Capture + ".erased")));
+    }
+#endif
+
     void Failures(const FS::path& Root)
     {
         assert(!RunAt(Root, EIndexAction::Rebuild).Data.Accepted);
@@ -380,6 +408,9 @@ int main(int Argc, char** Argv)
     CacheMigration(Root / "migration");
     Erasure(Root / "erasure");
     EmptyRuntimeMarker(Root / "empty-marker");
+#ifndef _WIN32
+    DirectoryPermissions(Root / "permissions");
+#endif
     Failures(Root / "failures");
     ScaleAndRevoke(Root / "scale");
     FS::remove_all(Root);

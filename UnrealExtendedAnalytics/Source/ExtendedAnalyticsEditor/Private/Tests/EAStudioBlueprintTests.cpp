@@ -39,9 +39,9 @@ bool FEAStudioBlueprintTest::RunTest(const FString&)
     TArray<UK2Node_FunctionEntry*> Entries;
     Graph->GetNodesOfClass(Entries);
     if (!TestEqual(TEXT("One entry point"), Entries.Num(), 1)) return false;
-    auto Add = [&](FName FunctionName)
+    auto Add = [&](UClass* Owner, FName FunctionName)
     {
-        auto* Function = UEAStudioLibrary::StaticClass()->FindFunctionByName(FunctionName);
+        auto* Function = Owner->FindFunctionByName(FunctionName);
         if (!Function || !Function->HasAnyFunctionFlags(FUNC_BlueprintCallable))
             return static_cast<UK2Node_CallFunction*>(nullptr);
         FGraphNodeCreator<UK2Node_CallFunction> Creator(*Graph);
@@ -50,8 +50,24 @@ bool FEAStudioBlueprintTest::RunTest(const FString&)
         Creator.Finalize();
         return Call;
     };
-    auto* Start = Add(GET_FUNCTION_NAME_CHECKED(UEAStudioLibrary, StartAttempt));
-    auto* Finish = Add(GET_FUNCTION_NAME_CHECKED(UEAStudioLibrary, CompleteAttempt));
+    // Inspect both subsystem nodes without opening a capture in the actor test below.
+    auto* Legacy = Add(UEAStudioSubsystem::StaticClass(), GET_FUNCTION_NAME_CHECKED(UEAStudioSubsystem, StartLocalRecording));
+    auto* Detailed = Add(UEAStudioSubsystem::StaticClass(), GET_FUNCTION_NAME_CHECKED(UEAStudioSubsystem, TryStartLocalRecording));
+    if (!TestTrue(TEXT("Both recording nodes remain callable"), Legacy && Detailed)) return false;
+    const auto* LegacyId = Legacy->FindPin(K2::PN_ReturnValue, EGPD_Output);
+    const auto* CaptureId = Detailed->FindPin(TEXT("OutCaptureId"), EGPD_Output);
+    const auto* Result = Detailed->FindPin(K2::PN_ReturnValue, EGPD_Output);
+    TestTrue(TEXT("Existing capture GUID and new output GUID have the same pin type"),
+        LegacyId && CaptureId && LegacyId->PinType.PinCategory == K2::PC_Struct &&
+        CaptureId->PinType.PinCategory == K2::PC_Struct &&
+        LegacyId->PinType.PinSubCategoryObject.Get() == CaptureId->PinType.PinSubCategoryObject.Get());
+    TestTrue(TEXT("Account input and Foundation result output"),
+        Detailed->FindPin(TEXT("ExpectedUserId"), EGPD_Input) && Result &&
+        Result->PinType.PinSubCategoryObject.Get() == FEFResult::StaticStruct());
+    Graph->RemoveNode(Legacy);
+    Graph->RemoveNode(Detailed);
+    auto* Start = Add(UEAStudioLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UEAStudioLibrary, StartAttempt));
+    auto* Finish = Add(UEAStudioLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UEAStudioLibrary, CompleteAttempt));
     if (!TestTrue(TEXT("Callable library functions"), Start && Finish)) return false;
     auto Wire = [&](UEdGraphNode* From, FName Output, UEdGraphNode* To, FName Input)
     {

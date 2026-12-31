@@ -27,6 +27,7 @@ namespace EARecording
         std::size_t HistoryBytes = 128u << 20, SegmentBytes = 2u << 20;
         std::size_t QueueCount = 1024, QueueBytes = 2u << 20, EventBytes = 4096;
         int RetentionDays = 14;
+        bool ValidSettings() const;
         bool Valid(bool EraseOnly = false) const;
     };
 

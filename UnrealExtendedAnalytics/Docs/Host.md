@@ -1,6 +1,6 @@
 # Win64 verification host
 
-[verify_host.py](../Scripts/verify_host.py) creates two independent UE 5.8 C++ projects from the same source snapshot. Both include Foundation. Analytics Studio is enabled in one and explicitly disabled in the other. Each invocation requires a new destination and leaves previous builds, reports and source trees untouched. A dry run only stages projects and prints argument lists.
+[verify_host.py](../Scripts/verify_host.py) creates a pair of independent C++ projects for UE 5.8 or 5.9 from the same source snapshot. Both include Foundation. Analytics Studio is enabled in one and explicitly disabled in the other. Each invocation requires a new destination and leaves previous builds, reports and source trees untouched. A dry run only stages projects and prints argument lists.
 
 ## Prepare the trial
 
@@ -9,7 +9,10 @@ From the Analytics plugin folder, run the following in PowerShell with Python 3.
 ```powershell
 python -B Tests/test_host.py
 python -B Scripts/verify_host.py 'D:\Trials\Inspect-110' --foundation 'D:\Suite110\UnrealExtendedFoundation'
+python -B Scripts/verify_host.py 'D:\Trials\Inspect-UE59' --engine-version 5.9 --pie --packages
 ```
+
+Without an engine installation, a dry run defaults to UE 5.8. Use `--engine-version 5.9` to stage for 5.9. Both project files use the selected `EngineAssociation`. The enabled recording configuration uses the corresponding `host-58` or `host-59` build label.
 
 Open the generated `Enabled/AnalyticsTrial.uproject` or `Disabled/AnalyticsTrial.uproject` for manual inspection. The snapshots include plugin source, settings and resources. The trial maps use the engine Entry map. The game module references only engine modules, so the plugin switch controls adoption.
 
@@ -17,14 +20,17 @@ The [project descriptor](https://dev.epicgames.com/documentation/en-us/unreal-en
 
 ## Run the actual build and editor automation
 
-On Windows with UE 5.8, the Win64 C++ toolchain and a trusted source checkout, pass a fresh directory and `--run`. The engine argument is the installation root containing `Engine`. Each run can build code and execute tests from the selected plugins.
+On Windows with UE 5.8 or 5.9, the Win64 C++ toolchain and a trusted source checkout, pass a fresh directory and `--run`. The engine argument is the installation root containing `Engine`. Each run can build code and execute tests from the selected plugins.
 
 ```powershell
 python -B Scripts/verify_host.py 'D:\Trials\UE58-110' --foundation 'D:\Suite110\UnrealExtendedFoundation' --engine 'D:\UE_5.8' --run
-python -B Scripts/verify_host.py 'D:\Trials\UE58-112' --engine 'D:\UE_5.8' --run --pie
+python -B Scripts/verify_host.py 'D:\Trials\UE58-Current' --engine 'D:\UE_5.8' --run --pie
+python -B Scripts/verify_host.py 'D:\Trials\UE59-Current' --engine 'D:\UE_5.9' --run --pie --packages
 ```
 
-Repeat in separate directories for Foundation 1.11.0, 1.12.0 and 1.9.0. Omit `--foundation` to test the adjacent Foundation checkout. The script compares `VersionName` with the version header and preserves the plugin's compile-time guard. A checkout below the declared minimum is a compatibility probe. Record the failed guard as unsupported for that revision. Never report a staged project as a successful build.
+The verifier detects the engine version from `Engine/Build/Build.version` whenever available. Every `--run` requires this file. To pin a CI job to a specific release, also pass `--engine-version 5.8` or `--engine-version 5.9`. A mismatch, unsupported version or malformed major or minor value stops the run before staging. The verifier checks both project associations against the installed engine again before launching UnrealBuildTool.
+
+Run the Foundation matrix in separate directories for each engine. Exercise 1.10.0 (the minimum), 1.11.0, 1.12.0, 1.13.0, 1.14.0 and 1.15.0. Keep 1.9.0 as a negative compatibility probe and record the expected compile-time guard failure. Omit `--foundation` to test the adjacent checkout. The script compares `VersionName` with the version header and preserves the plugin's compile-time guard. See the [verification record](Verification.md) for the combinations that have actually run.
 
 The script invokes UnrealBuildTool directly for Development Editor, Development game and Shipping game on each side. Each target has a dedicated log. The [headless editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-command-line-arguments-reference?application_version=5.8) then runs [automation](https://dev.epicgames.com/documentation/en-us/unreal-engine/run-automation-tests-in-unreal-engine?application_version=5.8) with `Automation RunTests` and exits when the test queue empties. Each report directory must be fresh. Missing, duplicate, skipped, unexpected and failing results in any `index.json` fail verification.
 
@@ -38,7 +44,7 @@ The script invokes UnrealBuildTool directly for Development Editor, Development 
 
 The optional [PIE fixture](../Tests/Host/EAStudioPIETests.cpp) is copied only into the generated enabled editor module. It requires an empty trial, the explicit `-StudioTrial` launch flag, the configured local policy and a single local sink per world. The two runs share synthetic journals and a test marker under the enabled trial's Saved folder. A fresh trial is required for a new pair. No account login, upload grant or connection to a game server is required.
 
-Inspect `evidence.json` for the Foundation version, engine identifiers, command count, expected names, reported passes and receipt comparison. A status of `prepared` only indicates a dry run. `built-and-checked` records the six builds, requested automation, receipt checks and link comparison. Preserve source revisions and sanitized artifacts alongside that file.
+Inspect `evidence.json` for the Foundation version, `engineVersion`, command count, expected names, reported passes and receipt comparison. A status of `prepared` only indicates a dry run. A real run also records `enginePatch` and `engineChangelist` from the installation. `built-and-checked` records the six builds, requested automation, receipt checks and link comparison. Preserve source revisions and sanitized artifacts alongside that file.
 
 The runner checks executable entries, [runtime dependencies](https://dev.epicgames.com/documentation/en-us/unreal-engine/module-properties-in-unreal-engine?application_version=5.8), additional properties, `BuildPlugins` and available module listings in both game receipts. It also compares Win64 linker response files after normalizing the two project roots and excluding output names. The only permitted new inputs are object files from the runtime `ExtendedAnalytics` module. A missing runtime marker, added library, removed input or unexpected SDK fails verification.
 

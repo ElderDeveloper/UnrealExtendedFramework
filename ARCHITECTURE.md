@@ -260,7 +260,11 @@ and vendor integrations remain independent. Assign one owner to each gameplay ac
 The [LocalAnalytics sink](UnrealExtendedAnalytics/Docs/Recording.md) requires project enablement,
 Foundation collection with granted consent and an explicit host grant per account and instance.
 It accepts only subsequent eligible deliveries, filters merged fields and enqueues owned rows
-for a bounded desktop writer. The host must end instrumentation before account changes.
+for a bounded desktop writer. Foundation 1.15 supplies the sequence at grant time, an exact
+account check and a synchronous invalidation signal without exposing the user ID. Studio uses
+`FEFResult` for grant diagnostics and checks sink ownership before delivery. With Foundation
+1.10–1.14 it reads the last debug sequence and checks the account on delivered rows. Hosts
+must end instrumentation before account changes or loss of their own permission.
 Stopping seals delivered rows. Revocation closes admission and requests cleanup of pending data.
 
 `ExtendedAnalyticsEditor` adds a dockable **Analytics Studio** tab and settings under **Analytics**.

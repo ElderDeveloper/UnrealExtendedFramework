@@ -1,6 +1,19 @@
-# Local verification for Analytics 0.9.0
+# Analytics Studio verification
 
-**30 December 2026 · Experimental desktop source.** See [Foundation and Unreal](#foundation-and-unreal) for the tested Win64 builds and [remaining verification](#remaining-verification) for deployment limits. The offline workflow requires no web service. Spatial heatmaps, cross-session player retention and the [proposed upload service](Ingestion.md) are separate future work.
+**0.9.1 · Experimental desktop source.** See [Foundation and Unreal](#foundation-and-unreal) for the earlier Win64 builds and [remaining verification](#remaining-verification) for deployment limits. The offline workflow requires no web service. Spatial heatmaps, cross-session player retention and the [proposed upload service](Ingestion.md) are separate future work.
+
+## 0.9.1 with Foundation 1.15
+
+The project maintainer reported that all plugins compiled on UE 5.9 before this update. The results below cover the updated source on Linux. A fresh Unreal build and editor run against these changes are still pending.
+
+| Check | Evidence for this revision |
+|---|---|
+| Portable core | Optimized and ASan/UBSan runs passed. The paced 100,000-event benchmark recorded zero drops. Importing the acceptance sample twice yielded 21 events, 21 duplicates and no conflicts. The SQLite tests also verified that restricted private folders stay restricted and pending erasures can resume after owner access is restored. |
+| Recorder and dashboard | 80 seal, erase, repeated deletion and suppressed reopen cycles passed. The offline Chromium check passed all six panels, 24 width checks, failure drill-downs and build selection. |
+| Host tooling | All 16 [offline tests](../Tests/test_host.py) passed, including engine metadata mismatch and simulated Win64 runs. Prepared enabled and disabled projects for both 5.8 and 5.9 with each Foundation version from 1.9.0 through 1.15.0. The standalone C++ guard rejected 1.9 and accepted 1.10–1.15. Each dry run planned 15 commands and 17 tests with `--pie --packages`. No engine command was executed. |
+| Supplemental C++ checks | A temporary Linux harness ran the Foundation consent and batching test and four Studio runtime test bodies with stand-ins for Unreal services. Repeated sanitizer runs exercised Foundation 1.15 and the 1.10, 1.13 and 1.14 fallbacks. The 1.15 checks covered account changes without events, exact-ID rejection, revocation inside callbacks and sink replacement. A separate path harness checked folder denial before enumeration. These checks do not exercise reflection, the Blueprint VM, Slate or real Unreal lifecycle timing. |
+
+For the next [Win64 run](Host.md), start with UE 5.9 and Foundation 1.15. Check `ExtendedFoundation.Analytics.ConsentAndBatching` in the disabled project. In the enabled project, `Runtime.Permissions` and `Runtime.Recording` cover account changes, the new grant result and pending delivery. `Editor.Blueprint` checks both recording nodes and the Foundation result pin. Recheck folder selection with a restrictive project file policy.
 
 ## Reproduce on Linux
 
@@ -9,13 +22,16 @@ Use the [plugin directory](../README.md) and a local working directory with spac
 ```sh
 python3 -B Scripts/validate.py --benchmark --jobs 3 --preview Resources/Samples/Acceptance.jsonl Resources/Samples/Acceptance.jsonl
 ASAN_OPTIONS=detect_leaks=0 python3 -B Scripts/validate.py --sanitize --jobs 3
+python3 -B Scripts/verify_recorder.py --stress
 python3 -B Scripts/report.py --output Playtest.html
 python3 -B Tests/test_dashboard.py Playtest.html Overview.png Comparison.png
 ```
 
 The tested environment used Linux x86-64, GCC 14.2, Python 3.12 and the system SQLite 3.46.1 shared library. Both C++20 runs used warnings as errors, shadow warnings, pedantic mode, no exceptions and no RTTI in production code. The validator enables RTTI only for ReaderTests.cpp because libstdc++ uses dynamic_cast to install the custom decimal-comma locale facet. AddressSanitizer and UndefinedBehaviorSanitizer ran with leak detection disabled because the sandbox traces processes. Memory leaks remain unverified.
 
-## Observed results
+## 0.9.0 reference results
+
+The following measurements, platform builds and Unreal reports were recorded for the earlier 0.9.0 source on 30 December 2026.
 
 | Check | Evidence |
 |---|---|
@@ -120,7 +136,7 @@ Both cooked Development games launched the Entry map headlessly and exited succe
 
 ## Remaining verification
 
-- **Build matrix** — Repeat the enabled and disabled checks with Foundation 1.10 and 1.11. Launch Shipping on a representative target.
+- **Build matrix** — Run enabled and disabled UE 5.9 and 5.8 projects with Foundation 1.15, then verify the 1.10–1.14 compatibility path. Launch Shipping on a representative target.
 - **Rendered editor and project** — Confirm high DPI, keyboard access, narrow docks, tab placement and provider coexistence. Complete the [walkthrough](../README.md#explore-analytics-studio) again after restarting an independent project.
 - **Storage and privacy** — Verify real disk exhaustion, save isolation, long OS stalls, account transitions, app-private permissions, backup exclusions, suspend, restart and cleanup. Disable independent providers for the local-only trial and monitor traffic with the network connected and disconnected. Refresh the library after runtime erasure. Exports and external originals have separate owners.
 - **Platforms** — The portable Linux run covers the non-engine core. Windows coverage includes the portable suite, the editor and the specific host builds above. macOS binaries are untested. Android, Quest, iOS and console recording are disabled. No device compatibility is claimed.

@@ -3,6 +3,7 @@
 
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
+#include "EFFoundationVersion.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
 
@@ -116,7 +117,14 @@ void UEAStudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     Super::Initialize(Collection);
     Collection.InitializeDependency<UEFAnalyticsSubsystem>();
     Stream = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
-    if (Stream.IsValid()) Stream->OnConsentChanged.AddDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
+    if (Stream.IsValid())
+    {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        CaptureInvalidatedHandle = Stream->OnCaptureInvalidated.AddUObject(this, &UEAStudioSubsystem::EndInstrumentation);
+#else
+        Stream->OnConsentChanged.AddDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
+#endif
+    }
     InitializeActionOwners();
     InitializeRecording();
 }
@@ -126,7 +134,15 @@ void UEAStudioSubsystem::Deinitialize()
     Scope.Invalidate();
     Attempts.Reset();
     DeinitializeRecording();
-    if (Stream.IsValid()) Stream->OnConsentChanged.RemoveDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
+    if (Stream.IsValid())
+    {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        Stream->OnCaptureInvalidated.Remove(CaptureInvalidatedHandle);
+        CaptureInvalidatedHandle.Reset();
+#else
+        Stream->OnConsentChanged.RemoveDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
+#endif
+    }
     Stream.Reset();
     Super::Deinitialize();
 }
@@ -138,7 +154,12 @@ void UEAStudioSubsystem::OnConsentChanged(EEFAnalyticsConsent Consent)
 
 bool UEAStudioSubsystem::CanSubmit() const
 {
-    return Stream.IsValid() && Stream->IsCollecting() && Stream->GetConsent() == EEFAnalyticsConsent::Granted;
+    if (!Stream.IsValid() || !Stream->IsCollecting() || Stream->GetConsent() != EEFAnalyticsConsent::Granted) return false;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+    // Do not let another listener submit or re-grant before our own callback has run.
+    if (Stream->IsInvalidatingCapture()) return false;
+#endif
+    return true;
 }
 
 bool UEAStudioSubsystem::BeginInstrumentation()

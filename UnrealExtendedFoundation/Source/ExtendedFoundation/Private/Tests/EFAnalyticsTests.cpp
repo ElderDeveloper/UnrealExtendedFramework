@@ -27,20 +27,28 @@ namespace EFAnalyticsTestPrivate
 	class FTestSink final : public IEFAnalyticsSink
 	{
 	public:
-		virtual FName GetSinkName() const override { return TEXT("Test"); }
+		virtual FName GetSinkName() const override { return Name; }
 		virtual bool IsReady() const override { return bReady; }
 		virtual void SendEvents(const TArray<FEFAnalyticsEvent>& Events) override
 		{
 			Received.Append(Events);
 			++Batches;
+			if (OnSend) OnSend();
 		}
-		virtual void DiscardPending() override { ++Discards; }
+		virtual void DiscardPending() override
+		{
+			++Discards;
+			if (OnDiscard) OnDiscard();
+		}
 
 		const FEFAnalyticsEvent* Find(const FString& EventName) const
 		{
 			return Received.FindByPredicate([&EventName](const FEFAnalyticsEvent& Event) { return Event.Name == EventName; });
 		}
 
+		FName Name = TEXT("Test");
+		TFunction<void()> OnSend;
+		TFunction<void()> OnDiscard;
 		bool bReady = true;
 		TArray<FEFAnalyticsEvent> Received;
 		int32 Batches = 0;
@@ -204,6 +212,85 @@ bool FEFAnalyticsConsentTest::RunTest(const FString& Parameters)
 	AddExpectedMessage(TEXT("without a name"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	Analytics->RecordEvent(TEXT("   "), TMap<FString, FString>());
 
+	// A grant inside a debug callback cannot retroactively authorize a denied event.
+	const auto GrantHandle = Analytics->OnEventRecorded.AddLambda([Analytics](const FEFAnalyticsEvent&)
+	{
+		Analytics->SetConsent(EEFAnalyticsConsent::Granted);
+	});
+	Analytics->RecordEvent(TEXT("before_grant"), {});
+	Analytics->OnEventRecorded.Remove(GrantHandle);
+	Analytics->Flush();
+	TestNull(TEXT("A row recorded while denied stays blocked"), Sink->Find(TEXT("before_grant")));
+
+	const auto RevokeAndGrant = [Analytics]()
+	{
+		Analytics->SetConsent(EEFAnalyticsConsent::Denied);
+		Analytics->SetConsent(EEFAnalyticsConsent::Granted);
+	};
+	const auto RevokeHandle = Analytics->OnEventRecorded.AddLambda([RevokeAndGrant](const FEFAnalyticsEvent&) { RevokeAndGrant(); });
+	Analytics->RecordEvent(TEXT("revoked"), {});
+	Analytics->OnEventRecorded.Remove(RevokeHandle);
+	Analytics->Flush();
+	TestNull(TEXT("Revoking while recording cancels that row"), Sink->Find(TEXT("revoked")));
+
+	const auto Later = MakeShared<FTestSink>();
+	Later->Name = TEXT("Later");
+	Analytics->AddSink(Later);
+	TestTrue(TEXT("Registration checks sink identity"), Analytics->HasSink(TEXT("Later"), &Later.Get()) &&
+		!Analytics->HasSink(TEXT("Later"), &Sink.Get()));
+	Analytics->RecordEvent(TEXT("first_chunk"), {});
+	Analytics->RecordEvent(TEXT("next_chunk"), {});
+	Sink->OnSend = RevokeAndGrant;
+	{
+		TGuardValue<int32> OneAtATime(GetMutableDefault<UEFAnalyticsSettings>()->MaxBatchSize, 1);
+		Analytics->Flush();
+	}
+	Sink->OnSend = nullptr;
+	TestNotNull(TEXT("First chunk reached the revoking sink"), Sink->Find(TEXT("first_chunk")));
+	TestNull(TEXT("No more chunks after revocation"), Sink->Find(TEXT("next_chunk")));
+	TestEqual(TEXT("No stale delivery to later sinks"), Later->Received.Num(), 0);
+
+	Analytics->RecordEvent(TEXT("before_unknown"), {});
+	Analytics->SetConsent(EEFAnalyticsConsent::Unknown);
+	Analytics->Flush();
+	TestEqual(TEXT("Required unknown consent pauses delivery"), Later->Received.Num(), 0);
+	Analytics->SetConsent(EEFAnalyticsConsent::Granted);
+	Analytics->Flush();
+	TestNotNull(TEXT("Grant resumes delivery"), Later->Find(TEXT("before_unknown")));
+	Analytics->RecordEvent(TEXT("disabled"), {});
+	{
+		TGuardValue<bool> Disabled(GetMutableDefault<UEFAnalyticsSettings>()->bEnabled, false);
+		Analytics->Flush();
+	}
+	Analytics->Flush();
+	TestNull(TEXT("Disabled flush clears queued rows"), Later->Find(TEXT("disabled")));
+	TestEqual(TEXT("No stale pending events"), Analytics->GetPendingEventCount(), 0);
+
+	const auto Replacement = MakeShared<FTestSink>();
+	Replacement->Name = Later->Name;
+	Sink->OnSend = [Analytics, Replacement]() { Analytics->AddSink(Replacement); };
+	Analytics->RecordEvent(TEXT("during_replacement"), {});
+	Analytics->Flush();
+	Sink->OnSend = nullptr;
+	TestNull(TEXT("Removed sink skipped"), Later->Find(TEXT("during_replacement")));
+	TestEqual(TEXT("Replacement gets no old batch"), Replacement->Received.Num(), 0);
+	Analytics->RecordEvent(TEXT("fresh"), {});
+	Analytics->Flush();
+	TestNotNull(TEXT("Fresh events reach the replacement"), Replacement->Find(TEXT("fresh")));
+	bool bInvalidated = false;
+	bool bGuarded = false;
+	const auto InvalidatedHandle = Analytics->OnCaptureInvalidated.AddLambda([&bInvalidated]() { bInvalidated = true; });
+	Sink->OnDiscard = [Analytics, &bInvalidated, &bGuarded]()
+	{
+		Analytics->SetConsent(EEFAnalyticsConsent::Granted);
+		bGuarded = bInvalidated && Analytics->IsInvalidatingCapture();
+	};
+	Analytics->SetConsent(EEFAnalyticsConsent::Denied);
+	Analytics->OnCaptureInvalidated.Remove(InvalidatedHandle);
+	Sink->OnDiscard = nullptr;
+	TestTrue(TEXT("Capture closed before reentrant discard and guarded until return"), bGuarded && !Analytics->IsInvalidatingCapture());
+
+	Analytics->RemoveSink(TEXT("Later"));
 	Analytics->RemoveSink(TEXT("Test"));
 	return true;
 }

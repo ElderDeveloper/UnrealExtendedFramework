@@ -32,7 +32,7 @@ Run `Automation RunTests UnrealExtendedAnalytics.Runtime.ActionOwners+UnrealExte
 
 ## Configure the project
 
-Install Foundation 1.10 and enable Unreal Extended Analytics. Add `ExtendedAnalytics` and `ExtendedFoundation` to your game's module dependencies. Set **Analytics Studio → Local Recording** before launching. The defaults keep recording off. A minimal example for `Config/DefaultGame.ini` follows.
+Install the bundled Foundation 1.15 (minimum 1.10) and enable Unreal Extended Analytics. Add `ExtendedAnalytics` and `ExtendedFoundation` to your game's module dependencies. Set **Analytics Studio → Local Recording** before launching. The defaults keep recording off. A minimal example for `Config/DefaultGame.ini` follows.
 
 ```ini
 [/Script/ExtendedAnalytics.EAStudioSettings]
@@ -62,8 +62,9 @@ void Playtest(UGameInstance* Game, const FString& AlreadyAuthorizedFoundationUse
     if (!Events || !Studio || !Events->IsCollecting() ||
         Events->GetConsent() != EEFAnalyticsConsent::Granted) return;
 
-    const FGuid Capture = Studio->StartLocalRecording(AlreadyAuthorizedFoundationUser);
-    if (!Capture.IsValid()) return;
+    FGuid Capture;
+    const FEFResult Start = Studio->TryStartLocalRecording(AlreadyAuthorizedFoundationUser, Capture);
+    if (!Start.IsSuccess()) return;
     if (!Studio->BeginInstrumentation())
     {
         Studio->RevokeLocalRecording();
@@ -80,7 +81,27 @@ void Playtest(UGameInstance* Game, const FString& AlreadyAuthorizedFoundationUse
 }
 ```
 
-Use an empty expected user only for Foundation's anonymous events. Foundation 1.10 has no current-user getter or change notification. Pass exactly the value the game set via `SetUserId`. The recorder compares each eligible delivery case-sensitively and never puts this value into queued rows, files or diagnostics. A mismatched account, changed session, replaced sink, disabled recording, denied or unknown consent, or `DiscardPending` invalidates the grant. **Call `EndInstrumentation()` before logout, changing user ID, or losing host permission**, even when the game uses only generic Foundation calls. The host must do this even if no event arrives between account changes. This invalidates outstanding attempts and revokes active and still-closing recordings. Grant again explicitly for the next authorized account.
+Pass the exact value the game set via `SetUserId`. An empty expected ID matches only anonymous events. The local recorder compares account IDs case-sensitively and omits them from its output and diagnostics. A different session, lost sink registration, disabled recording, denied or unknown consent, or `DiscardPending` also closes the grant.
+
+**Call `EndInstrumentation()` before logout, switching accounts or losing host permission.** This invalidates outstanding attempts and revokes active and still-closing recordings. Recheck consent and explicitly grant the next scope. Even when the anonymous ID stays empty, the game knows when its own permission ends.
+
+- **Foundation 1.15** checks the account before opening a writer. A changed ID invalidates helper scopes and local grants synchronously, even when the ID changes back before the next event. Reassigning the same ID preserves the grant. The recorder uses `GetLastSequence()` to exclude all events through the grant, including a row currently in a debug callback.
+- **Foundation 1.10–1.14** can check the expected ID only on delivered rows. The host must close the previous account's scope before switching, even when no events are emitted. The recorder uses the latest debug row for the sequence cutoff.
+
+### Diagnose a rejected start
+
+**Try Start Local Recording** returns a Foundation `FEFResult` from `LocalAnalytics` plus a capture GUID. A failed request clears the output GUID. **Start Local Recording** keeps its original GUID-only signature. An accepted request schedules asynchronous work. Check recording status for later write errors.
+
+| Result code | Action |
+|---|---|
+| `ConsentRequired`, `CollectionDisabled`, `RecordingDisabled`, `SinkDisabled` | Review host authorization, Foundation consent and the two project settings pages. |
+| `AccountMismatch`, `AccountTransition` (1.15+) | Wait for the change to finish and authorize the exact current account. |
+| `InvalidArgument` | Review the project slug, labels, expected ID, limits and approved event names. |
+| `SinkConflict`, `SinkPending` | Check the registered owner of `LocalAnalytics` or wait for the next registration tick. |
+| `AlreadyRecording`, `Suspended` | Finish the active recording or wait for the app to return to the foreground. |
+| `WriterUnavailable`, `NotAvailable` | Check capacity, threading support, desktop platform and subsystem lifetime. |
+
+Desktop `Extended.Status` uses the same setup checks and reports blocking conditions without opening a journal. The host still decides who may record.
 
 When Unreal sends its application background notification, Studio closes admission, wakes the worker to checkpoint and seal delivered events, and refuses new grants until foreground. Foundation's pending batch stays untouched. On return, recheck the account and both permissions, then call `StartLocalRecording` again. Start a fresh instrumentation scope to keep attempts within the new window. A process killed before the worker finishes may leave only the previous checkpoint. Desktop focus changes do not guarantee these lifecycle notifications.
 

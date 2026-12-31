@@ -6,6 +6,7 @@
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EAStudioSettings.h"
+#include "EFFoundationVersion.h"
 #include "HAL/FileManager.h"
 #include "Interfaces/IAnalyticsProvider.h"
 #include "Messages/EFMessageSubsystem.h"
@@ -290,6 +291,29 @@ bool FEAStudioPermissionTest::RunTest(const FString&)
     A->OnEventRecorded.Remove(Revoke);
     TestFalse(TEXT("Synchronous revocation invalidates the returned handle"), Studio->IsAttemptActive(Interrupted));
     TestEqual(TEXT("Only accepted starts reached Foundation"), A->GetRecentEvents().Num() - Start, 5);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+    TestTrue(TEXT("New scope before account switch"), Studio->BeginInstrumentation());
+    const auto BeforeRoundTrip = Studio->StartAttempt(TEXT("intro"));
+    const int64 Last = A->GetLastSequence();
+    A->SetUserId(TEXT("synthetic-account"));
+    TestTrue(TEXT("Same ID leaves attempt active"), Studio->IsAttemptActive(BeforeRoundTrip));
+    bool bReopened = false;
+    const auto Handle = A->OnCaptureInvalidated.AddLambda([Studio, &bReopened]()
+    {
+        bReopened |= Studio->BeginInstrumentation();
+    });
+    A->SetUserId(TEXT("synthetic-ACCOUNT"));
+    A->SetUserId(TEXT("synthetic-account"));
+    A->OnCaptureInvalidated.Remove(Handle);
+    TestFalse(TEXT("No regrant inside account change"), bReopened);
+    TestFalse(TEXT("Round trip without events invalidates attempt"), Studio->IsAttemptActive(BeforeRoundTrip));
+    TestFalse(TEXT("Scope stays closed"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("test")));
+    TestEqual(TEXT("Account changes add no rows"), A->GetLastSequence(), Last);
+    TestTrue(TEXT("Other instance retains its grant"), UEAStudioLibrary::RecordResourceSource(Two.Get(), TEXT("gold"), 1, TEXT("test")));
+    TestTrue(TEXT("Fresh permission after switch"), Studio->BeginInstrumentation());
+    A->SetUserId(FString());
+    TestFalse(TEXT("Logout closes the scope"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("test")));
+#endif
     return true;
 }
 
@@ -392,6 +416,19 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
         TestTrue(TEXT("Disabled at initial registration"), DisabledStream && DisabledStream->GetSinks().IsEmpty());
     }
     Settings->DisabledSinks.Reset();
+    FGuid AttemptId = FGuid::NewGuid();
+    {
+        TGuardValue<FString> Missing(State->Config->ProjectId, FString());
+        const auto Invalid = Studio->TryStartLocalRecording(Account, AttemptId);
+        TestTrue(TEXT("Invalid config explains rejection and clears ID"),
+            Invalid.HasCode(EFResultCodes::InvalidArgument) && !AttemptId.IsValid());
+    }
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+    const auto Mismatch = Studio->TryStartLocalRecording(TEXT("synthetic-UPPER"), AttemptId);
+    TestTrue(TEXT("Reject case mismatch before opening a writer, without exposing either ID"),
+        Mismatch.HasCode(TEXT("AccountMismatch")) && !AttemptId.IsValid() &&
+        !Mismatch.ToString().Contains(TEXT("synthetic")) && !Studio->GetRecordingStatus().CaptureId.IsValid());
+#endif
     const auto Probe = MakeShared<FReentrant>();
     Probe->Host = Studio;
     A->AddSink(Probe);
@@ -449,9 +486,18 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
         TestEqual(TEXT("Ineligible delivery was not written"), Studio->GetRecordingStatus().Recorded, int64(0));
     }
 
-    TestTrue(TEXT("First grant"), Studio->StartLocalRecording(Account).IsValid());
+    const auto StartResult = Studio->TryStartLocalRecording(Account, AttemptId);
+    TestTrue(TEXT("First grant"), StartResult.IsSuccess() && StartResult.Source == TEXT("LocalAnalytics") && AttemptId.IsValid());
+    const auto Duplicate = Studio->TryStartLocalRecording(Account, AttemptId);
+    TestTrue(TEXT("Repeated start explains rejection"), Duplicate.HasCode(TEXT("AlreadyRecording")) && !AttemptId.IsValid());
+    A->SetUserId(Account);
+    TestTrue(TEXT("Same ID leaves recording active"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));
     A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("first")}});
     A->SetUserId(TEXT("synthetic-UPPER"));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+    TestFalse(TEXT("Account switch closes recording before another row or flush"),
+        Studio->GetRecordingStatus().Phase == TEXT("Recording"));
+#endif
     A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("foreign")}});
     A->Flush();
     TestFalse(TEXT("Mixed-account batch closes without accepting either row"),
@@ -549,7 +595,9 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
         const auto Other = MakeShared<FCollision>();
         State->Stream->AddSink(Other);
         State->Studio->StopLocalRecording();
-        TestFalse(TEXT("No takeover"), State->Studio->StartLocalRecording(TEXT("synthetic-upper")).IsValid());
+        FGuid Rejected;
+        const auto Conflict = State->Studio->TryStartLocalRecording(TEXT("synthetic-upper"), Rejected);
+        TestTrue(TEXT("Reports owner conflict without takeover"), Conflict.HasCode(TEXT("SinkConflict")) && !Rejected.IsValid());
         TestTrue(TEXT("Replacement kept"), State->Stream->GetSinks().Num() == 1 &&
             &State->Stream->GetSinks()[0].Get() == &Other.Get());
         const auto Folder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealExtendedAnalytics"), State->Project);
