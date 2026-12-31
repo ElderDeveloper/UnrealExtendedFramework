@@ -8,7 +8,9 @@ namespace EFAssetAudit
 {
 	struct FOptions
 	{
-		FString Roots, Candidates, Gaps;
+		FString Roots, Candidates, Gaps, BuildId;
+		TArray<FString> ExpectedSources;
+		int32 MaxEdges = 200000;
 		int32 MaxDepth = 8, MaxPackages = 10000;
 		bool bProviders = false, bManager = false;
 	};
@@ -18,18 +20,31 @@ namespace EFAssetAudit
 		FString Package, Status, Source, Chain;
 	};
 
+	struct FEdge
+	{
+		FName From, To;
+		FString Kind, Scope;
+	};
+
 	struct FReport
 	{
 		TArray<FRow> Rows;
+		TMap<FName, FString> Roots;
+		TMap<FName, TArray<FString>> Classes;
+		TArray<FEdge> Edges;
+		TMultiMap<FName, int32> Incoming;
+		TArray<FString> Active;
+		FOptions Settings;
 		TArray<FString> Gaps, Notes;
 		int32 Visited = 0;
-		bool Save(const FString& File) const;
+		bool Save(const FString& File, bool bGraph = false) const;
 	};
 
 	struct FLink
 	{
 		FName Package;
 		FString Kind;
+		FString Scope = TEXT("Unknown");
 	};
 
 	/** A metadata-only expansion. Return false if this package could not be inspected. */

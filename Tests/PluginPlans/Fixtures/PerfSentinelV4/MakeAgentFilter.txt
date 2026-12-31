@@ -1,0 +1,7 @@
+Begin Object Class=/Script/BlueprintGraph.K2Node_MakeStruct Name="K2Node_MakeStruct_0"
+   StructType="/Script/CoreUObject.ScriptStruct'/Script/UnrealExtendedPerfSentinelEditor.PerfSentinelAgentFilter'"
+   ShowPinForProperties(0)=(PropertyName="AssetPath",PropertyFriendlyName="Asset Path",bShowPin=True,bCanToggleVisibility=True)
+   NodeGuid=49EF852DD22A47C6AE24DACADF8BA345
+   CustomProperties Pin (PinId=2024A45F2FBC432DA54991A5FD80DBEA,PinName="PerfSentinelAgentFilter",Direction="EGPD_Output",PinType.PinCategory="struct",PinType.PinSubCategoryObject="/Script/CoreUObject.ScriptStruct'/Script/UnrealExtendedPerfSentinelEditor.PerfSentinelAgentFilter'")
+   CustomProperties Pin (PinId=59BBCFECFB794163950EEDE0268DE39F,PinName="AssetPath",PinType.PinCategory="string",DefaultValue="/Game/Boat.Boat")
+End Object

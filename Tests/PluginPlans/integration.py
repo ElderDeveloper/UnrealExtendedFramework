@@ -13,6 +13,7 @@ FEATURES = ("attributes", "dialogue", "director", "dynamic_actions", "effects", 
             "progression", "quests", "scenarios", "simulation")
 GROUPS = (
     "UnrealExtendedGameplay.Placement",
+    "UnrealExtendedGameplay.Assets",
     "ExtendedFoundation.Assets",
     "UnrealExtendedSQL.Assets",
     "UnrealExtendedSQL.Stress.Assets",
@@ -44,7 +45,11 @@ GROUPS = (
     "UnrealExtendedSQL.Network.Attachments",
     "UnrealExtendedSQL.Network.GuestCheckpoints",
 )
-REQUIRED = GROUPS + (
+# A single legacy test must not satisfy the Foundation 1.14 asset suite.
+REQUIRED = GROUPS + tuple(sorted(test for test in validate.EXPECTED if test.startswith("ExtendedFoundation.Assets."))) + (
+    "UnrealExtendedGameplay.Assets.MontageCancellation",
+    "UnrealExtendedGameplay.Assets.ChessContentGroups",
+    "UnrealExtendedSQL.Assets.FoundationLease",
     "UnrealExtendedGameplay.Placement.Geometry",
     "UnrealExtendedGameplay.Placement.Decision",
     "UnrealExtendedGameplay.Placement.PreviewComparison",

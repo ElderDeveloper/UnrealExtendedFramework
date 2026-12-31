@@ -1,0 +1,27 @@
+{
+  "schema": "Extended.Assets.1",
+  "droppedEvents": 0,
+  "events": [
+    {
+      "time": "2026-05-26T10:00:00.125Z", "stage": "Completed",
+      "session": "11111111111111111111111111111111", "requestId": "9007199254740993", "leaseId": "9007199254740993",
+      "runId": "Route42", "buildId": "Menu-42", "captureSessionId": "capture", "processId": 137,
+      "timebase": "process_platform_seconds", "platformSeconds": 100.125, "captureElapsedSeconds": 0.125,
+      "group": "UI.Menu", "world": "UEDPIE_0_L_Menu", "code": "Ready", "durationMs": 125,
+      "totalItems": 2, "omittedItems": 0,
+      "items": [
+        {"path": "/Game/UI/WBP_Menu.WBP_Menu_C", "expected": "/Script/UMG.UserWidget", "classReference": true, "required": true, "code": "Ready"},
+        {"path": "/Game/UI/T_Menu.T_Menu", "classReference": false, "required": true, "code": "Ready"}
+      ]
+    },
+    {
+      "time": "2026-05-26T10:00:00.250Z", "stage": "Completed",
+      "session": "22222222222222222222222222222222", "requestId": "9007199254740993", "leaseId": "9007199254740993",
+      "runId": "Route42", "buildId": "Menu-42", "captureSessionId": "capture", "processId": 137,
+      "timebase": "process_platform_seconds", "platformSeconds": 100.25, "captureElapsedSeconds": 0.25,
+      "group": "UI.Map", "world": "UEDPIE_1_L_Harbor", "code": "Ready", "durationMs": 250, "queueMs": 0,
+      "totalItems": 1, "omittedItems": 0,
+      "items": [{"path": "/Game/UI/T_MENU.T_Menu", "classReference": false, "required": true, "code": "Ready"}]
+    }
+  ]
+}

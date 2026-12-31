@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import uuid
@@ -147,10 +148,13 @@ def verify_capture(saved, run_id, scenario):
     data = read_json(metadata[0], 4 * 1024 * 1024)
     trace = metadata[0].with_name(metadata[0].name[:-len(".metadata.json")] + ".utrace")
     require(data.get("run_id") == run_id and data.get("scenario") == scenario
-            and data.get("process_role") == "standalone" and data.get("session_id")
-            and data.get("duration_seconds", 0) > 0 and trace.is_file() and trace.stat().st_size > 0
+            and data.get("process_role") == "standalone"
+            and isinstance(data.get("session_id"), str) and data["session_id"].strip()
+            and type(data.get("duration_seconds")) in (float, int) and data["duration_seconds"] > 0
+            and trace.is_file() and trace.stat().st_size > 0
             and Path(data.get("trace_file", "")).resolve() == trace.resolve(), "Incomplete or unrelated trace")
     print("PerfSentinel", metadata[0], flush=True)
+    return metadata[0], trace, data
 
 
 def verify_trace(report, folder, run_id):
@@ -176,68 +180,116 @@ def verify_trace(report, folder, run_id):
     print(path, len(events), "rows,", info["dropped"], "dropped")
 
 
-def verify_inventory_assets(events, scenario):
+def foundation_usage(trace):
+    # Use the matching sibling plugin in a checkout or a copied project's Plugins directory.
+    # No dependency on the optional reader for playtests that do not request an asset trace.
+    scripts = Path(__file__).resolve().parents[2] / "UnrealExtendedFoundation" / "Scripts"
+    require(all((scripts / name).is_file() for name in ("ef_asset_usage.py", "ef_asset_cook.py")),
+            f"Missing Foundation asset reader in {scripts}")
+    previous = sys.modules.pop("ef_asset_cook", None)
+    sys.path.insert(0, str(scripts))
+    try:
+        reader = runpy.run_path(str(scripts / "ef_asset_usage.py"))
+        return reader["runtime_usage"](trace)
+    finally:
+        sys.path.pop(0)
+        sys.modules.pop("ef_asset_cook", None)
+        if previous is not None:
+            sys.modules["ef_asset_cook"] = previous
+
+
+def verify_asset_capture(rows, capture):
+    # The loader's session identifies its game instance. captureSessionId identifies the recorder.
+    origin = capture.get("local_clock_monotonic_seconds")
+    start = capture.get("capture_start_bookmark_platform_seconds")
+    stop = capture.get("capture_stop_bookmark_platform_seconds")
+    require(all(type(t) in (int, float) and math.isfinite(t) for t in (origin, start, stop))
+            and 0 <= origin <= start < stop, "Missing or reversed capture clock anchors")
+    require(type(capture.get("process_id")) is int and capture["process_id"] > 0
+            and isinstance(capture.get("build_id"), str), "Missing capture identity")
+    # A blank recorder build ID permits Foundation's launch ID. Never mix builds within a run.
+    build = capture["build_id"] or rows[0].get("buildId")
+    require(isinstance(build, str), "Missing Foundation build identity")
+    previous = start
+    for row in rows:
+        require(row["runId"] == capture["run_id"] and row.get("captureSessionId") == capture["session_id"]
+                and equivalent(row.get("processId"), capture["process_id"])
+                and row.get("buildId") == build, "Inventory assets belong to another capture")
+        # Foundation validates nonnegative, finite timestamps. Do not compare against wall-clock duration.
+        require(row.get("timebase") == "process_platform_seconds" and "captureElapsedSeconds" in row
+                and "platformSeconds" in row and previous <= row["platformSeconds"] <= stop
+                and abs(row["platformSeconds"] - origin - row["captureElapsedSeconds"]) <= 0.001,
+                "Inventory asset timestamps disagree with the capture")
+        previous = row["platformSeconds"]
+
+
+def verify_inventory_assets(events, scenario, capture=None):
     """PlanTrial requests one engine texture at the start of every inventory hold."""
     rows = [row for row in events if row.get("group") == "PlanInventory"]
+    require(type(scenario.get("repeats")) is int and scenario["repeats"] > 0
+            and isinstance(scenario.get("steps"), list) and scenario["steps"]
+            and len(rows) == 3 * scenario["repeats"] * len(scenario["steps"]),
+            "Missing or extra PlanInventory events")
     seen_requests = set()
     seen_transitions = set()
-    expected = [(attempt, step) for attempt in range(1, scenario["repeats"] + 1)
-                for step in range(1, len(scenario["steps"]) + 1)]
-    require(len(rows) == 3 * len(expected), "Missing or extra PlanInventory events")
-    for index, key in enumerate(expected):
+    for index in range(len(rows) // 3):
+        attempt, step = divmod(index, len(scenario["steps"]))
         batch = rows[index * 3:index * 3 + 3]
         request, completion, release = batch
         request_id = request["requestId"]
         transition = request.get("transitionId")
         require([row["stage"] for row in batch] == ["Requested", "Completed", "Released"]
-                and all((row["attempt"], row["step"]) == key and row["requestId"] == request_id
-                        and row.get("transitionId") == transition for row in batch)
+                and all(row["attempt"] == attempt + 1 and row["step"] == step + 1 and row["requestId"] == request_id
+                        and row.get("transitionId") == transition and row.get("runId") == row["playtest"]
+                        for row in batch)
                 and request_id not in seen_requests and isinstance(transition, str)
                 and re.fullmatch(r"[1-9][0-9]*", transition) and transition not in seen_transitions,
                 "Wrong inventory request, transition or step")
         seen_requests.add(request_id)
         seen_transitions.add(transition)
-        items = completion["items"]
-        lease = completion.get("leaseId")
-        require(completion.get("code") == "Ready" and len(items) == 1 and isinstance(items[0], dict)
-                and items[0].get("path") == "/Engine/EngineResources/DefaultTexture.DefaultTexture"
-                and items[0].get("code") == "Ready" and release.get("code") == "Explicit"
-                and isinstance(lease, str) and re.fullmatch(r"[1-9][0-9]*", lease) and release.get("leaseId") == lease,
+        require(all(len(row["items"]) == 1 and row["items"][0].get("required") is True and
+                    row["items"][0].get("path") == "/Engine/EngineResources/DefaultTexture.DefaultTexture"
+                    for row in batch)
+                and completion.get("code") == "Ready" and completion["items"][0].get("code") == "Ready"
+                and release.get("code") == "Explicit" and release["items"][0].get("code") == "Ready"
+                and request.get("leaseId") == "0" and completion.get("leaseId") == release.get("leaseId") == request_id,
                 "Inventory texture did not resolve and release its lease")
+    if capture is not None:
+        verify_asset_capture(rows, capture)
+    return rows[::3]
 
 
-def verify_asset_trace(report, folder, run_id, inventory_example=False):
+def verify_asset_trace(report, folder, run_id, inventory_example=False, capture=None):
     info = report.get("asset_trace")
     require(isinstance(info, dict) and info.get("file") == "asset-trace.json",
             "Missing tracked asset artifact")
     path = folder / "asset-trace.json"
     trace = read_json(path, 4 * 1024 * 1024)
-    events = trace.get("events")
+    usage = foundation_usage(trace)
+    events = usage["events"]
     # A custom scenario or DepotDoor can legitimately issue no tracked asset requests.
-    require(trace.get("schema") == "Extended.Assets.1" and isinstance(events, list) and len(events) <= 256
-            and equivalent(info.get("rows"), len(events))
+    require(len(events) <= 256 and equivalent(info.get("rows"), len(events))
             and type(info.get("dropped")) is int and info["dropped"] >= 0
-            and equivalent(trace.get("droppedEvents"), info["dropped"]), "Invalid asset trace counts or schema")
+            and equivalent(trace.get("droppedEvents"), info["dropped"]), "Invalid asset trace counts")
     session = None
     for row in events:
-        require(isinstance(row, dict) and row.get("playtest") == run_id
+        require(row.get("playtest") == run_id
                 and type(row.get("attempt")) is int and 0 <= row["attempt"] <= report["scenario"]["repeats"]
                 and type(row.get("step")) is int and 0 <= row["step"] <= len(report["scenario"]["steps"])
                 and (row["attempt"] or not row["step"]), "Wrong asset trace context")
         require(row.get("stage") in ("Requested", "Completed", "Released", "Abandoned")
-                and isinstance(row.get("session"), str) and row["session"]
+                and isinstance(row.get("session"), str) and row["session"].strip()
                 and row["session"] == (session or row["session"])
                 and re.fullmatch(r"[1-9][0-9]*", row.get("requestId", "")), "Invalid asset request or session")
         session = row["session"]
-        items = row.get("items")
-        require(isinstance(items, list) and len(items) <= 64
-                and type(row.get("totalItems")) is int and row["totalItems"] >= len(items)
-                and equivalent(row.get("omittedItems"), row["totalItems"] - len(items)),
+        require(len(row["items"]) <= 64 and "totalItems" in row and "omittedItems" in row,
                 "Invalid asset item counts")
+    requests = None
     if inventory_example:
-        require(info["dropped"] == 0, "Incomplete inventory asset trace")
-        verify_inventory_assets(events, report["scenario"])
+        require(not usage["gaps"], "Incomplete inventory asset trace")
+        requests = verify_inventory_assets(events, report["scenario"], capture)
     print(path, len(events), "events,", info["dropped"], "dropped")
+    return requests
 
 
 def launch(args):
@@ -294,7 +346,7 @@ def launch(args):
         settings = "[/Script/UnrealExtendedPerfSentinel.PerfSentinelSettings]:"
         overrides = [settings + "CaptureProfile=LightweightBaseline"]
         if args.asset_trace:
-            overrides.append(settings + "bEnableFoundationAssetMetrics=True")
+            overrides.append("[/Script/ExtendedFoundation.EFAssetSettings]:bEnableAssetMetrics=True")
         command.append("-ini:Game:" + ",".join(overrides))
     if args.inject_door_fault:
         command.append("-EDbgDoorFault")
@@ -308,12 +360,13 @@ def launch(args):
     report = read_json(report_path, 4 * 1024 * 1024)
     status = verify(report, plan, run_id, result.returncode, args.inject_door_fault,
                     windows_game=sys.platform == "win32")
+    capture = None
     if args.capture:
-        verify_capture(root.parent, run_id, args.scenario)
+        _, _, capture = verify_capture(root.parent, run_id, args.scenario)
     if args.gameplay_trace:
         verify_trace(report, folder, run_id)
     if args.asset_trace:
-        verify_asset_trace(report, folder, run_id, args.inventory_example)
+        verify_asset_trace(report, folder, run_id, args.inventory_example, capture)
     print(report_path, report["outcome"])
     return status
 
@@ -341,7 +394,8 @@ def main(argv=None):
         parser.error("Timeout must be positive")
     try:
         return launch(args)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError, ImportError,
+            subprocess.TimeoutExpired) as exc:
         print("Playtest infrastructure error", exc, file=sys.stderr)
         return 2
 

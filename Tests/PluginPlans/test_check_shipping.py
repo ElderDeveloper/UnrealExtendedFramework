@@ -22,7 +22,7 @@ class ShippingCheck(unittest.TestCase):
                 check_proof(saved, uuid.uuid4())
 
     def test_debug_or_capture_artifacts_fail_even_with_valid_viewport(self):
-        for name in ("ExtendedDebug", "PerfSentinel"):
+        for name in ("ExtendedDebug", "PerfSentinel", "Assets"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as root:
                 saved = Path(root)
                 token = uuid.uuid4()

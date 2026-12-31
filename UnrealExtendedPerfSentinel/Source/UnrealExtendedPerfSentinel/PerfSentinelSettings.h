@@ -69,10 +69,6 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Telemetry")
 	bool bEnableTelemetryHistory = true;
 
-	/** Opt into Foundation 1.9+ asset counters and timings. Non-Shipping only. Restart to apply. */
-	UPROPERTY(EditAnywhere, Config, Category = "Telemetry", meta = (ConfigRestartRequired = true))
-	bool bEnableFoundationAssetMetrics = false;
-
 	UPROPERTY(EditAnywhere, Config, Category = "Telemetry", meta = (ClampMin = "1", ClampMax = "16384"))
 	int32 TelemetryHistoryCapacity = 2048;
 
@@ -284,13 +280,6 @@ public:
 	/** Declared by the experiment owner before capture. This neither clears nor warms the cache. */
 	UPROPERTY(EditAnywhere, Config, Category = "Capture")
 	EPerfSentinelPipelineCacheState PipelineCacheState = EPerfSentinelPipelineCacheState::Unknown;
-
-	/** Optional local package inventory. A reference requires a current inventory. */
-	UPROPERTY(EditAnywhere, Config, Category = "Analysis", meta = (FilePathFilter = "json"))
-	FFilePath CookManifest;
-
-	UPROPERTY(EditAnywhere, Config, Category = "Analysis", meta = (FilePathFilter = "json"))
-	FFilePath BaselineCookManifest;
 
 	/** Maximum time between each level removal and a complete post-GC class census. */
 	UPROPERTY(EditAnywhere, Config, Category = "Analysis", meta = (ClampMin = "0.1"))

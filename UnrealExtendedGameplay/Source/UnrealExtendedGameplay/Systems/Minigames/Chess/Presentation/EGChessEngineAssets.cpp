@@ -20,7 +20,7 @@ namespace EGChessEngineAssets
 				return Existing;
 			}
 		}
-		T* Loaded = LoadObject<T>(nullptr, Path);
+		T* Loaded = EFAssets::Resolve(TSoftObjectPtr<T>(FSoftObjectPath(Path)), TEXT("Chess.Fallback"));
 		Cache.Add(Path, Loaded);
 		return Loaded;
 	}

@@ -62,6 +62,8 @@ def native_evidence(frame_scale: float = 1.0) -> dict[str, object]:
         "bookmarks": [{"time_seconds": 1.5, "text": "BossSpawn", "callstack_id": 0}],
         "tasks": [{"id": "42", "name": "StreamingTask", "queue_delay_ms": 12.0, "execution_ms": 4.0, "prerequisite_count": 1, "nested_count": 0}],
         "file_activity": [{"path": "Content/Paks/Test.pak", "operation_count": 2, "failure_count": 0, "actual_bytes": 4096, "total_ms": 18.0, "max_ms": 15.0}],
+        "loading_work": {"main_thread_ms": 18.0, "async_loading_thread_ms": 24.0},
+        # Prior native extractors carried these details. Re-analysis must discard them.
         "package_loads": [{"id": 5, "package": "/Game/Boss", "request_id": "99", "serialized_bytes": 4194304, "header_bytes": 4096, "export_count": 12, "export_bytes": 4190208, "main_thread_ms": 18.0, "async_loading_thread_ms": 24.0, "total_ms": 42.0}],
         "export_loads": [{"id": 7, "package": "/Game/Boss", "class": "SkeletalMesh", "event": "Serialize", "serialized_bytes": 2097152, "main_thread_ms": 12.0, "async_loading_thread_ms": 10.0, "total_ms": 22.0}],
         "load_requests": [{"id": "99", "name": "BossArena", "start_seconds": 1.8, "duration_ms": 65.0, "package_count": 3}],
@@ -165,12 +167,13 @@ class PerfSentinelAnalyzerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             report = json.loads((root / "report" / "findings.json").read_text(encoding="utf-8"))
-            self.assertEqual(report["schema_version"], 4)
+            self.assertEqual(report["schema_version"], 5)
+            self.assertEqual(report["contract_version"], "5.0.0")
             self.assertEqual(report["summary"]["status"], "native")
             self.assertEqual(report["summary"]["worst_frame_ms"], 80.0)
             self.assertTrue(report["coverage"]["complete_for_requested_profile"])
             categories = {finding["category"] for finding in report["findings"]}
-            self.assertTrue({"frame_scope_attribution", "task_queue_delay", "stack_sampling", "file_io", "asset_loading", "load_request_latency", "memory_tag_growth", "object_snapshot_growth", "network_packet_loss"}.issubset(categories))
+            self.assertTrue({"frame_scope_attribution", "task_queue_delay", "stack_sampling", "file_io", "load_request_latency", "memory_tag_growth", "object_snapshot_growth", "network_packet_loss"}.issubset(categories))
             self.assertEqual(report["frame_attribution"][0]["dominant_thread"], "GameThread")
             self.assertAlmostEqual(report["frame_attribution"][0]["top_contributors"][0]["self_ms"], 50.0)
             self.assertTrue((baseline / "Hitch_Fixture.json").exists())
@@ -181,7 +184,12 @@ class PerfSentinelAnalyzerTests(unittest.TestCase):
                 self.assertEqual(database.execute("SELECT COUNT(*) FROM game_frames").fetchone()[0], 3)
                 self.assertGreaterEqual(database.execute("SELECT COUNT(*) FROM findings").fetchone()[0], 5)
                 self.assertEqual(database.execute("SELECT dropped_packets FROM network_connections").fetchone()[0], 2)
-                self.assertEqual(database.execute("SELECT package FROM package_loads").fetchone()[0], "/Game/Boss")
+                self.assertEqual(database.execute("SELECT duration_ms FROM load_requests").fetchone()[0], 65.0)
+                self.assertEqual(database.execute("SELECT actual_bytes FROM file_activity").fetchone()[0], 4096)
+                dump = "\n".join(database.iterdump())
+                for retired in ("package_loads", "export_loads", "BossArena", "/Game/Boss", "Test.pak", "asset_path"):
+                    self.assertNotIn(retired, dump)
+                self.assertNotIn("asset_loading", categories)
                 self.assertEqual(database.execute("SELECT class_name FROM object_classes").fetchone()[0], "Texture2D")
             finally:
                 database.close()

@@ -1,0 +1,35 @@
+{
+  "schema": "Extended.AssetGraph.1",
+  "buildId": "Menu-42",
+  "candidates": "",
+  "maxDepth": 32,
+  "maxPackages": 50000,
+  "maxEdges": 500000,
+  "activeSources": ["SQL", "Maps"],
+  "roots": [
+    {"package": "/Game/Maps/L_Menu", "source": "Maps"},
+    {"package": "/Game/Maps/L_Harbor", "source": "Maps"},
+    {"package": "/Game/Data/D_Quest", "source": "SQL"}
+  ],
+  "edges": [
+    {"from": "/Game/Maps/L_Menu", "to": "/Game/UI/WBP_Menu", "kind": "Hard", "scope": "Game"},
+    {"from": "/Game/Maps/L_Menu", "to": "/Game/UI/WBP_Map", "kind": "Soft", "scope": "Game"},
+    {"from": "/Game/Maps/L_Harbor", "to": "/Game/UI/WBP_Map", "kind": "Hard", "scope": "Game"},
+    {"from": "/Game/UI/WBP_Menu", "to": "/Game/UI/T_Menu", "kind": "Hard", "scope": "Game"},
+    {"from": "/Game/UI/WBP_Map", "to": "/Game/UI/T_Menu", "kind": "Soft", "scope": "Unknown"},
+    {"from": "/Game/UI/T_Menu", "to": "/Game/UI/WBP_Menu", "kind": "Soft", "scope": "Game"},
+    {"from": "/Game/Data/D_Quest", "to": "/Game/UI/T_Menu", "kind": "Manage", "scope": "Unknown"}
+  ],
+  "classes": {"/Game/UI/T_Menu": ["/Script/Engine.Texture2D"]},
+  "visitedPackages": 6,
+  "gaps": [],
+  "notes": [],
+  "packages": [
+    {"package": "/Game/Maps/L_Menu", "source": "Maps", "status": "Referenced", "chain": "/Game/Maps/L_Menu"},
+    {"package": "/Game/Maps/L_Harbor", "source": "Maps", "status": "Referenced", "chain": "/Game/Maps/L_Harbor"},
+    {"package": "/Game/Data/D_Quest", "source": "SQL", "status": "Referenced", "chain": "/Game/Data/D_Quest"},
+    {"package": "/Game/UI/WBP_Menu", "source": "Maps", "status": "Referenced", "chain": "/Game/Maps/L_Menu -> [Hard] /Game/UI/WBP_Menu"},
+    {"package": "/Game/UI/WBP_Map", "source": "Maps", "status": "Referenced", "chain": "/Game/Maps/L_Harbor -> [Hard] /Game/UI/WBP_Map"},
+    {"package": "/Game/UI/T_Menu", "source": "SQL", "status": "Referenced", "chain": "/Game/Data/D_Quest -> [Manage] /Game/UI/T_Menu"}
+  ]
+}

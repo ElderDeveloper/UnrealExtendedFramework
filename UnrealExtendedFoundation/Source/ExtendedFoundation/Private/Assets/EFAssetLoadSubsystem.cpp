@@ -90,20 +90,19 @@ struct FEFAssetRetention
 #if !UE_BUILD_SHIPPING
 namespace EFAssetLoadPrivate
 {
-	static FEFAssetLoadEvent Describe(const FOwner& SourceOwner, FGuid Session, int64 Id, double Current)
+	static FEFAssetLoadEvent Describe(const FOwner& SourceOwner, FGuid Session, int64 Id, bool bDetailed)
 	{
 		FEFAssetLoadEvent E;
-		const UWorld* World = SourceOwner.World.Get();
 		E.Session = Session;
 		E.RequestId = Id;
-		E.DurationMs = (Current - SourceOwner.Started) * 1000.0;
+		if (!bDetailed) return E;
+		const UWorld* World = SourceOwner.World.Get();
 		E.Group = SourceOwner.Options.Group.ToString();
 		E.TransitionId = SourceOwner.Options.TransitionId;
 		E.Priority = SourceOwner.Options.Priority;
 		E.Scope = SourceOwner.Options.Scope == EEFAssetLoadScope::World ? TEXT("World") : TEXT("GameInstance");
 		E.Owner = GetPathNameSafe(SourceOwner.Object.Get()).Left(1024);
 		E.World = GetNameSafe(World);
-		E.Time = FDateTime::UtcNow().ToIso8601();
 		switch (World ? World->GetNetMode() : NM_MAX)
 		{
 		case NM_Standalone: E.NetMode = TEXT("Standalone"); break;
@@ -116,17 +115,17 @@ namespace EFAssetLoadPrivate
 	}
 
 	static FEFAssetLoadEvent DescribeWork(const FEFAssetWork& Work, FGuid Session, int64 Id, double Current,
-		const FEFAssetBatchResult* Batch = nullptr)
+		const FEFAssetBatchResult* Batch = nullptr, bool bDetailed = true)
 	{
-		auto E = Work.Owner.Trace ? *Work.Owner.Trace : Describe(Work.Owner, Session, Id, Current);
+		auto E = bDetailed && Work.Owner.Trace ? *Work.Owner.Trace : Describe(Work.Owner, Session, Id, bDetailed);
 		E.Stage = Batch ? TEXT("Completed") : TEXT("Pending");
 		E.DurationMs = (Current - Work.Owner.Started) * 1000.0;
-		E.Time = FDateTime::UtcNow().ToIso8601();
 		E.QueueMs = Work.bQueued ? (Current - Work.QueuedAt) * 1000.0 : Work.QueueMs;
 		E.Code = Batch ? (Batch->Result.IsSuccess() ? FString(TEXT("Ready")) : Batch->Result.Code) :
 			FString(Work.bCancelled ? TEXT("Cancelling") : Work.bQueued ? TEXT("Queued") : TEXT("Pending"));
-		E.TotalItems = Work.Items.Num();
 		if (Batch) E.LeaseId = Batch->Lease.Id;
+		if (!bDetailed) return E;
+		E.TotalItems = Work.Items.Num();
 		for (int32 I = 0; I < FMath::Min(E.TotalItems, E.MaxRows); ++I)
 		{
 			const auto& Item = Work.Items[I];
@@ -148,12 +147,13 @@ namespace EFAssetLoadPrivate
 		return E;
 	}
 
-	static FEFAssetLoadEvent DescribeLease(const FEFAssetRetention& Held, FGuid Session, int64 Id, double Current)
+	static FEFAssetLoadEvent DescribeLease(const FEFAssetRetention& Held, FGuid Session, int64 Id, double Current,
+		bool bDetailed = true)
 	{
-		auto E = Held.Owner.Trace ? *Held.Owner.Trace : Describe(Held.Owner, Session, Id, Current);
+		auto E = bDetailed && Held.Owner.Trace ? *Held.Owner.Trace : Describe(Held.Owner, Session, Id, bDetailed);
 		E.LeaseId = Id;
 		E.DurationMs = (Current - Held.Acquired) * 1000.0;
-		E.Time = FDateTime::UtcNow().ToIso8601();
+		if (!bDetailed) return E;
 		E.Stage = TEXT("LiveLease");
 		E.Code = TEXT("Retained");
 		E.TotalItems = Held.Costs.Num();
@@ -186,6 +186,7 @@ TArray<FEFAssetLoadEvent> EFAssets::GetLiveAssets()
 		for (const auto& Pair : It->Leases)
 			Out.Add(EFAssetLoadPrivate::DescribeLease(*Pair.Value, It->Session, Pair.Key, Current));
 	}
+	for (auto& Event : Out) EFAssetLoadingPrivate::Stamp(Event);
 	return Out;
 }
 #endif
@@ -209,6 +210,7 @@ void UEFAssetLoadSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			S.Details.Add(TEXT("Queue"), FString::FromInt(Snapshot.QueuedRequests));
 			S.Details.Add(TEXT("Retention"), FString::Printf(TEXT("%lld estimated bytes, %d unknown paths, oldest lease %.3fs"),
 				Snapshot.KnownBytes, Snapshot.UnknownSizePaths, Snapshot.OldestLeaseSeconds));
+			EFAssetMetricsPrivate::AppendStatus(Service->Session, S.Details);
 			if (Snapshot.bOverBudget) S.State = EEFServiceState::Degraded;
 		}
 		return S;
@@ -255,13 +257,16 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 #if !UE_BUILD_SHIPPING
 	if (EFAssetLoadingPrivate::Observed())
 	{
-		Work->Owner.Trace = MakeShared<FEFAssetLoadEvent>(
-			EFAssetLoadPrivate::Describe(Work->Owner, Session, Ticket.Id, Work->Owner.Started));
-		auto& Trace = *Work->Owner.Trace;
-		EFGameplayTrace::GetPlaytest(Game, Trace.Playtest, Trace.Attempt, Trace.Step);
-		auto E = EFAssetLoadPrivate::DescribeWork(*Work, Session, Ticket.Id, Work->Owner.Started);
+		const bool bDetailed = EFAssets::OnAssetEvent().IsBound();
+		if (bDetailed)
+		{
+			Work->Owner.Trace = MakeShared<FEFAssetLoadEvent>(EFAssetLoadPrivate::Describe(Work->Owner, Session, Ticket.Id, true));
+			auto& Trace = *Work->Owner.Trace;
+			EFGameplayTrace::GetPlaytest(Game, Trace.Playtest, Trace.Attempt, Trace.Step);
+		}
+		auto E = EFAssetLoadPrivate::DescribeWork(*Work, Session, Ticket.Id, Work->Owner.Started, nullptr, bDetailed);
 		E.Stage = TEXT("Requested");
-		EFAssetLoadingPrivate::Emit(Game, MoveTemp(E));
+		EFAssetLoadingPrivate::Emit(this, MoveTemp(E));
 	}
 #endif
 
@@ -295,9 +300,11 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 			{
 				Work->bQueued = false;
 				Work->bQueueFull = Work->bNoHandle = true;
-				Work->QueueMs = (Now() - Work->QueuedAt) * 1000.0;
 				Work->Missing.Empty();
 			}
+#if !UE_BUILD_SHIPPING
+			else EFAssetMetricsPrivate::QueueDepth(Session, Waiting);
+#endif
 		}
 	}
 	else StartIO(Ticket.Id, Work);
@@ -395,11 +402,17 @@ void UEFAssetLoadSubsystem::DrainQueue()
 
 void UEFAssetLoadSubsystem::StartIO(int64 Id, TSharedPtr<FEFAssetWork> Work)
 {
+	// A free slot on the initial admission pass never puts the request on the waiting list.
+	const bool bWaited = Work->bQueued && !Work->bStarting;
 	TGuardValue<bool> Guard(Work->bStarting, true);
 	if (Work->bQueued)
 	{
 		Work->bQueued = false;
-		Work->QueueMs = (Now() - Work->QueuedAt) * 1000.0;
+		if (bWaited) Work->QueueMs = (Now() - Work->QueuedAt) * 1000.0;
+#if !UE_BUILD_SHIPPING
+		if (bWaited && EFAssetMetricsPrivate::Enabled())
+			EFAssetMetricsPrivate::QueueDepth(Session, GetAssetSnapshot().QueuedRequests);
+#endif
 		// Another request could have satisfied this one while it was waiting.
 		Work->Missing.RemoveAll([&](const FSoftObjectPath& Path)
 		{
@@ -471,10 +484,10 @@ void UEFAssetLoadSubsystem::DropLease(int64 Id, const TCHAR* Reason)
 #if !UE_BUILD_SHIPPING
 	if (EFAssetLoadingPrivate::Observed())
 	{
-		auto E = EFAssetLoadPrivate::DescribeLease(*Held, Session, Id, Now());
+		auto E = EFAssetLoadPrivate::DescribeLease(*Held, Session, Id, Now(), EFAssets::OnAssetEvent().IsBound());
 		E.Stage = TEXT("Released");
 		E.Code = Reason;
-		EFAssetLoadingPrivate::Emit(GetGameInstance(), MoveTemp(E));
+		EFAssetLoadingPrivate::Emit(this, MoveTemp(E));
 	}
 #endif
 }
@@ -533,10 +546,10 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 #if !UE_BUILD_SHIPPING
 			if (EFAssetLoadingPrivate::Observed())
 			{
-				auto E = DescribeWork(*Work, Session, Id, Now());
+				auto E = DescribeWork(*Work, Session, Id, Now(), nullptr, EFAssets::OnAssetEvent().IsBound());
 				E.Stage = TEXT("Abandoned");
 				E.Code = bClosing ? TEXT("Shutdown") : !Work->Owner.Object.IsValid() ? TEXT("OwnerLost") : TEXT("WorldCleanup");
-				EFAssetLoadingPrivate::Emit(GetGameInstance(), MoveTemp(E));
+				EFAssetLoadingPrivate::Emit(this, MoveTemp(E));
 			}
 #endif
 			if (Work->Abandoned) Work->Abandoned();
@@ -614,7 +627,7 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 #if !UE_BUILD_SHIPPING
 	if (EFAssetLoadingPrivate::Observed())
 	{
-		auto E = DescribeWork(*Work, Session, Id, Now(), &Batch);
+		auto E = DescribeWork(*Work, Session, Id, Now(), &Batch, EFAssets::OnAssetEvent().IsBound());
 		if (Batch.Lease.IsValid() && Retained->Owner.Trace)
 		{
 			TSet<FSoftObjectPath> Recorded;
@@ -626,7 +639,7 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 				Retained->Owner.Trace->Items.Add(E.Items[I]);
 			}
 		}
-		EFAssetLoadingPrivate::Emit(GetGameInstance(), MoveTemp(E));
+		EFAssetLoadingPrivate::Emit(this, MoveTemp(E));
 	}
 #endif
 	Work->Complete(Batch);
@@ -654,6 +667,7 @@ void UEFAssetLoadSubsystem::Deinitialize()
 	Leases.GetKeys(Held);
 	for (int64 Id : Held) DropLease(Id, TEXT("Shutdown"));
 #if !UE_BUILD_SHIPPING
+	EFAssetMetricsPrivate::Forget(Session);
 	FEFServiceStatusRegistry::Unregister(StatusHandle);
 	StatusHandle = 0;
 #endif

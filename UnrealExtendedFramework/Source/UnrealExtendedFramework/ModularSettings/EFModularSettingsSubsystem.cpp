@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFModularSettingsSubsystem.h"
+#include "Assets/EFAssetLoading.h"
 #include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFModularSettingsLibrary.h"
 #include "Components/EFPlayerSettingsComponent.h"
@@ -216,7 +217,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 	{
 		for (const TSoftObjectPtr<UEFModularSettingsContainer>& ContainerPtr : ProjectSettings->LocalSettingsContainers)
 		{
-			if (UEFModularSettingsContainer* Container = ContainerPtr.LoadSynchronous())
+			if (UEFModularSettingsContainer* Container = EFAssets::Resolve(ContainerPtr, TEXT("Settings.Local")))
 			{
 				for (UEFModularSettingsBase* SettingTemplate : Container->Settings)
 				{
@@ -234,7 +235,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 
 		if (!GetGameInstance()->IsDedicatedServerInstance() && !ProjectSettings->AudioMixProfile.IsNull())
 		{
-			auto* Profile = ProjectSettings->AudioMixProfile.LoadSynchronous();
+			auto* Profile = EFAssets::Resolve(ProjectSettings->AudioMixProfile, TEXT("Settings.Local"));
 			if (!Profile || !Profile->Install(*this))
 				UE_LOG(LogEFDeviceSettings, Error, TEXT("Audio mix profile could not be installed: %s"),
 					*ProjectSettings->AudioMixProfile.ToString());

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "buildId": "Menu-42",
+  "platform": "Win64",
+  "configuration": "Development",
+  "packaging": "IoStore",
+  "compression": "Oodle",
+  "distribution": "Base+DLC",
+  "engine": "5.6",
+  "method": "CookedBytes",
+  "roots": ["/Game/Maps/L_Menu", "/Game/Maps/L_Harbor"],
+  "required": ["/Game/Maps/L_Menu"],
+  "expectedSources": ["Maps", "SQL"],
+  "sourcesComplete": true,
+  "sourcePackages": ["/Game/UI/T_Menu", "/Game/UI/T_Unused"],
+  "allTargetsCovered": true,
+  "usageComplete": true,
+  "rootBudgets": {"/Game/Maps/L_Menu": 90177536, "/Game/Maps/L_Harbor": 90177536},
+  "growthBudget": 67108864
+}

@@ -39,6 +39,8 @@ Use a stable field ID for named queries and a column name for direct reads. The 
 
 Cached and empty requests can complete inline and return zero. An outstanding ticket can be cancelled with `Resolver->Cancel(Ticket)`. Each callback runs once. A weak owner capture prevents delivery to a destroyed widget. Call `Resolver->ReleaseScope(Options.Scope)` to drop the scope's references. Named scopes belong to one game instance and survive session closure and map travel. Other scopes can hold the same assets independently. With the default scope of None, retain the objects yourself in reflected properties before the callback returns.
 
+With Foundation 1.9 or later a batch submits only distinct SQL cache misses to **SQL.Fields** on the game instance. A path already resident in Unreal still completes on a later turn if it missed the SQL cache. Each valid object is retained separately before the temporary Foundation lease is released. Partial errors, cancellation and eviction never keep a whole group pinned. Earlier Foundation releases use the shared preload helper.
+
 ## Retention and load priority
 
 From the SQL Asset Subsystem, call **Configure SQL Asset Scope** with a named scope, entry capacity and idle time in seconds. Both limits default to zero, which disables the respective limit. The same scope can be reconfigured while active. In C++, call `Resolver->ConfigureScope(TEXT("inventory"), 64, 30.0)`.

@@ -21,17 +21,18 @@ Every analysis writes `llm_brief.md` (and the same content as `llm_brief.json`) 
 
 - [x] Native `PerfSentinelAgentToolset` registered with Unreal's ToolsetRegistry, plus a source-defined investigation AgentSkill.
 - [x] Bounded asynchronous session, overview, coverage, metric, evidence, comparison, recommendation, and shared-run timeline queries.
-- [x] Schema v4 typed nullable metrics with units, aggregation, time windows, scopes, sources, and availability statuses.
+- [x] Schema v5 typed nullable metrics with units, aggregation, time windows, scopes, sources, and availability statuses.
 - [x] Indexed evidence with stable content-based IDs and generation guards for concurrent report publication.
 - [x] Deterministic diagnostic rule IDs/versions and explicit measured, attributed, correlated, or hypothesis evidence levels.
-- [x] Real source/asset/class/instance attribution retained when emitted by a provider or explicitly instrumented; absent mappings stay unknown.
+- [x] Source locations and opaque instance IDs are retained when explicitly observed.
 - [x] Extensible collector registry, cheap built-in gauges, optional bounded subsystem workload counts, and declared collector gaps.
 - [x] Shared run/process/build context, occurrence stages, explicit transport costs, and clock uncertainty records.
 - [x] Bounded recent telemetry history, LightweightBaseline profile, collector scheduling budgets, and targeted capture recommendations.
 - [x] Context-aware baseline comparisons that reject unknown/incompatible context or ambiguous semantic scopes.
 - [x] Missing/partial renderer, memory, and capped-count observations distinguished from complete measured zero.
 - [ ] Game integration call sites for specific EOS/RTC/HTTP/platform SDK operations. The plugin supplies hooks; integrations must supply actual measurements.
-- [x] Runtime capture and analyzer behavior verified in [PlanTrial](../../Tests/PluginPlans/Verification.md#perfsentinel). UE 5.6 and 5.8 standalone games produced Harbor traces with matching asset requests and transition markers. The native extractor and Python analyzer agreed on the run and session. UE 5.6 excluded all 341 unfocused frames. UE 5.8 retained 356 focused frames in a short editor run. Packaged UE 5.8 captures exited cleanly on D3D11. The packaged D3D12 capture exited with 777003 and remains open. A foreground performance comparison still needs comparable workloads.
+- [x] [PlanTrial](../../Tests/PluginPlans/Verification.md#perfsentinel) verified runtime capture and analysis before the PerfSentinel 2 migration. UE 5.6 and 5.8 standalone games produced Harbor traces with matching asset requests and transition markers. The native extractor and Python analyzer agreed on the run and session. UE 5.6 excluded all 341 unfocused frames. UE 5.8 retained 356 focused frames in a short editor run. Packaged UE 5.8 captures exited cleanly on D3D11. The packaged D3D12 capture exited with 777003 and remains open. A foreground performance comparison still needs comparable workloads.
+- [ ] Repeat the Harbor capture on PerfSentinel 2 with Foundation 1.14 or later. Check the transition timings in PerfSentinel and open the matching trace interval in Foundation Asset Inspector to verify the request.
 
 ## Agent tools
 
@@ -44,7 +45,7 @@ Report query calls return an envelope with `SchemaVersion`, `RequestId`, `Operat
 | `ListSessions` | Discover report-directory keys and compact session context |
 | `GetOverview`, `GetCoverage` | Establish measured domains, run context, collector limits, and evidence gaps |
 | `QueryMetrics` | Page typed measurements by domain, metric, scope, status, and declared timebase |
-| `GetEvidence` | Resolve a stable evidence ID or page table/source/asset/instance/occurrence rows |
+| `GetEvidence` | Resolve a stable evidence ID or page table/source/instance/occurrence rows |
 | `CompareRuns` | Compare uniquely matched semantic measurements under compatible known context; narrow by domain/metric ID |
 | `QueryRunTimeline` | Find occurrence stages across reports with the same explicit run ID |
 | `RecommendCapture` | Propose a focused capture; it does not start or relaunch anything |
@@ -71,7 +72,7 @@ Read coverage before a metric. Then distinguish observations from hypotheses, ci
 | `findings.json`, `findings.md` | Full structured and human-readable report |
 | `network_summary.json`, network CSVs | Existing detailed gameplay-network analysis |
 
-The contract version is `4.0.0`; the initial declared ruleset is `1.0.0`. Compact artifacts, full findings, and the database carry the same `report_generation_id`. JSON and database files publish through sibling temporary files; readers reject mismatched generations.
+Report contract `5.0.0` uses ruleset `2.0.0`. See [upgrade steps](AssetMigration.md) for older captures. Compact artifacts, full findings, and the database carry the same `report_generation_id`. JSON and database files publish through sibling temporary files; readers reject mismatched generations.
 
 A metric record includes `metric_id`, `domain`, nullable `value`, `unit`, `aggregation`, `window`, `scope`, `source`, `evidence_ids`, and `status`. Status is one of `measured`, `unavailable`, `unsupported`, `disabled`, or `truncated`. Zero is meaningful only with a valid observation. Partial counts are lower bounds and remain truncated; workload counts do not establish CPU/GPU duration.
 
@@ -89,7 +90,7 @@ For a local query, save a request like the following and run `python perf_sentin
 {"operation":"evidence","session_id":"HarborCapture","table":"timing_events","frame_index":42,"limit":12,"expected_generation_id":"replace-me"}
 ```
 
-Use the table names in the [report guide](../README.md#inspect-a-report) as the `table` filter. Derived rows live in `evidence_items`, indexed by `table_name`. A `frame_index` filter works with `timing_events`, `hitch_details` and `hitch_windows`. A `request_id` selects `package_loads` for a unique loading request. `timer_costs` defaults to self time and accepts `sort_by` set to `calls`. Query the full `bookmarks` table when checking transition evidence. The first 200 markers in the full findings report are only a preview.
+Use the table names in the [report guide](../README.md#inspect-a-report) as the `table` filter. Derived rows live in `evidence_items`, indexed by `table_name`. A `frame_index` filter works with `timing_events`, `hitch_details` and `hitch_windows`. Use `load_requests` to inspect elapsed times and `loading_work` for aggregate loading CPU time. `timer_costs` defaults to self time and accepts `sort_by` set to `calls`. Query the full `bookmarks` table when checking transition evidence. The first 200 markers in the full findings report are only a preview.
 
 ## Shared multiplayer context
 
@@ -116,7 +117,7 @@ Clock offset/uncertainty can be declared with `PerfSentinel.SetClockAlignment <O
 - `ReportGameplayStage`: report request, server accepted, replicated, client applied, failed, or cancelled with the same ID.
 - `ReportTransportOperation`: supply transport/operation type, sent/received application payload bytes, nonnegative duration/retry count, result, and optional measured wire bytes. Unknown wire bytes use `-1`; invalid negative retries are rejected.
 - `ReportClockAlignment`: attach an explicit clock observation and its uncertainty.
-- `ReportMetric`: supply a finite measured value, domain, declared unit, aggregation (`gauge`, `counter`, or `duration`), and optional live owner for actual instance/class/asset attribution. Owner attribution is omitted off the game thread.
+- Use `ReportMetric` with a finite value, domain, unit and aggregation (`gauge`, `counter` or `duration`). Native callers can supply an opaque instance GUID to `ReportInstanceMetric`.
 
 Use operation-type labels. Do not put account IDs, URLs, credentials, or request bodies into telemetry labels. Native reporting is thread safe and recent history is bounded. Report only quantities the integration actually measured; application payload sizes do not include relay/protocol overhead unless that overhead was measured separately.
 

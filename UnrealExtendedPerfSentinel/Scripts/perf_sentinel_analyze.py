@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from perf_sentinel_contract import atomic_write_json, comparison_readiness, finalize_agent_contract, persist_agent_contract, publish_agent_contract
+from perf_sentinel_contract import project_evidence, atomic_write_json, comparison_readiness, finalize_agent_contract, persist_agent_contract, publish_agent_contract
 from perf_sentinel_brief import compute_time_alignment, write_llm_brief
 from perf_sentinel_studies import build_studies, dashboard_projection, share_summary
 
@@ -67,7 +67,9 @@ class AnalyzerLog:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Analyze a PerfSentinel Unreal trace capture.")
+    parser = argparse.ArgumentParser(description="Analyze a PerfSentinel Unreal trace capture.",
+                                     epilog="Run UnrealEditor-Cmd -run=EFAssetAudit -Unified -BuildInventory=... "
+                                            "-BaselineInventory=... for inventory comparisons.", allow_abbrev=False)
     parser.add_argument("--trace", required=True, type=Path)
     parser.add_argument("--metadata", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
@@ -83,8 +85,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--baseline-dir", type=Path)
     parser.add_argument("--baseline-key", help="Baseline filename key. Only an explicit key can stand in for a missing scenario.")
     parser.add_argument("--update-baseline", action="store_true")
-    parser.add_argument("--cook-manifest", type=Path, help="Offline current build package inventory")
-    parser.add_argument("--baseline-cook-manifest", type=Path, help="Optional matching platform/packaging inventory")
     parser.add_argument("--cache-state", choices=("cold", "warm", "unknown"), help="Declared PSO cache state")
     parser.add_argument("--post-gc-window-seconds", type=float, default=30.0)
     parser.add_argument("--ci", action="store_true")
@@ -97,9 +97,10 @@ def parse_args() -> argparse.Namespace:
         default=0.0,
         help="Seconds added to wall-clock spike offsets to map them into Unreal Insights trace time.",
     )
-    args = parser.parse_args()
-    if args.baseline_cook_manifest and not args.cook_manifest:
-        parser.error("--baseline-cook-manifest requires --cook-manifest")
+    args, unknown = parser.parse_known_args()
+    if unknown:
+        parser.error("Unrecognized arguments. For inventory comparisons use UnrealEditor-Cmd -run=EFAssetAudit "
+                     "-Unified -BuildInventory=... -BaselineInventory=...")
     if not math.isfinite(args.post_gc_window_seconds) or args.post_gc_window_seconds <= 0:
         parser.error("--post-gc-window-seconds must be positive and finite")
     return args
@@ -1575,10 +1576,8 @@ def write_evidence_database(path: Path, native: dict[str, Any], report: dict[str
             "counters": ("CREATE TABLE counters (counter_id INTEGER, name TEXT, group_name TEXT, sample_count INTEGER, first_value REAL, last_value REAL, min_value REAL, max_value REAL, delta REAL)", ("id", "name", "group", "sample_count", "first", "last", "min", "max", "delta")),
             "bookmarks": ("CREATE TABLE bookmarks (time_seconds REAL, text TEXT, callstack_id INTEGER)", ("time_seconds", "text", "callstack_id")),
             "tasks": ("CREATE TABLE tasks (task_id TEXT, name TEXT, created_seconds REAL, scheduled_seconds REAL, started_seconds REAL, finished_seconds REAL, queue_delay_ms REAL, execution_ms REAL, prerequisite_count INTEGER, nested_count INTEGER)", ("id", "name", "created_seconds", "scheduled_seconds", "started_seconds", "finished_seconds", "queue_delay_ms", "execution_ms", "prerequisite_count", "nested_count")),
-            "file_activity": ("CREATE TABLE file_activity (path TEXT, operation_count INTEGER, failure_count INTEGER, actual_bytes INTEGER, total_ms REAL, max_ms REAL)", ("path", "operation_count", "failure_count", "actual_bytes", "total_ms", "max_ms")),
-            "package_loads": ("CREATE TABLE package_loads (package_id INTEGER, package TEXT, request_id TEXT, serialized_bytes INTEGER, header_bytes INTEGER, export_count INTEGER, export_bytes INTEGER, main_thread_ms REAL, async_loading_thread_ms REAL, total_ms REAL)", ("id", "package", "request_id", "serialized_bytes", "header_bytes", "export_count", "export_bytes", "main_thread_ms", "async_loading_thread_ms", "total_ms")),
-            "export_loads": ("CREATE TABLE export_loads (export_id INTEGER, package TEXT, class_name TEXT, event TEXT, serialized_bytes INTEGER, main_thread_ms REAL, async_loading_thread_ms REAL, total_ms REAL)", ("id", "package", "class", "event", "serialized_bytes", "main_thread_ms", "async_loading_thread_ms", "total_ms")),
-            "load_requests": ("CREATE TABLE load_requests (request_id TEXT, name TEXT, start_seconds REAL, duration_ms REAL, package_count INTEGER)", ("id", "name", "start_seconds", "duration_ms", "package_count")),
+            "file_activity": ("CREATE TABLE file_activity (file_id INTEGER, operation_count INTEGER, failure_count INTEGER, actual_bytes INTEGER, total_ms REAL, max_ms REAL)", ("id", "operation_count", "failure_count", "actual_bytes", "total_ms", "max_ms")),
+            "load_requests": ("CREATE TABLE load_requests (request_id TEXT, start_seconds REAL, duration_ms REAL)", ("id", "start_seconds", "duration_ms")),
             "logs": ("CREATE TABLE logs (time_seconds REAL, category TEXT, message TEXT, verbosity INTEGER)", ("time_seconds", "category", "message", "verbosity")),
             "context_switches": ("CREATE TABLE context_switches (thread_id INTEGER, thread TEXT, switch_count INTEGER, running_ms REAL, scheduled_ratio REAL)", ("thread_id", "thread", "switch_count", "running_ms", "scheduled_ratio")),
             "stack_frames": ("CREATE TABLE stack_frames (timer_id INTEGER, address TEXT, module TEXT, symbol TEXT, file TEXT, line INTEGER)", ("timer_id", "address", "module", "symbol", "file", "line")),
@@ -1601,8 +1600,6 @@ def write_evidence_database(path: Path, native: dict[str, Any], report: dict[str
         connection.execute("CREATE INDEX idx_timing_frame_thread ON timing_events(frame_index, thread, depth)")
         connection.execute("CREATE INDEX idx_timing_timer ON timing_events(timer)")
         connection.execute("CREATE INDEX idx_stack_samples_frame ON stack_sample_events(frame_index, thread, symbol)")
-        connection.execute("CREATE INDEX idx_package_load_time ON package_loads(total_ms DESC)")
-        connection.execute("CREATE INDEX idx_export_load_time ON export_loads(total_ms DESC)")
         connection.execute("CREATE INDEX idx_object_class_bytes ON object_classes(total_bytes DESC)")
         # Keep complete rows beside indexed common columns so newly added engine fields
         # remain queryable without silently losing evidence at a schema boundary.
@@ -1651,7 +1648,7 @@ class FindingBuilder:
             "evidence": evidence,
             "suggested_next_step": suggested_next_step,
             # Kept nullable for legacy readers; rule/evidence levels replace an
-            # uncalibrated numeric probability in schema v4.
+            # uncalibrated numeric probability in the agent contract.
             "confidence": None,
             "attribution": attribution,
             "evidence_ids": evidence_ids or [],
@@ -1741,32 +1738,12 @@ def add_native_findings(builder: FindingBuilder, native: dict[str, Any], attribu
             title="Slow file activity was present in the trace",
             evidence=[
                 f"{len(slow_files)} file(s) had an operation lasting at least 5 ms.",
-                f"Worst path: {worst.get('path')} max={float(worst.get('max_ms', 0)):.2f} ms total={float(worst.get('total_ms', 0)):.2f} ms.",
+                f"Slowest I/O sample: max={float(worst.get('max_ms', 0)):.2f} ms total={float(worst.get('total_ms', 0)):.2f} ms.",
             ],
             suggested_next_step="Correlate the file interval with hitch frames and replace unexpected synchronous loads with preloading or asynchronous streaming.",
             confidence=0.85,
             attribution="FileActivity provider measured the I/O operation duration.",
-            evidence_ids=[f"file_activity:{worst.get('path')}"],
-        )
-
-    package_loads = [row for row in native.get("package_loads", []) if isinstance(row, dict)]
-    slow_packages = [row for row in package_loads if (float_or_none(row.get("total_ms")) or 0.0) >= 10.0]
-    if slow_packages:
-        slow_packages.sort(key=lambda row: float_or_none(row.get("total_ms")) or 0.0, reverse=True)
-        worst = slow_packages[0]
-        builder.add(
-            severity="warning",
-            category="asset_loading",
-            title="Package loading consumed significant traced thread time",
-            evidence=[
-                f"{len(slow_packages)} package(s) consumed at least 10 ms across the main and async loading threads.",
-                f"Worst package: {worst.get('package')} total={float(worst.get('total_ms', 0)):.2f} ms, main={float(worst.get('main_thread_ms', 0)):.2f} ms, async={float(worst.get('async_loading_thread_ms', 0)):.2f} ms.",
-                f"Serialized {(float(worst.get('serialized_bytes', 0)) / (1024 * 1024)):.2f} MB across {int_or_zero(worst.get('export_count'))} export(s).",
-            ],
-            suggested_next_step="Inspect the matching load request and export rows; move avoidable main-thread serialization/post-load work out of the hitch window and preload recurring packages.",
-            confidence=0.9,
-            attribution="LoadTimeProfiler directly aggregated package work on the main and async loading threads.",
-            evidence_ids=[f"package_loads:{worst.get('id')}"],
+            evidence_ids=[f"file_activity:{worst.get('id')}"],
         )
 
     load_requests = [row for row in native.get("load_requests", []) if isinstance(row, dict)]
@@ -1780,9 +1757,9 @@ def add_native_findings(builder: FindingBuilder, native: dict[str, Any], attribu
             title="A load request remained active long enough to affect responsiveness",
             evidence=[
                 f"{len(slow_requests)} load request(s) lasted at least 20 ms.",
-                f"Worst request: {worst.get('name') or worst.get('id')} duration={float(worst.get('duration_ms', 0)):.2f} ms packages={int_or_zero(worst.get('package_count'))}.",
+                f"Longest request: {worst.get('id')} duration={float(worst.get('duration_ms', 0)):.2f} ms.",
             ],
-            suggested_next_step="Correlate this request with package and file rows to separate storage latency from serialization, dependency expansion, and post-load work.",
+            suggested_next_step="Compare the interval with I/O and thread timings. Open Foundation Asset Inspector for package details.",
             confidence=0.9,
             attribution="LoadTimeProfiler request start and duration fields directly describe request lifetime.",
             evidence_ids=[f"load_requests:{worst.get('id')}"],
@@ -2459,15 +2436,13 @@ def main() -> int:
     cache_state = args.cache_state or metadata.get("pipeline_cache_state")
     if cache_state not in ("cold", "warm"):
         cache_state = "unknown"
-    cook = None
-    if args.cook_manifest:
-        from perf_sentinel_cook import compare_cook_manifests
-        try:
-            cook = compare_cook_manifests(args.cook_manifest, args.baseline_cook_manifest)
-        except (OSError, ValueError) as error:
-            log.write(f"invalid cook manifest: {error}")
-            return 2
     native = load_json_file(args.native_evidence, log) if args.native_evidence else {}
+    # Reanalyzing an old native export must not copy its provider-specific inventory into v5.
+    for table in ("load_requests", "file_activity", "timing_scope_totals", "timing_events"):
+        if isinstance(native.get(table), list):
+            native[table] = [project_evidence(table, row, i) for i, row in enumerate(native[table]) if isinstance(row, dict)]
+    if isinstance(native.get("export_limits"), dict):
+        native["export_limits"] = {k: v for k, v in native["export_limits"].items() if not k.startswith(("package_", "export_load"))}
     spikes_path = args.spikes
     if not spikes_path and metadata.get("spike_events_file"):
         spikes_path = Path(str(metadata["spike_events_file"])).resolve()
@@ -2493,7 +2468,7 @@ def main() -> int:
     telemetry_path = args.telemetry_events
     if not telemetry_path and metadata.get("telemetry_events_file"):
         telemetry_path = Path(str(metadata["telemetry_events_file"])).resolve()
-    telemetry_events = load_ndjson(telemetry_path, log)
+    telemetry_events = [project_evidence("telemetry_events", row) for row in load_ndjson(telemetry_path, log)]
     declared_catalog = load_json_file(Path(str(metadata["collector_catalog_file"])).resolve(), log) if metadata.get("collector_catalog_file") else {}
     if not trace_time_offset and native:
         # Spike times are seconds from capture start; the CaptureStart bookmark is that moment in trace time.
@@ -2660,7 +2635,7 @@ def main() -> int:
     engine_events = load_ndjson(events_path, log) if events_path else []
     report["studies"], study_rows = build_studies(native, capture_window, frame_attribution, args.hitch_threshold_ms,
                                                   engine_events, counters, telemetry_events, metadata, compute_time_alignment(native, metadata),
-                                                  args.post_gc_window_seconds, cache_state, cook)
+                                                  args.post_gc_window_seconds, cache_state)
     report["artifacts"]["share_summary_json"] = str(args.out / "share_summary.json")
     report["studies"]["profile"] = metadata.get("capture_profile_name") or metadata.get("capture_profile")
     report["studies"]["dropped_screenshot_requests"] = metadata.get("dropped_screenshot_requests")
@@ -2693,6 +2668,8 @@ def main() -> int:
         # Native windowed totals already carry these timers; exported rows collapse by name (three "Frame" timers become one).
         "timer_statistics": exported_timers if not native_timing else [], "thread_summary": threads,
     })
+    # Only the editor resolves the basename within the configured trace directory.
+    bundle["overview"]["trace_name"] = args.trace.name
     temporary_database = evidence_database.with_name(f".evidence.{report['report_generation_id']}.sqlite.tmp")
     try:
         write_evidence_database(temporary_database, {**native, "runtime_network_samples": runtime_rows, "runtime_network_drivers": runtime_drivers}, report)

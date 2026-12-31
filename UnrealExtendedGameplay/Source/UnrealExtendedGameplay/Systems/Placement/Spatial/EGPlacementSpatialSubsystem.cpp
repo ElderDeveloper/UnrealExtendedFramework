@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGPlacementSpatialSubsystem.h"
+#include "Assets/EFAssetLoading.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -57,7 +58,7 @@ void UEGPlacementSpatialSubsystem::CreateDefaultProvider()
 	if (!Configured.IsNull())
 	{
 		// Settings classes are small and needed before the first query; a world start is the right time to load one.
-		if (UClass* Loaded = Configured.LoadSynchronous())
+		if (UClass* Loaded = EFAssets::Resolve(Configured, TEXT("Placement.Availability")))
 		{
 			ProviderClass = Loaded;
 		}

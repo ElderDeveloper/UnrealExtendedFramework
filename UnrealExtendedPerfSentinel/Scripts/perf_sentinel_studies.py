@@ -1,4 +1,4 @@
-"""Offline investigations over retained observations. Preserve native clocks and explicit owner evidence."""
+"""Offline investigations over retained observations. Preserve native clocks and measured timing evidence."""
 from __future__ import annotations
 
 import re
@@ -25,11 +25,6 @@ def elapsed_ms(start: float | None, end: float | None) -> float | None:
 def display(value: Any, digits: int = 2) -> str:
     observed = number(value)
     return f"{observed:.{digits}f}" if observed is not None else "unavailable"
-
-
-def total(data: list[Row], field: str) -> float | None:
-    values = [number(row.get(field)) for row in data]
-    return sum(values) if values and None not in values else None
 
 
 def hitch_details(native: Row, attribution: list[Row]) -> list[Row]:
@@ -160,37 +155,6 @@ def phase_memory(phases: list[Row], counters: list[Row], alignment: Row) -> list
     return result
 
 
-def load_request_costs(native: Row) -> list[Row]:
-    packages = defaultdict(list)
-    for row in rows(native, "package_loads"):
-        if row.get("request_id") is not None:
-            packages[str(row["request_id"])].append(row)
-    requests = rows(native, "load_requests")
-    counts = Counter(str(row.get("id")) for row in requests)
-    limits = native.get("export_limits") or {}
-    truncated = any((limits.get(key) or {}).get("truncated") for key in ("package_loads", "load_requests"))
-    result = []
-    for request in requests:
-        raw = request.get("id")
-        request_id = str(raw)
-        valid = raw is not None and bool(request_id) and counts[request_id] == 1
-        group = packages.get(request_id, []) if valid else []
-        expected = number(request.get("package_count"))
-        status = "ambiguous" if not valid else ("partial" if truncated or expected != len(group) else "complete")
-        main, asynchronous = total(group, "main_thread_ms"), total(group, "async_loading_thread_ms")
-        work = main + asynchronous if main is not None and asynchronous is not None else None
-        elapsed, start = number(request.get("duration_ms")), number(request.get("start_seconds"))
-        result.append({"request_id": raw, "name": request.get("name"), "status": status, "start_seconds": start,
-                       "end_seconds": start + elapsed / 1000 if start is not None and elapsed is not None else None,
-                       "elapsed_ms": elapsed, "main_thread_ms": main, "async_loading_thread_ms": asynchronous,
-                       "observed_work_ms": work, "serialized_bytes": total(group, "serialized_bytes"),
-                       "observed_packages": len(group), "expected_packages": expected, "export_truncated": bool(truncated),
-                       "packages": [row.get("package") for row in group[:20]], "package_list_truncated": len(group) > 20,
-                       "label": f"{request.get('name') or request_id}   {len(group)}/{display(expected, 0)} packages   {status}   "
-                                f"{display(work)} ms work   {display(elapsed)} ms elapsed"})
-    return result
-
-
 def class_trends(events: list[Row], counters: list[Row], window: float) -> list[Row]:
     """Compare the last three visits with one complete post-GC census per exit, before the next entry."""
     visits, entered, gc = defaultdict(list), set(), []
@@ -262,27 +226,11 @@ def timer_costs(native: Row) -> list[Row]:
         if calls is None and self_ms is None:
             continue
         name = str(timer.get("timer") or "<unnamed>")
-        path = timer.get("asset_path")
-        attribution = "explicit_provider" if path else ("name_candidate" if re.search(r"\b(?:BP_|WBP_|ExecuteUbergraph_)", name) else "unknown")
         result.append({"timer": name, "kind": timer.get("kind"), "calls": calls, "self_ms": self_ms,
-                       "asset_path": path, "attribution": attribution,
-                       "label": f"{name}   {display(self_ms)} ms self   {display(calls, 0)} calls   {attribution}"})
+                       "label": f"{name}   {display(self_ms)} ms self   {display(calls, 0)} calls"})
     for rank, row in enumerate(sorted(result, key=lambda item: item["calls"] if item["calls"] is not None else -1, reverse=True), 1):
         row["calls_rank"] = rank
     return sorted(result, key=lambda item: item["self_ms"] if item["self_ms"] is not None else -1, reverse=True)
-
-
-def owner_metrics(telemetry: list[Row]) -> list[Row]:
-    result = []
-    for event in telemetry:
-        for spec in rows(event, "metrics"):
-            if spec.get("owner_attribution_status") != "observed_live_object":
-                continue
-            result.append({"metric_id": spec.get("metric_id"), "value": number(spec.get("value")), "unit": spec.get("unit"),
-                           "asset_path": spec.get("asset_path") or spec.get("class_asset_path"), "class": spec.get("class_path"),
-                           "attribution": "observed_live_object", "event_id": event.get("event_id"),
-                           "label": f"{spec.get('metric_id')}   {display(spec.get('value'))} {spec.get('unit')}   {spec.get('class_path')}"})
-    return result
 
 
 def pipeline_activity(native: Row, hitches: list[Row], counters: list[Row], telemetry: list[Row], alignment: Row,
@@ -321,8 +269,7 @@ def pipeline_activity(native: Row, hitches: list[Row], counters: list[Row], tele
             state = row.get("cache_state") or cache_state
             result.append({"source": source, "start_seconds": start, "end_seconds": end, "duration_ms": duration,
                            "shader_jobs_remaining": depth if depth is not None and depth >= 0 else None,
-                           "precache_active": precache if precache is not None and precache >= 0 else None, "cache_state": state, "asset_path": row.get("material_asset_path"),
-                           "attribution": "explicit_provider" if row.get("material_asset_path") else "unknown",
+                           "precache_active": precache if precache is not None and precache >= 0 else None, "cache_state": state,
                            "hitch_frames": matches[:20], "hitch_frames_truncated": len(matches) > 20,
                            "alignment": alignment.get("status"), "uncertainty_ms": alignment.get("uncertainty_ms"),
                            "label": f"{state} cache   {source}   " + (f"hitches {matches[:5]}" if matches else "no verified hitch overlap")})
@@ -353,20 +300,18 @@ def world_cells(telemetry: list[Row]) -> list[Row]:
 
 
 def build_studies(native: Row, capture: Row, hitches: list[Row], threshold: float, events: list[Row], counters: list[Row],
-                  telemetry: list[Row], metadata: Row, alignment: Row, window: float, cache_state: str,
-                  cook: Row | None = None) -> tuple[Row, Row]:
+                  telemetry: list[Row], metadata: Row, alignment: Row, window: float, cache_state: str) -> tuple[Row, Row]:
     # Sidecars can contain bounded pre-capture history. It remains queryable in telemetry_events.
     current = [row for row in telemetry if (not metadata.get("session_id") or row.get("session_id") == metadata["session_id"])
                and (number(row.get("capture_elapsed_seconds")) or 0) >= 0]
     details = hitch_details(native, hitches)
     phases = transition_phases(native, capture, details, threshold)
     tables = {"transition_phases": phases, "phase_memory": phase_memory(phases, counters, alignment),
-              "hitch_details": details, "load_request_costs": load_request_costs(native),
+              "hitch_details": details,
               "class_trends": class_trends(events, counters, window), "timer_costs": timer_costs(native),
-              "blueprint_owners": owner_metrics(current), "world_cells": world_cells(current),
+              "world_cells": world_cells(current),
               "pipeline_activity": pipeline_activity(native, details, counters, current, alignment, cache_state),
-              "runtime_engine_events": events, "cook_packages": (cook or {}).get("rows", []),
-              "cook_chunks": (cook or {}).get("chunks", [])}
+              "runtime_engine_events": events}
     native_threshold = number(native.get("hitch_threshold_ms"))
     summary = {"native_hitch_threshold_ms": native_threshold,
                "hitch_threshold_mismatch": native_threshold is not None and abs(native_threshold - threshold) > 1e-4,
@@ -375,7 +320,7 @@ def build_studies(native: Row, capture: Row, hitches: list[Row], threshold: floa
                "capture_has_stop": capture.get("capture_stop_seconds") is not None,
                "scope_status_counts": dict(Counter(row["status"] for row in details)),
                "hitch_window_limit": native.get("hitch_windows_limit"), "windows_truncated": bool(native.get("hitch_windows_truncated")),
-               "census_window_seconds": window, "cook": {key: cook[key] for key in ("context", "summary")} if cook else None}
+               "census_window_seconds": window}
     return summary, tables
 
 

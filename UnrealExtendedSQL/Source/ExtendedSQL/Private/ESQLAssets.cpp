@@ -3,7 +3,13 @@
 #include "ESQLAssets.h"
 #include "ESQLAssetPath.h"
 
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+#include "Assets/EFAssetLoadSubsystem.h"
+#include "Engine/GameInstance.h"
+#else
 #include "Assets/EFAssetLoading.h"
+#endif
 #include "Misc/PackageName.h"
 
 namespace ESQL::Assets
@@ -101,8 +107,72 @@ int64 UESQLAssetSubsystem::Start(int32 Count, TFunctionRef<const FESQLValue*(int
 		return 0;
 	}
 
-	// Each caller has a handle and callback. The underlying streamable manager shares package work.
 	const TWeakObjectPtr<UESQLAssetSubsystem> Weak(this);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+	// A missing or incompatible field must not discard the successful rows' lease.
+	TArray<FEFAssetItem> Items;
+	Items.Reserve(Paths.Num());
+	for (const auto& Path : Paths)
+	{
+		auto& Item = Items.AddDefaulted_GetRef();
+		Item.Path = Path;
+		Item.bRequired = false;
+		Item.bClassReference = Options.bClassReference;
+		Item.ExpectedClass = Options.ExpectedClass;
+	}
+	FEFAssetRequestOptions Policy;
+	Policy.Scope = EEFAssetLoadScope::GameInstance;
+	Policy.Group = TEXT("SQL.Fields");
+	Policy.Priority = Options.Priority;
+	const TWeakObjectPtr<UEFAssetLoadSubsystem> Service(GetGameInstance()->GetSubsystem<UEFAssetLoadSubsystem>());
+	FEFAssetRequestId AssetTicket;
+	if (Service.IsValid())
+	{
+		AssetTicket = Service->RequestAssets(this, Items, Policy, [Weak, Service, Ticket](const FEFAssetBatchResult& Batch)
+		{
+			auto* Owner = Weak.Get();
+			if (FRequest* Current = Owner ? Owner->Pending.Find(Ticket) : nullptr)
+			{
+				Current->CancelLoad = nullptr;
+				TMap<FSoftObjectPath, const FEFResult*> Failures;
+				for (const auto& Row : Batch.Items)
+				{
+					if (Row.Result.IsSuccess()) Current->Retained.Add(Row.Path).Reset(Row.Object.Get());
+					else Failures.Add(Row.Path, &Row.Result);
+				}
+				for (auto& Field : Current->Fields)
+					if (const auto* Failure = Failures.Find(Field.Path))
+					{
+						Field.Result = **Failure;
+						Field.Result.Source = ESQL::Assets::Source;
+					}
+				Owner->Complete(Ticket, Batch.Result.IsCancelled());
+			}
+			// SQL holds individual objects through delivery. Never pin the group in the cache.
+			if (Batch.Lease.IsValid() && Service.IsValid()) Service->ReleaseLease(Batch.Lease);
+		});
+	}
+	// Submission can notify observers that cancel this scope or start another request.
+	FRequest* Current = Pending.Find(Ticket);
+	if (!Current)
+	{
+		if (AssetTicket.IsValid() && Service.IsValid()) Service->CancelRequest(AssetTicket);
+		return 0;
+	}
+	if (!AssetTicket.IsValid())
+	{
+		for (auto& Field : Current->Fields)
+			if (Paths.Contains(Field.Path))
+				Field.Result = FEFResult::NotAvailable(ESQL::Assets::Source, TEXT("Asset loader"));
+		Complete(Ticket, false);
+		return 0;
+	}
+	Current->CancelLoad = [Service, AssetTicket]()
+	{
+		if (Service.IsValid()) Service->CancelRequest(AssetTicket);
+	};
+#else
+	// Foundation 1.3–1.8 has only the process-wide preload API.
 	TSharedPtr<FStreamableHandle> Handle = EFAssets::Preload(Paths.Array(), [Weak, Ticket]
 	{
 		if (auto* Owner = Weak.Get()) Owner->Complete(Ticket, false);
@@ -115,8 +185,9 @@ int64 UESQLAssetSubsystem::Start(int32 Count, TFunctionRef<const FESQLValue*(int
 		Complete(Ticket, bCancelled);
 		return 0;
 	}
-	Current->Handle = Handle;
+	Current->CancelLoad = [Handle]() { if (Handle->IsActive()) Handle->CancelHandle(); };
 	Handle->BindCancelDelegate(FStreamableDelegate::CreateUObject(this, &UESQLAssetSubsystem::Complete, Ticket, true));
+#endif
 	return Ticket;
 }
 
@@ -125,7 +196,7 @@ void UESQLAssetSubsystem::Complete(int64 Ticket, bool bCancelled)
 	check(IsInGameThread());
 	FRequest Load;
 	if (!Pending.RemoveAndCopyValue(Ticket, Load)) return;
-	if (bCancelled && Load.Handle && Load.Handle->IsActive()) Load.Handle->CancelHandle();
+	if (bCancelled && Load.CancelLoad) Load.CancelLoad();
 
 	using namespace ESQL::Assets;
 	FEFResult Outcome = bCancelled ? FEFResult::Cancelled(Source) : FEFResult::Success(Source);
@@ -136,7 +207,7 @@ void UESQLAssetSubsystem::Complete(int64 Ticket, bool bCancelled)
 			Field.Result = Outcome;
 			continue;
 		}
-		if (!Field.Path.IsNull())
+		if (!Field.Path.IsNull() && Field.Result.IsSuccess())
 		{
 			const auto* Held = Load.Retained.Find(Field.Path);
 			UObject* Asset = Held ? Held->Get() : Field.Path.ResolveObject();
@@ -164,7 +235,7 @@ void UESQLAssetSubsystem::Complete(int64 Ticket, bool bCancelled)
 	}
 	if (!bCancelled)
 		if (auto* Cache = Scopes.Find(Load.Scope)) Cache->Trim();
-	// Keep the handle and all earlier hits alive across reentrant scope release.
+	// The request retains every successful row across reentrant scope release.
 	Callbacks.Complete(Ticket, Load.Fields, Outcome);
 }
 

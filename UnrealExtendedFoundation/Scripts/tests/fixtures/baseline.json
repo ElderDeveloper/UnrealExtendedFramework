@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "platform": "Win64",
+  "configuration": "Development",
+  "packaging": "IoStore",
+  "compression": "Oodle",
+  "distribution": "Base+DLC",
+  "engine": "5.6",
+  "method": "CookedBytes",
+  "buildId": "Menu-41",
+  "complete": true,
+  "gaps": [],
+  "packages": [
+    {"package": "/Game/Maps/L_Menu", "bytes": 1048576, "compressed_bytes": 65536, "chunks": [0], "cooked": true, "distributed": true},
+    {"package": "/Game/Maps/L_Harbor", "bytes": 1048576, "compressed_bytes": 65536, "chunks": [2], "cooked": true, "distributed": true},
+    {"package": "/Game/Data/D_Quest", "bytes": 1048576, "compressed_bytes": 65536, "chunks": [2], "cooked": true, "distributed": true},
+    {"package": "/Game/UI/WBP_Menu", "bytes": 2097152, "compressed_bytes": 131072, "chunks": [0], "cooked": true, "distributed": true},
+    {"package": "/Game/UI/WBP_Map", "bytes": 3145728, "compressed_bytes": 196608, "chunks": [0], "cooked": true, "distributed": true},
+    {"package": "/Game/UI/T_Menu", "bytes": 16777216, "compressed_bytes": 4194304, "chunks": [0, 2], "cooked": true, "distributed": true}
+  ]
+}

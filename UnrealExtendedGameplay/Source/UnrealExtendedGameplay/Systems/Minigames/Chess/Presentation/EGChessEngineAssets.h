@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UObject/SoftObjectPtr.h"
+#include "Assets/EFAssetLoading.h"
 
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -39,22 +39,12 @@ namespace EGChessEngineAssets
 	template <typename T>
 	T* Resolve(const TSoftObjectPtr<T>& Soft)
 	{
-		if (Soft.IsNull())
-		{
-			return nullptr;
-		}
-		T* Loaded = Soft.Get();
-		return Loaded ? Loaded : Soft.LoadSynchronous();
+		return EFAssets::Resolve(Soft, TEXT("Chess"));
 	}
 
 	template <typename T>
 	UClass* ResolveClass(const TSoftClassPtr<T>& Soft)
 	{
-		if (Soft.IsNull())
-		{
-			return nullptr;
-		}
-		UClass* Loaded = Soft.Get();
-		return Loaded ? Loaded : Soft.LoadSynchronous();
+		return EFAssets::Resolve(Soft, TEXT("Chess"));
 	}
 }

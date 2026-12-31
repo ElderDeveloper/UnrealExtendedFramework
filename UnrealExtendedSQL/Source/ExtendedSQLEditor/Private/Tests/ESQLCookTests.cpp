@@ -104,7 +104,11 @@ bool FESQLCookTest::RunTest(const FString& Parameters)
 	}
 	{
 		TGuardValue<TArray<FString>> NoProfiles(Settings->SourceDirectories, TArray<FString>{});
-		TestTrue(TEXT("Empty profile list is a gap"), HasSQLGap(Gather()));
+		const auto Empty = Gather();
+		TestTrue(TEXT("Empty profile list is a gap"), HasSQLGap(Empty));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+		TestTrue(TEXT("An empty scan still identifies the SQL provider"), Empty.Active.Contains(TEXT("SQL")));
+#endif
 	}
 #endif
 

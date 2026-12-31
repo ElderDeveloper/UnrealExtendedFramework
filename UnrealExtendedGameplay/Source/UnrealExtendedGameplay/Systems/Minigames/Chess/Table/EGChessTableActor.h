@@ -6,7 +6,7 @@
 #include "EGChessBoardGeometry.h"
 #include "EGChessMatchTypes.h"
 #include "EGChessSeatComponent.h"
-#include "Engine/StreamableManager.h"
+#include "Assets/EFAssetLoadTypes.h"
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "Math/RandomStream.h"
@@ -39,7 +39,7 @@ class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 class UTexture;
-struct FStreamableHandle;
+class UEFAssetLoadSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGChessEventTriggered, const FEGChessEventContext&, Context);
 
@@ -518,6 +518,8 @@ protected:
 
 private:
 	// Content
+	friend class FEGChessAssetTest;
+	void RequestContent(const TArray<FSoftObjectPath>& Paths, bool bVisual);
 	void ResolveConfigLoads();
 	void OnVisualContentLoaded();
 	void EnsureInteractionContentLoaded();
@@ -604,8 +606,17 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UEGChessIconCapture> IconCapture;
 
-	TSharedPtr<FStreamableHandle> VisualContentHandle;
-	TSharedPtr<FStreamableHandle> InteractionContentHandle;
+	struct FContentGroup
+	{
+		TWeakObjectPtr<UEFAssetLoadSubsystem> Loader;
+		FEFAssetRequestId Request;
+		FEFAssetLease Lease;
+		uint32 Generation = 0;
+		bool IsActive() const { return Request.IsValid() || Lease.IsValid(); }
+		void Cancel();
+	};
+	FContentGroup VisualContent;
+	FContentGroup InteractionContent;
 
 	// Server-only state
 	UPROPERTY(Transient)

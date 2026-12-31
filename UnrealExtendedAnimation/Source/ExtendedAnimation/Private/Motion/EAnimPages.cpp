@@ -3,6 +3,8 @@
 #include "Motion/EAnimPages.h"
 
 #include "Assets/EFAssetLoading.h"
+#include "EAnimAssetLoading.h"
+#include "Engine/World.h"
 #include "Misc/Crc.h"
 
 bool UEAnimMotionPage::Validate(FString& Error) const
@@ -103,8 +105,8 @@ bool UEAnimPageSet::Build(UEAnimMotionBank* Source, TFunctionRef<UEAnimMotionPag
 	return true;
 }
 
-FEAnimPagePool::FEAnimPagePool(UEAnimPageSet* InSource, uint64 WorldGeneration, int64 BudgetBytes)
-	: Source(InSource), World(WorldGeneration), Budget(FMath::Max<int64>(0, BudgetBytes))
+FEAnimPagePool::FEAnimPagePool(UEAnimPageSet* InSource, uint64 WorldGeneration, int64 BudgetBytes, UWorld* OwnerWorld)
+	: Source(InSource), LoadWorld(OwnerWorld), World(WorldGeneration), Budget(FMath::Max<int64>(0, BudgetBytes))
 {
 }
 
@@ -130,7 +132,8 @@ SIZE_T FEAnimPagePool::MetadataBytes() const
 uint64 FEAnimPagePool::Reserve(TConstArrayView<FEAnimPageRead> Reads, FString& Error)
 {
 	auto Fail = [&](const TCHAR* Reason) -> uint64 { Error = Reason; return 0; };
-	if (Reads.IsEmpty() || !World || !Source || !Source->Bank || !Source->Bank->Rig)
+	if (Reads.IsEmpty() || !World || !Source || !Source->Bank || !Source->Bank->Rig ||
+		LoadWorld.IsStale() || (LoadWorld.IsValid() && (LoadWorld->bIsTearingDown || LoadWorld->GetNetMode() == NM_DedicatedServer)))
 		return Fail(TEXT("The world, page set or read list is unavailable."));
 	TArray<FPage> Pending;
 	TArray<uint64> Tickets;
@@ -198,22 +201,26 @@ uint64 FEAnimPagePool::Reserve(TConstArrayView<FEAnimPageRead> Reads, FString& E
 	for (int32 I = FirstNew; I < Tickets.Num(); ++I)
 	{
 		const uint64 Ticket = Tickets[I];
-		const FSoftObjectPath Path = Pages.FindChecked(Ticket).Ref.Asset.ToSoftObjectPath();
+		const FPage* Page = Pages.Find(Ticket);
+		if (!Page || Page->State != EEAnimPageState::Requested) continue;
+		const FSoftObjectPath Path = Page->Ref.Asset.ToSoftObjectPath();
 		if (Path.ResolveObject())
 		{
 			Loaded(Ticket, World);
 			continue;
 		}
 		const TWeakPtr<FEAnimPagePool> Weak = AsShared();
-		auto Handle = EFAssets::Preload({Path}, [Weak, Ticket, Generation = World]()
-		{
-			if (const auto Pool = Weak.Pin()) Pool->Loaded(Ticket, Generation);
-		});
+		auto Cancel = EAnimAssetLoading::Request(LoadWorld.Get(), TEXT("Animation.Page"),
+			UEAnimMotionPage::StaticClass(), {Path}, [Weak, Ticket, Generation = World]()
+			{
+				if (const auto Pool = Weak.Pin()) Pool->Loaded(Ticket, Generation);
+			}, Page->Ref.Bytes);
 		if (FPage* P = Pages.Find(Ticket); P && P->State == EEAnimPageState::Requested)
 		{
-			P->Loading = MoveTemp(Handle);
-			if (!P->Loading) P->State = EEAnimPageState::Failed;
+			P->CancelLoad = MoveTemp(Cancel);
+			if (!P->CancelLoad) P->State = EEAnimPageState::Failed;
 		}
+		else if (Cancel) Cancel();
 	}
 	return Lease;
 }
@@ -234,7 +241,7 @@ void FEAnimPagePool::Loaded(uint64 Ticket, uint64 RequestedWorld)
 		P->Staging = MakeShared<FEAnimPlane, ESPMode::ThreadSafe>(Asset->Pixels);
 		P->State = EEAnimPageState::Loaded;
 	}
-	P->Loading.Reset();
+	P->CancelLoad = nullptr;
 }
 
 void FEAnimPagePool::CollectUploads(TArray<FEAnimPageUpload>& Out)
@@ -313,11 +320,13 @@ void FEAnimPagePool::Retire(uint64 Ticket)
 {
 	FPage& P = Pages.FindChecked(Ticket);
 	P.State = EEAnimPageState::Retiring;
-	if (P.Readers || P.bInFlight) return;
-	Used -= P.Bytes;
-	const auto Loading = MoveTemp(P.Loading);
-	Pages.Remove(Ticket);
-	if (Loading) Loading->CancelHandle();
+	auto Cancel = MoveTemp(P.CancelLoad);
+	if (!P.Readers && !P.bInFlight)
+	{
+		Used -= P.Bytes;
+		Pages.Remove(Ticket);
+	}
+	if (Cancel) Cancel();
 }
 
 void FEAnimPagePool::Invalidate()

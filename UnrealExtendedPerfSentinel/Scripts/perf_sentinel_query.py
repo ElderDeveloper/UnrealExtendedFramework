@@ -13,7 +13,8 @@ import sqlite3
 import time
 from typing import Any
 
-from perf_sentinel_contract import COMPARISON_BUILD_FIELDS, comparison_readiness
+from perf_sentinel_contract import (COMPARISON_BUILD_FIELDS, RULES, TABLE_DOMAINS, comparison_readiness,
+                                    performance_fields, project_evidence)
 from perf_sentinel_studies import dashboard_projection
 
 SCHEMA_VERSION = 1
@@ -77,6 +78,39 @@ def session_path(root: Path, session_id: str) -> Path:
     return directory
 
 
+def project_legacy_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Read v4 without rewriting the archive or exposing retired inspection pages."""
+    result = performance_fields(report)
+    if isinstance(result.get("dashboard"), dict):
+        result["dashboard"] = project_legacy_report(result["dashboard"])
+    studies = result.get("studies")
+    if isinstance(studies, dict):
+        studies.pop("cook", None)
+        counts = studies.get("table_counts")
+        if isinstance(counts, dict):
+            studies["table_counts"] = {key: value for key, value in counts.items() if key in TABLE_DOMAINS}
+    if isinstance(result.get("tables"), list):
+        result["tables"] = [item for item in result["tables"]
+                            if isinstance(item, dict) and item.get("table_name") in TABLE_DOMAINS]
+    for key in ("findings", "top_findings"):
+        if not isinstance(result.get(key), list):
+            continue
+        rows = []
+        for finding in result[key]:
+            if not isinstance(finding, dict):
+                continue
+            rule = str(finding.get("rule_id") or finding.get("category") or "").removeprefix("PS.")
+            if rule and rule not in RULES:
+                continue
+            if rule in {"load_request_latency", "file_io"}:
+                # Old free-text excerpts embedded request names and filesystem paths.
+                finding.pop("evidence", None)
+                finding.pop("suggested_next_step", None)
+            rows.append(finding)
+        result[key] = rows
+    return result
+
+
 def load_json(directory: Path, filename: str, required: bool = False) -> dict[str, Any]:
     candidate = directory / filename
     if not candidate.exists():
@@ -90,6 +124,8 @@ def load_json(directory: Path, filename: str, required: bool = False) -> dict[st
         payload = json.load(stream)
     if not isinstance(payload, dict):
         raise QueryError(f"{filename} is not a JSON object")
+    if str(payload.get("contract_version", "")).startswith("4."):
+        return project_legacy_report(payload)
     return payload
 
 
@@ -217,7 +253,19 @@ def decode_row(row: sqlite3.Row, json_column: str) -> dict[str, Any]:
     if raw is not None and len(raw.encode("utf-8")) <= MAX_ROW_JSON_BYTES:
         try:
             payload = json.loads(raw)
-            result["record"] = payload if isinstance(payload, dict) else {"value": payload}
+            if not isinstance(payload, dict):
+                result["row_payload_status"] = "invalid_json"
+                return result
+            if json_column == "row_json":
+                payload = project_evidence(result["table_name"], payload, result["row_index"])
+                if result["table_name"] == "load_requests" and "end_seconds" in payload:
+                    result["end_seconds"] = payload["end_seconds"]
+                # v4 derived instance IDs from content paths.
+                if "/" in str(result.get("instance_id") or ""):
+                    result["instance_id"] = None
+            else:
+                payload = performance_fields(payload)
+            result["record"] = payload
         except json.JSONDecodeError:
             result["row_payload_status"] = "invalid_json"
     else:
@@ -229,7 +277,7 @@ def bounded_row_select(table: str, json_column: str) -> str:
     # Fixed column lists prevent unbounded JSON strings from being fetched into Python.
     columns = ("record_id,session_id,metric_id,domain,value,unit,aggregation,status,scope_identity,role,timebase,start_seconds,end_seconds,collector_id"
                if table == "metric_records" else
-               "evidence_id,session_id,domain,collector_id,table_name,row_index,start_seconds,end_seconds,timebase,source_file,source_line,asset_path,instance_id,occurrence_id,run_id,stage,process_role,process_id")
+               "evidence_id,session_id,domain,collector_id,table_name,row_index,start_seconds,end_seconds,timebase,source_file,source_line,instance_id,occurrence_id,run_id,stage,process_role,process_id")
     size = f"length(CAST({json_column} AS BLOB))"
     return f"{columns}, {size} AS _payload_bytes, CASE WHEN {size}<={MAX_ROW_JSON_BYTES} THEN {json_column} ELSE NULL END AS {json_column}"
 
@@ -244,8 +292,23 @@ def select_page(connection: sqlite3.Connection, table: str, clauses: list[str], 
             "has_more": len(rows) > limit, "next_offset": offset + limit if len(rows) > limit else None}
 
 
+def visibility(metric: bool) -> tuple[list[str], list[Any]]:
+    # Apply before filtering by ID or paging. Even generic access to an old
+    # evidence database must be restricted to the current performance tables.
+    if metric:
+        return (["domain COLLATE NOCASE NOT IN ('cook','FoundationAssets')", "metric_id NOT LIKE 'loading.package%'",
+                 "metric_id != 'loading.load_requests.package_count'",
+                 "COALESCE(scope_identity,'') NOT LIKE '/%'"], [])
+    tables = tuple(TABLE_DOMAINS)
+    return (["table_name IN (" + ",".join("?" for _ in tables) + ")", "domain COLLATE NOCASE NOT IN ('cook','FoundationAssets')",
+             "(table_name != 'evidence_table_summaries' OR json_extract(row_json, '$.table_name') IN (" +
+             ",".join("?" for _ in tables) + "))"], [*tables, *tables])
+
+
 def filtered_query(directory: Path, request: dict[str, Any], metric: bool) -> dict[str, Any]:
-    clauses, values = [], []
+    if "asset_path" in request or "request_id" in request:
+        raise QueryError("Open Foundation Asset Inspector to select content or a load request")
+    clauses, values = visibility(metric)
     order = "metric_id,record_id" if metric else "table_name,row_index,evidence_id"
     if not metric and request.get("sort_by") == "calls" and request.get("table") == "timer_costs":
         order = "json_extract(row_json, '$.calls_rank'),row_index"
@@ -266,20 +329,14 @@ def filtered_query(directory: Path, request: dict[str, Any], metric: bool) -> di
                 raise QueryError("Frame filter requires a numeric frame index and a frame-indexed table")
             clauses.append("json_extract(row_json, '$.frame_index')=?")
             values.append(frame)
-        if "request_id" in request:
-            if request.get("table") != "package_loads":
-                raise QueryError("Request filter requires package_loads")
-            clauses.append("CAST(json_extract(row_json, '$.request_id') AS TEXT)=?")
-            values.append(text(request["request_id"]))
         evidence_id = text(request.get("evidence_id", ""), 1024)
         if evidence_id:
             clauses.append("evidence_id=?")
             values.append(evidence_id)
-        for key in ("source_file", "asset_path"):
-            value = text(request.get(key, ""), 2048)
-            if value:
-                clauses.append(f"{key}=? COLLATE NOCASE")
-                values.append(value)
+        source = text(request.get("source_file", ""), 2048)
+        if source:
+            clauses.append("source_file=? COLLATE NOCASE")
+            values.append(source)
     timebase = text(request.get("timebase", ""))
     for key, column, operator in (("start_seconds", "end_seconds", ">="), ("end_seconds", "start_seconds", "<=")):
         value = request.get(key, -1)
@@ -324,7 +381,7 @@ def dashboard(directory: Path, request: dict[str, Any]) -> dict[str, Any]:
             full = json.load(stream)
         if not isinstance(full, dict) or not isinstance(full.get("summary"), dict):
             raise QueryError("Invalid report summary. Reanalyze the trace.")
-        report = dashboard_projection(full)
+        report = project_legacy_report(dashboard_projection(full))
     if (manifest_generation(directory) != generation or (generation and report.get("report_generation_id") != generation)
             or (index.get("report_generation_id") or "") != generation):
         raise PublicationChanged("analysis_in_progress: summary and index generations differ")
@@ -336,6 +393,7 @@ def dashboard(directory: Path, request: dict[str, Any]) -> dict[str, Any]:
             pass
     return {"session_id": directory.name, "report_generation_id": generation, "legacy": legacy,
             "indexed": indexed, "report": report, "run_id": context(overview).get("run_id"),
+            "context": context(overview), "trace_name": overview.get("trace_name"),
             "baseline_key": (overview.get("regression") or {}).get("baseline_key"),
             "tables": {row["table_name"]: row.get("row_count") for row in index.get("tables", []) if isinstance(row, dict) and row.get("table_name")}}
 
@@ -449,7 +507,7 @@ def compare(root: Path, directory: Path, request: dict[str, Any]) -> dict[str, A
     offset, limit = page(request)
     def records(path: Path, expected: str) -> tuple[list[dict[str, Any]], bool]:
         with consistent_database(path, expected) as (connection, generation):
-            clauses, values = [], []
+            clauses, values = visibility(True)
             for column, value in (("domain", domain), ("metric_id", metric_id)):
                 if value:
                     clauses.append(column + "=?")
@@ -467,7 +525,7 @@ def compare(root: Path, directory: Path, request: dict[str, Any]) -> dict[str, A
                 payload = json.loads(raw)
                 if not isinstance(payload, dict):
                     return result, True
-                result.append(payload)
+                result.append(performance_fields(payload))
             return result, False
     current_generation = current_overview.get("report_generation_id", "")
     baseline_generation = baseline_overview.get("report_generation_id", "")

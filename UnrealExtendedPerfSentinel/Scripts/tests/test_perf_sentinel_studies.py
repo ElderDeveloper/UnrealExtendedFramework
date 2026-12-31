@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -131,20 +132,6 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(missing[0]["status"], "window_unavailable")
         self.assertIn("partial_hitch_scopes", self.phases(native)[1]["issues"])
 
-    def test_request_costs_do_not_equate_time_bytes_or_missing_packages(self):
-        native = native_evidence()
-        cost = studies.load_request_costs(native)[0]
-        self.assertEqual((cost["main_thread_ms"], cost["async_loading_thread_ms"], cost["observed_work_ms"], cost["elapsed_ms"]), (18, 24, 42, 65))
-        self.assertEqual(cost["serialized_bytes"], 4194304)
-        self.assertEqual((cost["observed_packages"], cost["expected_packages"], cost["status"]), (1, 3, "partial"))
-        self.assertNotIn("frame_index", cost)
-        native["load_requests"][0]["package_count"] = 1
-        self.assertEqual(studies.load_request_costs(native)[0]["status"], "complete")
-        native["export_limits"] = {"package_loads": {"truncated": True}}
-        self.assertEqual(studies.load_request_costs(native)[0]["status"], "partial")
-        native["load_requests"] *= 2
-        self.assertIsNone(studies.load_request_costs(native)[0]["observed_work_ms"])
-
     def test_three_post_gc_visits_need_fresh_censuses_and_continuous_class_coverage(self):
         events, counts = [], []
         for i in range(3):
@@ -180,7 +167,7 @@ class StudyTests(unittest.TestCase):
         alignment = {"offset_seconds": -20, "status": "anchored", "uncertainty_ms": 1}
         cold = studies.pipeline_activity({}, hitch, counters, telemetry, alignment, "cold")
         self.assertEqual([row["hitch_frames"] for row in cold], [[2], [2]])
-        self.assertIsNone(cold[1]["asset_path"])
+        self.assertNotIn("asset_path", cold[1])
         warm = studies.pipeline_activity({}, hitch, counters, telemetry, {}, "warm")
         self.assertEqual(warm[1]["hitch_frames"], [])
         self.assertNotEqual(warm[0]["cache_state"], cold[0]["cache_state"])
@@ -216,18 +203,16 @@ class DashboardTests(unittest.TestCase):
         records = [{**row, "session_id": name, "process_role": role, "run_id": "Route42"} for row in telemetry]
         sidecar = base / "telemetry.ndjson"
         sidecar.write_text("".join(json.dumps(item) + "\n" for item in records))
-        manifest = {"version": 1, "platform": "Windows", "packaging": "IoStore", "compression": "Oodle",
-                    "packages": [{"package": "/Game/Boat", "bytes": 150, "chunks": [1, 2]}]}
         meta = {"budgets": {"hitch_threshold_ms": 80}, "scenario": "SecretAccountID", "trace_file": "/home/user/secret", "auth_token": "password",
                 "payload": "PrivateBody", "channels": ["frame", "bookmark", "cpu"], "session_id": name,
                 "run_id": "Route42", "process_role": role, "telemetry_events_file": str(sidecar)}
-        for file, data in (("trace.metadata.json", meta), ("native.json", native), ("cook.json", manifest)):
+        for file, data in (("trace.metadata.json", meta), ("native.json", native)):
             (base / file).write_text(json.dumps(data))
         (base / "trace.utrace").write_bytes(b"placeholder")
         result = subprocess.run([sys.executable, str(ANALYZER), "--trace", str(base / "trace.utrace"),
                                  "--metadata", str(base / "trace.metadata.json"), "--native-evidence", str(base / "native.json"),
                                  "--telemetry-events", str(sidecar), "--out", str(base / name),
-                                 "--cook-manifest", str(base / "cook.json"), "--cache-state", "cold",
+                                 "--cache-state", "cold",
                                  "--frame-budget-ms", "33.33", "--hitch-threshold-ms", "50"], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
@@ -242,18 +227,22 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(dashboard["report"]["budgets"]["hitch_threshold_ms"], 50)
         self.assertTrue(dashboard["report"]["studies"]["hitch_threshold_mismatch"])
         self.assertEqual(self.query("evidence", table="hitch_details", frame_index=2)["rows"][0]["record"]["frame_index"], 2)
-        self.assertEqual(dashboard["report"]["studies"]["cook"]["summary"]["total_bytes"], 150)
-        self.assertEqual(dashboard["tables"]["cook_chunks"], 2)
-        self.assertEqual(self.query("evidence", table="cook_packages")["rows"][0]["record"]["bytes"], 150)
+        self.assertNotIn("cook", dashboard["report"]["studies"])
+        self.assertEqual(dashboard["context"]["run_id"], "Route42")
+        self.assertEqual(dashboard["trace_name"], "trace.utrace")
+        work = self.query("evidence", table="loading_work")["rows"][0]["record"]
+        self.assertEqual((work["main_thread_ms"], work["async_loading_thread_ms"]), (18, 24))
+        elapsed = self.query("evidence", table="load_requests")["rows"][0]["record"]
+        self.assertEqual(elapsed, {"id": "99", "start_seconds": 1.8, "end_seconds": 1.865, "duration_ms": 65})
         self.assertEqual(dashboard["tables"]["transition_phases"], 2)
         scopes = self.query("evidence", table="timing_events", frame_index=2)
         self.assertEqual(len(scopes["rows"]), 3)
-        self.assertEqual(len(self.query("evidence", table="package_loads", request_id="99")["rows"]), 1)
         self.assertEqual(self.query("evidence", table="timer_costs", sort_by="calls")["rows"][0]["record"]["timer"], "Other")
         first = self.query("evidence", table="timer_costs")["rows"][0]["record"]
-        self.assertEqual(first["attribution"], "name_candidate")
-        self.assertIsNone(first["asset_path"])
-        self.assertEqual(self.query("evidence", table="blueprint_owners")["rows"][0]["asset_path"], "/Game/Boat.Boat")
+        self.assertNotIn("asset_path", first)
+        self.assertNotIn("attribution", first)
+        self.assertNotIn("blueprint_owners", dashboard["tables"])
+        self.assertNotIn("/Game/Boat", (self.report / "evidence.sqlite").read_bytes().decode("utf-8", "ignore"))
         row = self.query("metrics", metric_id="frame.duration.p99")["rows"][0]
         source = self.query("evidence", evidence_id=row["record"]["source"]["evidence_ids"][0])
         self.assertEqual(source["rows"][0]["record"]["table_name"], "game_frames")
@@ -265,6 +254,53 @@ class DashboardTests(unittest.TestCase):
         # A new dashboard does not load the full report into Slate.
         (self.report / "findings.json").write_text("{")
         self.assertEqual(self.query("dashboard"), dashboard)
+
+    def test_nested_metadata_and_old_measurements_do_not_republish_content(self):
+        event = {"event_type": "instrumented_metrics", "material_asset_path": "/Game/Mat.Mat", "metrics": [
+            {"domain": "FoundationAssets", "metric_id": "RetiredCounter", "value": 7},
+            {"domain": "gameplay", "metric_id": "TickCost", "value": 2, "unit": "ms", "instance_id": "/Game/Owner",
+             "scope": {"level": "asset", "identity": "/Game/Thing"}, "raw": {"package": "/Game/Other"}}]}
+        self.analyze(telemetry=[event])
+        for operation in ("metrics", "evidence"):
+            result = json.dumps(self.query(operation, limit=200))
+            self.assertNotIn("/Game/", result)
+            self.assertNotIn("RetiredCounter", result)
+            self.assertIn("TickCost", result)
+        self.assertEqual(MODULE.project_evidence("runtime_counters", {"asset_compiles_remaining": 3}),
+                         {"asset_compiles_remaining": 3})
+
+    def test_v4_read_only_projection_keeps_timing_and_blocks_content(self):
+        fixture = ANALYZER.parents[2] / "Tests/PluginPlans/Fixtures/PerfSentinelV4"
+        self.report.mkdir()
+        for filename in ("agent_overview.json", "evidence_index.json"):
+            (self.report / filename).write_bytes((fixture / filename).read_bytes())
+        database = self.report / "evidence.sqlite"
+        with sqlite3.connect(database) as db:
+            db.executescript((fixture / "evidence.sql").read_text())
+        db.close()
+        before = {f.name: f.read_bytes() for f in self.report.iterdir()}
+        self.assertEqual(self.query("dashboard")["report"]["summary"]["worst_frame_ms"], 80)
+        self.assertEqual(self.query("evidence", table="game_frames")["rows"][1]["record"]["duration_ms"], 80)
+        self.assertEqual(self.query("evidence", table="load_requests")["rows"][0]["record"]["duration_ms"], 65)
+        for op in ("overview", "coverage", "dashboard", "evidence", "metrics"):
+            data = json.dumps(self.query(op, limit=200))
+            for forbidden in ("/Game/Boat", "/Game/Boss", "BossArena", "asset_path", "package_loads",
+                              "export_loads", "asset_loading", "cook_chunks", "cook_packages", "load_request_costs"):
+                self.assertNotIn(forbidden, data, op)
+        for filter_ in ({"table": "package_loads"}, {"table": "cook_packages"},
+                        {"evidence_id": "ev:capture:package_loads:95b27126b6fe8c5705a5495bf78afe39"}):
+            self.assertFalse(self.query("evidence", **filter_)["rows"])
+        with self.assertRaisesRegex(QUERY.QueryError, "Foundation"):
+            self.query("evidence", asset_path="/Game/Boss")
+        self.assertEqual(before, {f.name: f.read_bytes() for f in self.report.iterdir()})
+
+    def test_retired_command_guides_migration(self):
+        fixture = ANALYZER.parents[2] / "Tests/PluginPlans/Fixtures/PerfSentinelV4"
+        args = (fixture / "invocation.txt").read_text().split()[2:]
+        result = subprocess.run([sys.executable, str(ANALYZER), *args], cwd=self.root, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("EFAssetAudit", result.stderr)
+        self.assertFalse(self.report.exists())
 
     def test_generation_pinning_legacy_and_corrupt_reports(self):
         self.analyze()

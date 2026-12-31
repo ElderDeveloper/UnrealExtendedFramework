@@ -1,0 +1,18 @@
+{
+  "schema": "Extended.AssetLoads.1",
+  "context": {"timebase": "trace_seconds", "buildId": "Menu-42", "sessionId": "capture", "runId": "Route42", "processId": "137"},
+  "gaps": [],
+  "load_requests": [
+    {"id": "12", "start_seconds": 1.5, "duration_ms": 20, "package_count": 2},
+    {"id": "12", "start_seconds": 1.5, "duration_ms": 15, "package_count": 1, "sessionId": "other"}
+  ],
+  "package_loads": [
+    {"id": 1, "request_id": "12", "package": "/Game/UI/WBP_Menu", "total_ms": 9.999},
+    {"id": 2, "request_id": "12", "package": "/Game/UI/T_Menu", "total_ms": 10},
+    {"id": 2, "request_id": "12", "package": "/Game/UI/T_Menu", "total_ms": 4, "sessionId": "other"}
+  ],
+  "export_loads": [
+    {"id": 4, "package_id": 2, "package": "/Game/UI/T_Menu", "total_ms": 3},
+    {"id": 5, "package_id": 2, "package": "/Game/UI/T_Menu", "total_ms": 1, "sessionId": "other"}
+  ]
+}

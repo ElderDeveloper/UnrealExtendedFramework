@@ -5,6 +5,7 @@
 #include "Assets/EFAssetLoading.h"
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -249,6 +250,23 @@ bool FEGPlacementTrackedPreviewTest::RunTest(const FString& Parameters)
 	Session->Cancel();
 	Loader->PumpForTests();
 	TestTrue(TEXT("Cancelled selection stays closed"), Session->GetState() == EEGPlacementSessionState::Idle);
+#if WITH_EDITOR
+	FWorldContext* Context = GEngine->GetWorldContextFromWorld(World);
+	if (!TestNotNull(TEXT("Game instance context"), Context)) return false;
+	const auto PreviousWorldType = Context->WorldType;
+	const bool bWasDedicated = Context->RunAsDedicated;
+	Context->WorldType = EWorldType::PIE;
+	Context->RunAsDedicated = true;
+	for (const bool bTracked : {false, true})
+	{
+		Session->bTrackPreviewAssets = bTracked;
+		TestFalse(TEXT("Dedicated instance rejects preview before loading"), Session->BeginSession(A));
+		TestTrue(TEXT("No preview request or component"), Session->GetState() == EEGPlacementSessionState::Idle &&
+			!Session->PreviewRequest.IsValid() && !Owner->FindComponentByClass<UStaticMeshComponent>());
+	}
+	Context->RunAsDedicated = bWasDedicated;
+	Context->WorldType = PreviousWorldType;
+#endif
 	const FEFAssetSnapshot Final = Loader->GetAssetSnapshot();
 	TestEqual(TEXT("Pending requests after cancellation"), Final.PendingRequests, Initial.PendingRequests);
 	TestEqual(TEXT("No failed preview lease"), Final.ActiveLeases, Initial.ActiveLeases);

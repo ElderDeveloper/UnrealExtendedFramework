@@ -103,7 +103,7 @@ its original notice.
   Quest, SQL Gameplay, Firebase and the PerfSentinel editor require 1.8. GAS uses the
   [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
   Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
-  SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
+  Foundation 1.14 owns asset metrics, package analysis and reports. SQL and Meta provide audit sources, and PerfSentinel links performance timings to the Foundation inspector.
   Framework now requires Foundation 1.10 for the optional voice routing provider contract.
   Analytics requires Foundation 1.10 or later in the 1.x series.
   Discord requires 1.11, which added companions and writes to several providers to the platform layer.

@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGPlacementVisuals.h"
+#include "Assets/EFAssetLoading.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -259,11 +260,11 @@ namespace EGPlacementVisuals
 		TArray<FEGPlacementBox> Boxes;
 		for (const FEGPlacementVisualMesh& Mesh : Visual.Meshes)
 		{
-			if (const UStaticMesh* Static = Mesh.StaticMesh.LoadSynchronous())
+			if (const UStaticMesh* Static = EFAssets::Resolve(Mesh.StaticMesh, TEXT("Placement.FitSpec")))
 			{
 				FitBoxes(Static, Mesh.RelativeTransform, Source, Padding, Boxes);
 			}
-			else if (const USkeletalMesh* Skeletal = Mesh.SkeletalMesh.LoadSynchronous())
+			else if (const USkeletalMesh* Skeletal = EFAssets::Resolve(Mesh.SkeletalMesh, TEXT("Placement.FitSpec")))
 			{
 				const FBox Bounds = Skeletal->GetBounds().GetBox();
 				Boxes.Emplace(Mesh.RelativeTransform.TransformPosition(Bounds.GetCenter()),

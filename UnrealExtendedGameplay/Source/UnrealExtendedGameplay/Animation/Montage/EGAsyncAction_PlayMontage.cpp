@@ -6,8 +6,9 @@
 #include "EGAnimationSet.h"
 #include "EGMontageLibrary.h"
 #include "EGMontagePlayerInterface.h"
-#include "Engine/AssetManager.h"
-#include "Engine/StreamableManager.h"
+#include "Assets/EFAssetLoadSubsystem.h"
+#include "GameFramework/Actor.h"
+#include "Subsystems/EFSubsystems.h"
 
 UEGAsyncAction_PlayMontage* UEGAsyncAction_PlayMontage::PlayMontageAndWaitForNotify(AActor* Actor, UAnimMontage* Montage, float PlayRate, FName StartSection, float StartTime, FGameplayTag MeshPurpose)
 {
@@ -47,35 +48,58 @@ UEGAsyncAction_PlayMontage* UEGAsyncAction_PlayMontage::PlayAnimationAndWaitForN
 
 void UEGAsyncAction_PlayMontage::Activate()
 {
+	if (bActivated || bFinished) return;
+	bActivated = true;
 	Super::Activate();
 
 	if (!Montage && !PendingMontage.IsNull())
 	{
 		Montage = PendingMontage.Get();
-		if (!Montage)
-		{
-			LoadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(
-				PendingMontage.ToSoftObjectPath(),
-				FStreamableDelegate::CreateUObject(this, &UEGAsyncAction_PlayMontage::HandleLoaded));
-			if (LoadHandle.IsValid())
-			{
-				return;
-			}
-		}
+		if (!Montage) return RequestMontage();
 	}
-
 	StartPlayback();
 }
 
-void UEGAsyncAction_PlayMontage::HandleLoaded()
+void UEGAsyncAction_PlayMontage::RequestMontage()
 {
+	AActor* Target = Actor.Get();
+	auto* Loader = EF::GetGameInstanceSubsystem<UEFAssetLoadSubsystem>(Target);
+	if (!Loader) return StartPlayback(); // No montage, same OnFailed path.
+
+	FEFAssetItem Item;
+	Item.Path = PendingMontage.ToSoftObjectPath();
+	Item.ExpectedClass = UAnimMontage::StaticClass();
+	FEFAssetRequestOptions Options;
+	Options.Group = TEXT("Gameplay.Montage");
+	const TWeakObjectPtr<UEGAsyncAction_PlayMontage> Weak(this);
+	const TWeakObjectPtr<UEFAssetLoadSubsystem> Service(Loader);
+	const FEFAssetRequestId Ticket = Loader->RequestAssets(Target, {Item}, Options,
+		[Weak, Service](const FEFAssetBatchResult& Batch)
+		{
+			auto* Action = Weak.Get();
+			if (Action && !Action->bFinished && Action->LoadRequest == Batch.RequestId)
+			{
+				Action->LoadRequest = {};
+				if (Batch.Result.IsCancelled() || !Action->Actor.IsValid()) Action->Finish();
+				else
+				{
+					// The proxy's reflected property retains the montage after delivery.
+					if (Batch.Result.IsSuccess() && Batch.Items.Num() == 1)
+						Action->Montage = Cast<UAnimMontage>(Batch.Items[0].Object.Get());
+					Action->StartPlayback();
+				}
+			}
+			if (Batch.Lease.IsValid() && Service.IsValid()) Service->ReleaseLease(Batch.Lease);
+		},
+		[Weak]() { if (auto* Action = Weak.Get()) Action->Finish(); });
 	if (bFinished)
 	{
+		if (Ticket.IsValid() && Service.IsValid()) Service->CancelRequest(Ticket);
 		return;
 	}
-	Montage = PendingMontage.Get();
-	LoadHandle.Reset();
-	StartPlayback();
+	AssetLoader = Service;
+	LoadRequest = Ticket;
+	if (!LoadRequest.IsValid()) StartPlayback();
 }
 
 void UEGAsyncAction_PlayMontage::StartPlayback()
@@ -262,11 +286,9 @@ void UEGAsyncAction_PlayMontage::Finish()
 	}
 	bFinished = true;
 
-	if (LoadHandle.IsValid())
-	{
-		LoadHandle->CancelHandle();
-		LoadHandle.Reset();
-	}
+	if (LoadRequest.IsValid() && AssetLoader.IsValid()) AssetLoader->CancelRequest(LoadRequest);
+	LoadRequest = {};
+	AssetLoader.Reset();
 
 	if (UAnimInstance* const Instance = AnimInstance.Get())
 	{
