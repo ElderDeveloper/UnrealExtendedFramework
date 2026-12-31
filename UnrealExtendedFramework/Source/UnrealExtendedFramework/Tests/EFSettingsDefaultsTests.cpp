@@ -4,10 +4,77 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "ModularSettings/EFModularSettingsSubsystem.h"
+#include "ModularSettings/SaveGame/EFSettingsSaveGame.h"
 #include "ModularSettings/Device/EFModularSettingsDeviceRules.h"
 #include "ModularSettings/Settings/Examples/EFGraphicsSettings.h"
 #include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLocalPersistenceTest, "UnrealExtendedFramework.ModularSettings.LocalPersistence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFLocalPersistenceTest::RunTest(const FString&)
+{
+	// Exercise the shared sync/async snapshot builder without touching the player's save slot.
+	auto* Owner = NewObject<UEFModularSettingsSubsystem>(NewObject<UGameInstance>());
+	Owner->DeviceRules.DeviceFamily = TEXT("Desktop");
+	auto* Volume = NewObject<UEFModularSettingsFloat>(Owner);
+	Volume->SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.MasterVolume"));
+	Volume->Scope = EEFSettingScope::User;
+	Owner->RegisterSetting(Volume);
+	auto* Device = NewObject<UEFModularSettingsMultiSelect>(Owner);
+	Device->SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.VoiceOutputDevice"));
+	Device->Scope = EEFSettingScope::Device;
+	Device->DefaultValue = TEXT("Default");
+	Owner->RegisterSetting(Device);
+	Device->ResetToDefault();
+	TestTrue(TEXT("An empty option list can be reset before enumeration"), !Device->IsDirty() && Device->GetValueAsString().IsEmpty());
+	Device->Values = { TEXT("USB"), TEXT("Default") };
+	Device->ResetToDefault();
+	TestEqual(TEXT("A later reset resolves the default"), Device->GetValueAsString(), Device->DefaultValue);
+	Device->SaveCurrentValue();
+
+	// A migration writes imported values before startup snapshots the applied rows.
+	Owner->LoadedUserValues.Add(Volume->SettingTag, TEXT("0.5"));
+	Owner->ApplyStoredValues();
+	if (!TestTrue(TEXT("Loaded value awaits startup apply"), Volume->IsDirty() && Volume->Value == .5f)) return false;
+	const auto* Imported = Owner->BuildSaveGame(/*bConfirmedOnly*/ false);
+	if (!TestNotNull(TEXT("Migration snapshot"), Imported)) return false;
+	TestEqual(TEXT("Imported choice survives migration"), Imported->StoredSettings.FindRef(Volume->SettingTag), FString(TEXT("0.5")));
+	Volume->SaveCurrentValue();
+
+	Volume->ResetToDefault();
+	Device->SetValueFromString(TEXT("USB"));
+	Device->SaveCurrentValue();
+	const auto* Save = Owner->BuildSaveGame(/*bConfirmedOnly*/ true);
+	if (!TestNotNull(TEXT("Instant device save"), Save)) return false;
+	const auto* Bucket = Save->DeviceScopedSettings.Find(Owner->GetDeviceFamily());
+	if (!TestNotNull(TEXT("Desktop bucket"), Bucket)) return false;
+	TestEqual(TEXT("Instant choice is saved"), Bucket->Values.FindRef(Device->SettingTag), FString(TEXT("USB")));
+	TestEqual(TEXT("Unconfirmed reset leaves volume on disk"), Save->StoredSettings.FindRef(Volume->SettingTag), FString(TEXT("0.5")));
+	TestTrue(TEXT("Saving another row leaves the draft intact"), Volume->IsDirty() && Volume->Value == Volume->DefaultValue);
+	Owner->RevertPendingChanges();
+	TestEqual(TEXT("Cancel restores the previous volume"), Volume->Value, .5f);
+
+	Volume->ResetToDefault();
+	Volume->SaveCurrentValue();
+	Device->ResetToDefault();
+	const auto* Reset = Owner->BuildSaveGame(/*bConfirmedOnly*/ true);
+	if (!TestNotNull(TEXT("Confirmed volume reset"), Reset)) return false;
+	TestFalse(TEXT("Confirmed default is sparse"), Reset->StoredSettings.Contains(Volume->SettingTag));
+	TestEqual(TEXT("Device draft retains the prior endpoint"), Reset->DeviceScopedSettings.FindRef(Owner->GetDeviceFamily()).Values.FindRef(Device->SettingTag), FString(TEXT("USB")));
+	Volume->SetValue(.25f);
+	Device->SaveCurrentValue();
+	const auto* Defaults = Owner->BuildSaveGame(/*bConfirmedOnly*/ true);
+	if (!TestNotNull(TEXT("Default device snapshot"), Defaults)) return false;
+	TestTrue(TEXT("Draft cannot create an override for a default"), Defaults->StoredSettings.IsEmpty() && Defaults->DeviceScopedSettings.IsEmpty());
+	const auto* Explicit = Owner->BuildSaveGame(/*bConfirmedOnly*/ false);
+	if (!TestNotNull(TEXT("Explicit snapshot"), Explicit)) return false;
+	TestEqual(TEXT("An explicit full snapshot keeps the current value"), Explicit->StoredSettings.FindRef(Volume->SettingTag), FString(TEXT("0.25")));
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFOverallQualityAloneTest, "UnrealExtendedFramework.ModularSettings.OverallQualityAlone",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

@@ -262,6 +262,9 @@ private:
 	TSharedPtr<struct FEFRenderSession> RenderSession;
 
 	friend struct FEFSettingsTestAccess;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFLocalPersistenceTest;
+#endif
 
 	/** The settings file. */
 	FString SaveSlotName = TEXT("ModularSettingsSave");
@@ -297,6 +300,7 @@ private:
 	/** A version 2 save of the current state: sparse, user values plus every device family's bucket. */
 	UEFSettingsSaveGame* BuildSaveGame(bool bConfirmedOnly);
 
+	void SaveLocalSettings(bool bConfirmedOnly);
 	void StartAsyncSave(bool bConfirmedOnly);
 
 	/** What to write for a setting: false when nothing should be written (the value is the default). */

@@ -868,7 +868,7 @@ void UEFModularSettingsSubsystem::ReapplyDeviceRules(const TCHAR* Reason, bool b
 	// it first, or switching to another family and back would lose them.
 	if (bSaveCurrentFamilyFirst)
 	{
-		SaveToDisk();
+		SaveLocalSettings(/*bConfirmedOnly*/ true);
 	}
 
 	struct FSettingState
@@ -1176,7 +1176,7 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 	Setting->SaveCurrentValue();
 	Setting->ClearDirty();
 	OnSettingsChanged.Broadcast(Setting);
-	SaveToDisk();
+	SaveLocalSettings(/*bConfirmedOnly*/ true);
 
 	UE_LOG(LogTemp, Log, TEXT("%s set %s to %s"), CommandLabel, *Tag.ToString(), *Setting->GetValueAsString());
 	return true;
@@ -1289,7 +1289,7 @@ void UEFModularSettingsSubsystem::ApplyLocalChanges()
     
 	if (bAnyChanged)
 	{
-		SaveToDisk();
+		SaveLocalSettings(/*bConfirmedOnly*/ true);
 		UE_LOG(LogTemp, Log, TEXT("Applied and saved changed settings. Snapshot created."));
 	}
 }
@@ -1338,7 +1338,7 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 		}
 	}
 	
-	SaveToDisk();
+	SaveLocalSettings(/*bConfirmedOnly*/ true);
 	UE_LOG(LogTemp, Log, TEXT("Reverted to previous settings snapshot and saved."));
 }
 
@@ -1396,14 +1396,21 @@ void UEFModularSettingsSubsystem::ResetToDefaults(FGameplayTag CategoryTag)
 
 void UEFModularSettingsSubsystem::SaveToDisk()
 {
+	// An explicit snapshot and the v1 migration must include the values currently in memory.
+	SaveLocalSettings(/*bConfirmedOnly*/ false);
+}
+
+
+void UEFModularSettingsSubsystem::SaveLocalSettings(bool bConfirmedOnly)
+{
 	if (!IsInGameThread())
 	{
 		TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis]()
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, bConfirmedOnly]()
 		{
 			if (UEFModularSettingsSubsystem* Subsystem = WeakThis.Get())
 			{
-				Subsystem->SaveToDisk();
+				Subsystem->SaveLocalSettings(bConfirmedOnly);
 			}
 		});
 		return;
@@ -1415,7 +1422,7 @@ void UEFModularSettingsSubsystem::SaveToDisk()
 		return;
 	}
 
-	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(/*bConfirmedOnly*/ false))
+	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(bConfirmedOnly))
 	{
 		if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, SettingsUserIndex))
 		{

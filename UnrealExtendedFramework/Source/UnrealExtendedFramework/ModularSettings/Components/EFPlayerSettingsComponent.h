@@ -10,6 +10,7 @@
 #include "EFPlayerSettingsComponent.generated.h"
 
 class APlayerController;
+class ULocalPlayer;
 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerSettingChanged,UEFModularSettingsBase *, Setting);
@@ -294,8 +295,7 @@ public:
 
 protected:
 
-  // Get the save slot name for player settings. The first local player has
-  // "EFPlayerSettings"; a second one in split screen has "EFPlayerSettings_2".
+  // The save slot of the platform user bound to this component.
   FString GetPlayerSettingsSaveSlotName() const;
 
 public:
@@ -409,15 +409,21 @@ private:
   void RequestSave();       // Starts/restarts a 0.5s coalescing timer
   void ExecutePendingSave(); // Actually writes to disk
 
-  // Writes the file without asking whose settings these are: at the end of play
-  // the controller that would tell can be gone.
-  void WritePlayerSettings();
+  // An account change must not send this component's values to either user's file.
+  int32 ResolveLocalUserIndex() const;
+  bool OwnsLoadedSettings(bool bEndingPlay = false) const;
+  void WritePlayerSettings(bool bEndingPlay = false);
 
-  // The first local player's slot; the others add a number to it.
   FString FirstSaveSlotName = NewSaveSlotName;
-
-  // The slot the values were read from.
   FString SaveSlotName;
+  int32 LoadedUserIndex = INDEX_NONE;
+  TWeakObjectPtr<ULocalPlayer> LoadedPlayer;
+  bool bSlotReadable = false;
+
+#if WITH_DEV_AUTOMATION_TESTS
+  // The isolated controller fixture has no signed-in player.
+  TOptional<int32> TestPlatformUser;
+#endif
 
   // ---- Migration ----
   // Attempts to migrate from old shared save slot if new slot doesn't exist
@@ -431,5 +437,4 @@ private:
 
   static const FString OldSaveSlotName;     // "PlayerSettingsSave"
   static const FString NewSaveSlotName;     // "EFPlayerSettings"
-  static const int32 SaveUserIndex;
 };

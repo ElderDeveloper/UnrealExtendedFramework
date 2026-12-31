@@ -28,23 +28,44 @@ elif "-run=PlanTrialAssets" in args:
 elif "-run=EFValidateControls" in args:
     if mode == "empty-controls":
         print("Checked 0 rows, 0 contexts, 0 modifier uses, 0 audio profiles, 0 errors.")
+    elif mode == "one-modifier":
+        print("Checked 1 rows, 1 contexts, 1 modifier uses, 1 audio profiles, 0 errors.")
     elif mode != "no-controls":
-        print("Checked 2 rows, 1 contexts, 3 modifier uses, 1 audio profiles, 0 errors.")
+        print("Checked 1 rows, 1 contexts, 2 modifier uses, 1 audio profiles, 0 errors.")
 elif "-List" in args:
+    print('LogPakFile: Display: Mount point ../../../PlanTrial/Content/')
     for asset in ("IA_Trial", "IMC_Trial", "SC_Trial", "Mix_Trial", "DA_TrialAudio", "DA_TrialSettings"):
         if mode == "uncooked" and asset == "IMC_Trial":
+            print('LogPakFile: Display: "../../../PlanTrial/Plugins/Other/Content/Controls/IMC_Trial.uasset" offset 64')
             continue
-        print(f'LogPakFile: Display: "../../../PlanTrial/Content/Controls/{asset}.uasset" offset 64')
+        print(f'LogPakFile: Display: "Controls/{asset}.uasset" offset 64')
     if "Development" in pathlib.Path(args[0]).parts or mode == "shipping-map":
         for name in ("L_DepotTest", "L_Menu", "L_Harbor"):
-            if name != "L_Harbor" or mode != "missing-harbor":
+            if mode == "missing-harbor" and name == "L_Harbor":
+                print('LogPakFile: Display: "../../../Other/Content/Maps/L_Harbor.umap" offset 64')
+            else:
                 print(f'LogPakFile: Display: "Maps/{name}.umap" offset 64')
 elif "BuildCookRun" in args:
     folder = pathlib.Path(next(a.split("=", 1)[1] for a in args if a.startswith("-archivedirectory=")))
-    folder.mkdir()
-    (folder / "PlanTrial.exe").write_bytes(b"synthetic")
+    host = next(a.split("=", 1)[1] for a in args if a.startswith("-platform="))
+    config = next(a.split("=", 1)[1] for a in args if a.startswith("-clientconfig="))
+    root = folder / ("Windows" if host == "Win64" else host)
+    root.mkdir(parents=True)
+    (root / ("PlanTrial.exe" if host == "Win64" else "PlanTrial.sh")).write_bytes(b"launcher")
+    name = "PlanTrial"
+    if config == "Shipping" and mode != "wrong-config":
+        name += f"-{host}-Shipping"
+    if host == "Mac":
+        binary = root / "PlanTrial.app/Contents/MacOS" / name
+    else:
+        binary = root / "PlanTrial/Binaries" / host / (name + (".exe" if host == "Win64" else ""))
+    if mode != "launcher-only":
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"synthetic")
     if mode != "no-content":
-        (folder / "staged.pak").write_bytes(b"synthetic")
+        pak = root / "PlanTrial/Content/Paks" / f"PlanTrial-{host}.pak"
+        pak.parent.mkdir(parents=True)
+        pak.write_bytes(b"synthetic")
 elif "-run=EFValidateTransitions" in args:
     if mode != "no-commandlet":
         print("LogEFValidateTransitions: Display: Checked 1 loading profiles, 0 errors.")
@@ -225,7 +246,7 @@ class DriverTest(unittest.TestCase):
 
     def test_controls_require_evidence(self):
         report, _ = self.invoke("success", "--require-controls", "--input-budget-us", "5", "--audio-budget-us", "100")
-        self.assertEqual(report["steps"][-1]["checked"]["modifiers"], 3)
+        self.assertEqual(report["steps"][-1]["checked"]["modifiers"], 2)
         cmd = report["steps"][3]["command"]
         self.assertIn("-EFInputBudgetUs=5", cmd)
         self.assertIn("-EFAudioBudgetUs=100", cmd)
@@ -245,10 +266,80 @@ class DriverTest(unittest.TestCase):
         self.assertIn("bUseIoStore=False\nbUseZenStore=False", (trial / "Config/DefaultGame.ini").read_text())
         for step in report["steps"][-2:]:
             self.assertEqual(set(step["packaged_controls"]), validate.CONTROL_ASSETS)
+            self.assertTrue(Path(step["game_binary"]).is_file())
             maps = next(arg for arg in step["command"] if arg.startswith("-map="))
             expected = validate.TRIAL_MAPS if step["name"] == "package-Development" else set()
             self.assertEqual(set(step["packaged_trial_maps"]), expected)
             self.assertEqual(set(maps[5:].split("+")), {"/Engine/Maps/Entry"} | {"/Game/Maps/" + m for m in expected})
+
+    def test_controls_game_paths(self):
+        for host, directory, ext in (
+            ("Win64", "Windows/PlanTrial/Binaries/Win64", ".exe"),
+            ("Linux", "Linux/PlanTrial/Binaries/Linux", ""),
+            ("Mac", "Mac/PlanTrial.app/Contents/MacOS", ""),
+        ):
+            with self.subTest(host=host):
+                dev = Path(directory) / ("PlanTrial" + ext)
+                ship = Path(directory) / (f"PlanTrial-{host}-Shipping" + ext)
+                self.assertTrue(validate.is_trial_game(dev, host, "Development"))
+                self.assertTrue(validate.is_trial_game(ship, host, "Shipping"))
+                self.assertFalse(validate.is_trial_game(dev, host, "Shipping"))
+                self.assertFalse(validate.is_trial_game(ship, host, "Development"))
+                self.assertFalse(validate.is_trial_game(Path(ship.name), host, "Shipping"))
+
+    def test_controls_reject_windows_launcher_alone(self):
+        self.use_trial()
+        with patch.object(validate, "host_tools", return_value=("Win64", Path("Build.bat"), Path("UnrealEditor-Cmd.exe"))):
+            report, _ = self.invoke("launcher-only", "--package-controls", failed=True)
+        self.assertIn("Missing packaged game executable for Win64 Development", report["steps"][-2]["reason"])
+
+    def test_controls_reject_development_binary_in_shipping(self):
+        self.use_trial()
+        report, _ = self.invoke("wrong-config", "--package-controls", failed=True)
+        self.assertEqual(report["steps"][-2]["status"], "passed")
+        self.assertIn("Shipping", report["steps"][-1]["reason"])
+
+    def test_controls_only_match_project_content(self):
+        listing = [
+            'LogPakFile: Display: "../../../PlanTrial/Content/Controls/IA_Trial.uasset" offset 64',
+            'LogPakFile: Display: "PlanTrial/Content/Controls/IMC_Trial.uasset" offset 64',
+            'LogPakFile: Display: "../../../PlanTrial/Content/Maps/L_Menu.umap" offset 64',
+            'LogPakFile: Display: Mount point: "../../../PlanTrial/Content/"',
+            'LogPakFile: Display: "Controls/SC_Trial.uasset" offset 64',
+            r'LogPakFile: Display: "Maps\L_Harbor.umap" offset 64',
+            'LogPakFile: Display: Mount point ../../../Other/Content/',
+            'LogPakFile: Display: "Controls/Mix_Trial.uasset" offset 64',
+            'LogPakFile: Display: "../../../PlanTrial/Plugins/Other/Content/Controls/Mix_Trial.uasset" offset 64',
+            'LogPakFile: Display: "Maps/L_DepotTest.umap" offset 64',
+        ]
+        self.assertEqual(list(validate.listed_trial_content(listing)), [
+            ("IA_Trial", None), ("IMC_Trial", None), (None, "L_Menu"),
+            ("SC_Trial", None), (None, "L_Harbor"),
+        ])
+
+    def test_controls_do_not_share_mount_points_across_paks(self):
+        step = {"name": "package-Shipping", "unrealpak": "UnrealPak"}
+        paks = [self.base / "a.pak", self.base / "b.pak"]
+
+        def list_pak(command, stdout, **kwargs):
+            if command[1] == str(paks[0]):
+                stdout.write(b"Mount point ../../../PlanTrial/Content/\n")
+            else:
+                for name in validate.CONTROL_ASSETS:
+                    stdout.write(f'"Controls/{name}.uasset" offset 64\n'.encode())
+            return validate.subprocess.CompletedProcess(command, 0)
+
+        with patch.object(validate.subprocess, "run", side_effect=list_pak):
+            with self.assertRaisesRegex(ValueError, "Missing cooked controls"):
+                validate.check_packaged_controls(step, paks, self.base)
+        self.assertEqual(step["packaged_controls"], [])
+
+    def test_controls_require_two_modifier_uses_only_in_trial(self):
+        report, _ = self.invoke("one-modifier", "--require-controls")
+        self.assertEqual(report["steps"][-1]["checked"]["modifiers"], 1)
+        self.use_trial()
+        report, _ = self.invoke("one-modifier", "--controls", failed=True)
+        self.assertIn("two modifier uses", report["steps"][-1]["reason"])
 
     def test_trial_maps_only_ship_in_development(self):
         self.use_trial()
@@ -286,8 +377,10 @@ class DriverTest(unittest.TestCase):
     def test_render_and_device_checks_share_the_validation_plan(self):
         required = {
             "UnrealExtendedFramework.ModularSettings." + name
-            for name in ("MonitorModes", "UnconfirmedChange", "PlayerConfirm", "FieldOfView", "UIScale", "Language")
+            for name in ("MonitorModes", "UnconfirmedChange", "LocalPersistence", "PlayerConfirm", "PlayerProfile",
+                         "FieldOfView", "UIScale", "Language")
         }
+        required.add("UnrealExtendedFramework.Input.PlayerStorage")
         required.update("UnrealExtendedFramework.Rendering." + name for name in
                         ("ResolutionMath", "Recommendations", "ModePolicy", "ModularRows", "Inspector"))
         self.assertFalse(required - validate.EXPECTED, required - validate.EXPECTED)

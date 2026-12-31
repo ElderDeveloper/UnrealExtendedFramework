@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerState.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
 #include "NativeGameplayTags.h"
+#include "Systems/Input/EFInputDeviceProfiles.h"
 
 namespace EFSettingsPlayerTest
 {
@@ -98,6 +99,54 @@ bool FEFSettingsPlayerSavingTest::RunTest(const FString&)
 	FEFSettingsTestAccess::EndPlay(*Machines.Owner);
 	TestTrue(TEXT("and written although the player leaves at once"), FMath::IsNearlyEqual(FCString::Atof(*Fixture.ReadPlayer(Amount)), 0.75f));
 	TestEqual(TEXT("with everything that was in the file"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerProfileTest, "UnrealExtendedFramework.ModularSettings.PlayerProfile",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsPlayerProfileTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	using Access = FEFSettingsTestAccess;
+	{
+		FEFSettingsFixture Fixture;
+		Fixture.WriteFile(Access::PlayerSlot, Toggle, TEXT("true"));
+		const FMachines Machines(Fixture);
+		auto& Owner = *Machines.Owner;
+		Access::SetPlatformUser(Owner, 1);
+		Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), false, false);
+		Machines.Replicate();
+		TestEqual(TEXT("Deferred values stay with their original user"), FMachines::ValueOf(&Owner, Toggle), FString(TEXT("false")));
+		Access::SetPlatformUser(Owner, 0);
+		Owner.TryApplyPendingValues();
+		TestEqual(TEXT("The owner can still take the value"), FMachines::ValueOf(&Owner, Toggle), FString(TEXT("true")));
+		TestTrue(TEXT("An edit queues a save"), Owner.RequestUpdateSetting(Toggle, TEXT("false")));
+		Access::SetPlatformUser(Owner, 1);
+		Access::Flush(Owner);
+		Access::EndPlay(Owner);
+		TestEqual(TEXT("A delayed write after a user switch cannot replace the first user's file"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
+	}
+	{
+		FEFSettingsFixture Fixture;
+		// A valid but incompatible save exercises the failure path without feeding invalid bytes to the engine.
+		const FString Slot = Access::PlayerSlot;
+		if (!TestTrue(TEXT("Set up a file of a different type"), UGameplayStatics::SaveGameToSlot(NewObject<UEFDeviceControlsSave>(), Slot, 0))) return false;
+		AddExpectedMessage(TEXT("cannot be read, so the settings start from their defaults"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+		const FMachines Machines(Fixture);
+		Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), false, false);
+		Machines.Replicate();
+		Machines.Owner->RequestUpdateSetting(Toggle, TEXT("true"));
+		Machines.Owner->SavePlayerSettings();
+		TestNotNull(TEXT("A failed read leaves the original intact"), Cast<UEFDeviceControlsSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0)));
+		TestTrue(TEXT("The independent backup is kept too"), UGameplayStatics::DoesSaveGameExist(EFSettingsSlots::GetUnreadableSlotName(Slot), 0));
+		Fixture.WriteFile(Access::PlayerSlot, Toggle, TEXT("false"));
+		Machines.Owner->LoadPlayerSettings();
+		TestEqual(TEXT("An explicit reload can recover the file"), FMachines::ValueOf(Machines.Owner, Toggle), FString(TEXT("false")));
+		Machines.Owner->RequestUpdateSetting(Toggle, TEXT("true"));
+		Access::EndPlay(*Machines.Owner);
+		TestEqual(TEXT("Writes resume after recovery"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
+	}
 	return true;
 }
 

@@ -24,13 +24,14 @@ SUITES = {
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.Input": (
         "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
-        "Preferences Calibration Devices DeviceProfileSave ControlsPerformance EditorValidation InspectorReflection"
+        "Preferences Calibration Devices DeviceProfileSave PlayerStorage ControlsPerformance EditorValidation InspectorReflection"
     ),
     "UnrealExtendedFramework.Rendering": "ResolutionMath Recommendations ModePolicy ModularRows Inspector",
     "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
     "UnrealExtendedFramework.ModularSettings": (
         "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row "
-        "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm FieldOfView UIScale Language MonitorModes"
+        "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm PlayerProfile FieldOfView UIScale Language "
+        "MonitorModes LocalPersistence"
     ),
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (
@@ -212,27 +213,60 @@ def trial_games(project, engine, host, timeout, capture):
         yield ("InventoryHarbor-trace", inventory + ["InventoryHarbor", "--capture"])
 
 
+def is_trial_game(path, host, config):
+    """Check the staged game binary. The launcher at the archive root is shared across configs."""
+    names = {f"PlanTrial-{host}-{config}"}
+    if config == "Development":
+        names.add("PlanTrial")
+    if host == "Mac":
+        # UAT can rename the outside of the app bundle while keeping the UBT binary name.
+        return (len(path.parts) >= 4 and path.parts[-3:-1] == ("Contents", "MacOS")
+                and path.parts[-4] in ("PlanTrial.app", f"PlanTrial-{host}-{config}.app")
+                and path.name in names)
+    extension = ".exe" if host == "Win64" else ""
+    return (path.parts[-4:-1] == ("PlanTrial", "Binaries", host)
+            and path.name in {name + extension for name in names})
+
+
+def listed_trial_content(lines):
+    """Resolve full and mount-relative UnrealPak names for one pak, under /Game only."""
+    mount = ""
+    for line in lines:
+        line = line.replace("\\", "/")
+        root = re.search(r'Mount point:?\s+"?([^"\s]+)', line, re.IGNORECASE)
+        if root:
+            mount = root[1].rstrip("/") + "/"
+            continue
+        entry = re.search(r'(?:^|[ "\t])([^"\s]+\.(?:uasset|umap))(?=["\s]|$)', line)
+        if not entry:
+            continue
+        name = entry[1]
+        if not name.startswith(("../", "PlanTrial/")):
+            name = mount + name
+        match = re.fullmatch(r'(?:\.\./)*PlanTrial/Content/(?:Controls/(\w+)\.uasset|Maps/(\w+)\.umap)', name)
+        if match:
+            yield match.groups()
+
+
 def check_packaged_controls(step, files, folder):
     """Inspect the cooked payload itself. An archive containing only engine assets must fail."""
     found = set()
     maps = set()
     listing = folder / (step["name"] + "-pak.log")
     step["pak_log"] = str(listing)
-    with listing.open("wb") as out:
+    with listing.open("w+b") as out:
         for pak in sorted(f for f in files if f.suffix.lower() == ".pak"):
+            start = out.tell()
             result = subprocess.run([step["unrealpak"], str(pak), "-List"], stdout=out,
                                     stderr=subprocess.STDOUT, timeout=120)
             if result.returncode:
                 raise ValueError(f"UnrealPak could not list {pak.name} ({result.returncode})")
-    with listing.open(encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            line = line.replace("\\", "/")
-            match = re.search(r'(?:^|[/ "])Controls/([a-zA-Z0-9_]+)\.uasset(?=["\s]|$)', line)
-            if match:
-                found.add(match[1])
-            match = re.search(r'(?:^|[/ "])Maps/([a-zA-Z0-9_]+)\.umap(?=["\s]|$)', line)
-            if match and match[1] in TRIAL_MAPS:
-                maps.add(match[1])
+            out.seek(start)
+            for control, level in listed_trial_content(line.decode("utf-8", errors="replace") for line in out):
+                if control:
+                    found.add(control)
+                if level in TRIAL_MAPS:
+                    maps.add(level)
     step["packaged_controls"] = sorted(CONTROL_ASSETS & found)
     step["packaged_trial_maps"] = sorted(maps)
     if missing := CONTROL_ASSETS - found:
@@ -294,16 +328,18 @@ def execute(step, folder, timeout):
                     r"Checked (\d+) rows, (\d+) contexts, (\d+) modifier uses, (\d+) audio profiles, 0 errors\.", line))), None)
             if not checked or ("-RequireInput" in step["command"] and (int(checked[2]) == 0 or int(checked[3]) == 0)):
                 raise ValueError("Missing successful EFValidateControls evidence")
-            if step.get("trial_controls") and not all(map(int, checked)):
-                raise ValueError("The trial is missing rows, mapping contexts, modifiers or audio profiles")
+            if step.get("trial_controls") and (not all(map(int, checked)) or int(checked[2]) < 2):
+                raise ValueError("The trial needs a settings row, mapping context, two modifier uses and an audio profile")
             step["checked"] = dict(zip(("rows", "contexts", "modifiers", "profiles"), map(int, checked)))
         if step.get("archive"):
             archive = Path(step["archive"])
             files = [f for f in archive.rglob("*") if f.is_file() and f.stat().st_size > 0]
             if not any(f.suffix.lower() in (".pak", ".ucas") for f in files):
                 raise ValueError("Missing packaged content")
-            if not any(f.stem.startswith("PlanTrial") and f.suffix.lower() in ("", ".exe") for f in files):
-                raise ValueError("Missing packaged game executable")
+            binary = next((f for f in files if is_trial_game(f.relative_to(archive), step["host"], step["config"])), None)
+            if not binary:
+                raise ValueError(f'Missing packaged game executable for {step["host"]} {step["config"]}')
+            step["game_binary"] = str(binary)
             step["archive_bytes"] = sum(f.stat().st_size for f in files)
             check_packaged_controls(step, files, folder)
         if step["name"] == "profiles":
@@ -447,7 +483,8 @@ def main(argv=None):
                            f"-platform={host}", f"-clientconfig={config}", "-map=" + "+".join(maps),
                            "-build", "-cook", "-stage", "-pak",
                            "-skipiostore", "-package", "-archive", f"-archivedirectory={archive}"]
-                steps.append(dict(name="package-" + config, archive=str(archive), unrealpak=str(unrealpak), status="skipped",
+                steps.append(dict(name="package-" + config, host=host, config=config,
+                                  archive=str(archive), unrealpak=str(unrealpak), status="skipped",
                                   reason="earlier interruption", command=command))
         if args.playtests:
             report["rendering"] = "NullRHI automation and standalone game viewport"

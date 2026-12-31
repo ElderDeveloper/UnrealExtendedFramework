@@ -94,9 +94,11 @@ The save also keeps what cannot be used right now, and hands it back once it can
 - a value for a list that is filled later, such as the subtitle styles
 - a tag this build does not know
 
-A file that is there but cannot be read is copied to `<slot>_unreadable` before the next save replaces it.
+Automatic local saves keep the last confirmed values of rows awaiting a decision. The explicit **Save to Disk** and **Save to Disk Async** nodes include edits still on screen. Use **Apply All Changes** to confirm a menu.
 
-In split screen the first player's settings are in `EFPlayerSettings` and the second's in `EFPlayerSettings_2`.
+When a file cannot be read, the loader attempts a backup in `<slot>_unreadable`. A player component blocks writes to the original slot until the file can be loaded again. After recovering the file, call **Load Player Settings** to retry.
+
+Platform user 0 keeps `EFPlayerSettings` and can import the original shared `PlayerSettingsSave`. Other platform users have separate slots named `EFPlayerSettings_User_<id>`. Older positional files such as `EFPlayerSettings_2` remain on disk. They are not automatically imported because the former split-screen position does not identify an account. For a shared platform ID, only the first local player can access its file. Create a new player component on account switch. A delayed write from the previous component cannot follow the new user.
 
 **Device Scoped Settings** in the project settings lists the tags that belong to the device rather than the player. They are saved per device family, so a PC and a handheld that share a cloud save each keep their own. A setting's own **Scope** wins over the list.
 

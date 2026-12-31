@@ -64,6 +64,7 @@ struct FEFSettingsTestAccess
 	{
 		UEFPlayerSettingsComponent* Component = NewObject<UEFPlayerSettingsComponent>(&Owner);
 		Component->FirstSaveSlotName = PlayerSlot;
+		Component->TestPlatformUser = 0;
 		Component->RegisterComponent();
 		if (bBeginPlay && !Component->HasBegunPlay())
 		{
@@ -71,6 +72,9 @@ struct FEFSettingsTestAccess
 		}
 		return Component;
 	}
+
+	static void SetPlatformUser(UEFPlayerSettingsComponent& Component, int32 User) { Component.TestPlatformUser = User; }
+	static void Flush(UEFPlayerSettingsComponent& Component) { Component.ExecutePendingSave(); }
 
 	static void EndPlay(UEFPlayerSettingsComponent& Component) { Component.EndPlay(EEndPlayReason::Quit); }
 

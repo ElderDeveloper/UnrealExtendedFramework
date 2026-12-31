@@ -3,6 +3,7 @@
 
 #include "EFPlayerSettingsComponent.h"
 
+#include "EFPlayerSettingsStorage.h"
 #include "EFSettingsList.h"
 #include "Engine/ActorChannel.h"
 #include "Engine/GameInstance.h"
@@ -19,7 +20,6 @@
 
 const FString UEFPlayerSettingsComponent::OldSaveSlotName = TEXT("PlayerSettingsSave");
 const FString UEFPlayerSettingsComponent::NewSaveSlotName = TEXT("EFPlayerSettings");
-const int32 UEFPlayerSettingsComponent::SaveUserIndex = 0;
 
 namespace EFPlayerSettingsPrivate
 {
@@ -210,12 +210,11 @@ void UEFPlayerSettingsComponent::BeginPlay()
 
 void UEFPlayerSettingsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-  // RequestSave only ever marks the settings of a local player, so there is nothing to ask here. The player's
-  // controller, which would tell, is already gone after a map change.
   if (bSavePending)
   {
-    WritePlayerSettings();
+    WritePlayerSettings(/*bEndingPlay*/ true);
   }
+  bSlotReadable = false;
 
   if (UWorld* World = GetWorld())
   {
@@ -255,7 +254,7 @@ void UEFPlayerSettingsComponent::RetryIdentifyOwner()
 
 void UEFPlayerSettingsComponent::ReadSavedValuesOnce()
 {
-  if (bReadSavedValues || !HasBegunPlay() || !IsLocalPlayerComponent())
+  if (bReadSavedValues || !HasBegunPlay() || ResolveLocalUserIndex() == INDEX_NONE)
   {
     return;
   }
@@ -883,13 +882,44 @@ void UEFPlayerSettingsComponent::ApplyPlayerControllerSettings()
   }
 }
 
-FString UEFPlayerSettingsComponent::GetPlayerSettingsSaveSlotName() const 
+int32 UEFPlayerSettingsComponent::ResolveLocalUserIndex() const
 {
   const APlayerController* PC = GetLocalController();
-  const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
-  const UGameInstance* GameInstance = LocalPlayer ? LocalPlayer->GetGameInstance() : nullptr;
-  const int32 PlayerIndex = GameInstance ? GameInstance->GetLocalPlayers().IndexOfByKey(LocalPlayer) : INDEX_NONE;
-  return PlayerIndex > 0 ? FString::Printf(TEXT("%s_%d"), *FirstSaveSlotName, PlayerIndex + 1) : FirstSaveSlotName;
+  if (!PC) return INDEX_NONE;
+#if WITH_DEV_AUTOMATION_TESTS
+  if (TestPlatformUser.IsSet()) return TestPlatformUser.GetValue();
+#endif
+  const ULocalPlayer* Player = PC->GetLocalPlayer();
+  const UGameInstance* Game = Player ? Player->GetGameInstance() : nullptr;
+  if (!Game) return INDEX_NONE;
+  const auto Id = Player->GetPlatformUserId();
+  if (!Id.IsValid()) return INDEX_NONE;
+
+  // A guest sharing an account must not overwrite its first local player's file.
+  for (const ULocalPlayer* Candidate : Game->GetLocalPlayers())
+  {
+    if (Candidate == Player) return Id.GetInternalId();
+    if (Candidate && Candidate->GetPlatformUserId() == Id) break;
+  }
+  return INDEX_NONE;
+}
+
+bool UEFPlayerSettingsComponent::OwnsLoadedSettings(bool bEndingPlay) const
+{
+  int32 User = ResolveLocalUserIndex();
+  if (bEndingPlay && !GetLocalController())
+  {
+    // Travel may already have detached the controller. Only finish the already queued
+    // write to its captured slot. A surviving local player can still signal an account switch.
+    const ULocalPlayer* Player = LoadedPlayer.Get();
+    User = Player ? Player->GetPlatformUserId().GetInternalId() : LoadedUserIndex;
+  }
+  return EFPlayerSettingsStorage::CanAccess(LoadedUserIndex, User, bSlotReadable);
+}
+
+FString UEFPlayerSettingsComponent::GetPlayerSettingsSaveSlotName() const
+{
+  return EFPlayerSettingsStorage::Slot(LoadedUserIndex, FirstSaveSlotName);
 }
 
 // ============================================================================
@@ -898,12 +928,14 @@ FString UEFPlayerSettingsComponent::GetPlayerSettingsSaveSlotName() const
 
 void UEFPlayerSettingsComponent::RequestSave()
 {
-  // Only save for local player
-  if (!IsLocalPlayerComponent())
+  if (!OwnsLoadedSettings())
   {
+    // A change made under a different account must not reach this file if the original
+    // user comes back. Require a fresh load before any later write.
+    bSlotReadable = false;
+    bSavePending = false;
     return;
   }
-
   bSavePending = true;
 
   // Reset the coalescing timer — actual save happens after 0.5s of inactivity
@@ -938,7 +970,7 @@ void UEFPlayerSettingsComponent::SavePlayerSettings()
   WritePlayerSettings();
 }
 
-void UEFPlayerSettingsComponent::WritePlayerSettings()
+void UEFPlayerSettingsComponent::WritePlayerSettings(bool bEndingPlay)
 {
   bSavePending = false;
   if (UWorld* World = GetWorld())
@@ -946,8 +978,8 @@ void UEFPlayerSettingsComponent::WritePlayerSettings()
     World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
   }
 
-  // Nothing to write before the settings exist, and never over a file nobody read
-  if (!bReadSavedValues)
+  // Check again after the coalescing delay. The controller or platform user may have changed.
+  if (!OwnsLoadedSettings(bEndingPlay))
   {
     return;
   }
@@ -978,7 +1010,7 @@ void UEFPlayerSettingsComponent::WritePlayerSettings()
   }
 
   // Write to disk using the dedicated player settings slot
-  if (UGameplayStatics::SaveGameToSlot(SaveGameInstance,SaveSlotName,SaveUserIndex)) 
+  if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, LoadedUserIndex))
   {
     UE_LOG(LogTemp, Log,TEXT("[UEFPlayerSettingsComponent] Saved %d player settings to ""slot: %s"),SaveGameInstance->PlayerSettings.Num(),*SaveSlotName);
   } 
@@ -994,14 +1026,13 @@ void UEFPlayerSettingsComponent::WritePlayerSettings()
 
 bool UEFPlayerSettingsComponent::TryMigrateFromOldSaveFormat()
 {
-  // Check if old shared save slot exists and has player data
-  if (!UGameplayStatics::DoesSaveGameExist(OldSaveSlotName, SaveUserIndex))
+  if (!EFPlayerSettingsStorage::UsesLegacySlot(LoadedUserIndex) || SaveSlotName != NewSaveSlotName ||
+      !UGameplayStatics::DoesSaveGameExist(OldSaveSlotName, LoadedUserIndex))
   {
     return false;
   }
 
-  UEFSettingsSaveGame* OldSave = Cast<UEFSettingsSaveGame>(
-    UGameplayStatics::LoadGameFromSlot(OldSaveSlotName, SaveUserIndex));
+  const UEFSettingsSaveGame* OldSave = EFSettingsSlots::Load(OldSaveSlotName, LoadedUserIndex);
 
   if (!OldSave || OldSave->PlayerSettings.Num() == 0)
   {
@@ -1019,32 +1050,34 @@ bool UEFPlayerSettingsComponent::TryMigrateFromOldSaveFormat()
 
 void UEFPlayerSettingsComponent::LoadPlayerSettings() 
 {
-  // Only load for local player
-  if (!IsLocalPlayerComponent()) 
-  {
-    return;
-  }
+  const int32 User = ResolveLocalUserIndex();
+  if (User == INDEX_NONE || (bReadSavedValues && LoadedUserIndex != User)) return;
 
+  LoadedUserIndex = User;
+  LoadedPlayer = GetLocalController()->GetLocalPlayer();
+  SaveSlotName = GetPlayerSettingsSaveSlotName();
   LoadState = EPlayerSettingsLoadState::LoadingFromDisk;
   bReadSavedValues = true;
-  SaveSlotName = GetPlayerSettingsSaveSlotName();
+  bSlotReadable = false;
+  PendingLoadedValues.Reset();
 
-  // Try new save slot first
-  if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, SaveUserIndex))
+  if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, LoadedUserIndex))
   {
-    // Keeps a copy of a file it cannot read, before the next save replaces it
-    if (const UEFSettingsSaveGame* LoadedGame = EFSettingsSlots::Load(SaveSlotName, SaveUserIndex))
+    // Keep the backup provided by Load and protect the original even when copying failed.
+    // An explicit reload after recovery may restore access to this user's file.
+    const UEFSettingsSaveGame* LoadedGame = EFSettingsSlots::Load(SaveSlotName, LoadedUserIndex);
+    if (!LoadedGame)
     {
-      PendingLoadedValues = LoadedGame->PlayerSettings;
-      UE_LOG(LogTemp, Log, TEXT("[UEFPlayerSettingsComponent] Loaded %d pending values from slot: %s"),
-        PendingLoadedValues.Num(), *SaveSlotName);
+      LoadState = EPlayerSettingsLoadState::Ready;
+      return;
     }
+    PendingLoadedValues = LoadedGame->PlayerSettings;
   }
-  // The old file belongs to the first player: there was no other
-  else if (SaveSlotName != NewSaveSlotName || !TryMigrateFromOldSaveFormat())
+  else if (!TryMigrateFromOldSaveFormat())
   {
     UE_LOG(LogTemp, Log, TEXT("[UEFPlayerSettingsComponent] No saved player settings found. Using defaults."));
   }
+  bSlotReadable = true;
 
   // Try to apply whatever we can right now
   LoadState = EPlayerSettingsLoadState::SyncingWithServer;
@@ -1065,7 +1098,7 @@ void UEFPlayerSettingsComponent::TryApplyPendingValues()
     return;
   }
 
-  if (!IsLocalPlayerComponent())
+  if (!OwnsLoadedSettings())
   {
     return;
   }
@@ -1077,6 +1110,8 @@ void UEFPlayerSettingsComponent::TryApplyPendingValues()
 
   for (const TPair<FGameplayTag, FString>& Pair : Snapshot)
   {
+    // A change listener can switch accounts between entries of the snapshot.
+    if (!OwnsLoadedSettings()) return;
     const FString* StillPending = PendingLoadedValues.Find(Pair.Key);
     if (!StillPending || *StillPending != Pair.Value)
     {
