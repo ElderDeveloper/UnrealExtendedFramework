@@ -4,6 +4,11 @@
 
 #if !UE_BUILD_SHIPPING
 #include "Assets/EFAssetDiagnosticsInternal.h"
+#include "Assets/EFAssetLoadSubsystem.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonWriter.h"
 
@@ -16,19 +21,69 @@ EFAssets::FOnAssetEvent& EFAssets::OnAssetEvent()
 namespace EFAssetLoadingPrivate
 {
 	static bool bEmitting = false;
+	struct FCapture
+	{
+		FString BuildId, RunId, SessionId;
+		double Started = -1;
+	};
+	static FCapture Current;
+
+	static FCapture LaunchContext()
+	{
+		FCapture Launch;
+		FParse::Value(FCommandLine::Get(), TEXT("-EFAssetBuildId="), Launch.BuildId);
+		FParse::Value(FCommandLine::Get(), TEXT("-EFAssetRunId="), Launch.RunId);
+		Launch.BuildId = Launch.BuildId.TrimStartAndEnd().Left(256);
+		Launch.RunId = Launch.RunId.TrimStartAndEnd().Left(128);
+		return Launch;
+	}
+
+	void Stamp(FEFAssetLoadEvent& Event)
+	{
+		static const FCapture Launch = LaunchContext();
+		const bool bCapturing = !Current.SessionId.IsEmpty();
+		Event.Time = FDateTime::UtcNow().ToIso8601();
+		Event.ProcessId = FPlatformProcess::GetCurrentProcessId();
+		Event.PlatformSeconds = FPlatformTime::Seconds();
+		Event.CaptureSessionId = Current.SessionId;
+		Event.CaptureElapsedSeconds = bCapturing && Event.PlatformSeconds >= Current.Started ?
+			Event.PlatformSeconds - Current.Started : -1;
+		Event.BuildId = bCapturing && !Current.BuildId.IsEmpty() ? Current.BuildId : Launch.BuildId;
+		Event.RunId = bCapturing ? Current.RunId : Event.Playtest.IsEmpty() ? Launch.RunId : Event.Playtest;
+	}
 
 	bool Observed()
 	{
-		return IsInGameThread() && !bEmitting && EFAssets::OnAssetEvent().IsBound();
+		return IsInGameThread() && !bEmitting && (EFAssets::OnAssetEvent().IsBound() || EFAssetMetricsPrivate::Enabled());
 	}
 
-	void Emit(const UGameInstance* Game, FEFAssetLoadEvent Event)
+	void Emit(const UEFAssetLoadSubsystem* Loader, FEFAssetLoadEvent Event)
 	{
 		if (!Observed()) return;
 		TGuardValue<bool> Guard(bEmitting, true);
-		Event.Time = FDateTime::UtcNow().ToIso8601();
-		EFAssets::OnAssetEvent().Broadcast(Game, Event);
+		const bool bTrace = EFAssets::OnAssetEvent().IsBound();
+		if (bTrace) Stamp(Event);
+		EFAssetMetricsPrivate::Record(Loader, Event);
+		if (bTrace) EFAssets::OnAssetEvent().Broadcast(Loader ? Loader->GetGameInstance() : nullptr, Event);
 	}
+}
+
+void EFAssets::BeginTraceContext(const FString& BuildId, const FString& RunId, const FString& CaptureSessionId,
+	double StartedPlatformSeconds)
+{
+	check(IsInGameThread());
+	auto& Context = EFAssetLoadingPrivate::Current;
+	Context = {};
+	if (CaptureSessionId.IsEmpty() || RunId.IsEmpty() || !FMath::IsFinite(StartedPlatformSeconds) ||
+		StartedPlatformSeconds < 0 || BuildId.Len() > 256 || RunId.Len() > 128 || CaptureSessionId.Len() > 128) return;
+	Context = {BuildId, RunId, CaptureSessionId, StartedPlatformSeconds};
+}
+
+void EFAssets::EndTraceContext(const FString& CaptureSessionId)
+{
+	check(IsInGameThread());
+	auto& Context = EFAssetLoadingPrivate::Current;
+	if (Context.SessionId.Equals(CaptureSessionId, ESearchCase::CaseSensitive)) Context = {};
 }
 
 FString EFAssets::ToJson(const TArray<FEFAssetLoadEvent>& Events, int32 Dropped)
@@ -45,6 +100,16 @@ FString EFAssets::ToJson(const TArray<FEFAssetLoadEvent>& Events, int32 Dropped)
 		W->WriteValue(TEXT("time"), E.Time);
 		W->WriteValue(TEXT("stage"), E.Stage);
 		W->WriteValue(TEXT("session"), E.Session.IsValid() ? E.Session.ToString() : FString());
+		W->WriteValue(TEXT("buildId"), E.BuildId);
+		W->WriteValue(TEXT("runId"), E.RunId);
+		W->WriteValue(TEXT("captureSessionId"), E.CaptureSessionId);
+		W->WriteValue(TEXT("processId"), int64(E.ProcessId));
+		if (E.PlatformSeconds >= 0)
+		{
+			W->WriteValue(TEXT("timebase"), TEXT("process_platform_seconds"));
+			W->WriteValue(TEXT("platformSeconds"), E.PlatformSeconds);
+		}
+		if (E.CaptureElapsedSeconds >= 0) W->WriteValue(TEXT("captureElapsedSeconds"), E.CaptureElapsedSeconds);
 		// Keep counters lossless in tools that parse JSON numbers as doubles.
 		W->WriteValue(TEXT("requestId"), LexToString(E.RequestId));
 		W->WriteValue(TEXT("leaseId"), LexToString(E.LeaseId));

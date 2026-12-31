@@ -12,6 +12,8 @@ namespace EFAssetAudit
 		/** Register a long package name and a short origin label, e.g. SQL. */
 		void Add(FName Package, const FString& Source);
 		TMap<FName, FString> Roots;
+		/** Providers that actually ran, including those that returned zero roots. */
+		TSet<FString> Active;
 		/** Unreadable catalogs and missing coverage prevent a negative result. */
 		TArray<FString> Gaps;
 		TArray<FString> Notes;

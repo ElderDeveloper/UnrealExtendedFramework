@@ -2,22 +2,30 @@
 import argparse
 from collections import defaultdict
 import json
-import math
+import sys
 from pathlib import Path
 from statistics import median
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "UnrealExtendedFoundation/Scripts"))
+try:
+    from ef_asset_cook import read_json
+    from ef_asset_usage import runtime_usage
+finally:
+    sys.path.pop(0)
+
 
 def read_export(path):
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(data, dict) or data.get("schema") != "Extended.Assets.1":
-        raise ValueError(f"{path} requires Extended.Assets.1")
-    dropped, events = data.get("droppedEvents"), data.get("events")
-    if type(dropped) is not int or dropped < 0 or not isinstance(events, list):
-        raise ValueError(f"{path} has invalid droppedEvents or events")
+    data = read_json(path)
+    if "droppedEvents" not in data:
+        raise ValueError(f"{path} has no droppedEvents")
+    # Preserve timing-only exports that do not contain item-level data.
+    if isinstance(data.get("events"), list):
+        for row in data["events"]:
+            if isinstance(row, dict) and "totalItems" not in row and "omittedItems" not in row:
+                row.setdefault("items", [])
+    usage = runtime_usage(data)
     samples = defaultdict(list)
-    for i, row in enumerate(events):
-        if not isinstance(row, dict) or not isinstance(row.get("stage"), str):
-            raise ValueError(f"{path} has an invalid event at index {i}")
+    for i, row in enumerate(usage["events"]):
         if row["stage"] == "Sync" and row.get("scope") == "Process":
             prefix = ("processSync",)
         elif row["stage"] == "Completed":
@@ -32,13 +40,13 @@ def read_export(path):
         for field in ("durationMs", "queueMs"):
             if field == "queueMs" and ("queueMs" not in row or row["stage"] != "Completed"):
                 continue
-            value = row.get(field)
-            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-                raise ValueError(f"{path} has invalid {field} at index {i}")
+            if field not in row:
+                raise ValueError(f"{path} has no {field} at index {i}")
+            value = row[field]
             samples[prefix + (field,)].append(value)
             if field == "durationMs":
                 samples[prefix + ("byOutcomeMs", code)].append(value)
-    return dropped, samples
+    return usage["droppedEvents"], samples
 
 
 def summarize(values):

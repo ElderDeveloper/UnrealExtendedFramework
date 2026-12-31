@@ -10,8 +10,6 @@
 #include "UObject/StrongObjectPtr.h"
 #include "ESQLAssets.generated.h"
 
-struct FStreamableHandle;
-
 USTRUCT(BlueprintType)
 struct EXTENDEDSQL_API FESQLAssetOptions
 {
@@ -128,7 +126,7 @@ private:
 		bool bPin = false;
 		TMap<FSoftObjectPath, TStrongObjectPtr<UObject>> Retained;
 		TArray<FESQLLoadedAsset> Fields;
-		TSharedPtr<FStreamableHandle> Handle;
+		TFunction<void()> CancelLoad;
 	};
 
 	int64 Start(int32 Count, TFunctionRef<const FESQLValue*(int32)> ValueAt,

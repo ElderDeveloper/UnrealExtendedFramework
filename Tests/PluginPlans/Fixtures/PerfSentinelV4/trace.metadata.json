@@ -1,0 +1,18 @@
+{
+  "budgets": {
+    "hitch_threshold_ms": 80
+  },
+  "scenario": "SecretAccountID",
+  "trace_file": "/home/user/secret",
+  "auth_token": "password",
+  "payload": "PrivateBody",
+  "channels": [
+    "frame",
+    "bookmark",
+    "cpu"
+  ],
+  "session_id": "capture",
+  "run_id": "Route42",
+  "process_role": "standalone",
+  "telemetry_events_file": "./telemetry.ndjson"
+}

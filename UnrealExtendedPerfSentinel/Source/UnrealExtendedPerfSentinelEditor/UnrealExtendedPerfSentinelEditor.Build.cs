@@ -42,7 +42,7 @@ public class UnrealExtendedPerfSentinelEditor : ModuleRules
 
 		// The external Python interpreter needs ordinary files at the plugin's Scripts path.
 		// This editor-only module never stages analysis tools in a packaged game.
-		foreach (string Script in new[] { "analyze", "brief", "contract", "cook", "query", "studies" })
+		foreach (string Script in new[] { "analyze", "brief", "contract", "query", "studies" })
 		{
 			RuntimeDependencies.Add(Path.Combine(PluginDirectory, "Scripts", "perf_sentinel_" + Script + ".py"), StagedFileType.NonUFS);
 		}

@@ -1,16 +1,16 @@
-# Üç eklentiyi bir Unreal projesinde doğrulama
+# Foundation, Framework, Debug ve PerfSentinel doğrulaması
 
 [30 Aralık 2026 doğrulama kaydı](Verification.md) çevrimdışı kontrolleri ve motor denemelerini ayrı gösterir.
 
-Python 3.9+ ve UE 5.6 veya 5.8 kullan. Her motor sürümünü ayrı bir dizinde çalıştır. Motorun yerel C++ araç zinciri kurulu olmalı.
+Python 3.9+ ve UE 5.6 veya 5.8 kullan. Birleşik varlık raporu için Python 3.10+ gerekir. Her motor sürümünü ayrı bir dizinde çalıştır. Motorun yerel C++ araç zinciri kurulu olmalı.
 
 ## Kendi oyununu kullanmadan dene
 
 Aşağıdaki komutları depo kökünden çalıştır. Örnek Windows yollarını motorun kurulumuna göre değiştir.
 
 ```sh
-python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --trial-dir "D:/Trials/P56"
-python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/P58"
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --trial-dir "D:/Trials/P56" --asset-report
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/P58" --asset-report
 ```
 
 `--trial-dir` depo dışında, henüz oluşturulmamış bir dizin bekler. [PlanTrial şablonu](Trial/PlanTrial.uproject) ile Foundation, Framework, Debug ve PerfSentinel eklentilerini oraya kopyalar. Kaynak ve test dizinleri kopyalandığı anda sabitlenir. Kod değiştiğinde yeni dizin seç. Bu seçenekle hedefleri ayrıca verme. `--dry-run` yalnızca komutları planlar.
@@ -22,7 +22,7 @@ Editor derlemesinden sonra [PlanTrialAssets](Trial/Source/PlanTrialEditor/PlanTr
 Grafik aygıtı ve kullanılabilir masaüstü varsa yeni bir deneme dizininde derleme, harita üretimi ve NullRHI kontrollerine oyun denemelerini de ekleyebilirsin.
 
 ```sh
-python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/Viewport58" --playtests --capture-inventory
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/Viewport58" --playtests --capture-inventory --asset-trace
 ```
 
 `--playtests` altı ayrı oyun süreci açar. İlkinde kasıtlı kapı hatası, ikincisinde üç temiz deneme, kalanlarda dört envanter senaryosu doğrulanır. `--game-timeout` her süreç için saniye cinsinden sınırdır. Varsayılan değer 180'dir. İsteğe bağlı `--capture-inventory` yedinci süreçte `InventoryHarbor` senaryosunu PerfSentinel ile yeniden çalıştırır. İlk altı süreçte performans kaydı başlatılmaz. İz ve üst veri, oyunla aynı çalıştırma kimliğini taşımalıdır. Araç iz dosyasının boş olmadığını ve üst verinin eşleştiğini kontrol eder. İşaretlerin ve karelerin içeriğini aynı sürümün PerfSentinel editöründe analiz et.
@@ -53,7 +53,7 @@ Aynı akışı 5.8 yollarıyla yinele. Paketli Development testi için üç hari
 
 ### Liman izini çözümleme
 
-Başarıyla biten `--capture` veya `--capture-inventory` çalıştırmasındaki `Run_…` kimliğini kullan. [Çözümleyici](analyze_inventory.py) önce oyun sonucunu ve izin kimliklerini karşılaştırır. Aynı motor sürümündeki `PerfSentinelAnalyze` komutunu ve deneme projesine kopyalanan Python çözümleyicisini çalıştırır. Çıkış için her seferinde yeni bir klasör ver. Envanter kaydı, oyun başladıktan sonra eklendiği için `LightweightBaseline` ve `-tracetailmb=0` ile sınırlanır. `--asset-trace` ile birlikte kullanıldığında yalnızca bu süreçte `bEnableFoundationAssetMetrics` açılır.
+Başarıyla biten `--capture` veya `--capture-inventory` çalıştırmasındaki `Run_…` kimliğini kullan. [Çözümleyici](analyze_inventory.py) önce oyun sonucunu ve izin kimliklerini karşılaştırır. Aynı motor sürümündeki `PerfSentinelAnalyze` komutunu ve deneme projesine kopyalanan Python çözümleyicisini çalıştırır. Çıkış için her seferinde yeni bir klasör ver. Envanter kaydı, oyun başladıktan sonra eklendiği için `LightweightBaseline` ve `-tracetailmb=0` ile sınırlanır. Varlıklarla ilişkilendirme için kayda `--asset-trace` ekle. Bu izi zorunlu tutmak için çözümleyiciye `--require-assets` ver.
 
 ```powershell
 $run = "Run_0123456789abcdef0123456789abcdef" # Kendi çalıştırma kimliğini gir.
@@ -62,7 +62,7 @@ python -B Tests/PluginPlans/analyze_inventory.py --engine-root D:/UE_5.6 `
 if ($LASTEXITCODE -ne 0) { throw "Envanter izi doğrulanamadı." }
 ```
 
-Paketli oyunda ayrıca `--saved` ile oyunun gerçek Saved dizinini belirt. `report/evidence.sqlite` içinde aynı oturum ve çalıştırma kimliğine ait ölçümler ile aşamalar aranır. Limanda harita yükleme ve hazır olma aşamaları aynı geçişe ait olmalı, aynı anda buluşmalı ve ikisi de `InventorySync` beklemesiyle örtüşmeli. `InventoryHoldLifecycle` için iki farklı geçiş beklenir. Yalnızca ikincisi zaman aşımına uğramalı. `--asset-trace` seçildiğinde her istek, o çalıştırmanın ilgili adımı ve `I1_A<deneme>_T<geçiş>` işaretiyle eşleştirilir. Çözümleyici aynı oturumdaki `RequestCount`, `ReadyCount` ve `LeaseReleaseCount` sayaçlarının en az bekleme sayısı kadar olduğunu doğrular. İşaretler doğru olsa bile sıfır kareli bir aşamadan performans sonucu çıkarma.
+Paketli oyunda ayrıca `--saved` ile oyunun gerçek Saved dizinini belirt. `report/evidence.sqlite` içinde aynı oturum ve çalıştırma kimliğine ait ölçümler ile aşamalar aranır. Limanda harita yükleme ve hazır olma aşamaları aynı geçişe ait olmalı, aynı anda buluşmalı ve ikisi de `InventorySync` beklemesiyle örtüşmeli. `InventoryHoldLifecycle` için iki farklı geçiş beklenir. Yalnızca ikincisi zaman aşımına uğramalı. `--asset-trace` seçildiğinde her istek, o çalıştırmanın ilgili adımı ve `I1_A<deneme>_T<geçiş>` işaretiyle eşleştirilir. Çözümleyici istek, hazır olma ve bırakma kayıtlarını Foundation’ın `asset-trace.json` dosyasından okur. PerfSentinel yalnızca performans ve geçiş verilerini sağlar. İşaretler doğru olsa bile sıfır kareli bir aşamadan performans sonucu çıkarma.
 
 ### Win64 Development paketinde liman kaydı
 
@@ -116,7 +116,7 @@ python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --project "D:/Gam
 
 Her çalıştırma ayrı bir `run-*` dizini oluşturur. `--output` verilmezse sistemin geçici dizinindeki `PluginPlans` kullanılır. `summary.json` motor sürümünü, hedefleri, komutları, süreleri, atlanan adımları ve günlük yollarını içerir. Her derlemenin UBT günlüğü aynı dizinde ayrı bir `*-ubt.txt` dosyasına yazılır. Farklı motor sürümleri böylece aynı `Log.txt` dosyasını taşımaya çalışmaz. Başarısızlıkta çıkış kodu sıfırdan farklıdır.
 
-Editör `NullRHI` ile `ExtendedFoundation.GameplayTrace`, `UnrealExtendedFramework.LoadingScreen`, `UnrealExtendedDebug` ve `PerfSentinel` gruplarını çalıştırır. Araç her beklenen testin başarılı kaydını yeni `automation/index.json` içinde arar. Eksik, yarım kalmış, atlanmış veya başarısız test doğrulamayı durdurur. Ayrı `EFValidateTransitions` çalıştırmasında doğrulanan profil sayısı günlükten okunur.
+Editör `NullRHI` ile `ExtendedFoundation.Assets`, `ExtendedFoundation.Platform`, `ExtendedFoundation.GameplayTrace`, `UnrealExtendedFramework.LoadingScreen`, `UnrealExtendedDebug` ve `PerfSentinel` gruplarını çalıştırır. Araç her beklenen testin başarılı kaydını yeni `automation/index.json` içinde arar. Eksik, yarım kalmış, atlanmış veya başarısız test doğrulamayı durdurur. Ayrı `EFValidateTransitions` çalıştırmasında doğrulanan profil sayısı günlükten okunur.
 
 **Elle doğrulanacaklar** arasında tek ve çift PIE, kesintisiz sunucu geçişi, seviye akışı ve World Partition, gerçek viewport ve MoviePlayer, bölünmüş ekranda odak ve ses, GPU ile ekran karşılaştırması, performans izleri ve ağ ölçümleri bulunur. Development ve Shipping için ayrıca paketle, oyunu aç ve Shipping’de Debug araçlarının kapalı kaldığını doğrula.
 
@@ -140,4 +140,34 @@ python -B Tests/PluginPlans/check_shipping.py --archive D:/Reports/Trial/Shippin
 if ($LASTEXITCODE -ne 0) { throw "Shipping açılışı doğrulanamadı." }
 ```
 
-[PlanTrial](Trial/Source/PlanTrial/PlanTrial.cpp) yalnızca tek kullanımlık `-PlanTrialShippingCheck=<GUID>` ile açıldığında `Entry` dünyasında oyun başladıktan sonra yerel oyuncu ve pozitif boyutlu oyun görüntüsünü denetler. Sonucu çalıştırma kimliğine özel bir dosyaya yazar ve kapanır. Denetleyici aynı süreçte kapı ve envanter denemesinin seçeneklerini verir. Yeni `Saved/ExtendedDebug` ve `Saved/PerfSentinel` dizinlerinde dosya oluşursa veya 120 saniyede süreç kapanmazsa deneme başarısız olur. Bu kontrol diğer oyunların, girdi kısayollarının veya ağ davranışının doğrulaması değildir.
+[PlanTrial](Trial/Source/PlanTrial/PlanTrial.cpp) yalnızca tek kullanımlık `-PlanTrialShippingCheck=<GUID>` ile açıldığında `Entry` dünyasında oyun başladıktan sonra yerel oyuncu ve pozitif boyutlu oyun görüntüsünü denetler. Sonucu çalıştırma kimliğine özel bir dosyaya yazar ve kapanır. Denetleyici aynı süreçte kapı ve envanter denemesinin seçeneklerini verir. Foundation varlık ölçümlerini de komut satırından açmayı dener. Yeni `Saved/ExtendedDebug`, `Saved/PerfSentinel` veya `Saved/Assets` dizinlerinde dosya oluşursa veya 120 saniyede süreç kapanmazsa deneme başarısız olur. Bu kontrol diğer oyunların, girdi kısayollarının veya ağ davranışının doğrulaması değildir.
+
+## Foundation asset geçişi
+
+Depo kökünden motor gerektirmeyen denetimleri çalıştır. Son komut her koşu için yeni bir çıktı dizini bekler.
+
+```sh
+python3 -B -m unittest discover -s Tests/PluginPlans
+python3 -B Tests/PluginPlans/validate.py --asset-checks
+python3 -B Tests/PluginPlans/asset_acceptance.py --output AssetEvidence
+```
+
+`validate.py --asset-checks --distribution <dizin>` çıkarılmış PerfSentinel dağıtımını da denetler. [CI](../../.github/workflows/extended-assets.yml) kaynak sınırını ve yükleme çağrılarını denetler, bağımsız Foundation betiklerinin çıktısını depodakiyle karşılaştırır. Örnek derleme `Menu-42` için artış 64 MiB, bilinmeyen sıkıştırılmış boyut sayısı 1 olmalıdır. Hedefli doğrulamalar için [test verileri](../../UnrealExtendedFoundation/Scripts/tests/fixtures) ve [eski rapor](Fixtures/PerfSentinelV4/README.md) kullanılır. Sonuçlar `Results.json`, `AssetReport.json` ve `AssetSummary.html` olarak saklanır. Ölçek ölçümünde Python hesaplarının tepe tahsisi kaydedilir.
+
+UE 5.6 ve 5.8’de yeni birer PlanTrial projesiyle `--asset-report --package-controls` kullan. `--asset-report` aynı girdileri bağımsız betiklerle ve derlenmiş editörde `EFAssetAudit -Unified` ile işler. Raporlar farklıysa veya `AssetEvidence` çıktıları eksikse paketleme başlamaz. Paket denetimi, Foundation’ın envanter okuyucusuyla Development ve Shipping içeriklerini kontrol eder. Oyun arşivinde editöre ait analiz betiği bulunursa deneme başarısız olur.
+
+Hazır bir editörde yalnızca rapor karşılaştırmasını çalıştırmak için aşağıdaki örneği kullan.
+
+```sh
+python Tests/PluginPlans/asset_acceptance.py --output D:/Trials/Evidence56 \
+  --editor D:/UE_5.6/Engine/Binaries/Win64/UnrealEditor-Cmd.exe \
+  --project D:/Trials/P56/PlanTrial.uproject
+```
+
+Yayın doğrulamasında Foundation’ı tek başına da derle. Asset Inspector’da üretilen JSON’u aç. `/Game/UI/T_Menu` için üç gelen bağlantıyı, döngüyü, iki ayrı oturumdaki aynı istek numarasını ve 64 MiB artışı kontrol et. PerfSentinel’i etkinleştirince [geçiş adımlarını](../../UnrealExtendedPerfSentinel/Docs/AssetMigration.md) gerçek iz ve Blueprint ile tekrarla. Geliştirme ve Shipping paketlerini [paketleme hattından](../../UnrealExtendedFoundation/Docs/AssetManagement.md) geçir. Eksik bir zorunlu paket yalnız tam dağıtımda hata üretmeli. Bir DLC listesinin okunamaması kapsam eksiği olmalı.
+
+[Bütünleştirme sürücüsü](integration.py), Foundation varlık testlerinin tamamını, Gameplay montaj ve satranç testlerini ve SQL lease testini zorunlu tutar. Gameplay, SQL, Animation ve Meta kurulu ayrı bir test projesinde aşağıdaki grupları çalıştır.
+
+- `UnrealExtendedGameplay.Assets` ve `UnrealExtendedGameplay.Placement.TrackedPreview`
+- `UnrealExtendedSQL.Assets`, `UnrealExtendedSQL.Stress.Assets` ve `UnrealExtendedSQL.Editor.CookPackages`
+- `UnrealExtendedAnimation.Motion.PageLifetimes` ve `UnrealExtendedMeta.Runtime.Catalog`

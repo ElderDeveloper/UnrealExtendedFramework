@@ -1,0 +1,96 @@
+{
+  "schema_version": 4,
+  "contract_version": "4.0.0",
+  "session_id": "capture",
+  "report_generation_id": "a37f5a1d5fa34c9bb9bacb6153600bad",
+  "database": "./capture/evidence.sqlite",
+  "evidence_id_format": "ev:<session>:<table>:<canonical-row-sha256-128>[:duplicateN]",
+  "resolver": "SELECT * FROM evidence_items WHERE evidence_id = ?",
+  "row_count": 16,
+  "tables": [
+    {
+      "table_name": "blueprint_owners",
+      "row_count": 1,
+      "domain": "cpu",
+      "collector_id": "analysis.owners",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:caded97dd7d46d931250e5c96bd79e8c"
+    },
+    {
+      "table_name": "cook_chunks",
+      "row_count": 2,
+      "domain": "cook",
+      "collector_id": "analysis.cook",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:cad03e0a51bafdcffce13f65d3c9206d"
+    },
+    {
+      "table_name": "cook_packages",
+      "row_count": 1,
+      "domain": "cook",
+      "collector_id": "analysis.cook",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:d3ff94ef9167ca0cff1b5cd0b6f5efa1"
+    },
+    {
+      "table_name": "export_loads",
+      "row_count": 1,
+      "domain": "loading",
+      "collector_id": "native.load_time",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:ed37ae1dc18fcd41080fa5b4b9b8f524"
+    },
+    {
+      "table_name": "file_activity",
+      "row_count": 1,
+      "domain": "loading",
+      "collector_id": "native.file_activity",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:47d110cf5e5c3ccbc8d565ee93fb4226"
+    },
+    {
+      "table_name": "game_frames",
+      "row_count": 2,
+      "domain": "frame",
+      "collector_id": "native.frames",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:fff6056f35d6aeca1207d52535dafc56"
+    },
+    {
+      "table_name": "load_request_costs",
+      "row_count": 1,
+      "domain": "loading",
+      "collector_id": "analysis.loading",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:bc42fd02ad3eb3b8066379d7f9d0ab41"
+    },
+    {
+      "table_name": "load_requests",
+      "row_count": 1,
+      "domain": "loading",
+      "collector_id": "native.load_time",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:e33e538a8addb1ecfa165f88da1b4f32"
+    },
+    {
+      "table_name": "package_loads",
+      "row_count": 1,
+      "domain": "loading",
+      "collector_id": "native.load_time",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:3d30d4caa946ddb725d995c4365ed1fd"
+    },
+    {
+      "table_name": "runtime_metric_measurements",
+      "row_count": 1,
+      "domain": "runtime",
+      "collector_id": "runtime.instrumented_metrics",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:6b50e5a372b6544a58aa548b314d5426"
+    },
+    {
+      "table_name": "telemetry_events",
+      "row_count": 1,
+      "domain": "gameplay",
+      "collector_id": "runtime.telemetry",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:24698c8545d827a91715adb4ccd91e2a"
+    },
+    {
+      "table_name": "timing_events",
+      "row_count": 3,
+      "domain": "cpu",
+      "collector_id": "native.timing",
+      "population_evidence_id": "ev:capture:evidence_table_summaries:d8d45be1a4c6b7d53d0e99433aca906a"
+    }
+  ]
+}

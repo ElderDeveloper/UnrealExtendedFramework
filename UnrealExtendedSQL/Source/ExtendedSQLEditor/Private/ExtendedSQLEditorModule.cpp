@@ -167,6 +167,9 @@ private:
 	// published inputs in a temporary workspace without staging or touching the cooker lists.
 	static void GatherAuditSources(EFAssetAudit::FSources& Sources)
 	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+		Sources.Active.Add(TEXT("SQL"));
+#endif
 		const UESQLCookSettings* Settings = GetDefault<UESQLCookSettings>();
 		if (Settings->SourceDirectories.IsEmpty())
 		{

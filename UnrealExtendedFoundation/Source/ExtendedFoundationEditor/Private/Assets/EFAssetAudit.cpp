@@ -67,28 +67,41 @@ namespace EFAssetAudit
 		TSet<FName> Candidates;
 		ParsePackages(Options.Roots, Sources, nullptr);
 		ParsePackages(Options.Candidates, Sources, &Candidates);
+		if (!Sources.Roots.IsEmpty()) Sources.Active.Add(TEXT("Explicit"));
 		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		if (Registry.IsLoadingAssets()) Sources.Gaps.Add(TEXT("Registry discovery is still running. Repeat after indexing."));
 		auto* Manager = UAssetManager::GetIfInitialized();
 		if (Options.bManager)
 		{
-			if (Manager) AddManagerRoots(*Manager, Sources);
+			if (Manager)
+			{
+				Sources.Active.Add(TEXT("Manager"));
+				AddManagerRoots(*Manager, Sources);
+			}
 			else Sources.Gaps.Add(TEXT("Asset Manager unavailable."));
 		}
 		else Sources.Notes.Add(TEXT("AlwaysCook primary asset roots were not requested."));
 		if (Options.bProviders)
 		{
 			if (!OnGatherSources().IsBound()) Sources.Gaps.Add(TEXT("Requested external sources but no providers are registered."));
-			else OnGatherSources().Broadcast(Sources);
+			else
+			{
+				Sources.Active.Add(TEXT("Providers"));
+				OnGatherSources().Broadcast(Sources);
+			}
 		}
 		else Sources.Notes.Add(TEXT("External roots, including SQL catalogs, were not requested."));
 		Sources.Notes.Add(TEXT("Saved editor metadata only. Platform overrides, unmounted DLC, runtime paths and final cook output are not verified."));
 		Sources.Notes.Add(FString::Printf(TEXT("Scan bounds: depth %d, packages %d."),
 			FMath::Clamp(Options.MaxDepth, 0, 32), FMath::Clamp(Options.MaxPackages, 1, 50000)));
 
-		auto Metadata = [&Registry](FName Package, TArray<FAssetData>& Data)
+		TMap<FName, TArray<FString>> Classes;
+		auto Metadata = [&Registry, &Classes](FName Package, TArray<FAssetData>& Data)
 		{
 			Registry.GetAssetsByPackageName(Package, Data, true);
+			auto& Names = Classes.FindOrAdd(Package);
+			for (const auto& Asset : Data) Names.AddUnique(Asset.AssetClassPath.ToString());
+			Names.Sort();
 			return !Data.IsEmpty();
 		};
 		for (FName Candidate : Candidates)
@@ -103,7 +116,7 @@ namespace EFAssetAudit
 			using namespace UE::AssetRegistry;
 			TArray<FAssetData> Data;
 			const bool bKnown = Metadata(Package, Data);
-			auto Query = [&](const FAssetIdentifier& From, EDependencyCategory Category, EDependencyQuery Filter, const TCHAR* Kind)
+			auto Query = [&](const FAssetIdentifier& From, EDependencyCategory Category, EDependencyQuery Filter, const TCHAR* Kind, const TCHAR* Scope)
 			{
 				TArray<FAssetIdentifier> Targets;
 				Registry.GetDependencies(From, Targets, Category, FDependencyQuery(Filter));
@@ -116,26 +129,32 @@ namespace EFAssetAudit
 						if (!Path.IsNull()) Name = FName(*Path.GetLongPackageName());
 					}
 					if (Name.IsNone()) bUnresolvedManager = true;
-					else if (!FPackageName::IsScriptPackage(Name.ToString())) Out.Add(FLink{Name, FString(Kind)});
+					else if (!FPackageName::IsScriptPackage(Name.ToString())) Out.Add(FLink{Name, FString(Kind), FString(Scope)});
 				}
 			};
 			const FAssetIdentifier From(Package);
-			Query(From, EDependencyCategory::Package, EDependencyQuery::Hard, TEXT("Hard"));
-			Query(From, EDependencyCategory::Package, EDependencyQuery::Soft, TEXT("Soft"));
-			Query(From, EDependencyCategory::Manage, EDependencyQuery::NoRequirements, TEXT("Manage"));
+			for (const bool bHard : { true, false })
+			{
+				const auto Kind = bHard ? EDependencyQuery::Hard : EDependencyQuery::Soft;
+				const TCHAR* Name = bHard ? TEXT("Hard") : TEXT("Soft");
+				Query(From, EDependencyCategory::Package, Kind | EDependencyQuery::Game, Name, TEXT("Game"));
+				Query(From, EDependencyCategory::Package, Kind | EDependencyQuery::EditorOnly, Name, TEXT("Editor"));
+			}
+			Query(From, EDependencyCategory::Manage, EDependencyQuery::NoRequirements, TEXT("Manage"), TEXT("Unknown"));
 			// Management edges can originate at a primary ID, not just a package node.
 			if (Manager)
 			{
 				for (const auto& Asset : Data)
 				{
 					const auto Id = Manager->GetPrimaryAssetIdForPath(Asset.GetSoftObjectPath());
-					if (Id.IsValid()) Query(FAssetIdentifier(Id), EDependencyCategory::Manage, EDependencyQuery::NoRequirements, TEXT("Manage"));
+					if (Id.IsValid()) Query(FAssetIdentifier(Id), EDependencyCategory::Manage, EDependencyQuery::NoRequirements, TEXT("Manage"), TEXT("Unknown"));
 				}
 			}
 			return bKnown;
 		};
 		if (!Manager) Sources.Gaps.AddUnique(TEXT("Primary asset management links may be incomplete."));
 		auto Report = Traverse(Options, Sources, Candidates.Array(), Expand);
+		Report.Classes = MoveTemp(Classes);
 		if (bUnresolvedManager)
 		{
 			Report.Gaps.Add(TEXT("Some management targets have no known package."));
@@ -144,7 +163,7 @@ namespace EFAssetAudit
 		return Report;
 	}
 
-	bool FReport::Save(const FString& File) const
+	bool FReport::Save(const FString& File, bool bGraph) const
 	{
 		const FString Path = FPaths::ConvertRelativePathToFull(File);
 		if (!FPaths::GetExtension(Path).Equals(TEXT("json"), ESearchCase::IgnoreCase) ||
@@ -152,7 +171,47 @@ namespace EFAssetAudit
 		FString Json;
 		auto W = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
 		W->WriteObjectStart();
-		W->WriteValue(TEXT("schema"), TEXT("Extended.AssetAudit.1"));
+		W->WriteValue(TEXT("schema"), bGraph ? TEXT("Extended.AssetGraph.1") : TEXT("Extended.AssetAudit.1"));
+		if (bGraph)
+		{
+			W->WriteValue(TEXT("buildId"), Settings.BuildId);
+			W->WriteValue(TEXT("candidates"), Settings.Candidates);
+			W->WriteValue(TEXT("maxDepth"), Settings.MaxDepth);
+			W->WriteValue(TEXT("maxPackages"), Settings.MaxPackages);
+			W->WriteValue(TEXT("maxEdges"), Settings.MaxEdges);
+			W->WriteArrayStart(TEXT("activeSources"));
+			for (const auto& Name : Active) W->WriteValue(Name);
+			W->WriteArrayEnd();
+			W->WriteArrayStart(TEXT("roots"));
+			for (const auto& Pair : Roots)
+			{
+				W->WriteObjectStart();
+				W->WriteValue(TEXT("package"), Pair.Key.ToString());
+				W->WriteValue(TEXT("source"), Pair.Value);
+				W->WriteObjectEnd();
+			}
+			W->WriteArrayEnd();
+			W->WriteArrayStart(TEXT("edges"));
+			for (const auto& Edge : Edges)
+			{
+				W->WriteObjectStart();
+				W->WriteValue(TEXT("from"), Edge.From.ToString());
+				W->WriteValue(TEXT("to"), Edge.To.ToString());
+				W->WriteValue(TEXT("kind"), Edge.Kind);
+				W->WriteValue(TEXT("scope"), Edge.Scope);
+				W->WriteObjectEnd();
+				if (Json.Len() > 64 * 1024 * 1024) return false;
+			}
+			W->WriteArrayEnd();
+			W->WriteObjectStart(TEXT("classes"));
+			for (const auto& Pair : Classes)
+			{
+				W->WriteArrayStart(Pair.Key.ToString());
+				for (const auto& Class : Pair.Value) W->WriteValue(Class);
+				W->WriteArrayEnd();
+			}
+			W->WriteObjectEnd();
+		}
 		W->WriteValue(TEXT("visitedPackages"), Visited);
 		W->WriteArrayStart(TEXT("gaps"));
 		for (const auto& Gap : Gaps) W->WriteValue(Gap);

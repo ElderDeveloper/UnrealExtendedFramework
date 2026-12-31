@@ -247,7 +247,8 @@ def source_text(data):
 def source_files(folder, prefix):
     """The folder around it holds no link. If the folder is plain itself, no file needs a path lookup of its own."""
     found = folder.stat(follow_symlinks=False)  # A junction counts as a folder in there.
-    require(stat.S_ISDIR(found.st_mode) and getattr(found, "st_reparse_tag", 0) != stat.IO_REPARSE_TAG_MOUNT_POINT, f"Invalid folder {prefix}")
+    junction = os.name == "nt" and getattr(found, "st_reparse_tag", 0) == stat.IO_REPARSE_TAG_MOUNT_POINT
+    require(stat.S_ISDIR(found.st_mode) and not junction, f"Invalid folder {prefix}")
     with os.scandir(folder) as entries:
         for entry in entries:
             rel = f"{prefix}/{entry.name}"

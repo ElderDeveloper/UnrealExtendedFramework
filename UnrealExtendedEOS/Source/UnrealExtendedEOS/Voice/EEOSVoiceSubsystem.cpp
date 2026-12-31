@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EEOSVoiceSubsystem.h"
+#include "Assets/EFAssetLoading.h"
 #include "Shared/EEOSNativeOperation.h"
 #include "Sessions/EEOSLobbySubsystem.h"
 #include "EEOSVoiceCaptureState.h"
@@ -2067,7 +2068,7 @@ void UEEOSVoiceSubsystem::RefreshVoiceRouting()
 #endif
 	if (bWanted && !LoadedVoiceSound)
 	{
-		LoadedVoiceSound = Settings->VoiceSound.LoadSynchronous();
+		LoadedVoiceSound = EFAssets::Resolve(Settings->VoiceSound, TEXT("EOS.Voice"));
 		if (!LoadedVoiceSound)
 		{
 			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSVoiceSubsystem: Voice Sound '%s' did not load. EOS keeps playing voice itself."),

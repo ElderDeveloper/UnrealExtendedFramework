@@ -1,0 +1,188 @@
+{
+  "schema_version": 4,
+  "contract_version": "4.0.0",
+  "ruleset_version": "1.0.0",
+  "report_generation_id": "a37f5a1d5fa34c9bb9bacb6153600bad",
+  "session_id": "capture",
+  "run_id": "Route42",
+  "context": {
+    "session_id": "capture",
+    "run_id": "Route42",
+    "process_role": "standalone",
+    "process_id": null,
+    "build_id": "unknown",
+    "session_id_source": "capture_guid",
+    "build_configuration": null,
+    "build_target": null,
+    "engine_build_version": null,
+    "platform": null,
+    "clock": {
+      "timebase": "process_platform_seconds",
+      "offset_seconds": null,
+      "uncertainty_seconds": null,
+      "synchronized": false,
+      "local_clock_utc": null,
+      "local_clock_monotonic_seconds": null,
+      "cross_process_duration_policy": "require explicit synchronized anchors with uncertainty; run/occurrence IDs establish only a logical chain"
+    },
+    "report_generation_id": "a37f5a1d5fa34c9bb9bacb6153600bad"
+  },
+  "dashboard": {
+    "scenario": "SecretAccountID",
+    "report_generation_id": "a37f5a1d5fa34c9bb9bacb6153600bad",
+    "summary": {
+      "status": "native",
+      "finding_count": 9,
+      "severity_counts": {
+        "error": 1,
+        "warning": 7,
+        "info": 1
+      },
+      "spike_count": 0,
+      "worst_frame_ms": 80.0,
+      "p99_frame_ms": 79.36,
+      "hitches_per_minute": 625.0
+    },
+    "budgets": {
+      "hitch_threshold_ms": 50.0,
+      "frame_budget_ms": 33.33
+    },
+    "studies": {
+      "table_counts": {
+        "transition_phases": 2,
+        "phase_memory": 0,
+        "hitch_details": 1,
+        "load_request_costs": 1,
+        "class_trends": 0,
+        "timer_costs": 2,
+        "blueprint_owners": 1,
+        "world_cells": 0,
+        "pipeline_activity": 0,
+        "runtime_engine_events": 0,
+        "cook_packages": 1,
+        "cook_chunks": 2
+      },
+      "cook": {
+        "context": {
+          "platform": "Windows",
+          "compression": "Oodle",
+          "packaging": "IoStore"
+        },
+        "summary": {
+          "baseline_bytes": null,
+          "delta_bytes": null,
+          "compressed_bytes": null,
+          "baseline_compressed_bytes": null,
+          "delta_compressed_bytes": null,
+          "total_bytes": 150,
+          "package_count": 1,
+          "baseline_package_count": null,
+          "added": null,
+          "removed": null,
+          "grown": null,
+          "reduced": null,
+          "unchanged": null
+        }
+      }
+    },
+    "findings": [
+      {
+        "severity": "error",
+        "title": "Native trace analysis identified long scopes overlapping a hitch",
+        "category": "frame_scope_attribution",
+        "evidence_level": "attributed",
+        "rule_id": "PS.frame_scope_attribution",
+        "suggested_next_step": "Open the trace at the recorded start/end interval and inspect the named scopes and their callers/callees.",
+        "evidence": [
+          "Frame 2 took 80.00 ms.",
+          "Longest traced thread/queue overlap: GameThread.",
+          "Top self-time contributors: DrawScene [GPU] self=60.00ms incl=60.00ms; BP_EnemyManager_C::Tick [GameThread] self=50.00ms incl=50.00ms; UWorld_Tick [GameThread] self=20.00ms incl=70.00ms."
+        ],
+        "evidence_ids": [
+          "ev:capture:game_frames:a5b4a8bae778a7dccfda952a5e9bbbc8",
+          "ev:capture:timing_events:0b6788220db8ca849656141730c18efa",
+          "ev:capture:timing_events:7bf1189fb13e85b775a91223d7b0cdb1",
+          "ev:capture:timing_events:a60dd98e9e674404d71d8d78d6a39519"
+        ]
+      },
+      {
+        "severity": "warning",
+        "title": "Package loading consumed significant traced thread time",
+        "category": "asset_loading",
+        "evidence_level": "attributed",
+        "rule_id": "PS.asset_loading",
+        "suggested_next_step": "Inspect the matching load request and export rows; move avoidable main-thread serialization/post-load work out of the hitch window and preload recurring packages.",
+        "evidence": [
+          "1 package(s) consumed at least 10 ms across the main and async loading threads.",
+          "Worst package: /Game/Boss total=42.00 ms, main=18.00 ms, async=24.00 ms.",
+          "Serialized 4.00 MB across 12 export(s)."
+        ],
+        "evidence_ids": [
+          "ev:capture:package_loads:95b27126b6fe8c5705a5495bf78afe39"
+        ]
+      },
+      {
+        "severity": "warning",
+        "title": "A load request remained active long enough to affect responsiveness",
+        "category": "load_request_latency",
+        "evidence_level": "measured",
+        "rule_id": "PS.load_request_latency",
+        "suggested_next_step": "Correlate this request with package and file rows to separate storage latency from serialization, dependency expansion, and post-load work.",
+        "evidence": [
+          "1 load request(s) lasted at least 20 ms.",
+          "Worst request: BossArena duration=65.00 ms packages=3."
+        ],
+        "evidence_ids": [
+          "ev:capture:load_requests:c54a0f663d08bef30309b45823b36b64"
+        ]
+      }
+    ]
+  },
+  "top_findings": [
+    {
+      "finding_id": "finding:capture:PS.frame_scope_attribution:9f7ffa85014aa4049326c393e40e5c13",
+      "rule_id": "PS.frame_scope_attribution",
+      "rule_version": "1.0.0",
+      "domain": "cpu",
+      "severity": "error",
+      "evidence_level": "attributed",
+      "title": "Native trace analysis identified long scopes overlapping a hitch",
+      "suggested_next_step": "Open the trace at the recorded start/end interval and inspect the named scopes and their callers/callees.",
+      "evidence_ids": [
+        "ev:capture:game_frames:a5b4a8bae778a7dccfda952a5e9bbbc8",
+        "ev:capture:timing_events:0b6788220db8ca849656141730c18efa",
+        "ev:capture:timing_events:7bf1189fb13e85b775a91223d7b0cdb1",
+        "ev:capture:timing_events:a60dd98e9e674404d71d8d78d6a39519"
+      ],
+      "evidence_ids_truncated": false
+    },
+    {
+      "finding_id": "finding:capture:PS.asset_loading:aa4270e9d8e6a402be365e685d62ef27",
+      "rule_id": "PS.asset_loading",
+      "rule_version": "1.0.0",
+      "domain": "loading",
+      "severity": "warning",
+      "evidence_level": "attributed",
+      "title": "Package loading consumed significant traced thread time",
+      "suggested_next_step": "Inspect the matching load request and export rows; move avoidable main-thread serialization/post-load work out of the hitch window and preload recurring packages.",
+      "evidence_ids": [
+        "ev:capture:package_loads:95b27126b6fe8c5705a5495bf78afe39"
+      ],
+      "evidence_ids_truncated": false
+    },
+    {
+      "finding_id": "finding:capture:PS.load_request_latency:6a490d9f82c3f5ce1e9809440afc05be",
+      "rule_id": "PS.load_request_latency",
+      "rule_version": "1.0.0",
+      "domain": "loading",
+      "severity": "warning",
+      "evidence_level": "measured",
+      "title": "A load request remained active long enough to affect responsiveness",
+      "suggested_next_step": "Correlate this request with package and file rows to separate storage latency from serialization, dependency expansion, and post-load work.",
+      "evidence_ids": [
+        "ev:capture:load_requests:c54a0f663d08bef30309b45823b36b64"
+      ],
+      "evidence_ids_truncated": false
+    }
+  ]
+}

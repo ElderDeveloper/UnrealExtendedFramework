@@ -62,7 +62,7 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.13.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.14.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.3.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -79,12 +79,12 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 | [**UnrealExtendedFirebase**](UnrealExtendedFirebase/README.md) | Firebase client, server Admin and GA4 analytics | Auth, Firestore, Realtime Database, Storage, Cloud Functions, real-time Remote Config, App Check, Messaging, Installations, mobile Analytics and Crashlytics, GA4 Measurement Protocol v2, Admin, platform provider, Blueprints, editor Doctor and cook checks | `0.1.0` beta |
 | [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, catalog-based unlocks and scores, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation results](Tests/IntegratedVerification.md#provider-checks) | `0.2.0` experimental |
 | [**UnrealExtendedDiscord**](UnrealExtendedDiscord/README.md) | Discord Rich Presence and game invites | Shows the platform layer's presence on the player's Discord profile, pictures, group size, play time and buttons, joining friends from Discord; talks to the Discord app directly, without an SDK or a login | `0.1.0` beta |
-| [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
+| [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `2.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. Use Foundation 1.14 for the unified asset reports and PerfSentinel 2.0 integration. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -144,9 +144,10 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 
 | Plugin | Guides |
 |:--|:--|
+| [Foundation](UnrealExtendedFoundation/Docs/UnifiedAssetSystem.md) | [Shared asset loading, dependency graph, packaging and trace analysis](UnrealExtendedFoundation/Docs/AssetManagement.md). |
 | Framework | [Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md), [input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md) |
 | [Debug](UnrealExtendedDebug/README.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md) |
-| [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md) |
+| [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [migration to Foundation asset reports](UnrealExtendedPerfSentinel/Docs/AssetMigration.md) |
 | Gameplay | [Placement](UnrealExtendedGameplay/Docs/Placement.md), [soft collision](UnrealExtendedGameplay/Docs/SoftCollision.md) and [network tests](UnrealExtendedGameplay/Docs/SoftCollisionTesting.md) |
 | [Save](UnrealExtendedSave/README.md) | [Migrations](UnrealExtendedSave/README.md#versions-and-migrations), [cross-engine checks](UnrealExtendedSave/README.md#cross-engine-checks) for UE 5.6, 5.8 and 5.9, and [how it works inside](UnrealExtendedSave/Docs/HowItWorks.md) |
 

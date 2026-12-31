@@ -12,6 +12,26 @@ from unittest.mock import patch
 import run_playtest as cli
 
 
+def asset_capture(run_id):
+    return dict(run_id=run_id, session_id="recorder", build_id="", process_id=22,
+                local_clock_monotonic_seconds=1000, capture_start_bookmark_platform_seconds=1000.01,
+                capture_stop_bookmark_platform_seconds=1001.5)
+
+
+def inventory_hold(run_id, step=1):
+    item = dict(path="/Engine/EngineResources/DefaultTexture.DefaultTexture", required=True, code="Ready")
+    base = dict(group="PlanInventory", playtest=run_id, attempt=1, step=step, session="game",
+                requestId=str(step), transitionId=str(step + 1), leaseId=str(step), totalItems=1.0,
+                omittedItems=0.0, items=[item], processId=22, buildId="", runId=run_id,
+                captureSessionId="recorder", timebase="process_platform_seconds", durationMs=0.0)
+    rows = [dict(base, stage="Requested", leaseId="0", items=[dict(item, code="")]),
+            dict(base, stage="Completed", code="Ready"), dict(base, stage="Released", code="Explicit")]
+    for index, row in enumerate(rows):
+        elapsed = step / 2 + index * .01
+        row.update(platformSeconds=1000 + elapsed, captureElapsedSeconds=elapsed)
+    return rows
+
+
 class PlaytestTests(unittest.TestCase):
     def setUp(self):
         fixture = Path(__file__).resolve().parents[1] / "Tests" / "Fixtures" / "DepotDoor.json"
@@ -121,7 +141,7 @@ class PlaytestTests(unittest.TestCase):
             trace.write_bytes(b"fake")
             cli.verify_capture(base, "Run_Test", "InventoryMenu")
             for change in ({"scenario": "InventoryHarbor"}, {"run_id": "Old"}, {"trace_file": str(metadata)},
-                           {"duration_seconds": 0}, {"process_role": "server"}):
+                           {"duration_seconds": 0}, {"duration_seconds": True}, {"process_role": "server"}):
                 metadata.write_text(json.dumps(record | change))
                 with self.assertRaises(cli.InvalidReport):
                     cli.verify_capture(base, "Run_Test", "InventoryMenu")
@@ -177,6 +197,10 @@ class PlaytestTests(unittest.TestCase):
                 info = {"file": "asset-trace.json", "rows": len(events), "dropped": 0}
                 report = self.report | {"run_id": run_id, "asset_trace": info}
                 data = {"schema": "Extended.Assets.1", "droppedEvents": 0, "events": events}
+                if case == "schema":
+                    data["schema"] = "Extended.AssetLoads.1"
+                if case == "duration":
+                    row["durationMs"] = -1
                 if case == "foreign":
                     row["playtest"] = "Other"
                 if case == "session":
@@ -200,23 +224,19 @@ class PlaytestTests(unittest.TestCase):
 
             with patch.object(cli.subprocess, "run", side_effect=launch):
                 for case in ("valid", "empty", "foreign", "session", "process", "step", "items",
-                             "dropped", "rows", "redirect", "missing"):
+                             "dropped", "rows", "redirect", "missing", "schema", "duration"):
                     with self.subTest(case=case):
                         self.assertEqual(cli.main(args), 0 if case in ("valid", "empty") else 2)
 
     def test_each_inventory_hold_owns_one_request_and_lease(self):
         scenario = {"repeats": 1, "steps": [{}, {}]}
-        rows = []
-        for step in (1, 2):
-            base = dict(group="PlanInventory", attempt=1, step=step, transitionId=str(step + 1),
-                        requestId=str(step), leaseId=str(step))
-            item = dict(path="/Engine/EngineResources/DefaultTexture.DefaultTexture", code="Ready")
-            rows.extend([dict(base, stage="Requested"), dict(base, stage="Completed", code="Ready", items=[item]),
-                         dict(base, stage="Released", code="Explicit")])
-        cli.verify_inventory_assets(rows, scenario)
+        rows = inventory_hold("run") + inventory_hold("run", 2)
+        requests = cli.verify_inventory_assets(rows, scenario, asset_capture("run"))
+        self.assertEqual(requests, [rows[0], rows[3]])
         for index, change in ((4, {"step": 1}), (4, {"attempt": 2}), (2, {"stage": "Abandoned"}),
                               (5, {"transitionId": "2"}), (3, {"requestId": "1"}), (1, {"code": "TypeMismatch"}),
-                              (4, {"items": []}), (5, {"leaseId": "1"})):
+                              (4, {"items": []}), (5, {"leaseId": "1"}), (0, {"leaseId": "1"}),
+                              (2, {"items": [dict(rows[2]["items"][0], path="/Game/Wrong.Wrong")]})):
             altered = rows.copy()
             altered[index] = rows[index] | change
             with self.subTest(index=index, change=change), self.assertRaises(cli.InvalidReport):
@@ -224,6 +244,49 @@ class PlaytestTests(unittest.TestCase):
         for altered in ([], rows[:-1], rows * 2, rows[3:] + rows[:3]):
             with self.assertRaises(cli.InvalidReport):
                 cli.verify_inventory_assets(altered, scenario)
+
+    def test_inventory_capture_identity_and_coverage(self):
+        capture = asset_capture("run")
+        info = dict(file="asset-trace.json", rows=3, dropped=0)
+        report = dict(scenario=dict(repeats=1, steps=[{}]), asset_trace=info)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / info["file"]
+
+            def verify(rows, dropped=0, metadata=capture):
+                info["dropped"] = dropped
+                data = dict(schema="Extended.Assets.1", events=rows, droppedEvents=dropped)
+                path.write_text(json.dumps(data))
+                return cli.verify_asset_trace(report, path.parent, "run", True, metadata)
+
+            rows = inventory_hold("run")
+            self.assertEqual(verify(rows)[0]["items"][0]["package"], "/Engine/EngineResources/DefaultTexture")
+            # Blank capture build IDs allow a consistent Foundation launch ID, never an explicit mismatch.
+            launch = [dict(row, buildId="launch") for row in rows]
+            self.assertEqual(verify(launch)[0]["buildId"], "launch")
+            verify(launch, metadata=dict(capture, build_id="launch"))
+            for events in (launch, rows):
+                with self.assertRaisesRegex(cli.InvalidReport, "another capture"):
+                    verify(events, metadata=dict(capture, build_id="stale"))
+            for index, change in ((0, dict(captureSessionId="game")), (2, dict(buildId="other")),
+                                  (1, dict(processId=12)), (0, dict(runId="other")), (1, dict(session="stale")),
+                                  (0, dict(captureElapsedSeconds=.52)), (1, dict(timebase="trace_seconds")),
+                                  (0, dict(platformSeconds=1000, captureElapsedSeconds=0)),
+                                  (2, dict(platformSeconds=1002, captureElapsedSeconds=2)),
+                                  (1, dict(platformSeconds=1000.1, captureElapsedSeconds=.1)),
+                                  (2, dict(omittedItems=1, totalItems=2)), (0, dict(leaseId=0))):
+                bad = rows.copy()
+                bad[index] = rows[index] | change
+                with self.subTest(index=index, change=change), self.assertRaises(ValueError):
+                    verify(bad)
+            with self.assertRaisesRegex(cli.InvalidReport, "Incomplete"):
+                verify(rows, dropped=1)
+            for field in ("local_clock_monotonic_seconds", "capture_stop_bookmark_platform_seconds", "process_id"):
+                with self.subTest(field=field), self.assertRaises(cli.InvalidReport):
+                    verify(rows, metadata=capture | {field: None})
+            for bad_json in ('{"events":[],"events":[]}', " " * (4 * 1024 * 1024) + "{}"):
+                path.write_text(bad_json)
+                with self.assertRaisesRegex(cli.InvalidReport, "Duplicate|oversized"):
+                    cli.verify_asset_trace(report, path.parent, "run", True, capture)
 
     def test_inventory_examples(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -247,7 +310,7 @@ class PlaytestTests(unittest.TestCase):
                         self.assertIn("-EDbgAssetTrace", command)
                         settings = next(arg for arg in command if arg.startswith("-ini:Game:"))
                         self.assertIn(":CaptureProfile=LightweightBaseline", settings)
-                        self.assertIn(":bEnableFoundationAssetMetrics=True", settings)
+                        self.assertIn("[/Script/ExtendedFoundation.EFAssetSettings]:bEnableAssetMetrics=True", settings)
                         self.assertIn("-PerfSentinelRunId=" + run_id, command)
                         self.assertIn("-PerfSentinelRole=standalone", command)
                         capture = root.parent / "PerfSentinel" / run_id / "Trial_001"
@@ -255,7 +318,7 @@ class PlaytestTests(unittest.TestCase):
                         trace = capture / "Trial_001.utrace"
                         trace.write_bytes(b"example")
                         (capture / "Trial_001.metadata.json").write_text(json.dumps({
-                            "scenario": name, "run_id": run_id, "session_id": "123", "process_role": "standalone",
+                            **asset_capture(run_id), "scenario": name, "process_role": "standalone",
                             "trace_file": str(trace), "duration_seconds": 1.5
                         }))
                     else:
@@ -279,18 +342,14 @@ class PlaytestTests(unittest.TestCase):
                         self.assertIn("-EDbgGameplayTrace", command)
                         report["gameplay_trace"] = {"file": "gameplay-trace.json", "rows": 1, "dropped": 0}
                         report["asset_trace"] = {"file": "asset-trace.json", "rows": 3, "dropped": 0}
-                        row = dict(group="PlanInventory", playtest=run_id, attempt=1, step=1, session="game",
-                                   requestId="4", transitionId="7", leaseId="4", totalItems=1, omittedItems=0,
-                                   items=[dict(path="/Engine/EngineResources/DefaultTexture.DefaultTexture", code="Ready")])
-                        assets = [dict(row, stage="Requested"), dict(row, stage="Completed", code="Ready"),
-                                  dict(row, stage="Released", code="Explicit")]
+                        assets = inventory_hold(run_id)
                         (out / "asset-trace.json").write_text(json.dumps(
                             {"schema": "Extended.Assets.1", "events": assets, "droppedEvents": 0}))
                         event = {"playtest": run_id, "attempt": 1, "step": 1, "stage": "Playtest.Finish", "detail": "passed"}
                         (out / "gameplay-trace.json").write_text(json.dumps({"version": 1, "dropped": 0, "events": [event]}))
                     else:
                         self.assertNotIn("-EDbgGameplayTrace", command)
-                        self.assertFalse(any("bEnableFoundationAssetMetrics" in arg for arg in command))
+                        self.assertFalse(any("bEnableAssetMetrics" in arg for arg in command))
                     (out / "result.json").write_text(json.dumps(report), encoding="utf-8")
                     return subprocess.CompletedProcess(command, 0)
 

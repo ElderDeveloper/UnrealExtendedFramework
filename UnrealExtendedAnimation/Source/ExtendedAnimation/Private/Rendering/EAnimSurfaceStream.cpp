@@ -103,7 +103,7 @@ bool FEAnimSurfaceStream::Open(UWorld* World, UEAnimPageSet* Pages, int64 Budget
 	Resources->World = World;
 	Resources->Source.Reset(Pages);
 	Resources->Budget = Budget;
-	Resources->Pool = MakeShared<FEAnimPagePool>(Pages, ++Generation, Budget);
+	Resources->Pool = MakeShared<FEAnimPagePool>(Pages, ++Generation, Budget, World);
 	Pools.Add(Resources);
 	return true;
 }

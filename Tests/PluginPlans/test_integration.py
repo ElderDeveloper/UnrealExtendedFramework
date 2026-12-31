@@ -17,6 +17,18 @@ class IntegrationReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 integration.verify(self.report, (missing,))
 
+    def test_asset_checks_require_new_foundation_and_consumer_tests(self):
+        self.assertIn("UnrealExtendedGameplay.Assets", integration.GROUPS)
+        tests = [dict(fullTestPath=name, state="Success") for name in integration.REQUIRED]
+        report = dict(self.report, tests=tests, succeeded=len(tests))
+        self.assertEqual(integration.verify(report, integration.REQUIRED), len(tests))
+        for name in ("ExtendedFoundation.Assets.TraceIdentity", "ExtendedFoundation.Assets.Report",
+                     "ExtendedFoundation.Assets.Metrics", "UnrealExtendedSQL.Assets.FoundationLease",
+                     "UnrealExtendedGameplay.Assets.MontageCancellation", "UnrealExtendedGameplay.Assets.ChessContentGroups"):
+            with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name):
+                partial = [row for row in tests if row["fullTestPath"] != name]
+                integration.verify(dict(report, tests=partial, succeeded=len(partial)), integration.REQUIRED)
+
     def test_reject_partial_duplicate_and_error(self):
         for update in ({"notRun": 1}, {"succeeded": 2}, {"tests": self.report["tests"] * 2, "succeeded": 2}):
             with self.assertRaises(ValueError):

@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import runpy
 import sqlite3
 import subprocess
 import sys
@@ -47,32 +48,65 @@ def check_phases(scenario, phases):
         raise ValueError("Releasing and pausing must use distinct transitions")
 
 
-def check_asset_links(events, run_id, phases):
-    # The two Harbor phases share a hold. A release followed by a pause creates two holds.
+def read_inventory(project, saved, run_id, require_assets):
+    # Use the same verifier and Foundation reader shipped with this project. Never load code from Saved.
+    runner = runpy.run_path(str(project.parent / "Plugins/UnrealExtendedDebug/Scripts/run_playtest.py"))
+    run = saved / "ExtendedDebug" / "Runs" / run_id
+    result = runner["read_json"](run / "result.json", 4 * 1024 * 1024)
+    scenario = result["scenario"]["id"]
+    if (result.get("run_id") != run_id or result.get("complete") is not True
+            or result.get("outcome") != "passed" or scenario not in SCENARIOS):
+        raise ValueError("Expected a passing standalone inventory test")
+    path, trace, metadata = runner["verify_capture"](saved, run_id, scenario)
+    requests = None
+    if require_assets or "asset_trace" in result or (run / "asset-trace.json").exists():
+        requests = runner["verify_asset_trace"](result, run, run_id, inventory_example=True, capture=metadata)
+    return path, trace, metadata, requests
+
+
+def check_asset_links(requests, metadata, phases, window):
+    # Both Harbor phases share a hold. A release followed by a pause creates two holds.
     keys = list(dict.fromkeys(row["transition"] for row in phases))
-    requests = [row for row in events if row.get("stage") == "Requested" and row.get("group") == "PlanInventory"]
     if len(requests) != len(keys):
         raise ValueError("Inventory request count and captured transitions disagree")
+    # The perf report uses trace seconds. Anchor platform seconds at CaptureStart and
+    # use the stop bookmark to measure uncertainty, as in PerfSentinel's alignment.
+    start, stop = window.get("capture_start_seconds"), window.get("capture_stop_seconds")
+    if (not all(type(t) in (int, float) and math.isfinite(t) for t in (start, stop))
+            or not 0 <= start < stop):
+        raise ValueError("Missing or reversed trace clock anchors")
+    offset = start - metadata["capture_start_bookmark_platform_seconds"]
+    uncertainty = max(.001, abs(stop - metadata["capture_stop_bookmark_platform_seconds"] - offset))
     for step, (request, key) in enumerate(zip(requests, keys), 1):
-        if (request.get("playtest") != run_id or request.get("step") != step
+        if (request["playtest"] != metadata["run_id"] or request["step"] != step
                 or key != f"I1_A{request['attempt']}_T{request['transitionId']}"):
             raise ValueError("Inventory request and PerfSentinel transition disagree")
+        # Harbor requests the texture before TravelStart, inside InventorySync.
+        stamp = request["platformSeconds"] + offset
+        for phase in phases:
+            if phase["transition"] != key:
+                continue
+            marks = phase.get("marker_times", {})
+            begin, end = marks.get("InventorySyncStart"), marks.get("InventorySyncEnd")
+            if (not all(isinstance(mark, list) and len(mark) == 1 and type(mark[0]) in (int, float)
+                        and math.isfinite(mark[0]) for mark in (begin, end))
+                    or not start <= begin[0] < end[0] <= stop or uncertainty >= end[0] - begin[0]
+                    or not begin[0] - uncertainty <= stamp <= end[0] + uncertainty):
+                raise ValueError("Inventory request does not match the recorded InventorySync interval")
 
 
-def check_asset_counters(db, session_id, hold_count):
-    # Other groups may also report events. Check the minimum population for the confirmed holds.
-    counts = dict(db.execute(
-        "SELECT metric_id, SUM(value) FROM metric_records WHERE session_id=? AND domain='FoundationAssets' "
-        "AND metric_id IN ('RequestCount','ReadyCount','LeaseReleaseCount') GROUP BY metric_id", (session_id,)))
-    if len(counts) != 3 or any(value is None or value < hold_count for value in counts.values()):
-        raise ValueError("Missing Foundation request, ready or lease-release telemetry")
-
-
-def check_report(report, metadata, asset_trace=None):
+def check_report(report, metadata, requests=None):
     findings = read(report / "findings.json")
     context = findings["context"]
     if any(context.get(key) != metadata[key] for key in ("run_id", "session_id", "process_role")):
         raise ValueError("PerfSentinel report belongs to another capture")
+    if requests is not None:
+        clock = context.get("clock", {})
+        if (context.get("process_id") != metadata["process_id"]
+                or context.get("build_id") != (metadata["build_id"] or "unknown")
+                or clock.get("timebase") != "process_platform_seconds"
+                or clock.get("local_clock_monotonic_seconds") != metadata["local_clock_monotonic_seconds"]):
+            raise ValueError("PerfSentinel identity or clock belongs to another capture")
     for name in ("llm_brief.md", "share_summary.json", "agent_overview.json", "metric_catalog.json"):
         if not (report / name).stat().st_size:
             raise ValueError(f"Empty {name}")
@@ -85,10 +119,9 @@ def check_report(report, metadata, asset_trace=None):
             "SELECT row_json FROM evidence_items WHERE table_name='transition_phases' AND run_id=? "
             "AND session_id=? ORDER BY start_seconds", (metadata["run_id"], metadata["session_id"]))]
         check_phases(metadata["scenario"], phases)
-        if asset_trace:
-            check_asset_links(read(asset_trace)["events"], metadata["run_id"], phases)
-            check_asset_counters(db, metadata["session_id"], len({row["transition"] for row in phases}))
     window = findings.get("capture_window", {})
+    if requests is not None:
+        check_asset_links(requests, metadata, phases, window)
     if not window.get("frames_analyzed"):
         print("No in-focus frames analyzed. Do not infer frame times or hitch rates.")
     print(f"{metadata['run_id']}  {metadata['scenario']}  {metrics} metric records")
@@ -104,24 +137,14 @@ def main():
     parser.add_argument("--saved", type=Path, help="Packaged game's Saved directory, if applicable")
     parser.add_argument("--run-id", required=True, help="Run_... printed by run_playtest.py")
     parser.add_argument("--out", type=Path, required=True, help="A new output directory")
+    parser.add_argument("--require-assets", action="store_true",
+                        help="Require matching Foundation asset evidence for every inventory hold")
     args = parser.parse_args()
     if not re.fullmatch(r"Run_[0-9a-f]{32}", args.run_id):
         parser.error("Expected a run_playtest.py run ID")
     project = args.project.resolve(strict=True)
     saved = (args.saved or project.parent / "Saved").resolve(strict=True)
-    run = saved / "ExtendedDebug" / "Runs" / args.run_id
-    result = read(run / "result.json")
-    paths = list((saved / "PerfSentinel" / args.run_id).glob("*/*.metadata.json"))
-    if len(paths) != 1:
-        raise ValueError("Missing or ambiguous PerfSentinel capture")
-    metadata = read(paths[0])
-    trace = paths[0].with_name(paths[0].name.removesuffix(".metadata.json") + ".utrace")
-    if (result.get("run_id") != args.run_id or result.get("complete") is not True or result.get("outcome") != "passed"
-            or metadata.get("scenario") not in SCENARIOS or result["scenario"]["id"] != metadata["scenario"]
-            or metadata.get("run_id") != args.run_id or metadata.get("process_role") != "standalone"
-            or not metadata.get("session_id") or metadata.get("duration_seconds", 0) <= 0
-            or not trace.stat().st_size or Path(metadata["trace_file"]).resolve() != trace.resolve()):
-        raise ValueError("Expected a passing standalone inventory test and its matching capture")
+    path, trace, metadata, requests = read_inventory(project, saved, args.run_id, args.require_assets)
     engine = args.engine_root.resolve(strict=True) / "Engine"
     version = read(engine / "Build" / "Build.version")
     if not metadata["engine_version"].startswith(f"{version['MajorVersion']}.{version['MinorVersion']}."):
@@ -140,11 +163,11 @@ def main():
         subprocess.run(validate.windows_editor_command(command) if os.name == "nt" else command,
                        check=True, timeout=1200, stdout=log, stderr=subprocess.STDOUT)
     with (out / "analysis.log").open("wb") as log:
-        subprocess.run([sys.executable, "-B", str(analyzer), "--trace", str(trace), "--metadata", str(paths[0]),
+        subprocess.run([sys.executable, "-B", str(analyzer), "--trace", str(trace), "--metadata", str(path),
                         "--native-evidence", str(evidence), "--out", str(report), "--frame-budget-ms",
                         str(budgets["frame_budget_ms"]), "--hitch-threshold-ms", threshold],
                        check=True, timeout=1200, stdout=log, stderr=subprocess.STDOUT)
-    check_report(report, metadata, run / "asset-trace.json" if result.get("asset_trace") else None)
+    check_report(report, metadata, requests)
 
 
 if __name__ == "__main__":

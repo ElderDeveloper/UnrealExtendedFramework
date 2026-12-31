@@ -23,7 +23,10 @@
 #include "TraceServices/Model/ContextSwitches.h"
 #include "TraceServices/Model/Counters.h"
 #include "TraceServices/Model/Frames.h"
-#include "TraceServices/Model/LoadTimeProfiler.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+#include "Assets/EFAssetInspectorBridge.h"
+#endif
 #include "TraceServices/Model/Log.h"
 #include "TraceServices/Model/Memory.h"
 #include "TraceServices/Model/Modules.h"
@@ -1567,7 +1570,7 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 			if (Count > 0)
 			{
 				TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
-				Item->SetStringField(TEXT("path"), File.Path ? File.Path : TEXT(""));
+				Item->SetNumberField(TEXT("id"), FileActivity.Num());
 				Item->SetNumberField(TEXT("operation_count"), static_cast<double>(Count));
 				Item->SetNumberField(TEXT("failure_count"), static_cast<double>(Failures));
 				Item->SetNumberField(TEXT("actual_bytes"), static_cast<double>(Bytes));
@@ -1584,109 +1587,39 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 	Root->SetArrayField(TEXT("file_activity"), FileActivity);
 	Coverage->SetObjectField(TEXT("file_activity"), MakeCoverageEntry(FileProvider != nullptr, FileActivity.Num()));
 
-	const TraceServices::ILoadTimeProfilerProvider* LoadTimeProvider = TraceServices::ReadLoadTimeProfilerProvider(*Session);
-	TArray<TSharedPtr<FJsonValue>> PackageLoads;
-	TArray<TSharedPtr<FJsonValue>> ExportLoads;
 	TArray<TSharedPtr<FJsonValue>> LoadRequests;
-	int64 PackageRowsSeen = 0, ExportRowsSeen = 0, RequestRowsSeen = 0;
-	if (LoadTimeProvider)
+	int64 RequestRowsSeen = 0;
+	bool bLoadTiming = false;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 	{
-		// Rows are ranked over the whole capture window before the cap, so "top" is the top of everything loaded in the capture.
-		TUniquePtr<TraceServices::ITable<TraceServices::FPackagesTableRow>> PackageTable(LoadTimeProvider->CreatePackageDetailsTable(Window.Start, Window.End));
-		if (PackageTable)
+		FEFAssetTimingWindow Timings;
+		bLoadTiming = FEFAssetInspectorBridge::ReadTimings(*Session, Window.Start, Window.End, Timings);
+		if (Timings.bHasWork)
 		{
-			TArray<const TraceServices::FPackagesTableRow*> Rows;
-			TUniquePtr<TraceServices::ITableReader<TraceServices::FPackagesTableRow>> Reader(PackageTable->CreateReader());
-			for (; Reader && Reader->IsValid(); Reader->NextRow())
-			{
-				const TraceServices::FPackagesTableRow* Row = Reader->GetCurrentRow();
-				if (Row && Row->PackageInfo) { Rows.Add(Row); }
-			}
-			PackageRowsSeen = Rows.Num();
-			Rows.Sort([](const TraceServices::FPackagesTableRow& A, const TraceServices::FPackagesTableRow& B)
-			{
-				return A.MainThreadTime + A.AsyncLoadingThreadTime > B.MainThreadTime + B.AsyncLoadingThreadTime;
-			});
-			for (int32 Index = 0; Index < FMath::Min(MaxLoadRows, Rows.Num()); ++Index)
-			{
-				const TraceServices::FPackagesTableRow* Row = Rows[Index];
-				TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
-				Item->SetNumberField(TEXT("id"), Row->PackageInfo->Id);
-				Item->SetStringField(TEXT("package"), Row->PackageInfo->Name ? Row->PackageInfo->Name : TEXT(""));
-				Item->SetStringField(TEXT("request_id"), LexToString(Row->PackageInfo->RequestId));
-				Item->SetNumberField(TEXT("serialized_bytes"), static_cast<double>(Row->TotalSerializedSize));
-				Item->SetNumberField(TEXT("header_bytes"), static_cast<double>(Row->SerializedHeaderSize));
-				Item->SetNumberField(TEXT("export_count"), static_cast<double>(Row->SerializedExportsCount));
-				Item->SetNumberField(TEXT("export_bytes"), static_cast<double>(Row->SerializedExportsSize));
-				Item->SetNumberField(TEXT("main_thread_ms"), Row->MainThreadTime * 1000.0);
-				Item->SetNumberField(TEXT("async_loading_thread_ms"), Row->AsyncLoadingThreadTime * 1000.0);
-				Item->SetNumberField(TEXT("total_ms"), (Row->MainThreadTime + Row->AsyncLoadingThreadTime) * 1000.0);
-				PackageLoads.Add(JsonObjectValue(Item));
-			}
+			const auto Work = MakeShared<FJsonObject>();
+			Work->SetNumberField(TEXT("main_thread_ms"), Timings.MainThreadMs);
+			Work->SetNumberField(TEXT("async_loading_thread_ms"), Timings.AsyncThreadMs);
+			Root->SetObjectField(TEXT("loading_work"), Work);
 		}
-
-		TUniquePtr<TraceServices::ITable<TraceServices::FExportsTableRow>> ExportTable(LoadTimeProvider->CreateExportDetailsTable(Window.Start, Window.End));
-		if (ExportTable)
+		RequestRowsSeen = Timings.Requests.Num();
+		Timings.Requests.Sort([](const FEFAssetTimingWindow::FRequest& A, const FEFAssetTimingWindow::FRequest& B)
 		{
-			TArray<const TraceServices::FExportsTableRow*> Rows;
-			TUniquePtr<TraceServices::ITableReader<TraceServices::FExportsTableRow>> Reader(ExportTable->CreateReader());
-			for (; Reader && Reader->IsValid(); Reader->NextRow())
-			{
-				const TraceServices::FExportsTableRow* Row = Reader->GetCurrentRow();
-				if (Row && Row->ExportInfo) { Rows.Add(Row); }
-			}
-			ExportRowsSeen = Rows.Num();
-			Rows.Sort([](const TraceServices::FExportsTableRow& A, const TraceServices::FExportsTableRow& B)
-			{
-				return A.MainThreadTime + A.AsyncLoadingThreadTime > B.MainThreadTime + B.AsyncLoadingThreadTime;
-			});
-			for (int32 Index = 0; Index < FMath::Min(MaxLoadRows, Rows.Num()); ++Index)
-			{
-				const TraceServices::FExportsTableRow* Row = Rows[Index];
-				TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
-				Item->SetNumberField(TEXT("id"), Row->ExportInfo->Id);
-				Item->SetStringField(TEXT("package"), Row->ExportInfo->Package && Row->ExportInfo->Package->Name ? Row->ExportInfo->Package->Name : TEXT(""));
-				Item->SetStringField(TEXT("class"), Row->ExportInfo->Class && Row->ExportInfo->Class->Name ? Row->ExportInfo->Class->Name : TEXT(""));
-				Item->SetStringField(TEXT("event"), TraceServices::GetLoadTimeProfilerObjectEventTypeString(Row->EventType));
-				Item->SetNumberField(TEXT("serialized_bytes"), static_cast<double>(Row->SerializedSize));
-				Item->SetNumberField(TEXT("main_thread_ms"), Row->MainThreadTime * 1000.0);
-				Item->SetNumberField(TEXT("async_loading_thread_ms"), Row->AsyncLoadingThreadTime * 1000.0);
-				Item->SetNumberField(TEXT("total_ms"), (Row->MainThreadTime + Row->AsyncLoadingThreadTime) * 1000.0);
-				ExportLoads.Add(JsonObjectValue(Item));
-			}
-		}
-
-		TUniquePtr<TraceServices::ITable<TraceServices::FRequestsTableRow>> RequestTable(LoadTimeProvider->CreateRequestsTable(Window.Start, Window.End));
-		if (RequestTable)
+			return A.DurationMs > B.DurationMs;
+		});
+		for (int32 Index = 0; Index < FMath::Min(MaxLoadRows, Timings.Requests.Num()); ++Index)
 		{
-			TArray<const TraceServices::FRequestsTableRow*> Rows;
-			TUniquePtr<TraceServices::ITableReader<TraceServices::FRequestsTableRow>> Reader(RequestTable->CreateReader());
-			for (; Reader && Reader->IsValid(); Reader->NextRow())
-			{
-				if (const TraceServices::FRequestsTableRow* Row = Reader->GetCurrentRow()) { Rows.Add(Row); }
-			}
-			RequestRowsSeen = Rows.Num();
-			Rows.Sort([](const TraceServices::FRequestsTableRow& A, const TraceServices::FRequestsTableRow& B) { return A.Duration > B.Duration; });
-			for (int32 Index = 0; Index < FMath::Min(MaxLoadRows, Rows.Num()); ++Index)
-			{
-				const TraceServices::FRequestsTableRow* Row = Rows[Index];
-				TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
-				Item->SetStringField(TEXT("id"), LexToString(Row->Id));
-				Item->SetStringField(TEXT("name"), Row->Name ? Row->Name : TEXT(""));
-				Item->SetNumberField(TEXT("start_seconds"), Row->StartTime);
-				Item->SetNumberField(TEXT("duration_ms"), Row->Duration * 1000.0);
-				Item->SetNumberField(TEXT("package_count"), Row->Packages.Num());
-				LoadRequests.Add(JsonObjectValue(Item));
-			}
+			const auto& Row = Timings.Requests[Index];
+			const auto Item = MakeShared<FJsonObject>();
+			Item->SetStringField(TEXT("id"), Row.Id);
+			Item->SetNumberField(TEXT("start_seconds"), Row.StartSeconds);
+			Item->SetNumberField(TEXT("duration_ms"), Row.DurationMs);
+			LoadRequests.Add(JsonObjectValue(Item));
 		}
 	}
-	Root->SetArrayField(TEXT("package_loads"), PackageLoads);
-	Root->SetArrayField(TEXT("export_loads"), ExportLoads);
+#endif
 	Root->SetArrayField(TEXT("load_requests"), LoadRequests);
-	WriteLimit(TEXT("package_loads"), PackageRowsSeen, PackageLoads.Num(), MaxLoadRows);
-	WriteLimit(TEXT("export_loads"), ExportRowsSeen, ExportLoads.Num(), MaxLoadRows);
 	WriteLimit(TEXT("load_requests"), RequestRowsSeen, LoadRequests.Num(), MaxLoadRows);
-	Coverage->SetObjectField(TEXT("load_time"), MakeCoverageEntry(LoadTimeProvider != nullptr, PackageRowsSeen + RequestRowsSeen));
+	Coverage->SetObjectField(TEXT("load_time"), MakeCoverageEntry(bLoadTiming, RequestRowsSeen));
 
 	const TraceServices::ILogProvider* LogProvider = Session->ReadProvider<TraceServices::ILogProvider>(TraceServices::GetLogProviderName());
 	TArray<TSharedPtr<FJsonValue>> Logs;

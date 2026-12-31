@@ -12,12 +12,21 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "UnrealExtendedFoundation/Scripts"))
+try:
+    from ef_asset_inventory import listing as container_listing
+finally:
+    sys.path.pop(0)
+
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates",
+    "ExtendedFoundation.Assets": (
+        "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint "
+        "Diagnostics Inspector Audit Scheduling Estimates Metrics TraceIdentity Report"
+    ),
     "ExtendedFoundation.Platform": (
-        "QueuedWrites QueuedWriteAccounts Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
+        "QueuedWrites QueuedWriteAccounts CloudFileAtOnce Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
         "Lobbies.KickAndPromoteWithoutStoreHelp Lobbies.ClosesWithOwner Lobbies.AnnounceServer Lobbies.Invites "
         "Lobbies.OverlappingCalls Lobbies.GameEndsInLobby Lobbies.Nodes"
     ),
@@ -39,8 +48,8 @@ SUITES = {
         "Disabled Cheats Watches Input Scenario Runner GameplayTrace AssetTrace Recording Inspection VisualComparison"
     ),
     "PerfSentinel": (
-        "Telemetry.FoundationAssets Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
-        "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs"
+        "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
+        "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs Analysis.InspectorSelection"
     ),
 }
 EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
@@ -222,15 +231,15 @@ def check_packaged_controls(step, files, folder):
                                     stderr=subprocess.STDOUT, timeout=120)
             if result.returncode:
                 raise ValueError(f"UnrealPak could not list {pak.name} ({result.returncode})")
-    with listing.open(encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            line = line.replace("\\", "/")
-            match = re.search(r'(?:^|[/ "])Controls/([a-zA-Z0-9_]+)\.uasset(?=["\s]|$)', line)
-            if match:
-                found.add(match[1])
-            match = re.search(r'(?:^|[/ "])Maps/([a-zA-Z0-9_]+)\.umap(?=["\s]|$)', line)
-            if match and match[1] in TRIAL_MAPS:
-                maps.add(match[1])
+    # Use the same UnrealPak reader as Foundation's inventory producer.
+    controls = {f"controls/{name}.uasset".lower(): name for name in CONTROL_ASSETS}
+    trial_maps = {f"maps/{name}.umap".lower(): name for name in TRIAL_MAPS}
+    for _, _, filename, _ in container_listing(listing):
+        key = "/".join(filename.lower().split("/")[-2:])
+        if key in controls:
+            found.add(controls[key])
+        if key in trial_maps:
+            maps.add(trial_maps[key])
     step["packaged_controls"] = sorted(CONTROL_ASSETS & found)
     step["packaged_trial_maps"] = sorted(maps)
     if missing := CONTROL_ASSETS - found:
@@ -282,6 +291,15 @@ def execute(step, folder, timeout):
                 count = 4 + (len(CONTROL_ASSETS) if "-Controls" in step["command"] else 0)
                 if not any(f"PlanTrialAssets complete. Created {count}, preserved 0." in line for line in stream):
                     raise ValueError("Missing fresh PlanTrial maps or transition profile or controls")
+        if step["name"] == "asset-report":
+            evidence = Path(step["evidence"])
+            result = json.loads((evidence / "Results.json").read_text(encoding="utf-8"))
+            if (not isinstance(result, dict) or result.get("editor") != "passed"
+                    or result.get("exitCodes") != [0, 0, 1, 1, 2]
+                    or result.get("deltaBytes") != 64 * 1024 * 1024
+                    or any(not (evidence / name).stat().st_size for name in ("AssetReport.json", "AssetSummary.html"))):
+                raise ValueError("Incomplete Foundation asset report evidence")
+            step["asset_result"] = result
         if step["name"] == "automation":
             step["passed_tests"] = check_report(folder / "automation" / "index.json", step.get("extra_tests", ()))
             if "chest_trace" in step:
@@ -298,6 +316,9 @@ def execute(step, folder, timeout):
         if step.get("archive"):
             archive = Path(step["archive"])
             files = [f for f in archive.rglob("*") if f.is_file() and f.stat().st_size > 0]
+            if any(f.name.lower().startswith(("perf_sentinel_cook.", "ef_asset_"))
+                   and f.suffix.lower() in (".py", ".pyc", ".pyo") for f in files):
+                raise ValueError("Editor-only asset analysis tool in game archive")
             if not any(f.suffix.lower() in (".pak", ".ucas") for f in files):
                 raise ValueError("Missing packaged content")
             if not any(f.stem.startswith("PlanTrial") and f.suffix.lower() in ("", ".exe") for f in files):
@@ -327,8 +348,69 @@ def positive(value):
     return int(value)
 
 
+def check_perf_boundary(plugin, *, staged=False):
+    """Inspect the shipping script list as well as code, without importing plugins."""
+    if not plugin.is_dir():
+        raise ValueError(f"Missing PerfSentinel directory: {plugin}")
+    removed = re.compile(
+        r"perf_sentinel_cook|compare_cook_manifests|PerfSentinelAssetMetrics|bEnableFoundationAssetMetrics|"
+        r"EFAssets\s*::\s*(?:OnAssetEvent|OnAssetMetric|GetMetrics)|CookManifest|--(?:baseline-)?cook-manifest|"
+        r"ReadLoadTimeProfilerProvider|CreatePackageDetailsTable|CreateExportDetailsTable|CreateRequestsTable|"
+        r"cook_packages|cook_chunks|package_loads|export_loads|load_request_costs|blueprint_owners|"
+        r"Packages for this request|\bOpenAsset\s*\(|\bTryLoad\s*\(|\bAssetPath\b|\basset_loading\b",
+        re.IGNORECASE)
+    violations = []
+    found = False
+    for file in plugin.rglob("*"):
+        if not file.is_file():
+            continue
+        parts = file.relative_to(plugin).parts
+        if not staged and any(name in parts for name in ("Binaries", "Intermediate", "__pycache__")):
+            continue
+        if file.name in ("UnrealExtendedPerfSentinel.uplugin", "perf_sentinel_analyze.py"):
+            found = True
+        if removed.search(file.name):
+            violations.append(str(file))
+            continue
+        if "tests" in parts or file.suffix.lower() not in {".py", ".cs", ".cpp", ".h", ".ini", ".uplugin"}:
+            continue
+        for line, source in enumerate(file.read_text(encoding="utf-8-sig").splitlines(), 1):
+            if removed.search(source) or (file.name.endswith(".Build.cs") and '"cook"' in source):
+                violations.append(f"{file}:{line}")
+                break
+    if violations:
+        raise ValueError("Retired PerfSentinel asset inspection code: " + ", ".join(violations))
+    if not found:
+        raise ValueError(f"No PerfSentinel plugin or script bundle in {plugin}")
+
+
+def asset_checks(argv):
+    parser = argparse.ArgumentParser(description="Offline asset tests and PerfSentinel distribution checks")
+    parser.add_argument("--distribution", type=Path, help="Extracted PerfSentinel plugin or script bundle")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[2]
+    try:
+        check_perf_boundary(root / "UnrealExtendedPerfSentinel")
+        if args.distribution:
+            check_perf_boundary(args.distribution.resolve(), staged=True)
+        for tests in (root / "UnrealExtendedFoundation/Scripts/tests",
+                      root / "UnrealExtendedPerfSentinel/Scripts/tests",
+                      root / "UnrealExtendedDebug/Scripts"):
+            if not any(tests.glob("test_*.py")):
+                raise ValueError(f"No tests in {tests}")
+            subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", str(tests)],
+                           cwd=root, check=True)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "--asset-checks":
+        return asset_checks(argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Use --asset-checks for offline asset validation.")
     parser.add_argument("--engine-root", required=True, type=Path)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--project", type=Path)
@@ -347,6 +429,7 @@ def main(argv=None):
     parser.add_argument("--audio-budget-us", type=positive, help="p95 batch mean per stereo block")
     parser.add_argument("--require-profiles", action="store_true")
     parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
+    parser.add_argument("--asset-report", action="store_true", help="Compare the unified EFAssetAudit commandlet with standalone Foundation")
     parser.add_argument("--asset-trace", action="store_true", help="Record instance-scoped asset activity for each standalone playtest")
     parser.add_argument("--gameplay-trace", action="store_true", help="Save local Gameplay Event Inspector traces for each standalone playtest")
     parser.add_argument("--capture-inventory", action="store_true", help="Add a separate PerfSentinel capture to --playtests")
@@ -386,6 +469,7 @@ def main(argv=None):
     report = dict(status="failed", project=str(project), engine=str(engine), steps=steps,
                   manual_checks=MANUAL, rendering="NullRHI", dry_run=args.dry_run)
     try:
+        check_perf_boundary(Path(__file__).resolve().parents[2] / "UnrealExtendedPerfSentinel")
         version = json.loads((engine / "Build" / "Build.version").read_text(encoding="utf-8-sig"))
         report["version"] = version
         if not isinstance(version, dict) or (version.get("MajorVersion"), version.get("MinorVersion")) not in ((5, 6), (5, 8)):
@@ -428,6 +512,12 @@ def main(argv=None):
         steps[-1]["command"] = base + ["-run=EFValidateTransitions"]
         if args.require_profiles:
             steps[-1]["command"].append("-RequireProfiles")
+        if args.asset_report:
+            evidence = folder / "AssetEvidence"
+            command = [sys.executable, "-B", str(Path(__file__).resolve().with_name("asset_acceptance.py")),
+                       "--editor", str(editor), "--project", str(project), "--output", str(evidence)]
+            steps.append(dict(name="asset-report", evidence=str(evidence), command=command,
+                              status="skipped", reason="earlier interruption"))
         if args.controls or args.require_controls or args.package_controls:
             command = base + ["-run=EFValidateControls"]
             if args.require_controls or trial_controls:

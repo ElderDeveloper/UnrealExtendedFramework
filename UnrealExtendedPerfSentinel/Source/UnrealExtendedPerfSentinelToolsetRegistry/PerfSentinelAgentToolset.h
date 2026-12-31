@@ -16,7 +16,7 @@ class UPerfSentinelAgentToolset : public UToolsetDefinition
 {
 	GENERATED_BODY()
 public:
-	virtual FString GetToolsetVersion() const override { return TEXT("1.1.0"); }
+	virtual FString GetToolsetVersion() const override { return TEXT("2.0.0"); }
 	/** List report-directory session keys and compact context. Maximum page size is 200. Reuse listing_id as ExpectedListingId on subsequent pages. */
 	UFUNCTION(meta=(AICallable), Category="PerfSentinel Agent")
 	static FPerfSentinelAgentResponse ListSessions(const FString& NameFilter = TEXT(""), int32 Offset = 0, int32 Limit = 50, const FString& ExpectedListingId = TEXT(""));

@@ -42,6 +42,14 @@ class AssetMetricsTests(unittest.TestCase):
         self.assertEqual(set(report), {"droppedEvents", "limits"})
         self.assertTrue(report["limits"])
 
+    def test_foundation_trace_validation(self):
+        row = dict(stage="Completed", group="PlanInventory", code="Ready", durationMs=2,
+                   items=[dict(path="/Game/Test.Test")], totalItems=1, requestId="9007199254740993")
+        self.assertEqual(metrics.read_export(self.export([row], droppedEvents=1.0))[0], 1)
+        for patch in (dict(requestId=42), dict(totalItems=2), dict(omittedItems=True)):
+            with self.assertRaises(ValueError):
+                metrics.read_export(self.export([row | patch]))
+
     def test_invalid(self):
         row = dict(stage="Completed", group="Placement", code="Ready", durationMs=1)
         for bad in (True, -1, None, float("nan"), float("inf")):

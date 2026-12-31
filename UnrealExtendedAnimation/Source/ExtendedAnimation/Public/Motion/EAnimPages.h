@@ -6,7 +6,7 @@
 #include "Motion/EAnimMotion.h"
 #include "EAnimPages.generated.h"
 
-struct FStreamableHandle;
+class UWorld;
 
 /** Client payload in its own package, one interleaved rotation/translation[/scale] tuple per joint. */
 UCLASS()
@@ -76,7 +76,7 @@ struct FEAnimPageUpload
 class EXTENDEDANIMATION_API FEAnimPagePool : public TSharedFromThis<FEAnimPagePool>
 {
 public:
-	FEAnimPagePool(UEAnimPageSet* Source, uint64 WorldGeneration, int64 BudgetBytes);
+	FEAnimPagePool(UEAnimPageSet* Source, uint64 WorldGeneration, int64 BudgetBytes, UWorld* OwnerWorld = nullptr);
 
 	/** Include every active blend, mandatory equivalent and transition in one atomic reservation. 0 rejects the batch. */
 	uint64 Reserve(TConstArrayView<FEAnimPageRead> Reads, FString& Error);
@@ -105,12 +105,13 @@ private:
 		int64 Bytes = 0;
 		FEAnimPageRef Ref;
 		EEAnimPageState State = EEAnimPageState::Requested;
-		TSharedPtr<FStreamableHandle> Loading;
+		TFunction<void()> CancelLoad;
 		TSharedPtr<FEAnimPlane, ESPMode::ThreadSafe> Staging;
 		bool bInFlight = false;
 	};
 
 	TStrongObjectPtr<UEAnimPageSet> Source;
+	TWeakObjectPtr<UWorld> LoadWorld;
 	uint64 World = 0;
 	int64 Budget = 0;
 	int64 Used = 0;

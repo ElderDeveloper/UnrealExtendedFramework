@@ -29,7 +29,7 @@ private:
 	FReply HandleOpenFolder();
 	FReply HandleHome();
 	FReply HandleAnalyze();
-	FReply OpenAsset(FString AssetPath);
+	void AddInspectorLink(const FObject& Row, const FObject& Record);
 	FReply FetchPage(bool bForward);
 	void SessionSelected(FChoice Item, ESelectInfo::Type Selection);
 	void TableSelected(FChoice Item, ESelectInfo::Type Selection);

@@ -26,6 +26,7 @@ TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, T
 	if (EFAssetLoadingPrivate::Observed())
 	{
 		FEFAssetLoadEvent E;
+		const bool bDetailed = EFAssets::OnAssetEvent().IsBound();
 		E.Scope = TEXT("Process");
 		E.Owner = TEXT("Unknown");
 		E.Stage = TEXT("Preload");
@@ -35,7 +36,7 @@ TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, T
 		{
 			if (Path.IsNull()) continue;
 			++E.TotalItems;
-			if (E.Items.Num() < E.MaxRows) E.Items.AddDefaulted_GetRef().Path = Path.ToString().Left(1024);
+			if (bDetailed && E.Items.Num() < E.MaxRows) E.Items.AddDefaulted_GetRef().Path = Path.ToString().Left(1024);
 		}
 		if (E.TotalItems) EFAssetLoadingPrivate::Emit(nullptr, MoveTemp(E));
 	}
@@ -96,13 +97,16 @@ void EFAssets::RecordSyncLoad(const FSoftObjectPath& Path, const TCHAR* Context,
 		E.Scope = TEXT("Process");
 		E.Owner = TEXT("Unknown");
 		E.Stage = TEXT("Sync");
-		E.Group = Context ? FString(Context).Left(256) : FString();
 		E.DurationMs = Ms;
 		E.Code = bSuccess ? TEXT("Ready") : TEXT("NotFound");
 		E.TotalItems = 1;
-		auto& Row = E.Items.AddDefaulted_GetRef();
-		Row.Code = E.Code;
-		Row.Path = Path.ToString().Left(1024);
+		if (EFAssets::OnAssetEvent().IsBound())
+		{
+			E.Group = Context ? FString(Context).Left(256) : FString();
+			auto& Row = E.Items.AddDefaulted_GetRef();
+			Row.Code = E.Code;
+			Row.Path = Path.ToString().Left(1024);
+		}
 		EFAssetLoadingPrivate::Emit(nullptr, MoveTemp(E));
 	}
 	static bool bNotifying = false;

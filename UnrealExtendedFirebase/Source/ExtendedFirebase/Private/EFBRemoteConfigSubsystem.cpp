@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EFBRemoteConfigSubsystem.h"
+#include "Assets/EFAssetLoading.h"
 
 #include "Algo/Unique.h"
 #include "EFBAppSubsystem.h"
@@ -331,7 +332,7 @@ void UEFBRemoteConfigSubsystem::EnsureLoadedInternal()
 		{
 			if (!Settings->DefaultValuesAsset.IsNull())
 			{
-				if (UEFBRemoteConfigDefaults* Asset = Settings->DefaultValuesAsset.LoadSynchronous())
+				if (UEFBRemoteConfigDefaults* Asset = EFAssets::Resolve(Settings->DefaultValuesAsset, TEXT("Firebase.RemoteConfig")))
 				{
 					for (const auto& Pair : Asset->Values)
 					{

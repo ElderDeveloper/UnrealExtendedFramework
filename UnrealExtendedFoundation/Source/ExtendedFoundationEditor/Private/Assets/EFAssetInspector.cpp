@@ -35,6 +35,8 @@
 namespace EFAssetInspector
 {
 	const FName TabId(TEXT("ExtendedAssetInspector"));
+	static TWeakPtr<class SInspector> ActiveInspector;
+	static bool bRegistered = false;
 	using FItem = TSharedPtr<const FEFAssetRowInfo>;
 
 	static FSlateColor Tint(const FString& Code)
@@ -103,7 +105,7 @@ namespace EFAssetInspector
 					+ SHorizontalBox::Slot().AutoWidth()[ Tab(EPage::Requests, LOCTEXT("Requests", "Requests")) ]
 					+ SHorizontalBox::Slot().AutoWidth()[ Tab(EPage::Leases, LOCTEXT("Leases", "Live leases")) ]
 					+ SHorizontalBox::Slot().AutoWidth()[ Tab(EPage::Sync, LOCTEXT("Sync", "Sync loads")) ]
-					+ SHorizontalBox::Slot().AutoWidth()[ Tab(EPage::Dependencies, LOCTEXT("Dependencies", "Dependencies")) ]
+					+ SHorizontalBox::Slot().AutoWidth()[ Tab(EPage::Dependencies, LOCTEXT("Dependencies", "Packages & dependencies")) ]
 					+ SHorizontalBox::Slot().FillWidth(1).Padding(10, 0).VAlign(VAlign_Center)
 					[ SNew(STextBlock).Text(this, &SInspector::Summary).ToolTipText(this, &SInspector::Summary) ]
 					+ SHorizontalBox::Slot().AutoWidth()
@@ -210,10 +212,19 @@ namespace EFAssetInspector
 		}
 
 		~SInspector() override { Stop(); }
+		void Inspect(const FEFAssetInspectorSelection& Selection)
+		{
+			Page = EPage::Dependencies;
+			Notice = FText::GetEmpty();
+			Dependencies->SetContent(Audit(FString(), &Selection, FocusAudit));
+			bPageBuilt = true;
+		}
+
 		void OnClosed(TSharedRef<SDockTab>) { Stop(); }
 
 	private:
 		FAuditPage Audit = nullptr;
+		TFunction<bool(const FString&)> FocusAudit;
 		bool bPageBuilt = false, bQueued = false, bDirty = false, bGap = false;
 		double NextSnapshot = 0;
 		EPage Page = EPage::Requests;
@@ -354,7 +365,8 @@ namespace EFAssetInspector
 			Page = Target;
 			if (Page == EPage::Dependencies && Audit)
 			{
-				if (!bPageBuilt || !Root.IsEmpty()) Dependencies->SetContent(Audit(Root));
+				if (!bPageBuilt || (!Root.IsEmpty() && (!FocusAudit || !FocusAudit(Root))))
+					Dependencies->SetContent(Audit(Root, nullptr, FocusAudit));
 				bPageBuilt = true;
 			}
 			else
@@ -489,9 +501,11 @@ namespace EFAssetInspector
 
 	void RegisterTab(FAuditPage MakePage)
 	{
+		bRegistered = MakePage != nullptr;
 		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TabId, FOnSpawnTab::CreateLambda([MakePage](const FSpawnTabArgs&)
 		{
 			const TSharedRef<SInspector> Panel = SNew(SInspector, MakePage);
+			ActiveInspector = Panel;
 			const TSharedRef<SDockTab> Tab = SNew(SDockTab).TabRole(ETabRole::NomadTab)[ Panel ];
 			Tab->SetOnTabClosed(SDockTab::FOnTabClosedCallback::CreateSP(Panel, &SInspector::OnClosed));
 			return Tab;
@@ -504,6 +518,8 @@ namespace EFAssetInspector
 
 	void UnregisterTab()
 	{
+		bRegistered = false;
+		ActiveInspector.Reset();
 		if (const auto Tab = FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId(TabId))) Tab->RequestCloseTab();
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(TabId);
 	}
@@ -511,3 +527,27 @@ namespace EFAssetInspector
 
 #undef LOCTEXT_NAMESPACE
 #endif
+
+bool FEFAssetInspectorBridge::IsAvailable()
+{
+#if !UE_BUILD_SHIPPING
+	return IsInGameThread() && EFAssetInspector::bRegistered;
+#else
+	return false;
+#endif
+}
+
+bool FEFAssetInspectorBridge::Open(const FEFAssetInspectorSelection& Selection)
+{
+#if !UE_BUILD_SHIPPING
+	if (IsAvailable() && FGlobalTabmanager::Get()->TryInvokeTab(FTabId(EFAssetInspector::TabId)))
+	{
+		if (const auto Panel = EFAssetInspector::ActiveInspector.Pin())
+		{
+			Panel->Inspect(Selection);
+			return true;
+		}
+	}
+#endif
+	return false;
+}

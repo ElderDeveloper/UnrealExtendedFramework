@@ -21,6 +21,16 @@ if "--scenario" in args:
     if not fault or mode != "door-crash":
         print("Saved/ExtendedDebug/Runs/Run_Test/result.json", "mismatch" if fault else "passed")
     sys.exit(int(fault))
+elif args[0] == "-B" and args[1].endswith("asset_acceptance.py"):
+    assert "--editor" in args and "--project" in args
+    folder = pathlib.Path(args[args.index("--output") + 1])
+    folder.mkdir()
+    result = dict(editor="not run" if mode == "no-editor-evidence" else "passed",
+                  exitCodes=[0, 0, 1, 1, 2], deltaBytes=64 * 1024 * 1024)
+    (folder / "Results.json").write_text(json.dumps(result))
+    (folder / "AssetReport.json").write_text(json.dumps({"schema": "Extended.AssetReport.1"}))
+    if mode != "missing-summary":
+        (folder / "AssetSummary.html").write_text("<html></html>")
 elif "-run=PlanTrialAssets" in args:
     if mode != "no-assets":
         count = 10 if "-Controls" in args and mode != "no-controls-created" else 4
@@ -43,6 +53,8 @@ elif "BuildCookRun" in args:
     folder = pathlib.Path(next(a.split("=", 1)[1] for a in args if a.startswith("-archivedirectory=")))
     folder.mkdir()
     (folder / "PlanTrial.exe").write_bytes(b"synthetic")
+    if mode == "leaked-editor-tool":
+        (folder / "ef_asset_report.py").write_text("tool")
     if mode != "no-content":
         (folder / "staged.pak").write_bytes(b"synthetic")
 elif "-run=EFValidateTransitions" in args:
@@ -189,6 +201,27 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(count, 6)
         self.assertEqual(report["steps"][-1]["status"], "skipped")
         self.assertEqual(report["steps"][3]["status"], "failed")
+
+    def test_asset_report_compares_editor_and_standalone_results(self):
+        report, _ = self.invoke("success", "--asset-report")
+        step = report["steps"][-1]
+        self.assertEqual(step["name"], "asset-report")
+        self.assertEqual(step["asset_result"]["editor"], "passed")
+        self.assertEqual(step["command"][step["command"].index("--project") + 1], str(self.project))
+        for mode in ("no-editor-evidence", "missing-summary"):
+            with self.subTest(mode=mode):
+                report, _ = self.invoke(mode, "--asset-report", "--skip-build", failed=True)
+                self.assertEqual(report["steps"][-1]["status"], "failed")
+
+    def test_missing_asset_evidence_blocks_packaging(self):
+        self.use_trial()
+        report, _ = self.invoke("no-editor-evidence", "--asset-report", "--package-controls", failed=True)
+        self.assertEqual([s["status"] for s in report["steps"][-2:]], ["skipped", "skipped"])
+
+    def test_no_editor_analysis_scripts_in_game(self):
+        self.use_trial()
+        report, _ = self.invoke("leaked-editor-tool", "--package-controls", failed=True)
+        self.assertIn("Editor-only asset analysis tool", report["steps"][-2]["reason"])
 
     def test_asset_trace_is_independent_of_gameplay_trace(self):
         self.use_trial()
