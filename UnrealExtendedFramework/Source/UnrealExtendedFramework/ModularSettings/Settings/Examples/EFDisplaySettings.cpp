@@ -15,6 +15,12 @@
 
 namespace EFDisplayMode
 {
+	static void CancelTicker(FTSTicker::FDelegateHandle& Handle)
+	{
+		if (Handle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(Handle);
+		Handle.Reset();
+	}
+
 	static UEFModularSettingsMultiSelect* Resolution(const UEFModularSettingsBase& Setting)
 	{
 		return Cast<UEFModularSettingsMultiSelect>(UEFModularSettingsLibrary::GetModularSetting(
@@ -119,11 +125,7 @@ void UEFDisplayModeSetting::Apply_Implementation()
 	else if (Choice == TEXT("Fullscreen")) Mode = EWindowMode::Fullscreen;
 	else return;
 
-	if (PendingMode.IsValid())
-	{
-		FTSTicker::GetCoreTicker().RemoveTicker(PendingMode);
-		PendingMode.Reset();
-	}
+	EFDisplayMode::CancelTicker(PendingMode);
 	if (EFDisplayMode::WaitForOutput(*this, Mode))
 	{
 		// Do not choose a fullscreen size for the primary while the destination is still unknown.
@@ -146,6 +148,12 @@ void UEFDisplayModeSetting::Apply_Implementation()
 	{
 		GEngine->GameViewport->GetWindow()->SetWindowMode(Mode);
 	}
+}
+
+void UEFDisplayModeSetting::OnUnregistered()
+{
+	EFDisplayMode::CancelTicker(PendingMode);
+	Super::OnUnregistered();
 }
 
 void UEFDisplayModeSetting::SyncResolutionSetting(const UEFModularSettingsBase& Setting, EWindowMode::Type WindowMode)
@@ -320,6 +328,24 @@ void UEFDisplayMonitorSetting::Apply_Implementation()
 	}));
 }
 
+void UEFDisplayMonitorSetting::OnUnregistered()
+{
+	EFDisplayMode::CancelTicker(MoveHandle);
+	// The windowed step is temporary. Keep it out of any save made during shutdown,
+	// without applying another screen change or queuing work for the next game.
+	UGameUserSettings* User = MovingSettings.Get();
+	if (ModeToRestore.IsSet() && User && GEngine && User == GEngine->GetGameUserSettings() &&
+		User->GetFullscreenMode() == EWindowMode::Windowed)
+	{
+		User->SetFullscreenMode(ModeToRestore.GetValue());
+	}
+	MovingSettings.Reset();
+	ModeToRestore.Reset();
+	MoveStep = EMoveStep::LeaveFullscreen;
+	bHasMovedWindow = false;
+	Super::OnUnregistered();
+}
+
 bool UEFDisplayMonitorSetting::TickMove()
 {
 	// The saved settings are applied before the game opens its window.
@@ -348,6 +374,7 @@ bool UEFDisplayMonitorSetting::TickMove()
 		// A window that fills its screen cannot be moved. The engine puts it on the screen it is on when it fills one
 		// again. Not saved: the player's mode comes back in a moment.
 		ModeToRestore = UserSettings->GetFullscreenMode();
+		MovingSettings = UserSettings;
 		UserSettings->SetFullscreenMode(EWindowMode::Windowed);
 		UserSettings->ApplyResolutionSettings(false);
 		return true;
@@ -362,6 +389,7 @@ bool UEFDisplayMonitorSetting::TickMove()
 		{
 			const auto Mode = ModeToRestore.GetValue();
 			ModeToRestore.Reset();
+			MovingSettings.Reset();
 			// Validate on the actual destination, including when the move was refused or the
 			// requested monitor disappeared. A resolution from the old display is only a preference.
 			EFDisplayMode::ApplyMode(*this, *UserSettings, Mode, /*bSaveMode*/ false);

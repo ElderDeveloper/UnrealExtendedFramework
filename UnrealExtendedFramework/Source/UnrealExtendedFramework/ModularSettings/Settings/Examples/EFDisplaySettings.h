@@ -48,6 +48,7 @@ public:
 	}
 
 	virtual void Apply_Implementation() override;
+	virtual void OnUnregistered() override;
 
 	UFUNCTION(BlueprintCallable, Category = "Display Settings")
 	FString GetCurrentWindowMode() const
@@ -117,6 +118,7 @@ public:
 	}
 
 	virtual void OnRegistered() override { ListMonitors(); }
+	virtual void OnUnregistered() override;
 	virtual void RefreshValues_Implementation() override;
 	virtual void SetSelectedIndex_Implementation(int32 Index) override;
 	virtual FString GetValueToSave() const override;
@@ -147,6 +149,7 @@ private:
 
 	/** The mode to go back to after a window that fills its screen was moved. */
 	TOptional<EWindowMode::Type> ModeToRestore;
+	TWeakObjectPtr<UGameUserSettings> MovingSettings;
 
 	/** Whether the window may be on another screen than the one the engine opened it on. */
 	bool bHasMovedWindow = false;
