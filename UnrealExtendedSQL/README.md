@@ -1,6 +1,8 @@
 # Unreal Extended SQL
 
-Unreal Extended SQL is an opt-in UE 5.6.1 plugin for Win64. It provides SQLite storage, catalog authoring, typed queries, save management and optional networking. Enable it with UnrealExtendedFoundation and SQLiteCore.
+Unreal Extended SQL is an opt-in UE 5.6.1 plugin. Win64 provides SQLite storage, catalog authoring, typed queries, save management and optional networking. Enable it with UnrealExtendedFoundation and SQLiteCore.
+
+The experimental [memory backend](CrossPlatform.md#first-implementation-slice) targets Linux, macOS, Android and iOS for in-memory sessions and read-only catalogs. Progress in these sessions is lost when the game exits. Native saves, SQLNet and editor tooling remain Windows-only. Check the [target tests](CrossPlatform.md#test-inventory) before shipping.
 
 ## Reuse in another project
 

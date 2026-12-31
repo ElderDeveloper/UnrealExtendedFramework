@@ -2,7 +2,7 @@
 
 #include "ESQLPIE.h"
 
-#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
 
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"

@@ -3,6 +3,7 @@
 #include "ESQLSubsystem.h"
 #include "ESQLPIE.h"
 #include "ESQLFormat.h"
+#include "ESQLFileLayer.h"
 #include "Json/EFJsonLibrary.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -134,6 +135,16 @@ void UESQLSubsystem::UpdateSessions()
 	AnnounceClosed();
 }
 
+bool UESQLSubsystem::SupportsSQLMemorySessions()
+{
+	return ESQL::FileLayer::IsRuntimeReady();
+}
+
+bool UESQLSubsystem::SupportsSQLNativeFiles()
+{
+	return ESQL::FileLayer::IsSupported() && ESQL::FileLayer::IsRuntimeReady();
+}
+
 FESQLResult UESQLSubsystem::OpenSession(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out)
 {
 	return OpenConfigured(Profile, Out, {});
@@ -218,6 +229,9 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 	const auto Invalid = [](FString Why) { return FESQLResult::Error(EESQLStatus::InvalidProfile, MoveTemp(Why)); };
 	if ((bSwitch && (!bDurable || bCreateIfMissing)) || !ESQL::Format::ValidName(ProfileId) || (bDurable && !ESQL::Format::ValidName(SlotId)))
 		return Invalid(TEXT("Invalid SQL profile or slot ID."));
+	// A first open can create the slot directory and prepare a world before the session opens.
+	if (bDurable && !ESQL::FileLayer::IsSupported())
+		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Durable SQL bundles require native file storage."));
 	FESQLProfile Profile;
 	Profile.Id = ProfileId;
 	if (bDurable)

@@ -32,12 +32,16 @@ namespace ESQL::Resident
 		return Approx == Real ? 0 : Approx < Real ? -1 : 1;
 	}
 
-	// The order of the UTF-8 bytes that SQLite compares, without converting either side. Code units of UTF-16
-	// sort the same way, except that surrogates stand for the highest code points.
+	// SQLite's UTF-8 BINARY order matches Unicode scalar order. UTF-32 already has
+	// that order. In UTF-16 a surrogate pair must sort after every BMP character.
 	static int32 CompareText(const FString& A, const FString& B)
 	{
-		static_assert(sizeof(TCHAR) == 2, "Compare code points directly");
-		const auto Rank = [](uint32 Unit) { return Unit >= 0xE000 ? Unit - 0x800 : Unit >= 0xD800 ? Unit + 0x2000 : Unit; };
+		static_assert(sizeof(TCHAR) == 2 || sizeof(TCHAR) == 4, "Expected UTF-16 or UTF-32");
+		const auto Rank = [](uint32 Unit)
+		{
+			if constexpr (sizeof(TCHAR) == 4) return Unit;
+			else return Unit >= 0xE000 ? Unit - 0x800 : Unit >= 0xD800 ? Unit + 0x2000 : Unit;
+		};
 		const TCHAR* Left = *A;
 		const TCHAR* Right = *B;
 		for (int32 I = 0; I < FMath::Min(A.Len(), B.Len()); ++I)

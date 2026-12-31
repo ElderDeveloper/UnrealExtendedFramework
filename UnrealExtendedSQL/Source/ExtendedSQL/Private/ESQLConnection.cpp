@@ -49,6 +49,16 @@ namespace ESQL
 		// Report the statement's position without returning SQL, data or paths.
 		FESQLResult InitializeSchema(sqlite3* Db,const FString& Schema)
 		{
+#if ESQL_WITH_MEMORY_VFS
+			// ATTACH can select another VFS in a URI. The only attachment on this backend
+			// is the catalog we already installed before running the project's schema.
+			const int Guard = sqlite3_set_authorizer(Db, [](void*, int Action, const char*, const char*, const char*, const char*)
+			{
+				return Action == SQLITE_ATTACH || Action == SQLITE_DETACH ? SQLITE_DENY : SQLITE_OK;
+			}, nullptr);
+			if (Guard != SQLITE_OK) return Failure(Guard, TEXT("Cannot protect memory schema."));
+			ON_SCOPE_EXIT { sqlite3_set_authorizer(Db, nullptr, nullptr); };
+#endif
 			const FTCHARToUTF8 Text(*Schema);
 			const char* Cursor=Text.Get();
 			const char* End=Cursor+Text.Length();
@@ -102,6 +112,8 @@ namespace ESQL
 
 		FESQLResult Connect(const FString& File, int Flags, sqlite3*& Out)
 		{
+			if (!FileLayer::IsSupported() && !File.Equals(TEXT(":memory:"), ESearchCase::CaseSensitive))
+				return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Native SQL files unavailable."));
 			const int Code = sqlite3_open_v2(TCHAR_TO_UTF8(*File), &Out, Flags | SQLITE_OPEN_PRIVATECACHE, FileLayer::Name());
 			if (Code != SQLITE_OK) return Failure(Code, TEXT("Database open failed."));
 			if ((Flags & SQLITE_OPEN_READWRITE) && sqlite3_db_readonly(Out, "main") == 1)
@@ -303,12 +315,15 @@ namespace ESQL
 		if (!Result.IsSuccess()) return Result;
 		if (IsInGameThread())
 		{
-			const FString Key = FPaths::ConvertRelativePathToFull(Path).ToLower();
+			// Match the native owner map on Windows. Packaged paths may differ only in case.
+			const bool bNative = FileLayer::IsSupported();
+			const FString Key = bNative ? FPaths::ConvertRelativePathToFull(Path).ToLower() : FPaths::ConvertRelativePathToFull(Path);
+			const auto Case = bNative ? ESearchCase::IgnoreCase : ESearchCase::CaseSensitive;
 			TSharedPtr<TArray<uint8>> Match;
 			for (auto It = LoadedImages.CreateIterator(); It; ++It)
 			{
 				if (!It.Value().IsValid()) It.RemoveCurrent();
-				else if (!Match && It.Key() == Key)
+				else if (!Match && It.Key().Equals(Key, Case))
 				{
 					auto Active = It.Value().Pin();
 					if (Active && *Active == *Candidate) Match = MoveTemp(Active);
@@ -432,6 +447,9 @@ namespace ESQL
 
 	FESQLResult FConnection::Open(const FESQLProfile& Profile)
 	{
+		// Private connections also open directly, outside FESQLSession.
+		if (!FileLayer::IsSupported() && Profile.RequiresNativeFiles())
+			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("This SQL profile requires native file storage."));
 		const bool bDisk = Profile.Storage == EESQLStorage::Durable;
 		const bool bCreate = Profile.OpenMode == EESQLOpenMode::Create;
 		const bool bInitialImage = !Profile.InitialImagePath.IsEmpty();
@@ -439,7 +457,8 @@ namespace ESQL
 			(Profile.SnapshotPath.IsEmpty() ? Profile.Path : Profile.SnapshotPath);
 		const bool bFromFile = !bCreate || !Profile.SnapshotPath.IsEmpty() || bInitialImage;
 		// After a crash most of a world can still be in its log.
-		if (bFromFile) FileBytes = IFileManager::Get().FileSize(*File) + FMath::Max<int64>(IFileManager::Get().FileSize(*(File + TEXT("-wal"))), 0);
+		if (bFromFile && FileLayer::IsSupported())
+			FileBytes = IFileManager::Get().FileSize(*File) + FMath::Max<int64>(IFileManager::Get().FileSize(*(File + TEXT("-wal"))), 0);
 		MaxValueBytes = Profile.Limits.MaxValueBytes;
 		if (bDisk)
 		{
@@ -532,7 +551,12 @@ namespace ESQL
 		{
 			return Failure(SQLITE_READONLY, TEXT("Read-only protection failed."));
 		}
-		if (bFromFile) BoundFile();
+		if (bFromFile)
+		{
+			// A packaged catalog is one bounded image. No filesystem metadata or WAL is required.
+			if (!FileLayer::IsSupported() && Image) FileBytes = Image->Num();
+			BoundFile();
+		}
 		// The checksum covers every byte, so the structure is as sound as it was at the last close.
 		if (Profile.Role != EESQLRole::Catalog && !bProven && !CheckValue(Db, "PRAGMA main.quick_check(1)", "ok"))
 			return Failure(SQLITE_CORRUPT, TEXT("Integrity check failed."));
@@ -577,6 +601,8 @@ namespace ESQL
 
 	FESQLResult FConnection::CopyTo(const FString& Destination, const TAtomic<bool>* Cancelled) const
 	{
+		if (!FileLayer::IsSupported())
+			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Database copies require native file storage."));
 		if (Destination.IsEmpty() || FPaths::IsRelative(Destination) || Destination.Len() != FCString::Strlen(*Destination))
 			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("An absolute destination is required."));
 		if (IFileManager::Get().FileExists(*Destination))

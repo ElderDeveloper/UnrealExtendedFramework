@@ -8,9 +8,12 @@ struct sqlite3;
 
 namespace ESQL::FileLayer
 {
-	// Register once at module startup. Close all connections before unregistering.
+	// Native storage only. A memory-only backend must never enable the file and slot APIs.
 	bool IsSupported();
 	bool Register();
+	// Register the target's native or memory-only VFS at startup. Drain sessions before unloading.
+	bool RegisterRuntime();
+	bool IsRuntimeReady();
 	void Unregister();
 	EXTENDEDSQL_API const char* Name();
 	void DiscardNewFile(sqlite3* Db);

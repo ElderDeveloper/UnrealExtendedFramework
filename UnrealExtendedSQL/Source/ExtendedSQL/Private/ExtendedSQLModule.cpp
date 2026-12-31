@@ -13,12 +13,14 @@ class FExtendedSQLModule final : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		const bool bReady = ESQL::FileLayer::Register();
+		const bool bReady = ESQL::FileLayer::RegisterRuntime();
 		StatusHandle = FEFServiceStatusRegistry::Register(TEXT("SQL"), [bReady]()
 		{
 			FEFServiceStatus Status;
 			Status.State = bReady ? EEFServiceState::Ready : EEFServiceState::Unavailable;
 			Status.Summary = bReady ? TEXT("SQLite file layer ready") : TEXT("SQLite file layer unavailable on this target");
+			if (bReady && !ESQL::FileLayer::IsSupported())
+				Status.Summary = TEXT("SQLite memory sessions and read-only catalogs only. Native saves unavailable.");
 			return Status;
 		});
 	}

@@ -16,6 +16,16 @@ THIRD_PARTY_INCLUDES_START
 #include <bcrypt.h>
 THIRD_PARTY_INCLUDES_END
 #include "Windows/HideWindowsPlatformTypes.h"
+#elif ESQL_WITH_MEMORY_VFS
+#include "Misc/DateTime.h"
+THIRD_PARTY_INCLUDES_START
+#if PLATFORM_LINUX
+#include <errno.h>
+#include <sys/random.h>
+#else
+#include <stdlib.h>
+#endif
+THIRD_PARTY_INCLUDES_END
 #endif
 
 namespace ESQL::FileLayer
@@ -30,9 +40,12 @@ namespace ESQL::FileLayer
 		return PLATFORM_WINDOWS != 0;
 	}
 
-#if PLATFORM_WINDOWS
+#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
 	namespace
 	{
+		sqlite3_vfs Layer{};
+
+#if PLATFORM_WINDOWS
 		// Windows sharing modes enforce ownership across processes and path aliases.
 		// In particular OpenWrite(bAppend=true) would create a missing database on
 		// an open-existing request, and would also let unrelated readers in.
@@ -46,8 +59,6 @@ namespace ESQL::FileLayer
 			bool bWal;
 			FWalWrites* Pending;
 		};
-
-		sqlite3_vfs Layer{};
 
 		bool SharingError(DWORD Error)
 		{
@@ -406,6 +417,32 @@ namespace ESQL::FileLayer
 		{
 			return ::BCryptGenRandom(nullptr, static_cast<PUCHAR>(Out), Count, BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0;
 		}
+#else
+		sqlite3_int64 UtcMilliseconds()
+		{
+			const FDateTime Now = FDateTime::UtcNow();
+			// SQLite counts milliseconds from Julian day zero, 2440587.5 days before Unix time.
+			return Now.ToUnixTimestamp() * 1000 + Now.GetMillisecond() + 210866760000000LL;
+		}
+
+		bool RandomBytes(void* Out, int Count)
+		{
+#if PLATFORM_LINUX
+			auto* Cursor = static_cast<uint8*>(Out);
+			while (Count > 0)
+			{
+				const auto Read = ::getrandom(Cursor, Count, 0);
+				if (Read < 0 && errno == EINTR) continue;
+				if (Read <= 0) return false;
+				Cursor += Read;
+				Count -= static_cast<int>(Read);
+			}
+#else
+			::arc4random_buf(Out, Count);
+#endif
+			return true;
+		}
+#endif
 
 		void RandomNumber(sqlite3_context* Context, int, sqlite3_value**)
 		{
@@ -614,20 +651,59 @@ namespace ESQL::FileLayer
 
 	bool Register()
 	{
-#if PLATFORM_WINDOWS
+		return IsSupported() && RegisterRuntime();
+	}
+
+	bool IsRuntimeReady()
+	{
+#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+		return sqlite3_vfs_find(Name()) == &Layer;
+#else
+		return false;
+#endif
+	}
+
+	bool RegisterRuntime()
+	{
+#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
 		if (sqlite3_vfs* Existing = sqlite3_vfs_find(Name()))
 		{
 			return Existing == &Layer;
 		}
 		Layer = {};
 		Layer.iVersion = 2;
-		Layer.szOsFile = sizeof(FDiskFile);
 		Layer.mxPathname = 4096;
 		Layer.zName = Name();
+#if PLATFORM_WINDOWS
+		Layer.szOsFile = sizeof(FDiskFile);
 		Layer.xOpen = OpenFileHandle;
 		Layer.xAccess = PathAccess;
 		Layer.xDelete = DeletePath;
 		Layer.xFullPathname = FullPath;
+#else
+		// The first registered VFS becomes the process default even with makeDflt=0.
+		// Leave that role to SQLiteCore. Our connections can run on separate workers.
+		if (!sqlite3_vfs_find(nullptr) || !sqlite3_threadsafe()) return false;
+		// SQLite handles :memory: internally. Catalog bytes arrive through IFileManager
+		// and sqlite3_deserialize. A native open, journal or temp spill must fail closed.
+		Layer.szOsFile = sizeof(sqlite3_file);
+		Layer.xOpen = [](sqlite3_vfs*, const char*, sqlite3_file* File, int, int*)
+		{
+			File->pMethods = nullptr;
+			return SQLITE_CANTOPEN;
+		};
+		Layer.xAccess = [](sqlite3_vfs*, const char*, int, int* Out)
+		{
+			*Out = 0;
+			return SQLITE_OK;
+		};
+		Layer.xDelete = [](sqlite3_vfs*, const char*, int) { return SQLITE_IOERR_DELETE; };
+		Layer.xFullPathname = [](sqlite3_vfs*, const char*, int Size, char* Out)
+		{
+			if (Size > 0) *Out = 0;
+			return SQLITE_CANTOPEN;
+		};
+#endif
 		Layer.xSleep = [](sqlite3_vfs*, int Microseconds)
 		{
 			FPlatformProcess::SleepNoStats(Microseconds / 1000000.0f);
@@ -655,8 +731,8 @@ namespace ESQL::FileLayer
 
 	void Unregister()
 	{
-#if PLATFORM_WINDOWS
-		if (sqlite3_vfs_find(Name()) == &Layer)
+#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+		if (IsRuntimeReady())
 		{
 			sqlite3_vfs_unregister(&Layer);
 		}
@@ -681,7 +757,7 @@ namespace ESQL::FileLayer
 
 	bool Configure(sqlite3* Db)
 	{
-#if PLATFORM_WINDOWS
+#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
 		// SQLite normally takes its global random seed from the default VFS.
 		// Override the two SQL functions on our own connections instead.
 		using FScalar = void (*)(sqlite3_context*, int, sqlite3_value**);

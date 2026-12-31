@@ -3,6 +3,7 @@
 #include "ESQLSession.h"
 
 #include "ESQLFormat.h"
+#include "ESQLFileLayer.h"
 #include "Json/EFJsonLibrary.h"
 #include "Misc/Paths.h"
 
@@ -98,6 +99,24 @@ FESQLResult FESQLProfile::Validate() const
 	}
 	if (!CatalogPath.IsEmpty() && (!ValidPath(CatalogPath) || FPaths::IsSamePath(Path, CatalogPath)))
 		return Invalid(TEXT("The attached catalog requires its own absolute path."));
+	return {};
+}
+
+bool FESQLProfile::RequiresNativeFiles() const
+{
+	return Storage == EESQLStorage::Durable || Role == EESQLRole::Inspector ||
+		!SnapshotPath.IsEmpty() || !InitialImagePath.IsEmpty() || bManagedWorld || RequiredWorldVersion != 0;
+}
+
+FESQLResult FESQLProfile::CheckSupport() const
+{
+	check(IsInGameThread());
+	FESQLResult Result = Validate();
+	if (!Result.IsSuccess()) return Result;
+	if (RequiresNativeFiles() && !ESQL::FileLayer::IsSupported())
+		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("This SQL profile requires native file storage."));
+	if (!ESQL::FileLayer::RegisterRuntime())
+		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite file layer unavailable."));
 	return {};
 }
 

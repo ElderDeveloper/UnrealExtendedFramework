@@ -23,6 +23,12 @@ class EXTENDEDSQL_API UESQLSubsystem final : public UGameInstanceSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+	/** A backend is registered for memory worlds and read-only catalogs. Open still validates each profile and image. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL", meta=(DisplayName="Supports SQL Memory Sessions"))
+	static bool SupportsSQLMemorySessions();
+	/** Native database and slot backend available. Individual paths may still be inaccessible. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL", meta=(DisplayName="Supports SQL Native Files"))
+	static bool SupportsSQLNativeFiles();
 	FESQLResult OpenSession(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out);
 	/** Trusted UFS files only. Install all bundled contracts before announcing session readiness. */
 	FESQLResult OpenMemoryProfile(const FString& ProfileId);

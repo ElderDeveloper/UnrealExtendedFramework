@@ -217,6 +217,10 @@ struct EXTENDEDSQL_API FESQLProfile
 	FString InitialImagePath;
 
 	FESQLResult Validate() const;
+	/** Game-thread preflight. Validates the profile and backend without reading a catalog or opening a database. */
+	FESQLResult CheckSupport() const;
+	/** A packaged catalog can be read through UFS. Native saves, managed worlds and inspectors need the file backend. */
+	bool RequiresNativeFiles() const;
 	/** Resolve a named database from a project profile. The caller supplies paths, role and open intent. */
 	static FESQLResult FromJson(const FString& Json, const FString& Database, FESQLProfile& InOutProfile);
 };

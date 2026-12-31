@@ -1,0 +1,294 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#include "ESQLSession.h"
+
+#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS)
+
+#include "ESQLFileLayer.h"
+#include "ESQLSubsystem.h"
+#include "HAL/FileManager.h"
+#include "IncludeSQLite.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Base64.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Compression.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+
+namespace ESQL::PortableTests
+{
+	static FESQLStatement Statement(const TCHAR* Text, int64 Expected = -1)
+	{
+		FESQLStatement Out;
+		Out.Sql = Text;
+		Out.ExpectedChanges = Expected;
+		return Out;
+	}
+
+	static bool Scalar(const FESQLResult& Result, int64 Expected)
+	{
+		return Result.IsSuccess() && Result.Rows.Num() == 1 && Result.Rows[0].Num() == 1 &&
+			Result.Rows[0][0] == FESQLValue::Integer(Expected);
+	}
+
+	static FString Scratch()
+	{
+		return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Automation") /
+			(TEXT("ESQL-") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+	}
+
+	// A standalone two-page database. No native file backend or sqlite3_serialize symbol needed.
+	// Python 3.11+: import sqlite3, zlib, base64
+	// db = sqlite3.connect(':memory:')
+	// db.executescript('PRAGMA page_size=512; CREATE TABLE goods(id INTEGER PRIMARY KEY, price INTEGER); INSERT INTO goods VALUES(1,37);')
+	// print(base64.b64encode(zlib.compress(db.serialize(), 9)).decode())
+	static bool CatalogBytes(TArray<uint8>& Image)
+	{
+		const FString Encoded = TEXT("eNoLDvTJLElVSMsvyk0sUTBmYGJgZGRwUFBggAAmBgRgBGIWND5RgBekmHE9AxCNAsqAPyObuLg4Y31J")
+			TEXT("YlJOanp+fkoxmGByDnJ1DHFVCHF08nFVAAtpZKYoePqFuLq7BikEBHn6OgZFKni7RuooFBRlJqfCpDQhcfOLAYhGwYgCLIzMDIyqAKMQIVY=");
+		TArray<uint8> Packed;
+		Image.SetNumUninitialized(1024);
+		return FBase64::Decode(Encoded, Packed)
+			&& FCompression::UncompressMemory(NAME_Zlib, Image.GetData(), Image.Num(), Packed.GetData(), Packed.Num());
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPortableMemoryTest, "UnrealExtendedSQL.Portable.Memory",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ServerContext |
+	EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLPortableMemoryTest::RunTest(const FString&)
+{
+	using namespace ESQL::PortableTests;
+	FESQLProfile Profile;
+	Profile.Id = TEXT("portable");
+	Profile.InitialSchema = TEXT("CREATE TABLE bag(id INTEGER PRIMARY KEY, amount INTEGER) STRICT; INSERT INTO bag VALUES(1,10);");
+	const auto* DefaultVfs = sqlite3_vfs_find(nullptr);
+	TSharedPtr<FESQLSession> World;
+	if (!TestTrue(TEXT("Memory authority supported"), Profile.CheckSupport().IsSuccess()) ||
+		!TestTrue(TEXT("Open memory authority"), FESQLSession::Open(Profile, World).IsSuccess())) return false;
+	const auto* Layer = sqlite3_vfs_find(ESQL::FileLayer::Name());
+	TestTrue(TEXT("Memory backend registered"), Layer && UESQLSubsystem::SupportsSQLMemorySessions());
+	TestTrue(TEXT("Opening a session preserves the engine default"), DefaultVfs == sqlite3_vfs_find(nullptr));
+#if ESQL_WITH_MEMORY_VFS
+	TestTrue(TEXT("Memory backend cannot become the default"), DefaultVfs && Layer != DefaultVfs);
+	TestFalse(TEXT("No native storage"), UESQLSubsystem::SupportsSQLNativeFiles());
+#else
+	TestTrue(TEXT("Windows native storage available"), UESQLSubsystem::SupportsSQLNativeFiles());
+#endif
+	TestFalse(TEXT("Ordinary memory has no managed identity"), World->IsManagedAuthority());
+	TestTrue(TEXT("Supply the gameplay clock"), World->SetWorldTimeUs(1234567));
+
+	FESQLCommand Spend;
+	Spend.Statements.Add(Statement(TEXT("UPDATE bag SET amount=amount-2 WHERE id=1"), 1));
+	FESQLCommand Refused = Spend;
+	Refused.Statements.Add(Statement(TEXT("UPDATE bag SET amount=0 WHERE id=2"), 1));
+	TArray<FESQLResult> Replies;
+	auto Capture = [&Replies](FESQLResult Result) { Replies.Add(MoveTemp(Result)); };
+	World->Write(Spend, Capture);
+	World->Write(Refused, Capture);
+	World->Read(Statement(TEXT("SELECT amount FROM bag WHERE id=1")), Capture);
+	World->Read(Statement(TEXT("SELECT esql_now_us()=1234567 AND sqrt(81)=9 AND pow(2,3)=8 AND length(randomblob(4))=4 ")
+		TEXT("AND upper('a\u00e9')='A\u00e9' AND lower('A\u00c9')='a\u00c9' AND 'AbC' LIKE 'a%' AND '\u00e9' NOT LIKE '\u00c9'")), Capture);
+	TestTrue(TEXT("Drain authority"), World->Close().IsSuccess());
+	if (!TestEqual(TEXT("One reply per request"), Replies.Num(), 4)) return false;
+	TestTrue(TEXT("Only the first debit commits"), Replies[0].IsSuccess() && Replies[0].Changes == 1 &&
+		Replies[1].Status == EESQLStatus::Refused && Scalar(Replies[2], 8) && Replies[2].Revision == 1);
+	TestTrue(TEXT("Clock, math, random bytes and ASCII case rules"), Scalar(Replies[3], 1));
+
+	Profile.Role = EESQLRole::Replica;
+	TSharedPtr<FESQLSession> Guest;
+	if (!TestTrue(TEXT("Memory replica supported"), Profile.CheckSupport().IsSuccess()) ||
+		!TestTrue(TEXT("Open replica"), FESQLSession::Open(Profile, Guest).IsSuccess())) return false;
+	Replies.Reset();
+	TestTrue(TEXT("Replica refuses ordinary writes immediately"), Guest->Write(Spend, Capture) == 0);
+	Guest->Read(Statement(TEXT("SELECT amount FROM bag WHERE id=1")), Capture);
+	TestTrue(TEXT("Drain replica"), Guest->Close().IsSuccess());
+	TestTrue(TEXT("Guest sees only its own seed"), Replies.Num() == 2 && Replies[0].Status == EESQLStatus::AccessDenied &&
+		Scalar(Replies[1], 10));
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPortableCatalogTest, "UnrealExtendedSQL.Portable.Catalog",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ServerContext |
+	EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLPortableCatalogTest::RunTest(const FString&)
+{
+	using namespace ESQL::PortableTests;
+	const FString Root = Scratch();
+	if (!TestTrue(TEXT("Create catalog scratch directory"), IFileManager::Get().MakeDirectory(*Root, true))) return false;
+	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
+	TArray<uint8> Image;
+	if (!TestTrue(TEXT("Decode fixture"), CatalogBytes(Image))) return false;
+	FESQLProfile Reader;
+	Reader.Id = TEXT("goods");
+	Reader.Storage = EESQLStorage::Image;
+	Reader.OpenMode = EESQLOpenMode::ReadOnly;
+	Reader.Role = EESQLRole::Catalog;
+	// Pass -ESQLPortableCatalog=<absolute UFS path> to exercise the staged goods fixture in a cooked game.
+	if (!FParse::Value(FCommandLine::Get(), TEXT("ESQLPortableCatalog="), Reader.Path))
+	{
+		Reader.Path = Root / TEXT("goods.db");
+		if (!TestTrue(TEXT("Write local fixture"), FFileHelper::SaveArrayToFile(Image, *Reader.Path))) return false;
+	}
+	TSharedPtr<FESQLSession> Catalog;
+	if (!TestTrue(TEXT("Catalog supported"), Reader.CheckSupport().IsSuccess()) ||
+		!TestTrue(TEXT("Open immutable catalog"), FESQLSession::Open(Reader, Catalog).IsSuccess())) return false;
+	FESQLCommand Change;
+	Change.Statements.Add(Statement(TEXT("UPDATE goods SET price=0")));
+	TArray<FESQLResult> Replies;
+	auto Capture = [&Replies](FESQLResult Result) { Replies.Add(MoveTemp(Result)); };
+	Catalog->Write(Change, Capture);
+	Catalog->Read(Statement(TEXT("SELECT price FROM goods WHERE id=1")), Capture);
+	TestTrue(TEXT("Drain catalog"), Catalog->Close().IsSuccess());
+	TestTrue(TEXT("Standalone catalog is read-only"), Replies.Num() == 2 &&
+		Replies[0].Status == EESQLStatus::AccessDenied && Scalar(Replies[1], 37));
+
+	FESQLProfile Profile;
+	Profile.Id = TEXT("shop");
+	Profile.CatalogPath = Reader.Path;
+	Profile.InitialSchema = TEXT("CREATE TABLE orders(total INTEGER) STRICT");
+	TSharedPtr<FESQLSession> World;
+	if (!TestTrue(TEXT("Attached catalog supported"), Profile.CheckSupport().IsSuccess()) ||
+		!TestTrue(TEXT("Attach catalog"), FESQLSession::Open(Profile, World).IsSuccess() && World->HasCatalog())) return false;
+	Replies.Reset();
+	Change.Statements[0].Sql = TEXT("UPDATE catalog.goods SET price=0");
+	World->Write(Change, Capture);
+	FESQLCommand Buy;
+	Buy.Statements.Add(Statement(TEXT("INSERT INTO orders SELECT price*2 FROM catalog.goods WHERE id=1"), 1));
+	World->Write(Buy, Capture);
+	World->Read(Statement(TEXT("SELECT total FROM orders")), Capture);
+	TestTrue(TEXT("Drain attached world"), World->Close().IsSuccess());
+	TestTrue(TEXT("Only the world is writable"), Replies.Num() == 3 && Replies[0].Status == EESQLStatus::AccessDenied &&
+		Replies[1].IsSuccess() && Scalar(Replies[2], 74));
+
+	Reader.Path = Root / TEXT("invalid.db");
+	Image[18] = Image[19] = 2;
+	TSharedPtr<FESQLSession> Failed;
+	TestTrue(TEXT("A WAL header is not a standalone catalog"), FFileHelper::SaveArrayToFile(Image, *Reader.Path) &&
+		FESQLSession::Open(Reader, Failed).Status == EESQLStatus::Damaged && !Failed);
+	Profile.CatalogPath = Reader.Path;
+	Profile.MaxImageMB = 1;
+	Image.SetNumZeroed(1024 * 1024 + 1);
+	TestTrue(TEXT("Enforce the attachment byte limit before loading"), FFileHelper::SaveArrayToFile(Image, *Reader.Path) &&
+		FESQLSession::Open(Profile, Failed).Status == EESQLStatus::TooLarge && !Failed);
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPortableNativeBoundaryTest, "UnrealExtendedSQL.Portable.NativeBoundary",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ServerContext |
+	EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
+{
+	using namespace ESQL::PortableTests;
+	const FString Root = Scratch();
+	if (!TestTrue(TEXT("Create native probe directory"), IFileManager::Get().MakeDirectory(*Root, true))) return false;
+	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
+	const FString Copy = Root / TEXT("snapshot.db");
+	FESQLProfile Memory;
+	Memory.Id = TEXT("native_probe");
+	Memory.InitialSchema = TEXT("CREATE TABLE probe(n INTEGER); INSERT INTO probe VALUES(23);");
+	TSharedPtr<FESQLSession> Session;
+	if (!TestTrue(TEXT("Open copy source"), FESQLSession::Open(Memory, Session).IsSuccess())) return false;
+	int32 Collected = 0;
+	const auto Collector = Session->OnCollect().AddLambda([&Collected](FESQLCommand&) { ++Collected; });
+	TArray<FESQLResult> Replies;
+	const int64 Ticket = Session->CopyTo(Copy, [&Replies](FESQLResult Result) { Replies.Add(MoveTemp(Result)); });
+#if !PLATFORM_WINDOWS
+	FESQLSlot Slot;
+	Slot.Directory = Root / TEXT("slot");
+	Slot.bSQLOnly = true;
+	const int64 Save = Session->SaveSlot(Slot, {}, [&Replies](FESQLResult Result, FESQLGeneration)
+	{
+		Replies.Add(MoveTemp(Result));
+	});
+	Session->SetReportPolicy([](EESQLReportSource, bool) { return true; });
+	const int64 Report = Session->Report([&Replies](FESQLResult Result, FString)
+	{
+		Replies.Add(MoveTemp(Result));
+	}, true);
+	TestTrue(TEXT("Native operations fail synchronously before collection or queueing"),
+		!Ticket && !Save && !Report && !Collected && !Session->NumPending() && Replies.Num() == 3);
+	for (const auto& Reply : Replies)
+		TestTrue(TEXT("Native operation unsupported"), Reply.Status == EESQLStatus::Unsupported);
+#endif
+	Session->OnCollect().Remove(Collector);
+	TestTrue(TEXT("Close copy source"), Session->Close().IsSuccess());
+#if PLATFORM_WINDOWS
+	TestTrue(TEXT("Windows can publish a standalone snapshot"), Ticket > 0 && Collected == 1 &&
+		Replies.Num() == 1 && Replies[0].IsSuccess() && FPaths::FileExists(Copy));
+#else
+	TestTrue(TEXT("Unsupported operations never publish or reply twice"), Replies.Num() == 3 && !FPaths::FileExists(Copy));
+	// Even a caller bypassing profile validation must not get a native handle through the memory VFS.
+	sqlite3* Db = nullptr;
+	const int Code = sqlite3_open_v2(TCHAR_TO_UTF8(*Copy), &Db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, ESQL::FileLayer::Name());
+	sqlite3_close_v2(Db);
+	TestEqual(TEXT("Memory VFS refuses native SQLite creation"), Code, SQLITE_CANTOPEN);
+#endif
+
+	auto CheckNative = [this](const TCHAR* Label, const FESQLProfile& Profile)
+	{
+		TSharedPtr<FESQLSession> Opened;
+		const auto Support = Profile.CheckSupport();
+		const auto Result = FESQLSession::Open(Profile, Opened);
+#if PLATFORM_WINDOWS
+		if (!TestTrue(Label, Support.IsSuccess() && Result.IsSuccess() && Opened)) return;
+		FESQLResult Read;
+		Opened->Read(Statement(TEXT("SELECT n FROM probe")), [&Read](FESQLResult Answer) { Read = MoveTemp(Answer); });
+		TestTrue(TEXT("Windows native readback"), Opened->Close().IsSuccess() && Scalar(Read, 23));
+#else
+		TestTrue(Label, Support.Status == EESQLStatus::Unsupported && Result.Status == EESQLStatus::Unsupported && !Opened);
+#endif
+	};
+	FESQLProfile Native = Memory;
+	Native.Storage = EESQLStorage::Durable;
+	Native.Path = Root / TEXT("world.db");
+	CheckNative(TEXT("Create durable world"), Native);
+	Native.InitialSchema.Reset();
+	Native.OpenMode = EESQLOpenMode::OpenExisting;
+	CheckNative(TEXT("Reopen durable world"), Native);
+	Native.Storage = EESQLStorage::Image;
+	Native.Role = EESQLRole::Inspector;
+	Native.OpenMode = EESQLOpenMode::ReadOnly;
+	Native.Path = Copy;
+	CheckNative(TEXT("Inspect native snapshot"), Native);
+	Memory.InitialSchema.Reset();
+	Memory.SnapshotPath = Copy;
+	CheckNative(TEXT("Restore memory from snapshot"), Memory);
+	Memory.SnapshotPath.Reset();
+	Memory.InitialImagePath = Copy;
+	CheckNative(TEXT("Seed memory from initial image"), Memory);
+#if ESQL_WITH_MEMORY_VFS
+	Memory.InitialImagePath.Reset();
+	Memory.bManagedWorld = true;
+	CheckNative(TEXT("Managed memory worlds still require native storage"), Memory);
+	Memory.bManagedWorld = false;
+	Memory.RequiredWorldVersion = 1;
+	CheckNative(TEXT("Versioned memory requires native support"), Memory);
+	Memory.RequiredWorldVersion = 0;
+	Memory.InitialSchema = TEXT("ATTACH ':memory:' AS extra");
+	TSharedPtr<FESQLSession> Extra;
+	const auto Denied = FESQLSession::Open(Memory, Extra);
+	TestTrue(TEXT("Schema cannot select another database or VFS"), !Extra &&
+		Denied.Status == EESQLStatus::SchemaMismatch && Denied.SQLiteCode == SQLITE_AUTH);
+#endif
+
+	Native.Path.Reset();
+	TSharedPtr<FESQLSession> Invalid;
+	TestTrue(TEXT("Invalid profiles fail validation before the platform check"),
+		Native.CheckSupport().Status == EESQLStatus::InvalidProfile &&
+		FESQLSession::Open(Native, Invalid).Status == EESQLStatus::InvalidProfile && !Invalid);
+#if !PLATFORM_WINDOWS
+	TArray<FString> Leftovers;
+	IFileManager::Get().FindFiles(Leftovers, *(Root / TEXT("*")), true, true);
+	TestTrue(TEXT("Native probes leave no artifacts"), Leftovers.IsEmpty());
+#endif
+	return !HasAnyErrors();
+}
+
+#endif

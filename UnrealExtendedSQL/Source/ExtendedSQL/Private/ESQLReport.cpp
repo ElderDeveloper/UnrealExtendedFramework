@@ -127,6 +127,8 @@ FESQLResult FESQLInspection::OpenReport(const FString& Directory, const FString&
 	if (Directory.IsEmpty() || FPaths::IsRelative(Directory) || Directory.Len() != FCString::Strlen(*Directory) ||
 		(!ArchivedCatalog.IsEmpty() && (FPaths::IsRelative(ArchivedCatalog) || ArchivedCatalog.Len() != FCString::Strlen(*ArchivedCatalog))))
 		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Use absolute report and catalog paths."));
+	if (!ESQL::FileLayer::IsSupported())
+		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQL reports require native file storage."));
 
 	// The manifest never supplies paths, statements, bind values or resource budgets.
 	TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*(Directory / TEXT("report.json")), FILEREAD_Silent));

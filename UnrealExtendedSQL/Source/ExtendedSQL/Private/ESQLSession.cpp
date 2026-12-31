@@ -691,10 +691,8 @@ FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSess
 {
 	check(IsInGameThread());
 	if (Out.IsValid()) return FESQLResult::Error(EESQLStatus::InUse, TEXT("Provide an empty session handle."));
-	FESQLResult Result = Profile.Validate();
+	FESQLResult Result = Profile.CheckSupport();
 	if (!Result.IsSuccess()) return Result;
-	if (!ESQL::FileLayer::IsSupported() || !ESQL::FileLayer::Register())
-		return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite file layer unavailable."));
 	const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
 	if (!Profile.SnapshotPath.IsEmpty() && Owners.Contains(FPaths::ConvertRelativePathToFull(Profile.SnapshotPath).ToLower()))
 		return FESQLResult::Error(EESQLStatus::InUse, TEXT("The snapshot is open as a world."));
@@ -1409,6 +1407,11 @@ bool FESQLSession::FlushFrameWrites()
 
 int64 FESQLSession::CopyTo(FString Destination, FCallback Callback)
 {
+	if (!ESQL::FileLayer::IsSupported())
+	{
+		if (Callback) Callback(FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Database copies require native file storage.")));
+		return 0;
+	}
 	// A collector may release the last owner while this call still uses the session.
 	const auto KeepAlive = DoesSharedInstanceExist() ? AsShared().ToSharedPtr() : TSharedPtr<FESQLSession>();
 	if (!FlushFrameWrites())
@@ -1436,6 +1439,11 @@ int64 FESQLSession::Report(FReportCallback Callback, bool bIncludeWorld, EESQLRe
 	if (!Impl->bOpen || !Impl->bWritable || !Policy || !(*Policy)(Source, bIncludeWorld))
 	{
 		if (Callback) Callback(FESQLResult::Error(EESQLStatus::AccessDenied, TEXT("Report access denied.")), {});
+		return 0;
+	}
+	if (!ESQL::FileLayer::IsSupported())
+	{
+		if (Callback) Callback(FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQL reports require native file storage.")), {});
 		return 0;
 	}
 	if (Impl->bReporting)
@@ -1495,6 +1503,11 @@ FESQLSession::FOnCollect& FESQLSession::OnCollect() { return Impl->Collect; }
 
 int64 FESQLSession::SaveSlot(FESQLSlot Slot, TOptional<FESQLActorSnapshot> Actors, FSnapshotCallback Callback)
 {
+	if (!ESQL::FileLayer::IsSupported())
+	{
+		if (Callback) Callback(FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQL slots require native file storage.")), {});
+		return 0;
+	}
 	// A collector may release the last owner while this call still uses the session.
 	const auto KeepAlive = DoesSharedInstanceExist() ? AsShared().ToSharedPtr() : TSharedPtr<FESQLSession>();
 	if (!FlushFrameWrites())
@@ -1522,6 +1535,8 @@ int64 FESQLSession::SaveGameSlot(FESQLSlot Slot, USaveGame* Game, FSnapshotCallb
 		if (Callback) Callback(FESQLResult::Error(Status, Message), {});
 		return int64(0);
 	};
+	if (!ESQL::FileLayer::IsSupported())
+		return Refuse(EESQLStatus::Unsupported, TEXT("Paired SQL slots require native file storage."));
 	if (!IsManagedAuthority() || !IsValid(Game) || Slot.bSQLOnly || !Slot.Transform.Statements.IsEmpty())
 		return Refuse(EESQLStatus::InvalidArgument, TEXT("Paired saves require a managed writer, SaveGame and no SQL-only transform."));
 	if (!FlushFrameWrites()) return Refuse(EESQLStatus::Refused, TEXT("Cannot collect pending frame writes."));

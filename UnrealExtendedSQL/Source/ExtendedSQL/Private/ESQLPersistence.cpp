@@ -356,6 +356,11 @@ bool UESQLPersistenceLibrary::CheckSQLSaveArchive(const FESQLWorldPlan& Plan, co
 		Error = TEXT("Provide an absolute directory and a file extension without a period.");
 		return false;
 	}
+	if (!ESQL::FileLayer::IsSupported())
+	{
+		Error = TEXT("Native SQL save archives are unavailable on this target.");
+		return false;
+	}
 	TArray<FString> Files;
 	IFileManager::Get().FindFilesRecursive(Files, *Directory, *(TEXT("*.") + Extension), true, false);
 	Files.Sort();

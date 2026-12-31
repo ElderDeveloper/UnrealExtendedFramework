@@ -2,6 +2,7 @@
 
 #include "ESQLCheckpoints.h"
 
+#include "ESQLFileLayer.h"
 #include "ESQLPersistence.h"
 #include "ESQLStorageInternal.h"
 #include "ESQLSubsystem.h"
@@ -53,6 +54,11 @@ bool UESQLCheckpointSubsystem::ListSQLSaveSlots(const FString& Root, const FESQL
 	if (!ESQL::Checkpoints::ValidPath(Root) || Plan.Releases.IsEmpty() || Plan.ProfileId.IsEmpty())
 	{
 		Error = TEXT("Supply an absolute slot root and a world plan.");
+		return false;
+	}
+	if (!ESQL::FileLayer::IsSupported())
+	{
+		Error = TEXT("Native SQL save slots are unavailable on this target.");
 		return false;
 	}
 	TArray<FString> Directories;
