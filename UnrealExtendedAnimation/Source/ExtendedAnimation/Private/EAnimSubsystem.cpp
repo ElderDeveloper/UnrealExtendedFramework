@@ -1,6 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EAnimSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EAnimMessages.h"
+#endif
 #include "Assets/EFAssetLoading.h"
 #include "EAnimAssetLoading.h"
 #include "Engine/World.h"
@@ -29,7 +34,7 @@ void UEAnimSubsystem::Deinitialize()
 		if (Slot && Slot->Serial)
 		{
 			Replies.Complete(Slot->Serial, Result);
-			OnTerminal.Broadcast({Slot->Handle, Slot->Serial}, Result);
+			NotifyTerminal({Slot->Handle, Slot->Serial}, Result);
 		}
 	OnEvent.Clear();
 	OnStarted.Clear();
@@ -101,7 +106,7 @@ FEAnimToken UEAnimSubsystem::PlayWithReply(FEAnimHandle Handle, FName State, FRe
 	{
 		const auto Result = FEFResult::Cancelled(TEXT("Animation"));
 		Replies.Complete(Previous, Result);
-		OnTerminal.Broadcast({Handle, Previous}, Result);
+		NotifyTerminal({Handle, Previous}, Result);
 	}
 	if (Find(Handle) && Slot->Serial == Token.Serial)
 		OnStarted.Broadcast(Token, State.IsNone() ? Slot->Playback.GetProgram()->Entry : State);
@@ -117,7 +122,7 @@ bool UEAnimSubsystem::Finish(FEAnimToken Token, const FEFResult& Result)
 	Slot->Playback.Windows.Reset();
 	Slot->Playback.Claims.Reset();
 	Replies.Complete(Token.Serial, Result);
-	OnTerminal.Broadcast(Token, Result);
+	NotifyTerminal(Token, Result);
 	return true;
 }
 
@@ -131,7 +136,7 @@ bool UEAnimSubsystem::Release(FEAnimHandle Handle)
 	{
 		auto Result = FEFResult::Cancelled(TEXT("Animation"));
 		Replies.Complete(Slot->Serial, Result);
-		OnTerminal.Broadcast({Handle, Slot->Serial}, Result);
+		NotifyTerminal({Handle, Slot->Serial}, Result);
 	}
 	return true;
 }
@@ -158,6 +163,22 @@ bool UEAnimSubsystem::Seek(FEAnimToken Token, double Seconds)
 	return true;
 }
 
+void UEAnimSubsystem::NotifyTerminal(FEAnimToken Token, const FEFResult& Result)
+{
+	OnTerminal.Broadcast(Token, Result);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// World teardown keeps local completion semantics, but has no live playback context.
+	if (!WorldId) return;
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+	{
+		FEAnimTerminalMessage Message;
+		Message.Token = Token;
+		Message.Result = Result;
+		Bus->PublishFrom(this, EAnimMessages::Terminal, Message);
+	}
+#endif
+}
+
 void UEAnimSubsystem::Dispatch(FEAnimToken Token)
 {
 	auto Slot = Find(Token.Handle);
@@ -167,6 +188,17 @@ void UEAnimSubsystem::Dispatch(FEAnimToken Token)
 	{
 		if (!Find(Token.Handle) || Slot->Serial != Token.Serial) return;
 		OnEvent.Broadcast(Token, Event);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		// Either callback can immediately start a new playback in this slot.
+		if (!Find(Token.Handle) || Slot->Serial != Token.Serial) return;
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
+		{
+			FEAnimMarkerMessage Message;
+			Message.Token = Token;
+			Message.Marker = Event;
+			Bus->PublishFrom(this, EAnimMessages::Marker, Message);
+		}
+#endif
 	}
 }
 

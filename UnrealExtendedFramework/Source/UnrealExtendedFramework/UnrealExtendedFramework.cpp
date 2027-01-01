@@ -9,6 +9,18 @@
 #include "Engine/Engine.h"
 #include "Internationalization/StringTableRegistry.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageCatalog.h"
+#include "EFFrameworkMessages.h"
+
+namespace EFFrameworkMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LoadingPhaseChanged, "Extended.Loading.PhaseChanged", "Loading transition phase or visibility changed.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LoadingFinished, "Extended.Loading.Finished", "A loading transition reached its terminal state.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SettingCommitted, "Extended.Settings.Committed", "An applied local setting changed its committed value.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(NoticeDelivered, "Extended.Presentation.NoticeDelivered", "A player notice reached its local UI.");
+}
+#endif
 #include "Json/EFJsonTypes.h"
 #include "Libraries/File/EFFileLibraryPrivate.h"
 
@@ -37,6 +49,12 @@ namespace
 
 void FUnrealExtendedFrameworkModule::StartupModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.PhaseChanged"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.Finished"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFSettingCommittedMessage>(TEXT("Extended.Settings.Committed"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFNoticeDeliveredMessage>(TEXT("Extended.Presentation.NoticeDelivered"), TEXT("UnrealExtendedFramework"));
+#endif
 	// The foundation's JSON file nodes follow the same Extended File Access rules as the file library.
 	EFJson::SetFileAccessPolicy([](const FString& FullPath, bool bForWrite, const TCHAR* FunctionName)
 	{
@@ -51,6 +69,9 @@ void FUnrealExtendedFrameworkModule::StartupModule()
 
 void FUnrealExtendedFrameworkModule::ShutdownModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::UnregisterOwner(TEXT("UnrealExtendedFramework"));
+#endif
 	EFJson::SetFileAccessPolicy(nullptr);
 	FStringTableRegistry::Get().UnregisterStringTable(StringTableId);
 }

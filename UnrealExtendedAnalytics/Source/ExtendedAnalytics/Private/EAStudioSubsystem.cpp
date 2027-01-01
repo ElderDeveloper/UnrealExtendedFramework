@@ -46,10 +46,8 @@ namespace EAStudio
 
 void UEAStudioSubsystem::InitializeActionOwners()
 {
-    // Foundation binds once per game instance, including a listener for each matching parent.
-    // Snapshot the same policy. A settings edit must not change ownership mid-attempt.
+    // Resolve against the actual subscriptions. Edits to settings cannot transfer ownership mid-attempt.
     const auto& Rules = GetDefault<UEAStudioSettings>()->ActionOwners;
-    const auto& Channels = UEFAnalyticsSettings::Get()->ForwardedMessageChannels;
     ActionOwners.Reset();
     bInvalidActionKeys = Rules.Num() > 128;
     for (const auto& Rule : Rules)
@@ -66,11 +64,15 @@ void UEAStudioSubsystem::InitializeActionOwners()
             continue;
         }
         auto& Resolved = ActionOwners.Add_GetRef(Rule);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+        const int32 Matches = Stream.IsValid() && Stream->IsMessageForwarded(Rule.MessageChannel) ? 1 : 0;
+#else
+        // Earlier Foundation versions install separate listeners for overlapping roots.
         int32 Matches = 0;
-        for (const FGameplayTag& Root : Channels)
+        for (const FGameplayTag& Root : UEFAnalyticsSettings::Get()->ForwardedMessageChannels)
             if (Root.IsValid() && Rule.MessageChannel.MatchesTag(Root)) ++Matches;
-        // A missing message binding, overlapping subscriptions, or a second producer must
-        // never fall back to a helper. The project owns its Foundation configuration.
+#endif
+        // A missing binding or a second producer must never fall back to a helper.
         const int32 Required = Rule.Owner == EEAStudioActionOwner::ForwardedMessage ? 1 : 0;
         if (Matches != Required) Resolved.Owner = EEAStudioActionOwner::Conflict;
     }
@@ -92,7 +94,7 @@ void UEAStudioSubsystem::InitializeActionOwners()
     OwnershipSummary = FString::Printf(TEXT("Action owners: Helper by default, ForwardedMessage=%d External=%d Conflict=%d."),
         Messages, External, Conflicts);
     if (bOwnershipWarning)
-        OwnershipSummary += TEXT(" Warning: check duplicate actions, missing or overlapping forwarded channels. Conflicting helpers blocked.");
+        OwnershipSummary += TEXT(" Warning: check duplicate actions, forwarded channels and competing owners. Conflicting helpers blocked.");
 }
 
 EEAStudioActionOwner UEAStudioSubsystem::GetActionOwner(const FString& ActionKey) const

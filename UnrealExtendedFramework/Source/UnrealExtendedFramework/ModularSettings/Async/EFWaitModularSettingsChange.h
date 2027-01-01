@@ -3,17 +3,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Engine/EngineTypes.h"
 #include "GameplayTagContainer.h"
-#include "Kismet/BlueprintAsyncActionBase.h"
+#include "ModularSettings/EFSettingsSources.h"
 #include "EFWaitModularSettingsChange.generated.h"
 
 
 class UEFModularSettingsBase;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnModularSettingsChangeTriggered, UEFModularSettingsBase*, Setting);
 
-UCLASS()
-class UNREALEXTENDEDFRAMEWORK_API UEFWaitModularSettingsChange : public UBlueprintAsyncActionBase
+UCLASS(meta = (ExposedAsyncProxy = "AsyncTask"))
+class UNREALEXTENDEDFRAMEWORK_API UEFWaitModularSettingsChange : public UEFSettingsListener
 {
 	GENERATED_BODY()
 
@@ -27,20 +26,9 @@ public:
 	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject"), Category = "Modular Settings|Async")
 	static UEFWaitModularSettingsChange* WaitForModularSettingsChange(UObject* WorldContextObject, FGameplayTag SettingTag);
 
-	virtual void Activate() override;
-
-protected:
+private:
+	virtual void ReceiveChange(UEFModularSettingsBase* ChangedSetting) override;
 
 	UPROPERTY()
 	FGameplayTag SettingTag;
-
-	UPROPERTY()
-	UObject* WorldContextObject;
-
-	UFUNCTION()
-	void OnSettingChanged(UEFModularSettingsBase* ChangedSetting);
-
-	void Listen();
-
-	FTimerHandle RetryTimer;
 };

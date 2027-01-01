@@ -200,6 +200,11 @@ class DriverTest(unittest.TestCase):
             validate.check_chest_trace(path)
         rows = [dict(id="9007199254740993", stage=stage, playtest="ChestTrial", attempt=1, step=2, outcome="Changed")
                 for stage in ("Quest.Objective", "SQL.Result", "SQL.Reward", "SQL.Inventory", "Save.Local", "Cloud.Result")]
+        for number, channel in enumerate(("Extended.Message.GameplayAction", "Extended.Quest.RunChanged",
+                                          "Extended.SQLGameplay.RewardCommitted", "Extended.SQLGameplay.InventoryChanged"), 1):
+            rows.append(dict(rows[0], stage="Bus", chainId=rows[0]["id"], originVersion=1, scope="Game",
+                             player="Remote", channel=channel, outcome="Accepted", delivered=1,
+                             publicationId=str(number), parentPublicationId="0" if number == 1 else "1"))
         rows.append(dict(rows[1], outcome="Duplicate"))
 
         def check(events, dropped=0):
@@ -207,7 +212,11 @@ class DriverTest(unittest.TestCase):
             return validate.check_chest_trace(path)
 
         self.assertEqual(check(rows), "9007199254740993")
-        for broken in (rows[:-1], rows + [rows[2]], rows[:-1] + [dict(rows[-1], id="3")],
+        for change in (dict(player="Local.0"), dict(delivered=0), dict(parentPublicationId="4"),
+                       dict(step=3), dict(scope="Editor"), dict(chainId="123"), dict(outcome="Rejected")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check(rows[:6] + [dict(rows[6], **change)] + rows[7:])
+        for broken in (rows[:6] + rows[7:], rows + [rows[7]], rows[:-1], rows + [rows[2]], rows[:-1] + [dict(rows[-1], id="3")],
                        rows[:-1] + [dict(rows[-1], step=3)]):
             with self.assertRaises(ValueError):
                 check(broken)
@@ -410,7 +419,7 @@ class DriverTest(unittest.TestCase):
     def test_render_and_device_checks_share_the_validation_plan(self):
         required = {
             "UnrealExtendedFramework.ModularSettings." + name
-            for name in ("MonitorModes", "UnconfirmedChange", "LocalPersistence", "PlayerConfirm", "PlayerProfile",
+            for name in ("MonitorModes", "UnconfirmedChange", "LocalPersistence", "LocalEdits", "Listeners", "PlayerConfirm", "PlayerProfile",
                          "FieldOfView", "UIScale", "Language")
         }
         required.add("UnrealExtendedFramework.Input.PlayerStorage")

@@ -24,6 +24,8 @@ Settings.Render Status
 
 ## Native çıkış ve sahne çözünürlüğü
 
+Otomatik çıkış satırı, bekleyen geçerli bir kullanıcı seçimi yokken `GameUserSettings` değişikliklerini izler. Pencere boyutu sunulan modların dışında kalırsa hiçbir mod seçili görünmez. Önizleme onayında çözünürlük bildirimi, önizleme kapandıktan ve tüm ilgili ayarlar onaylandıktan sonra gönderilir.
+
 **Native**, GPU sürücüsünün oyun penceresinin bulunduğu monitör için sunduğu bir çıkış boyutunda %100 ölçekle çizer. Panelin en yüksek çözünürlüğünün altında birden çok geçerli mod olabilir. Örneğin 1920×1080 panel 1280×720 modunu sunuyorsa her ikisi de seçilebilir. Ekranın kabul etmediği 3840×2160 boyutu yalnızca bir sahne hedefi olarak kullanılabilir.
 
 | Konsol komutu | İşlem |

@@ -23,6 +23,9 @@ struct FEPFTelemetryEventData
 
 	/** Extra top-level payload fields beside schema_version and event_source, e.g. session_id. */
 	TMap<FString, FString> PayloadFields;
+
+	/** Stable source event identity, reused across transport and outbox retries. */
+	FString OriginalId;
 };
 
 /**
@@ -116,6 +119,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "PlayFab|Analytics")
 	int32 GetEventsLoggedCount() const;
 
+	/** Rows through this sequence predate the current PlayFab account. */
+	int64 GetFoundationCutoff() const { return FoundationCutoff; }
+
 	// ── Delegates ────────────────────────────────────────────────────────────
 
 	/** Fired when any event (auto or manual) succeeds or fails */
@@ -141,6 +147,7 @@ private:
 #endif
 	void ResetAccountCache() override;
 	bool bBeforeFirstLogin = true;
+	int64 FoundationCutoff = 0;
 
 	/** Only events with a known owner may be persisted. */
 	TArray<FEPFQueuedEvent> OfflineQueue;

@@ -136,19 +136,19 @@ bool FEFDisplayPreview::CanConfirm(UEFModularSettingsSubsystem& Owner) const
 		Viewport.Get()->Viewport->GetSizeXY() == Target && IsTargetSupported();
 }
 
-void FEFDisplayPreview::Confirm(UEFModularSettingsSubsystem& Owner)
+UEFResolutionSetting* FEFDisplayPreview::Confirm(UEFModularSettingsSubsystem& Owner)
 {
-	if (!IsActive() || !CanConfirm(Owner)) return;
+	if (!IsActive() || !CanConfirm(Owner)) return nullptr;
 	auto* Row = Resolution.Get();
 	auto* User = Settings.Get();
 	const FString Value = EFDisplayPreview::Choice(Target);
 	if (Original == Target && Configured == Target && OriginalChoice == Value && SavedChoice == Value)
 	{
 		*this = FEFDisplayPreview{};
-		return;
+		return nullptr;
 	}
 	if (OriginalChoice != Value) Row->SetValueFromString(Value);
-	if (Row->GetValueAsString() != Value) return;
+	if (Row->GetValueAsString() != Value) return nullptr;
 
 	// The viewport is already at the requested size. Applying all settings here would also
 	// reapply unrelated scalability and upscaler settings during the render transaction.
@@ -157,7 +157,7 @@ void FEFDisplayPreview::Confirm(UEFModularSettingsSubsystem& Owner)
 	User->ConfirmVideoMode();
 	*this = FEFDisplayPreview{};
 	User->SaveSettings();
-	Owner.OnSettingsChanged.Broadcast(Row);
+	return Row;
 }
 
 void FEFDisplayPreview::Cancel()

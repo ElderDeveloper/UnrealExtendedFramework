@@ -21,16 +21,18 @@ finally:
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
+    "ExtendedFoundation.Messages": "Routing Reentrancy Contracts Observation AssetResult PlayerNotice Benchmark BlueprintNode",
+    "ExtendedFoundation.Analytics": "ConsentAndBatching ForwardedMessages",
     "ExtendedFoundation.Assets": (
         "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint "
         "Diagnostics Inspector Audit Scheduling Estimates Metrics TraceIdentity Report"
     ),
     "ExtendedFoundation.Platform": (
-        "QueuedWrites QueuedWriteAccounts CloudFileAtOnce Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
+        "AlsoSendTo QueuedWrites QueuedWriteAccounts CloudFileAtOnce Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
         "Lobbies.KickAndPromoteWithoutStoreHelp Lobbies.ClosesWithOwner Lobbies.AnnounceServer Lobbies.Invites "
         "Lobbies.OverlappingCalls Lobbies.GameEndsInLobby Lobbies.Nodes"
     ),
-    "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
+    "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History Messages",
     "UnrealExtendedFramework.Input": (
         "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
         "Preferences Calibration Devices DeviceProfileSave PlayerStorage ControlsPerformance EditorValidation InspectorReflection"
@@ -40,18 +42,18 @@ SUITES = {
     "UnrealExtendedFramework.ModularSettings": (
         "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row LocalBeforeWorld "
         "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm PlayerProfile FieldOfView UIScale Language "
-        "MonitorModes LocalPersistence"
+        "MonitorModes LocalPersistence LocalEdits Listeners CommitMessages"
     ),
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (
-        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
+        "Messages HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),
     "UnrealExtendedDebug": (
         "Disabled Cheats Watches Input Scenario Runner GameplayTrace AssetTrace Recording Inspection VisualComparison"
     ),
     "PerfSentinel": (
         "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
-        "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs Analysis.InspectorSelection"
+        "Analysis.ProcessEvents Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs Analysis.InspectorSelection"
     ),
 }
 EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
@@ -73,7 +75,7 @@ MANUAL = [
 
 
 CHEST_PLUGINS = ("UnrealExtendedQuest", "UnrealExtendedSQL", "UnrealExtendedSQLGameplay", "UnrealExtendedSave")
-CHEST_TESTS = ("PlanTrial.Chest.SingleReward", "UnrealExtendedSave.GameplayTrace", "UnrealExtendedSQLGameplay.Rules.Inspector",
+CHEST_TESTS = ("PlanTrial.Chest.SingleReward", "PlanTrial.Chest.EventCompatibility", "UnrealExtendedSave.GameplayTrace", "UnrealExtendedSQLGameplay.Rules.Inspector",
                "QuestPlugin.Actions.Trace", "QuestPlugin.IO.AtomicGraphImport", "QuestPlugin.IO.RejectMalformedEdge")
 
 
@@ -152,6 +154,29 @@ def check_chest_trace(path):
         matches = [e for e in chain if e.get("stage") == stage and e.get("outcome") == outcome]
         if not matches or (stage != "SQL.Inventory" and len(matches) != 1):
             raise ValueError(f"Unexpected chest trace count for {stage} {outcome}")
+    # Receipt ids identify operations. Nested messages have separate ids and share the action's chain.
+    channels = ("Extended.Message.GameplayAction", "Extended.Quest.RunChanged",
+                "Extended.SQLGameplay.RewardCommitted", "Extended.SQLGameplay.InventoryChanged")
+    publications = set()
+    parent = "0"
+    for channel in channels:
+        deliveries = [e for e in events if e.get("stage") == "Bus" and e.get("channel") == channel
+                      and e.get("chainId") == winners[0]]
+        if len(deliveries) != 1:
+            raise ValueError(f"Missing or duplicate bus outcome for {channel}")
+        row = deliveries[0]
+        publication = row.get("publicationId")
+        if (row.get("originVersion") != 1 or row.get("scope") != "Game" or
+                (row.get("playtest"), row.get("attempt"), row.get("step")) != ("ChestTrial", 1, 2) or
+                row.get("outcome") != "Accepted" or type(row.get("delivered")) is not int or row["delivered"] < 1 or
+                row.get("parentPublicationId") != parent or not isinstance(publication, str) or
+                not re.fullmatch("[1-9][0-9]{0,18}", publication) or publication in publications):
+            raise ValueError(f"Invalid delivery or late result for {channel}")
+        publications.add(publication)
+        if channel == channels[0]:
+            if row.get("player") != "Remote" or row.get("id") != winners[0]:
+                raise ValueError("Wrong player or action in chest trace")
+            parent = publication
     return winners[0]
 
 
@@ -166,7 +191,8 @@ def check_report(path, extra=()):
         name = row["fullTestPath"]
         if not name.strip() or name in passed:
             raise ValueError(f"Empty or duplicate test name {name!r}")
-        if row.get("state") not in ("Success", "SuccessWithWarnings") or row.get("errors", 0) != 0:
+        if row.get("state") not in ("Success", "SuccessWithWarnings") or row.get("errors", 0) != 0 or any(
+                entry.get("event", {}).get("type") == "Error" for entry in row.get("entries", [])):
             raise ValueError(f"{name} did not pass ({row.get('state')}, {row.get('errors', 0)} errors)")
         passed.add(name)
     if any(data.get(key, 0) != 0 for key in ("failed", "notRun", "inProcess", "skipped")):

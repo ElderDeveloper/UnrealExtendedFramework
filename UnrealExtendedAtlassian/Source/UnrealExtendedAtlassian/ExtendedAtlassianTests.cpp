@@ -4,6 +4,10 @@
 
 #include "ExtendedAtlassianAdf.h"
 #include "ExtendedAtlassianClient.h"
+#include "EFFoundationVersion.h"
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "ExtendedAtlassianCredentials.h"
 #include "ExtendedAtlassianDocBlock.h"
 #include "ExtendedAtlassianDocumentStore.h"
@@ -1341,8 +1345,26 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 		FExtendedAtlassianResponse GetResponse;
 		int32 PostCompletions = 0;
 		FExtendedAtlassianResponse PostResponse;
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		FDelegateHandle Observer;
+		TArray<FEFGameplayTraceEntry> LocalRows;
+		bool bLeakedToGame = false;
+		~FState() { EFGameplayTrace::OnRecord().Remove(Observer); }
+#endif
 	};
 	const TSharedRef<FState> State = MakeShared<FState>();
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	State->Observer = EFGameplayTrace::OnRecord().AddLambda(
+		[Weak = TWeakPtr<FState>(State)](const UGameInstance* Game, const FEFGameplayTraceEntry& Row)
+		{
+			if (Row.Origin.OwnerModule != TEXT("UnrealExtendedAtlassian")) return;
+			if (auto Sink = Weak.Pin())
+			{
+				Sink->bLeakedToGame |= Game != nullptr || !Row.Origin.Channel.IsEmpty() || !Row.Playtest.IsEmpty();
+				Sink->LocalRows.Add(Row);
+			}
+		});
+#endif
 
 	// Restored by the last latent command. The test site never resolves: the mock answers everything.
 	State->PreviousSiteUrl = Settings->SiteUrl;
@@ -1374,6 +1396,12 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 
 		State->Client = MakeShared<FExtendedAtlassianClient>();
 		State->Client->ReloadCredentials();
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		State->Client->ReloadCredentials();
+		TestTrue(TEXT("A repeated credential refresh has one state change"),
+			State->LocalRows.Num() == 1 && State->LocalRows[0].Outcome == EEFTraceOutcome::Changed);
+		State->LocalRows.Reset();
+#endif
 	}
 	TestTrue(TEXT("The client is ready"), State->Client->IsReady());
 
@@ -1404,6 +1432,17 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		TestEqual(TEXT("One final observation per operation despite four attempts"), State->LocalRows.Num(), 2);
+		TestFalse(TEXT("Transport never targets a PIE game"), State->bLeakedToGame);
+		for (const auto& Row : State->LocalRows)
+			TestTrue(TEXT("Request outcome only"), Row.Stage == TEXT("Atlassian.Request") &&
+				Row.Outcome == EEFTraceOutcome::Accepted && Row.Detail.IsEmpty() &&
+				Row.Origin.Scope == (GIsEditor && !IsRunningCommandlet() ? TEXT("Editor") : TEXT("Process")));
+		const FString Json = EFGameplayTrace::ToJson(State->LocalRows, 0);
+		for (const TCHAR* Hidden : { TEXT("tester@example.com"), TEXT("test-token"), TEXT("Rate limit"), TEXT("ea-client-"), TEXT("fields") })
+			TestFalse(TEXT("No account, token, URL, response or request content in trace"), Json.Contains(Hidden));
+#endif
 		TestEqual(TEXT("The GET completes exactly once"), State->GetCompletions, 1);
 		TestTrue(TEXT("The GET succeeds after the 429"), State->GetResponse.IsSuccess());
 		TestEqual(TEXT("The delivered status is the retry's"), State->GetResponse.HttpStatus, 200);

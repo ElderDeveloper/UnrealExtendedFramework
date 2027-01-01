@@ -15,7 +15,8 @@ struct FEFDisplayPreview
 {
 	bool Begin(UEFModularSettingsSubsystem& Owner, FIntPoint RequestedSize);
 	bool CanConfirm(UEFModularSettingsSubsystem& Owner) const;
-	void Confirm(UEFModularSettingsSubsystem& Owner);
+	/** Return a changed row for notification after the entire preview commits. A refused change stays active. */
+	UEFResolutionSetting* Confirm(UEFModularSettingsSubsystem& Owner);
 	void Cancel();
 	bool IsActive() const { return Target.X > 0; }
 	/** Safe to poll while Slate is resizing. No mode enumeration or settings refresh. */

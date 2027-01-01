@@ -2,6 +2,7 @@
 
 #include "ESaveGameData.h"
 
+#include "ESaveFile.h"
 #include "ESaveReader.h"
 #include "ESaveSettings.h"
 #include "ESaveValueArchive.h"
@@ -139,10 +140,21 @@ void FESaveNames::Serialize(FArchive& Ar)
 	if (Ar.IsLoading())
 	{
 		Variables.Reset();
+		// Even an empty name and type need two serialized string lengths.
+		if (Ar.IsError() || Count < 0 || (Ar.TotalSize() >= 0 && Count > (Ar.TotalSize() - Ar.Tell()) / (2 * static_cast<int64>(sizeof(int32)))))
+		{
+			Ar.SetError();
+			return;
+		}
 		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
 		{
 			FVariable Variable;
 			Ar << Variable.Name << Variable.Type;
+			if (Ar.IsError() || FESaveLayouts::GetPlainName(Variable.Name).Len() >= NAME_SIZE)
+			{
+				Ar.SetError();
+				return;
+			}
 			Add(Variable.Name, Variable.Type);
 		}
 		return;
@@ -180,19 +192,36 @@ FArchive& FESaveBuild::Prepare(FArchive& Reader, const FESaveBuild* Build)
 		Reader.SetFilterEditorOnly(true);
 		return Reader;
 	}
-	FMemoryReader VersionReader(Build->Versions, /*bIsPersistent*/ true);
+	FESaveBoundedReader VersionReader(Build->Versions);
 	FPackageFileVersion Package;
 	FEngineVersion Engine;
 	FCustomVersionContainer Custom;
 	VersionReader << Package.FileVersionUE4;
 	VersionReader << Package.FileVersionUE5;
 	VersionReader << Engine;
+	// The optimized custom-version array starts with its count, then GUID/version pairs.
+	// Check that the array can fit before asking Unreal to allocate it.
+	const int64 CustomStart = VersionReader.Tell();
+	int32 Count = 0;
+	VersionReader << Count;
+	constexpr int64 VersionSize = sizeof(FGuid) + sizeof(int32);
+	if (VersionReader.IsError() || Count < 0 || Count > (VersionReader.TotalSize() - VersionReader.Tell()) / VersionSize)
+	{
+		Reader.SetError();
+		return Reader;
+	}
+	VersionReader.Seek(CustomStart);
 	Custom.Serialize(VersionReader);
 	// A build without the trailing byte used the native archive defaults.
 	uint8 FilterEditorOnly = 0;
 	if (!VersionReader.AtEnd())
 	{
 		VersionReader << FilterEditorOnly;
+	}
+	if (VersionReader.IsError() || FilterEditorOnly > 1)
+	{
+		Reader.SetError();
+		return Reader;
 	}
 	Reader.SetFilterEditorOnly(FilterEditorOnly != 0);
 	Reader.SetUEVer(Package);
@@ -329,7 +358,13 @@ bool UESaveGameData::GetSavedVariable(FName Id, FName Variable, FString& OutValu
 		return false;
 	}
 	const int32 Build = Records.FindChecked(Id).Build;
-	OutValue = FESaveValueText(*Saved, Names, Builds.IsValidIndex(Build) ? &Builds[Build] : nullptr).GetText(Entry->ValueStart, Names.Find(Entry->Number)->Type, false);
+	FESaveValueText Text(*Saved, Names, Builds.IsValidIndex(Build) ? &Builds[Build] : nullptr);
+	OutValue = Text.GetText(Entry->ValueStart, Names.Find(Entry->Number)->Type, false);
+	if (Text.IsError())
+	{
+		OutValue.Reset();
+		return false;
+	}
 	return true;
 }
 
@@ -340,8 +375,7 @@ bool UESaveGameData::SetSavedVariable(FName Id, FName Variable, const FString& V
 	{
 		return false;
 	}
-	ESaveValueList::SetText(Names, *Saved, Variable.ToString(), Value);
-	return true;
+	return ESaveValueList::SetText(Names, *Saved, Variable.ToString(), Value);
 }
 
 bool UESaveGameData::RemoveSavedVariable(FName Id, FName Variable, FName Component)
@@ -353,23 +387,21 @@ bool UESaveGameData::RemoveSavedVariable(FName Id, FName Variable, FName Compone
 bool UESaveGameData::ReadSavedVariables(FName Id, const UScriptStruct* Struct, void* OutVariables, FName Component) const
 {
 	const TArray<uint8>* Saved = const_cast<UESaveGameData*>(this)->FindValues(Id, Component);
-	if (!Saved)
+	if (!Saved || !Struct || !OutVariables)
 	{
 		return false;
 	}
 	ESaveGameDataPrivate::FNoDirectory Directory;
-	FESaveReader(Directory, *this).ReadStruct(*Saved, Records.FindChecked(Id).Build, Struct, OutVariables);
-	return true;
+	return FESaveReader(Directory, *this).ReadStruct(*Saved, Records.FindChecked(Id).Build, Struct, OutVariables);
 }
 
 bool UESaveGameData::WriteSavedVariables(FName Id, const UScriptStruct* Struct, const void* Variables, FName Component)
 {
 	TArray<uint8>* Saved = FindValues(Id, Component);
-	if (!Saved)
+	if (!Saved || !Struct || !Variables)
 	{
 		return false;
 	}
 	ESaveGameDataPrivate::FNoDirectory Directory;
-	FESaveWriter(Directory, Names).WriteOver(Struct, Variables, *Saved);
-	return true;
+	return FESaveWriter(Directory, Names).WriteOver(Struct, Variables, *Saved);
 }

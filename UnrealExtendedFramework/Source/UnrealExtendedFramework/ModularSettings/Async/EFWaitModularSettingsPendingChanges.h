@@ -3,8 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Engine/EngineTypes.h"
-#include "Kismet/BlueprintAsyncActionBase.h"
+#include "ModularSettings/EFSettingsSources.h"
 #include "EFWaitModularSettingsPendingChanges.generated.h"
 
 class UEFModularSettingsBase;
@@ -16,8 +15,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPendingSettingsStateChanged, bool
  * UEFModularSettingsSubsystem::HasPendingChanges.
  * Useful for showing/hiding a global "Apply" button as safely as possible.
  */
-UCLASS()
-class UNREALEXTENDEDFRAMEWORK_API UEFWaitModularSettingsPendingChanges : public UBlueprintAsyncActionBase
+UCLASS(meta = (ExposedAsyncProxy = "AsyncTask"))
+class UNREALEXTENDEDFRAMEWORK_API UEFWaitModularSettingsPendingChanges : public UEFSettingsListener
 {
 	GENERATED_BODY()
 
@@ -30,22 +29,8 @@ public:
 	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject"), Category = "Modular Settings|Async")
 	static UEFWaitModularSettingsPendingChanges* WaitForModularSettingsPendingChanges(UObject* WorldContextObject);
 
-	virtual void Activate() override;
+private:
+	virtual void ReceiveChange(UEFModularSettingsBase* ChangedSetting) override;
 
-protected:
-	UPROPERTY()
-	UObject* WorldContextObject;
-
-	UPROPERTY()
-	bool bLastKnownPendingState = false;
-
-	UFUNCTION()
-	void OnSettingChanged(UEFModularSettingsBase* ChangedSetting);
-	
-	UFUNCTION()
-	void CheckPendingState();
-
-	void Listen();
-
-	FTimerHandle RetryTimer;
+	TOptional<bool> LastPendingState;
 };

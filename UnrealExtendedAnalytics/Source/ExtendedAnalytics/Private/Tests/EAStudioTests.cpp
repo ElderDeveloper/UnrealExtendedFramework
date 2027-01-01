@@ -98,19 +98,31 @@ bool FEAStudioActionOwnerTest::RunTest(const FString&)
     Messages->BroadcastMessage(ForwardChild.GetTag(), FInstancedStruct());
     TestTrue(TEXT("A second genuine action survives"), Events.Num() - Start == 2 && Events.Last().Sequence == Sequence + 1);
 
-    TestTrue(TEXT("Overlapping subscriptions, conflicting helper, duplicate rule and missing tag"),
-        Studio->GetActionOwner(TEXT("resource_source/gold/win")) == EOwner::Conflict &&
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+    TestTrue(TEXT("One owner for overlapping roots"),
+        Studio->GetActionOwner(TEXT("resource_source/gold/win")) == EOwner::ForwardedMessage);
+    Messages->BroadcastMessage(ForwardOverlap.GetTag(), FInstancedStruct());
+    TestEqual(TEXT("One entry for a parent and child selection"), Events.Num() - Start, 3);
+    const int32 ExpectedEvents = 3;
+    const FString Conflicts = TEXT("Conflict=3");
+#else
+    TestTrue(TEXT("Older versions detect an overlapping binding"),
+        Studio->GetActionOwner(TEXT("resource_source/gold/win")) == EOwner::Conflict);
+    const int32 ExpectedEvents = 2;
+    const FString Conflicts = TEXT("Conflict=4");
+#endif
+    TestTrue(TEXT("Conflicting helper, duplicate rule and missing tag"),
         Studio->GetActionOwner(TEXT("resource_sink/gold/shop")) == EOwner::Conflict &&
         Studio->GetActionOwner(TEXT("attempt/intro")) == EOwner::Conflict &&
         Studio->GetActionOwner(TEXT("attempt/missing")) == EOwner::Conflict);
     const FString Summary = Studio->GetDestinationSummary();
-    TestTrue(TEXT("Warning counts without arbitrary identifiers"), Summary.Contains(TEXT("Conflict=4")) &&
+    TestTrue(TEXT("Warning counts without arbitrary identifiers"), Summary.Contains(Conflicts) &&
         Summary.Contains(TEXT("Warning")) && !Summary.Contains(TEXT("zoom")) && !Summary.Contains(TEXT("harbor")));
     TestFalse(TEXT("No grant through overlap"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("win")));
     TestFalse(TEXT("Explicit Helper cannot override live forwarding"), Studio->RecordResourceSink(TEXT("gold"), 1, TEXT("shop")));
     TestFalse(TEXT("Conflicting attempts never open"), Studio->IsAttemptActive(Studio->StartAttempt(TEXT("intro"))));
     TestFalse(TEXT("External owns both ends of an attempt"), Studio->IsAttemptActive(Studio->StartAttempt(TEXT("harbor"))));
-    TestEqual(TEXT("Blocked calls never reached Foundation"), Events.Num() - Start, 2);
+    TestEqual(TEXT("Blocked calls never reached Foundation"), Events.Num() - Start, ExpectedEvents);
     TestTrue(TEXT("Currency direction matters"), Studio->RecordResourceSink(TEXT("gold"), 1, TEXT("win")));
     TestTrue(TEXT("Codes are case-sensitive"), Studio->RecordDesignEvent(TEXT("ui"), TEXT("Zoom"), 1, TEXT("steps")));
     TestTrue(TEXT("Unmapped attempts keep their terminals"), Studio->CompleteAttempt(Studio->StartAttempt(TEXT("lake")), 5));
@@ -504,7 +516,10 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
         Studio->GetRecordingStatus().Phase == TEXT("Recording"));
     TestEqual(TEXT("No row persisted"), Studio->GetRecordingStatus().Recorded, int64(0));
     A->SetUserId(Account);
+    A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("before_regrant")}});
     TestTrue(TEXT("Fresh grant"), Studio->StartLocalRecording(Account).IsValid());
+    A->Flush();
+    TestEqual(TEXT("Grant excludes the previous queue"), Studio->GetRecordingStatus().Recorded, int64(0));
     A->SetConsent(EEFAnalyticsConsent::Unknown);
     A->SetConsent(EEFAnalyticsConsent::Granted);
     TestFalse(TEXT("No implicit regrant"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));

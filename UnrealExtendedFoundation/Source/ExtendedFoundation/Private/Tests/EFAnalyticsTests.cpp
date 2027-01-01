@@ -11,7 +11,9 @@
 #include "HAL/FileManager.h"
 #include "Http/EFHttpMock.h"
 #include "Json/EFJsonLibrary.h"
+#include "Messages/EFMessageCatalog.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "NativeGameplayTags.h"
@@ -22,6 +24,7 @@ namespace EFAnalyticsTestPrivate
 {
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(Forwarded, "Extended.Test.Analytics");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(ForwardedKill, "Extended.Test.Analytics.Kill");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(ForwardedPrivate, "Extended.Test.Analytics.Private");
 
 	/** Collects what it receives; can pretend not to be ready. */
 	class FTestSink final : public IEFAnalyticsSink
@@ -177,6 +180,7 @@ bool FEFAnalyticsConsentTest::RunTest(const FString& Parameters)
 	}
 
 	// A message on a forwarded channel becomes an event named after the channel.
+	Messages->bRequireRegisteredChannels = false;
 	FEFTestMessage Kill;
 	Kill.Value = 3;
 	Kill.Label = TEXT("orc");
@@ -292,6 +296,82 @@ bool FEFAnalyticsConsentTest::RunTest(const FString& Parameters)
 
 	Analytics->RemoveSink(TEXT("Later"));
 	Analytics->RemoveSink(TEXT("Test"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAnalyticsForwardingTest, "ExtendedFoundation.Analytics.ForwardedMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAnalyticsForwardingTest::RunTest(const FString&)
+{
+	using namespace EFAnalyticsTestPrivate;
+	FScopedAnalyticsTestSettings Settings(true, FString());
+	auto* Config = GetMutableDefault<UEFAnalyticsSettings>();
+	Config->bIncludeBuildAttributes = false;
+	Config->bRecordSessionEvents = false;
+	TGuardValue<int32> ConsentLimit(Config->MaxEventsAwaitingConsent, 20);
+	const FGameplayTag Channel = ForwardedPrivate.GetTag();
+	Config->ForwardedMessageChannels = { Channel, Forwarded.GetTag(), Channel, Forwarded.GetTag() };
+	if (!TestTrue(TEXT("Register the synthetic contract"),
+		EFMessages::Register<FEFTestMessage>(Channel.GetTagName(), TEXT("EFAnalyticsTest"), false, { TEXT("Value") }))) return false;
+	ON_SCOPE_EXIT { EFMessages::UnregisterOwner(TEXT("EFAnalyticsTest")); };
+
+	EFTest::FScopedGameInstance Game;
+	auto* Analytics = Game.GetSubsystem<UEFAnalyticsSubsystem>();
+	auto* Messages = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Analytics || !Messages) return false;
+	Config->ForwardedMessageChannels.Reset();
+	TestTrue(TEXT("Live policy is independent of subsequent settings edits"), Analytics->IsMessageForwarded(Channel));
+	TestFalse(TEXT("An invalid channel is never forwarded"), Analytics->IsMessageForwarded(FGameplayTag()));
+	const auto Sink = MakeShared<FTestSink>();
+	Analytics->AddSink(Sink);
+	FEFTestMessage Payload;
+	Payload.Value = 7;
+	Payload.Label = TEXT("synthetic-private-token");
+	int32 Observed = 0;
+	const auto Handle = Analytics->OnEventRecorded.AddLambda([&](const FEFAnalyticsEvent& Event)
+	{
+		if (Event.Name != Channel.ToString()) return;
+		TestFalse(TEXT("Debug observation excludes private content"), Event.Attributes.Contains(TEXT("label")));
+		if (++Observed == 1) Messages->BroadcastMessage(Channel, Payload);
+	});
+	Sink->OnSend = [&]() { Messages->BroadcastMessage(Channel, Payload); };
+
+	Messages->BroadcastMessage(Channel, Payload);
+	Messages->BroadcastMessage(Channel, Payload);
+	TestEqual(TEXT("Distinct identical publications observed once each"), Observed, 2);
+	TestEqual(TEXT("No delivery before grant"), Sink->Received.Num(), 0);
+	Analytics->SetConsent(EEFAnalyticsConsent::Granted);
+	Analytics->Flush();
+	TestEqual(TEXT("Sink output cannot feed itself"), Observed, 2);
+	TestEqual(TEXT("One delivery per permitted publication"), Sink->Received.Num(), 2);
+	for (const auto& Event : Sink->Received)
+	{
+		TestEqual(TEXT("Only approved fields"), Event.Attributes.Num(), 1);
+		TestEqual(TEXT("Approved scalar"), Event.Attributes.FindRef(TEXT("value")), FString(TEXT("7")));
+		TestFalse(TEXT("JSON output omits the synthetic secret"),
+			UEFJsonLibrary::JsonObjectToString(FEFJsonObject(Event.ToJson())).Contains(Payload.Label));
+	}
+	Analytics->SetConsent(EEFAnalyticsConsent::Denied);
+	Messages->BroadcastMessage(Channel, Payload);
+	TestEqual(TEXT("Denied events still reach the local observer"), Observed, 3);
+	TestEqual(TEXT("Denied events never reach the sink"), Sink->Received.Num(), 2);
+	auto Unload = Messages->RegisterListener(Channel, [](FGameplayTag, const FInstancedStruct&)
+	{
+		EFMessages::UnregisterOwner(TEXT("EFAnalyticsTest"));
+	});
+	Messages->BroadcastMessage(Channel, Payload);
+	Unload.Unregister();
+	TestEqual(TEXT("Contract removed mid-dispatch cannot expose private fields"), Observed, 3);
+	TestTrue(TEXT("Register channel without export fields"),
+		EFMessages::Register<FEFTestMessage>(Channel.GetTagName(), TEXT("EFAnalyticsTest")));
+	Messages->BroadcastMessage(Channel, Payload);
+	TestEqual(TEXT("Name-only observation"), Observed, 4);
+	TestTrue(TEXT("No implicit field export"), !Analytics->GetRecentEvents().IsEmpty() &&
+		Analytics->GetRecentEvents().Last().Attributes.IsEmpty());
+	Analytics->OnEventRecorded.Remove(Handle);
+	Sink->OnSend = nullptr;
+	Analytics->RemoveSink(Sink->Name);
 	return true;
 }
 

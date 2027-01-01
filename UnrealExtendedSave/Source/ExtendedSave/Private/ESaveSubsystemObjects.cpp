@@ -22,7 +22,7 @@ void ESaveEvents::BeforeSave(UObject* Object)
 	{
 		IESaveable::Execute_OnBeforeSave(Object);
 	}
-	if (ULocalPlayerSaveGame* PlayerSave = Cast<ULocalPlayerSaveGame>(Object))
+	if (ULocalPlayerSaveGame* PlayerSave = IsValid(Object) ? Cast<ULocalPlayerSaveGame>(Object) : nullptr)
 	{
 		PlayerSave->HandlePreSave();
 	}
@@ -30,7 +30,7 @@ void ESaveEvents::BeforeSave(UObject* Object)
 
 void ESaveEvents::AfterLoad(UObject* Object, const bool bFromSave)
 {
-	if (ULocalPlayerSaveGame* PlayerSave = Cast<ULocalPlayerSaveGame>(Object))
+	if (ULocalPlayerSaveGame* PlayerSave = IsValid(Object) ? Cast<ULocalPlayerSaveGame>(Object) : nullptr)
 	{
 		// No slot name: it is the save subsystem that writes it, and not the object itself.
 		const UGameInstance* Game = Object->GetTypedOuter<UGameInstance>();
@@ -46,14 +46,14 @@ void ESaveEvents::AfterLoad(UObject* Object, const bool bFromSave)
 
 FName UESaveSubsystem::GetOwnSaveId(const UObject* Object)
 {
-	return Object && Object->GetClass()->ImplementsInterface(UESaveable::StaticClass()) ? IESaveable::Execute_GetSaveId(Object) : FName();
+	return IsValid(Object) && Object->GetClass()->ImplementsInterface(UESaveable::StaticClass()) ? IESaveable::Execute_GetSaveId(Object) : FName();
 }
 
 FName UESaveSubsystem::GetObjectId(const UObject& Object) const
 {
-	if (LiveSaveables.ContainsByPredicate([&Object](const FLiveSaveable& Saveable) { return Saveable.Object.Get() == &Object; }))
+	if (const FLiveSaveable* Known = LiveSaveables.FindByPredicate([&Object](const FLiveSaveable& Saveable) { return Saveable.Object.Get() == &Object; }))
 	{
-		return GetOwnSaveId(&Object);
+		return Known->Id;
 	}
 	for (const EESaveTarget Target : { EESaveTarget::Slot, EESaveTarget::Profile })
 	{
@@ -138,7 +138,7 @@ bool UESaveSubsystem::HasSavedObject(TSubclassOf<USaveGame> Class, EESaveTarget 
 
 USaveGame* UESaveSubsystem::AdoptSaveObject(USaveGame* Object, EESaveTarget Target)
 {
-	USaveGame* Own = Object ? GetSaveObject(Object->GetClass(), Target) : nullptr;
+	USaveGame* Own = IsValid(Object) ? GetSaveObject(Object->GetClass(), Target) : nullptr;
 	if (Own && Own != Object)
 	{
 		CopyState(*Object, *Own, /*bWhole*/ true);
@@ -236,14 +236,26 @@ bool UESaveSubsystem::CaptureObjects(const EESaveTarget Target, FESaveCapture& C
 	{
 		if (Saveable.Target == Target)
 		{
-			Entries.Add({ Saveable.Object, GetOwnSaveId(Saveable.Object.Get()), false });
+			Entries.Add({ Saveable.Object, Saveable.Id, false });
 		}
 	}
 
+	const int32 InitialSerial = LiveSerial;
 	bool bChanged = false;
 	for (const FEntry& Entry : Entries)
 	{
+		if (!Capture.IsFor(GetData(Target)))
+		{
+			break;
+		}
 		UObject* Object = Entry.Object.Get();
+		if (!Entry.bWhole && LiveSerial != InitialSerial && !LiveSaveables.ContainsByPredicate([&Entry, Target](const FLiveSaveable& Live)
+		{
+			return Live.Target == Target && Live.Object == Entry.Object && Live.Id == Entry.Id;
+		}))
+		{
+			continue;  // another callback already unregistered it and kept its state
+		}
 		if (Object && !Entry.Id.IsNone())
 		{
 			bChanged |= CaptureObject(*Object, Entry.Id, Entry.bWhole, Target, Capture);
@@ -254,8 +266,18 @@ bool UESaveSubsystem::CaptureObjects(const EESaveTarget Target, FESaveCapture& C
 
 bool UESaveSubsystem::CaptureObject(UObject& Object, const FName Id, const bool bWhole, const EESaveTarget Target, FESaveCapture& Capture)
 {
+	if (CapturingObjects.Contains(&Object))
+	{
+		return false;
+	}
+	CapturingObjects.Add(&Object);
 	FESaveRecord Record;  // not a reference into the records: On Before Save may change them
 	Capture.Capture(Object, Id, bWhole, Record);
+	CapturingObjects.Remove(&Object);
+	if (!IsValid(&Object) || !Capture.IsFor(GetData(Target)))
+	{
+		return false;
+	}
 	TMap<FName, FESaveRecord>& Records = GetData(Target)->Records;
 	const FESaveRecord* Known = Records.Find(Id);
 	if (Known && Known->HasSameState(Record))
@@ -295,7 +317,7 @@ void UESaveSubsystem::AddObjects(const EESaveTarget Target, const bool bResetAll
 	for (const FLiveSaveable& Saveable : LiveSaveables)
 	{
 		UObject* Object = Saveable.Target == Target ? Saveable.Object.Get() : nullptr;
-		const FESaveRecord* Record = Object ? Data->Records.Find(GetOwnSaveId(Object)) : nullptr;
+		const FESaveRecord* Record = Object ? Data->Records.Find(Saveable.Id) : nullptr;
 		if (Object && bResetAll)
 		{
 			ResetState(*Object, /*bWhole*/ false);
@@ -318,7 +340,7 @@ void UESaveSubsystem::RestoreObjects()
 
 void UESaveSubsystem::RegisterSaveable(UObject* Object, EESaveTarget Target)
 {
-	if (!Object)
+	if (!IsValid(Object))
 	{
 		return;
 	}
@@ -328,6 +350,10 @@ void UESaveSubsystem::RegisterSaveable(UObject* Object, EESaveTarget Target)
 		return;
 	}
 	const FName Id = GetOwnSaveId(Object);
+	if (!IsValid(Object))
+	{
+		return;  // GetSaveId can run game code
+	}
 	if (Id.IsNone())
 	{
 		UE_LOG(LogExtendedSave, Warning, TEXT("RegisterSaveable: %s returns no save id; it is not saved.%s"), *Object->GetName(),
@@ -335,13 +361,42 @@ void UESaveSubsystem::RegisterSaveable(UObject* Object, EESaveTarget Target)
 		return;
 	}
 
+	for (const FLiveSaveable& Live : LiveSaveables)
+	{
+		// A saved reference carries only the id. Slot and profile registrations share one directory.
+		if (Live.Id != Id || !Live.Object.IsValid())
+		{
+			continue;
+		}
+		if (Live.Object.Get() != Object)
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("RegisterSaveable: %s is already registered as %s. Give %s a distinct save id."), *Live.Object->GetName(), *Id.ToString(), *Object->GetName());
+			return;
+		}
+		if (Live.Target == Target)
+		{
+			return;
+		}
+	}
+
 	ForgetSaveable(Object);
 	FLiveSaveable& Saveable = LiveSaveables.AddDefaulted_GetRef();
+	Saveable.Id = Id;
 	Saveable.Object = Object;
 	Saveable.Target = Target;
 	const UESaveGameData* Data = GetData(Target);
 	if (const FESaveRecord* Record = Data->Records.Find(Id))
 	{
+		// Registrations between a data-only load and the next world need the same
+		// deferred actor-reference pass as save objects requested during that window.
+		if (ObjectRestore && !WorldRestore && ObjectRestore->IsFrom(*Data))
+		{
+			const TSharedPtr<FESaveRestore> Waiting = ObjectRestore;
+			Waiting->Add(*Object, *Record, /*bWhole*/ false);
+			Waiting->ReadValues();
+			Waiting->Notify();
+			return;
+		}
 		FESaveRestore Restore(*this, *Data);
 		Restore.Add(*Object, *Record, /*bWhole*/ false);
 		Restore.ReadValues();
@@ -353,8 +408,8 @@ void UESaveSubsystem::RegisterSaveable(UObject* Object, EESaveTarget Target)
 void UESaveSubsystem::UnregisterSaveable(UObject* Object)
 {
 	const FLiveSaveable* Known = LiveSaveables.FindByPredicate([Object](const FLiveSaveable& Saveable) { return Object && Saveable.Object.Get() == Object; });
-	const FName Id = Known ? GetOwnSaveId(Object) : FName();
-	if (!Id.IsNone())
+	const FName Id = Known ? Known->Id : FName();
+	if (!Id.IsNone() && !CapturingObjects.Contains(Object))
 	{
 		const EESaveTarget Target = Known->Target;
 		FESaveCapture Capture(*this, *GetData(Target));

@@ -62,7 +62,9 @@ public:
 
 	/**
 	 * Message bus channels recorded as events automatically (with every channel below them). The
-	 * event name is the channel, e.g. Game.Combat.EnemyKilled; the payload's fields become attributes.
+	 * event name is the channel, e.g. Game.Combat.EnemyKilled. Overlapping roots count once.
+	 * Registered channels expose only permitted scalar fields. Unregistered project payloads
+	 * retain the legacy full-struct conversion, so only opt in to channels with suitable content.
 	 */
 	UPROPERTY(config, EditAnywhere, Category = "Content")
 	TArray<FGameplayTag> ForwardedMessageChannels;

@@ -783,7 +783,7 @@ void UEFPlatformSubsystem::BroadcastAchievementUnlocked(FName AchievementId, FNa
 			FEFAchievementUnlockedMessage Message;
 			Message.AchievementId = AchievementId;
 			Message.Provider = ProviderName;
-			Messages->BroadcastMessage(EFPlatformMessages::AchievementUnlocked, Message);
+			Messages->PublishFrom(this, EFPlatformMessages::AchievementUnlocked, Message);
 		}
 	}
 }
@@ -798,7 +798,7 @@ void UEFPlatformSubsystem::BroadcastScoreSubmitted(FName LeaderboardId, int64 Sc
 			Message.LeaderboardId = LeaderboardId;
 			Message.Score = Score;
 			Message.Provider = ProviderName;
-			Messages->BroadcastMessage(EFPlatformMessages::ScoreSubmitted, Message);
+			Messages->PublishFrom(this, EFPlatformMessages::ScoreSubmitted, Message);
 		}
 	}
 }

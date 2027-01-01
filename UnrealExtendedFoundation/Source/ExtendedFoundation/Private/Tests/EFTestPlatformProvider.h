@@ -36,6 +36,10 @@ public:
 		Unlocks.Add(AchievementId);
 		Answer(TEXT("Unlock ") + AchievementId, OnDone);
 	}
+	virtual void SubmitScore(const FString& LeaderboardId, int64 Score, FOnResult OnDone) override
+	{
+		Answer(FString::Printf(TEXT("Score %s %lld"), *LeaderboardId, Score), OnDone);
+	}
 	virtual void UpdateStats(const TArray<FEFStatUpdate>& Updates, FOnResult OnDone) override
 	{
 		TArray<FString> Parts;

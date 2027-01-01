@@ -20,6 +20,7 @@ public:
 	FName Provider = TEXT("EOS");
 
 	virtual void OnRegistered() override;
+	virtual void OnUnregistered() override;
 	virtual void RefreshValues_Implementation() override;
 	virtual void SetValueFromString(const FString& NewValue) override;
 	virtual bool CanTakeValueOnThisDevice(const FString& InValue) const override;
@@ -31,6 +32,9 @@ protected:
 	EEFAudioDeviceType Direction = EEFAudioDeviceType::Input;
 
 private:
+	TWeakObjectPtr<UEFAudioDeviceSubsystem> VoiceRouteOwner;
+	void UnbindVoiceRoute();
+
 	UFUNCTION()
 	void HandleRouteChanged(const FEFVoiceRouteStatus& Status);
 

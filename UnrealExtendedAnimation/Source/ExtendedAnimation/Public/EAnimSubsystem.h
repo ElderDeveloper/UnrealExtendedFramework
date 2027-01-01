@@ -105,6 +105,7 @@ private:
 	TSharedPtr<FSlot> Find(FEAnimHandle Handle) const;
 	bool StepSlot(FEAnimStep Step, EEAnimDriver Driver);
 	bool Finish(FEAnimToken Token, const FEFResult& Result);
+	void NotifyTerminal(FEAnimToken Token, const FEFResult& Result);
 	void Dispatch(FEAnimToken Token);
 };
 

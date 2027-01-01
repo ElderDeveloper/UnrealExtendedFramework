@@ -82,7 +82,7 @@ namespace EFLobbyPrivate
 		{
 			if (UEFMessageSubsystem* Messages = Lobbies.GetGameInstance() ? Lobbies.GetGameInstance()->GetSubsystem<UEFMessageSubsystem>() : nullptr)
 			{
-				Messages->BroadcastMessage(Channel, Payload);
+				Messages->PublishFrom(&Lobbies, Channel, Payload);
 			}
 		}
 	}

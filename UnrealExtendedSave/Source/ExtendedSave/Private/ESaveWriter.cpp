@@ -301,6 +301,10 @@ void FESaveWriter::Write(UObject& Object, TConstArrayView<UActorComponent*> Comp
 	OutRecord.Values = WriteObject(Object);
 	for (UActorComponent* Component : Components)
 	{
+		if (!IsValid(Component))
+		{
+			continue;
+		}
 		FESaveComponentRecord& ComponentRecord = OutRecord.Components.AddDefaulted_GetRef();
 		ComponentRecord.Name = Component->GetFName();
 		ComponentRecord.Values = WriteObject(*Component);
@@ -309,9 +313,15 @@ void FESaveWriter::Write(UObject& Object, TConstArrayView<UActorComponent*> Comp
 	for (int32 Index = 0; Index < InnerObjects.Num(); ++Index)
 	{
 		UObject* Inner = InnerObjects[Index];
-		if (bTells && Inner->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
+		if (bTells && IsValid(Inner) && Inner->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
 		{
 			IESaveable::Execute_OnBeforeSave(Inner);
+		}
+		if (!IsValid(Inner))
+		{
+			// Keep the index valid for references that were written before the callback.
+			OutRecord.Inner[Index].Class.Reset();
+			continue;
 		}
 		TArray<uint8> Values = WriteObject(*Inner);
 		OutRecord.Inner[Index].Values = MoveTemp(Values);
@@ -330,11 +340,16 @@ TArray<uint8> FESaveWriter::WriteObject(UObject& Object)
 	return Values;
 }
 
-void FESaveWriter::WriteOver(const UScriptStruct* Struct, const void* Value, TArray<uint8>& Values)
+bool FESaveWriter::WriteOver(const UScriptStruct* Struct, const void* Value, TArray<uint8>& Values)
 {
+	bUnsupportedReference = false;
 	TArray<uint8> Written;
 	FValues(*this, Written).WriteVariables(Struct, Value, /*bWhole*/ true);
-	ESaveValueList::Merge(Names, Values, Written);
+	if (bUnsupportedReference)
+	{
+		return false;
+	}
+	return ESaveValueList::Merge(Names, Values, Written);
 }
 
 void FESaveWriter::Report(const FString& Problem) const
@@ -358,6 +373,14 @@ FESaveWriter::FTarget FESaveWriter::FindTarget(UObject& Object)
 	{
 		Target.Kind = EESaveReferenceKind::Path;
 		Target.Path = GetPath(FSoftObjectPath(&Object));
+		return Target;
+	}
+
+	// A migration writes individual fields, without a directory or a record to own inner objects.
+	// Reject the update as a whole instead of writing a null reference over an existing one.
+	if (!Record)
+	{
+		bUnsupportedReference = true;
 		return Target;
 	}
 

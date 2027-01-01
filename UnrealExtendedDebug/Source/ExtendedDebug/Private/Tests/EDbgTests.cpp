@@ -5,6 +5,10 @@
 #if WITH_DEV_AUTOMATION_TESTS && EXTENDED_DEBUG_ENABLED
 
 #include "EDbgLibrary.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "EDbgMenu.h"
 #include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
@@ -92,6 +96,22 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("once"), Runs, 1);
 	TestTrue(TEXT("with its arguments"), Received.Num() == 1 && Received[0] == TEXT("500"));
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	TArray<FEFGameplayTraceEntry> Observations;
+	const auto Observer = EFGameplayTrace::OnRecord().AddLambda(
+		[&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Entry)
+		{
+			if (Owner == Game.Get() && Entry.Stage == TEXT("Debug.Cheat")) Observations.Add(Entry);
+		});
+	Info.bRunOnServer = true;
+	Info.Name = TEXT("ServerTestCheat");
+	Debug->RegisterCheat(Info, [](const FEDbgCheatContext&) {});
+	const bool bExecuted = Debug->RunCheat(nullptr, Info.Name, {TEXT("hidden-argument")});
+	Debug->UnregisterCheat(Info.Name);
+	EFGameplayTrace::OnRecord().Remove(Observer);
+	TestTrue(TEXT("One authority execution, one observation"), bExecuted && Observations.Num() == 1);
+	TestFalse(TEXT("Command arguments stay private"), EFGameplayTrace::ToJson(Observations, 0).Contains(TEXT("hidden-argument")));
+#endif
 	Debug->UnregisterCheat(TEXT("ExtendedTestCheat"));
 	TestFalse(TEXT("an unregistered cheat is gone"), Debug->RunCheat(nullptr, TEXT("ExtendedTestCheat"), {}));
 

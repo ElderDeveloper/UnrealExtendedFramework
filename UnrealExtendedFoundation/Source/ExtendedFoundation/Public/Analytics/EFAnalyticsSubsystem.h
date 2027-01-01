@@ -24,7 +24,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFOnAnalyticsConsentChanged, EEFAna
  * - Every event carries the session id, a sequence number, the user id (SetUserId) and global
  *   attributes (build, platform, and SetGlobalAttribute).
  * - Message bus channels listed in ForwardedMessageChannels become events automatically, with the
- *   payload's fields as attributes.
+ *   catalog's permitted fields as attributes for registered channels.
  * - session_start and session_end are recorded when the game instance starts and ends.
  */
 UCLASS()
@@ -94,6 +94,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Analytics")
 	FString GetSessionId() const { return SessionId; }
 
+	/** Effective forwarding policy for this game instance, including descendants of selected channels. */
+	bool IsMessageForwarded(FGameplayTag Channel) const;
+
 	/** UTC timestamp when the current analytics session started (Foundation 1.4). */
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Analytics")
 	FDateTime GetSessionStartUtc() const { return SessionStartUtc; }
@@ -154,6 +157,8 @@ private:
 	TArray<FEFAnalyticsEvent> RecentEvents;
 	TMap<FString, FString> GlobalAttributes;
 	TArray<FEFMessageListenerHandle> ForwardedMessageHandles;
+	TArray<FGameplayTag> ForwardedMessageRoots;
+	bool bEmittingAnalytics = false;
 	FString SessionId;
 	FString UserId;
 	int64 NextSequence = 1;

@@ -33,7 +33,7 @@ namespace ESaveWorldPrivate
 {
 	bool ShouldSaveComponent(const UActorComponent* Component)
 	{
-		return Component && !Component->IsA<UESaveableComponent>()
+		return IsValid(Component) && !Component->IsA<UESaveableComponent>()
 			&& (FESaveLayouts::HasMarks(Component->GetClass()) || Component->GetClass()->ImplementsInterface(UESaveable::StaticClass()));
 	}
 
@@ -130,7 +130,10 @@ void FESaveWorldDirectory::Collect()
 	}
 	for (const UESaveSubsystem::FLiveSaveable& Saveable : Save.LiveSaveables)
 	{
-		Known.Add(UESaveSubsystem::GetOwnSaveId(Saveable.Object.Get()), Saveable.Object);
+		if (Saveable.Object.IsValid())
+		{
+			Known.Add(Saveable.Id, Saveable.Object);
+		}
 	}
 }
 
@@ -162,7 +165,7 @@ AActor* FESaveWorldDirectory::FindPlaced(const FString& Id) const
 {
 	const UWorld* World = Save.GetGameInstance() ? Save.GetGameInstance()->GetWorld() : nullptr;
 	int32 Colon = INDEX_NONE;
-	if (!World || !Id.FindLastChar(TEXT(':'), Colon))
+	if (!World || Save.LeftWorld.Get() == World || !Id.FindLastChar(TEXT(':'), Colon))
 	{
 		return nullptr;
 	}
@@ -189,7 +192,7 @@ AActor* FESaveWorldDirectory::FindPlaced(const FString& Id) const
 
 void FESaveWorldDirectory::Report(const FString& Subject, const FString& Problem)
 {
-	const FName Key(*Subject);
+	const FName Key(*Subject.Left(NAME_SIZE - 1));
 	if (!Save.ReportedIds.Contains(Key))
 	{
 		Save.ReportedIds.Add(Key);
@@ -200,18 +203,32 @@ void FESaveWorldDirectory::Report(const FString& Subject, const FString& Problem
 // Taking state
 
 FESaveCapture::FESaveCapture(UESaveSubsystem& InSave, UESaveGameData& Data, const bool bInTells)
-	: Directory(InSave, nullptr)
+	: Destination(&Data)
+	, Directory(InSave, nullptr)
 	, Writer(Directory, Data.Names, bInTells)
 	, Build(Data.FindOrAddCurrentBuild())
 	, bTells(bInTells)
 {
 }
 
-void FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRecord)
+bool FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRecord)
 {
 	AActor* Owner = Component.GetOwner();
+	const auto CanContinue = [&Component, Owner]() { return IsValid(&Component) && IsValid(Owner) && !Owner->IsActorBeingDestroyed(); };
+	if (!CanContinue())
+	{
+		return false;
+	}
 	Component.OnSaving.Broadcast();
+	if (!CanContinue())
+	{
+		return false;
+	}
 	ESaveEvents::BeforeSave(Owner);
+	if (!CanContinue())
+	{
+		return false;
+	}
 
 	OutRecord = FESaveRecord();
 	OutRecord.Id = Component.GetResolvedSaveId();
@@ -232,11 +249,16 @@ void FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRec
 			if (ESaveWorldPrivate::ShouldSaveComponent(Other))
 			{
 				ESaveEvents::BeforeSave(Other);
+				if (!CanContinue())
+				{
+					return false;
+				}
 				Saved.Add(Other);
 			}
 		}
 	}
 	Writer.Write(*Owner, Saved, /*bWhole*/ false, OutRecord);
+	return CanContinue() && !OutRecord.Id.IsNone();
 }
 
 void FESaveCapture::Capture(UObject& Object, const FName Id, const bool bWhole, FESaveRecord& OutRecord)
@@ -244,6 +266,10 @@ void FESaveCapture::Capture(UObject& Object, const FName Id, const bool bWhole, 
 	if (bTells)
 	{
 		ESaveEvents::BeforeSave(&Object);
+		if (!IsValid(&Object))
+		{
+			return;
+		}
 	}
 	const UESaveObject* SaveObject = Cast<UESaveObject>(&Object);
 	OutRecord = FESaveRecord();
@@ -287,6 +313,10 @@ void FESaveRestore::Add(UESaveableComponent& Component, const FESaveRecord& Reco
 	if (Record.bHasTransform && Component.bSaveTransform && Record.World == UESaveSubsystem::GetWorldKey(Owner->GetWorld()))
 	{
 		Owner->SetActorTransform(Record.Transform, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
+		if (!IsValid(Owner) || !IsValid(&Component))
+		{
+			return;  // something at that place destroyed it
+		}
 		if (APawn* Pawn = Component.BelongsToPlayer() ? Cast<APawn>(Owner) : nullptr)
 		{
 			// A pawn turns to where its controller looks, and the game mode points a new player along
@@ -299,10 +329,6 @@ void FESaveRestore::Add(UESaveableComponent& Component, const FESaveRecord& Reco
 					Controller->ClientSetRotation(Rotation, /*bResetCamera*/ true);
 				}
 			});
-		}
-		if (!IsValid(Owner))
-		{
-			return;  // something at that place destroyed it
 		}
 	}
 
@@ -363,9 +389,9 @@ void FESaveRestore::SpawnMissing(UWorld& World)
 		FSoftClassPath ClassPath = Record.Class;
 		ClassPath.FixupCoreRedirects();
 		UClass* Class = ClassPath.TryLoadClass<AActor>();
-		if (!Class)
+		if (!Class || Class->HasAnyClassFlags(CLASS_Abstract))
 		{
-			UE_LOG(LogExtendedSave, Warning, TEXT("The saved actor %s (%s) could not be spawned: its class is gone."), *Record.Id.ToString(), *Record.Class.ToString());
+			UE_LOG(LogExtendedSave, Warning, TEXT("The saved actor %s (%s) could not be spawned: its class is gone or abstract."), *Record.Id.ToString(), *Record.Class.ToString());
 			continue;
 		}
 		if (World.GetNetMode() == NM_Client && Class->GetDefaultObject<AActor>()->GetIsReplicated())
@@ -507,7 +533,8 @@ TArray<UESaveableComponent*> UESaveSubsystem::GetLiveComponents() const
 	for (const TWeakObjectPtr<UESaveableComponent>& Weak : LiveComponents)
 	{
 		UESaveableComponent* Component = Weak.Get();
-		if (Component && Component->HasSaveAuthority() && Component->GetWorld() && Component->GetWorld()->IsGameWorld())
+		if (Component && IsValid(Component->GetOwner()) && Component->HasSaveAuthority()
+			&& Component->GetWorld() && Component->GetWorld()->IsGameWorld() && !IsLeftBehind(*Component))
 		{
 			Result.Add(Component);
 		}
@@ -517,6 +544,11 @@ TArray<UESaveableComponent*> UESaveSubsystem::GetLiveComponents() const
 
 void UESaveSubsystem::CaptureWorldState()
 {
+	if (bCapturingWorld || !ActiveData)
+	{
+		return;
+	}
+	const TGuardValue<bool> Capturing(bCapturingWorld, true);
 	if (const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
 	{
 		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
@@ -542,21 +574,20 @@ void UESaveSubsystem::CaptureWorldState()
 				TEXT("is not saved: the game creates it anew every time, so a load could not tell which one the state belongs to. Give its Saveable component a Save Id."));
 			continue;
 		}
-		const FName Id = Component->GetResolvedSaveId();
-		if (!Id.IsNone())
+		FESaveRecord Record;
+		CapturingObjects.Add(Component);
+		const bool bCaptured = Capture.Capture(*Component, Record);
+		CapturingObjects.Remove(Component);
+		if (bCaptured && Capture.IsFor(ActiveData))
 		{
-			FESaveRecord Record;
-			Capture.Capture(*Component, Record);
-			if (IsValid(Component))  // an actor that destroyed itself while saving is recorded already
+			const FName Id = Record.Id;  // OnSaving may have changed the id
+			bool bTwice = false;
+			CapturedIds.Add(Id, &bTwice);
+			if (bTwice)
 			{
-				bool bTwice = false;
-				CapturedIds.Add(Id, &bTwice);
-				if (bTwice)
-				{
-					Capture.GetDirectory().Report(Id.ToString(), FString::Printf(TEXT("is the save id of two saveable actors, and %s is one of them: only one is saved."), *GetNameSafe(Component->GetOwner())));
-				}
-				ActiveData->Records.Add(Id, MoveTemp(Record));
+				Capture.GetDirectory().Report(Id.ToString(), FString::Printf(TEXT("is the save id of two saveable actors, and %s is one of them: only one is saved."), *GetNameSafe(Component->GetOwner())));
 			}
+			ActiveData->Records.Add(Id, MoveTemp(Record));
 		}
 	}
 
@@ -599,7 +630,7 @@ void UESaveSubsystem::ReportUnsavedMarks(const UWorld& World)
 
 bool UESaveSubsystem::TakeRecord(UESaveableComponent& Component, FESaveRecord& OutRecord)
 {
-	if (!ActiveData || !Component.HasSaveAuthority())
+	if (!ActiveData || !Component.HasSaveAuthority() || IsLeftBehind(Component))
 	{
 		return false;
 	}
@@ -743,6 +774,7 @@ void UESaveSubsystem::HandleWorldBeginPlay(UWorld& World)
 		if (LeftWorld.Get() != &World)
 		{
 			LeftWorld.Reset();
+			++LiveSerial;
 		}
 		StartedWorld = &World;
 		RestoreWorld(World, /*bLoaded*/ false);
@@ -826,22 +858,25 @@ void UESaveSubsystem::NotifyComponentUnloaded(UESaveableComponent* Component)
 
 void UESaveSubsystem::KeepState(UESaveableComponent& Component, FESaveCapture& Capture)
 {
-	if (UESaveSettings::Get()->bKeepStateOfUnloadedLevels && Component.HasSaveAuthority() && !Component.BelongsToPlayer() && Component.CanBeRestored())
+	if (UESaveSettings::Get()->bKeepStateOfUnloadedLevels && Component.HasSaveAuthority() && !Component.BelongsToPlayer()
+		&& Component.CanBeRestored() && !CapturingObjects.Contains(&Component))
 	{
-		const FName Id = Component.GetResolvedSaveId();
-		if (!Id.IsNone())
+		const TGuardValue<bool> Capturing(bCapturingWorld, true);
+		CapturingObjects.Add(&Component);
+		FESaveRecord Record;  // not a reference into Records: OnSaving and OnBeforeSave may change them
+		if (Capture.Capture(Component, Record) && Capture.IsFor(ActiveData))
 		{
-			FESaveRecord Record;  // not a reference into Records: OnSaving and OnBeforeSave may change them
-			Capture.Capture(Component, Record);
+			const FName Id = Record.Id;
 			ActiveData->Records.Add(Id, MoveTemp(Record));
 		}
+		CapturingObjects.Remove(&Component);
 	}
 }
 
 void UESaveSubsystem::HandlePreLoadMap(const FWorldContext& Context, const FString& MapName)
 {
 	UWorld* World = Context.World();
-	if (!World || Context.OwningGameInstance != GetGameInstance() || LeftWorld.Get() == World)
+	if (!World || !ActiveData || Context.OwningGameInstance != GetGameInstance() || LeftWorld.Get() == World)
 	{
 		return;
 	}
@@ -857,6 +892,7 @@ void UESaveSubsystem::HandlePreLoadMap(const FWorldContext& Context, const FStri
 		}
 	}
 	LeftWorld = World;
+	++LiveSerial;
 }
 
 // Players
@@ -909,7 +945,7 @@ FName UESaveSubsystem::GetPlayerActorId(const AActor& Actor) const
 AActor* UESaveSubsystem::FindPlayerActor(FName Id) const
 {
 	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-	if (!World || !Id.ToString().StartsWith(TEXT("Player")))
+	if (!World || LeftWorld.Get() == World || !Id.ToString().StartsWith(TEXT("Player")))
 	{
 		return nullptr;
 	}
@@ -950,6 +986,10 @@ TArray<UESaveableComponent*> UESaveSubsystem::GetPlayerComponents(const APlayerC
 
 void UESaveSubsystem::IdentifyPlayer(APlayerController* Player, const APawn* NewPawn)
 {
+	if (!IsValid(Player) || (LeftWorld.IsValid() && Player->GetWorld() == LeftWorld.Get()))
+	{
+		return;
+	}
 	const FString Key = GetPlayerKey(Player);
 	if (Key.IsEmpty())
 	{

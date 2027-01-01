@@ -78,12 +78,14 @@ private:
 	/** Sends Outbox in batches while the player is logged in and no retry delay is running. */
 	void SendWaiting(bool bIgnoreRetryDelay);
 
-	void HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch, uint64 BatchGeneration);
+	void HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch, uint64 BatchRevision);
 
 	/** Drops the oldest events beyond MaxEventsHeld. */
 	void TrimOutbox();
 	void CheckOutboxOwner();
 	uint64 OutboxGeneration = 0;
+	/** Also changes on consent revocation, even if the PlayFab login remains valid. */
+	uint64 OutboxRevision = 0;
 
 	void ScheduleRetry();
 	void CancelRetry();

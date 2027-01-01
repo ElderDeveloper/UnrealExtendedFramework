@@ -4,8 +4,28 @@
 
 #include "CoreMinimal.h"
 #include "Result/EFResult.h"
+#include "NativeGameplayTags.h"
 #include "UObject/SoftObjectPath.h"
 #include "EFAssetLoadTypes.generated.h"
+
+namespace EFAssetMessages
+{
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Completed);
+}
+
+/** Detached outcome for observers. Never transfers a lease, path list, object or error text. */
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFAssetCompletedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category="Assets") FGuid Session;
+	UPROPERTY(BlueprintReadOnly, Category="Assets") int64 RequestId = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Assets") FName Group;
+	UPROPERTY(BlueprintReadOnly, Category="Assets") bool bSuccess = false;
+	UPROPERTY(BlueprintReadOnly, Category="Assets") FString Code;
+	UPROPERTY(BlueprintReadOnly, Category="Assets") int32 OptionalFailures = 0;
+};
 
 UENUM(BlueprintType)
 enum class EEFAssetLoadScope : uint8

@@ -175,6 +175,7 @@ def verify_trace(report, folder, run_id):
             and equivalent(trace.get("dropped"), info["dropped"]), "Invalid gameplay trace counts or version")
     for row in events:
         require(isinstance(row, dict) and row.get("playtest") == run_id
+                and row.get("scope", "Game") == "Game"
                 and type(row.get("attempt")) is int and 0 <= row["attempt"] <= report["scenario"]["repeats"]
                 and type(row.get("step")) is int and 0 <= row["step"] <= len(report["scenario"]["steps"]),
                 "Wrong gameplay trace context")

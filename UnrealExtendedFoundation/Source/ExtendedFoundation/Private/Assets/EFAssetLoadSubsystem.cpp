@@ -10,11 +10,18 @@
 #include "UObject/UObjectIterator.h"
 #endif
 #include "Engine/GameInstance.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "Subsystems/SubsystemCollection.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/PackageName.h"
 #include "Subsystems/EFSubsystems.h"
 #include "UObject/StrongObjectPtr.h"
+
+namespace EFAssetMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Completed, "Extended.Assets.Completed", "A tracked group delivered its terminal result.");
+}
 
 namespace EFAssetLoadPrivate
 {
@@ -194,6 +201,7 @@ TArray<FEFAssetLoadEvent> EFAssets::GetLiveAssets()
 void UEFAssetLoadSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Collection.InitializeDependency<UEFMessageSubsystem>();
 	Session = FGuid::NewGuid();
 	bClosing = false;
 #if !UE_BUILD_SHIPPING
@@ -643,6 +651,20 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 	}
 #endif
 	Work->Complete(Batch);
+
+	// The owner's callback gets the lease first. A message listener may initiate travel or deinitialize us.
+	if (bClosing || !Work->Owner.CanDeliver() || Work->Owner.Instance.Get() != GetGameInstance()) return;
+	if (UEFMessageSubsystem* Bus = GetGameInstance()->GetSubsystem<UEFMessageSubsystem>())
+	{
+		FEFAssetCompletedMessage Outcome;
+		Outcome.Session = Batch.RequestId.Session;
+		Outcome.RequestId = Id;
+		Outcome.Group = Work->Owner.Options.Group;
+		Outcome.bSuccess = Batch.Result.IsSuccess();
+		Outcome.Code = Batch.Result.Code;
+		Outcome.OptionalFailures = Batch.OptionalFailures;
+		Bus->PublishFrom(this, EFAssetMessages::Completed, Outcome);
+	}
 }
 
 void UEFAssetLoadSubsystem::OnWorldCleanup(UWorld* World, bool, bool)

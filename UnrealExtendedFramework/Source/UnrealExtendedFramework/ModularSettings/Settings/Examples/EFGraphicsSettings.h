@@ -248,6 +248,7 @@ private:
 	void ReplaceOutputModes(const TArray<FIntPoint>& Modes, const FString& Current)
 	{
 		const FString Previous = GetValueAsString();
+		const bool bPending = HasUnappliedChange();
 		Values.Reset();
 		DisplayNames.Reset();
 		SelectedIndex = INDEX_NONE;
@@ -257,14 +258,21 @@ private:
 			Values.Add(Value);
 			DisplayNames.Add(FText::FromString(Value));
 		}
-		if (Values.IsEmpty()) return;
-		if (!Values.Contains(DefaultValue))
+		if (!Values.IsEmpty() && !Values.Contains(DefaultValue))
 		{
 			DefaultValue = Values.Contains(Current) ? Current : ComputeDeviceDefault();
 			if (DefaultValue.IsEmpty()) DefaultValue = Values.Last();
 		}
 
 		SelectedIndex = Values.Find(Previous);
+		if (bFollowGameUserSettings && (!bPending || SelectedIndex == INDEX_NONE))
+		{
+			// A game or the OS can change the configured output without removing the old mode.
+			// The automatic row mirrors that choice, including a window size with no native match.
+			SelectedIndex = Values.Find(Current);
+			SaveCurrentValue();
+			return;
+		}
 		if (SelectedIndex == INDEX_NONE) SelectedIndex = Values.Find(Current);
 		if (SelectedIndex == INDEX_NONE && !bFollowGameUserSettings) SelectedIndex = Values.Find(DefaultValue);
 	}
@@ -1165,7 +1173,7 @@ public:
 		Super::SetSelectedIndex_Implementation(Index);
 
 		// Refused (hidden on this device), or Custom, which has no levels of its own.
-		if (SelectedIndex != Index || !IsPresetIndex(Index))
+		if (bSuppressSubSettingSync || SelectedIndex != Index || !IsPresetIndex(Index))
 		{
 			return;
 		}

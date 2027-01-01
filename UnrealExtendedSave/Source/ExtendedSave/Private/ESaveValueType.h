@@ -81,6 +81,27 @@ struct FESaveValueType
 	/** Unknown for a type of a later build. */
 	static FESaveValueType Parse(const FString& Text);
 
+	/** Every list element has at least a tag, a number, a length, or a variable terminator. */
+	int32 MinBytes() const
+	{
+		if (IsNumber())
+		{
+			return Size;
+		}
+		switch (Kind)
+		{
+		case EKind::Bool:
+		case EKind::Object:
+		case EKind::Text:
+			return 1;
+		case EKind::Struct:
+		case EKind::Instanced:
+			return sizeof(uint64);
+		default:
+			return sizeof(int32);
+		}
+	}
+
 	bool IsNumber() const { return Kind == EKind::Signed || Kind == EKind::Unsigned || Kind == EKind::Real; }
 
 	/** A value that can become any other plain one: a number a text, a name an enum value, ... */

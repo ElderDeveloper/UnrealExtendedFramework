@@ -11,6 +11,10 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Http/EFHttpClient.h"
+#include "EFFoundationVersion.h"
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "Misc/Base64.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -31,6 +35,24 @@ struct FExtendedAtlassianPendingRequest
 
 namespace ExtendedAtlassianClientPrivate
 {
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	static void Observe(const TCHAR* Stage, EEFTraceOutcome Outcome)
+	{
+		// The shared transport has no owning game. Even during PIE the workspace belongs to the editor.
+		const auto Scope = GIsEditor && !IsRunningCommandlet() ? EFGameplayTrace::ELocalScope::Editor : EFGameplayTrace::ELocalScope::Process;
+		EFGameplayTrace::RecordLocal(Scope, TEXT("UnrealExtendedAtlassian"), Stage, Outcome);
+	}
+#endif
+
+	static void Complete(const FExtendedAtlassianResponseDelegate& Callback, const FExtendedAtlassianResponse& Response)
+	{
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		Observe(TEXT("Atlassian.Request"), Response.IsSuccess() ? EEFTraceOutcome::Accepted :
+			Response.Error.Code == TEXT("Cancelled") ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected);
+#endif
+		Callback.ExecuteIfBound(Response);
+	}
+
 	/**
 	 * Flattens whichever error shape the response used.
 	 *
@@ -374,6 +396,12 @@ void FExtendedAtlassianClient::SetAuthState(EExtendedAtlassianAuthState NewState
 	}
 
 	AuthState = NewState;
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const TCHAR* Stage = NewState == EExtendedAtlassianAuthState::Verified ? TEXT("Atlassian.Auth.Verified") :
+		NewState == EExtendedAtlassianAuthState::Unverified ? TEXT("Atlassian.Auth.Unverified") :
+		NewState == EExtendedAtlassianAuthState::Failed ? TEXT("Atlassian.Auth.Failed") : TEXT("Atlassian.Auth.NotConfigured");
+	ExtendedAtlassianClientPrivate::Observe(Stage, EEFTraceOutcome::Changed);
+#endif
 	AuthStateChanged.Broadcast();
 }
 
@@ -438,7 +466,7 @@ void FExtendedAtlassianClient::RequestRaw(
 		FExtendedAtlassianResponse Response;
 		Response.Error.Code = Code;
 		Response.Error.Message = Message;
-		OnComplete.ExecuteIfBound(Response);
+		ExtendedAtlassianClientPrivate::Complete(OnComplete, Response);
 	};
 
 	const UExtendedAtlassianSettings* Settings = UExtendedAtlassianSettings::Get();
@@ -457,7 +485,7 @@ void FExtendedAtlassianClient::RequestRaw(
 	EEFHttpVerb ParsedVerb = EEFHttpVerb::Get;
 	if (!ExtendedAtlassianClientPrivate::TryParseVerb(Verb, ParsedVerb))
 	{
-		UE_LOG(LogExtendedAtlassian, Warning, TEXT("Refusing to send %s %s: unsupported HTTP method."), *Verb, *Url);
+		UE_LOG(LogExtendedAtlassian, Warning, TEXT("Unsupported Atlassian HTTP method."));
 		FailImmediately(TEXT("InvalidRequest"), TEXT("Unsupported HTTP method. Use GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS."));
 		return;
 	}
@@ -514,7 +542,7 @@ void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingR
 	// This client logs its own retries and final failures, so the foundation only logs at Verbose.
 	HttpRequest.bLogFailuresAsWarnings = false;
 
-	UE_LOG(LogExtendedAtlassian, Verbose, TEXT("%s %s (attempt %d)"), EFHttp::VerbToString(Pending->Verb), *Pending->Url, Pending->Attempt + 1);
+	UE_LOG(LogExtendedAtlassian, Verbose, TEXT("%s (attempt %d)"), EFHttp::VerbToString(Pending->Verb), Pending->Attempt + 1);
 
 	TWeakPtr<FExtendedAtlassianClient> WeakClient = AsShared();
 
@@ -569,8 +597,8 @@ void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingR
 				const float Delay = ComputeRetryDelay(HttpResponse.Headers, Pending->Attempt);
 				Pending->Attempt++;
 
-				UE_LOG(LogExtendedAtlassian, Log, TEXT("%s %s failed (%s); retrying in %.0fs (attempt %d of %d)."),
-					EFHttp::VerbToString(Pending->Verb), *Pending->Url, *Response.Error.Code, Delay, Pending->Attempt + 1, MaxRetries + 1);
+				UE_LOG(LogExtendedAtlassian, Log, TEXT("%s failed (%s). Retrying in %.0fs (attempt %d of %d)."),
+					EFHttp::VerbToString(Pending->Verb), *Response.Error.Code, Delay, Pending->Attempt + 1, MaxRetries + 1);
 
 				Client->ScheduleRetry(Pending, Delay);
 				return;
@@ -578,21 +606,21 @@ void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingR
 
 			if (Response.Error.IsSet())
 			{
-				UE_LOG(LogExtendedAtlassian, Warning, TEXT("%s %s -> %s"),
-					EFHttp::VerbToString(Pending->Verb), *Pending->Url, *Response.Error.ToString());
+				UE_LOG(LogExtendedAtlassian, Warning, TEXT("%s failed (%s)"),
+					EFHttp::VerbToString(Pending->Verb), *Response.Error.Code);
 			}
 
 			// FEFHttpOperation completes on the game thread; keep the guarantee explicit so Slate
 			// callers never have to care, whatever the transport does.
 			if (IsInGameThread())
 			{
-				Pending->OnComplete.ExecuteIfBound(Response);
+				ExtendedAtlassianClientPrivate::Complete(Pending->OnComplete, Response);
 			}
 			else
 			{
 				AsyncTask(ENamedThreads::GameThread, [Pending, Response = MoveTemp(Response)]()
 				{
-					Pending->OnComplete.ExecuteIfBound(Response);
+					ExtendedAtlassianClientPrivate::Complete(Pending->OnComplete, Response);
 				});
 			}
 		});
@@ -688,7 +716,7 @@ void FExtendedAtlassianClient::TestConnection(TFunction<void(bool, const FExtend
 						CredentialEmail,
 						User);
 					Client->SetAuthState(EExtendedAtlassianAuthState::Verified, FExtendedAtlassianError());
-					UE_LOG(LogExtendedAtlassian, Log, TEXT("Connected to Atlassian as %s (%s)."), *User.DisplayName, *User.AccountId);
+					UE_LOG(LogExtendedAtlassian, Log, TEXT("Connected to Atlassian."));
 				}
 				else
 				{

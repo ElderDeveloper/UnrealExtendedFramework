@@ -245,6 +245,7 @@ bool FESaveMigrationTest::RunTest(const FString& Parameters)
 		TStrongObjectPtr<UESaveTestObject> Object;
 		FString Slot;
 		TOptional<FEFResult> OldSave;
+		TOptional<FEFResult> AmbiguousLoad;
 		TOptional<FEFResult> MigratedLoad;
 		TOptional<FEFResult> NewSave;
 		TOptional<FEFResult> TooNewLoad;
@@ -272,15 +273,29 @@ bool FESaveMigrationTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("the version 1 save is written"), State->OldSave->IsSuccess());
 
-		// "Version 2" of the game ships a migration for the rename.
 		UESaveSettings* Settings = GetMutableDefault<UESaveSettings>();
 		Settings->CurrentSchemaVersion = 2;
-		Settings->Migrations = { TSoftClassPtr<UESaveMigration>(UESaveTestMigration::StaticClass()) };
+		const TSoftClassPtr<UESaveMigration> Step(UESaveTestMigration::StaticClass());
+		Settings->Migrations = { Step, Step };
+		AddExpectedMessage(TEXT("multiple save migrations"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+		State->Game->GetSubsystem<UESaveSubsystem>()->LoadSlot(State->Slot, EESaveLoadMode::DataOnly,
+			[State](const FEFResult& Result, bool) { State->AmbiguousLoad = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the ambiguous migration"), [State]() { return State->AmbiguousLoad.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("ambiguous steps stop the load"), State->AmbiguousLoad.IsSet() && State->AmbiguousLoad->HasCode(ESaveResultCodes::MigrationFailed));
+		TestEqual(TEXT("the current game is unchanged"), State->Game->GetSubsystem<UESaveSubsystem>()->GetActiveData()->Info.SchemaVersion, 1);
+
+		// "Version 2" of the game ships one migration for the rename.
+		GetMutableDefault<UESaveSettings>()->Migrations = { TSoftClassPtr<UESaveMigration>(UESaveTestMigration::StaticClass()) };
 
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		LatentSave->StartNewGame();
 		State->Object.Reset(NewObject<UESaveTestObject>());
 		LatentSave->RegisterSaveable(State->Object.Get());
+		LatentSave->SetNextSaveThumbnail({ 1, 2, 3 });
 		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->MigratedLoad = Result; });
 	}));
 
@@ -300,6 +315,8 @@ bool FESaveMigrationTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the version 2 save"), [State]() { return State->NewSave.IsSet(); }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
+		TestTrue(TEXT("a pending thumbnail from before the load was discarded"),
+			State->Game->GetSubsystem<UESaveSubsystem>()->GetActiveData()->Info.Thumbnail.IsEmpty());
 		GetMutableDefault<UESaveSettings>()->CurrentSchemaVersion = 1;
 		AddExpectedMessage(TEXT("schema version"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 		State->Game->GetSubsystem<UESaveSubsystem>()->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->TooNewLoad = Result; });
@@ -613,6 +630,164 @@ bool FESaveOldFormatTest::RunTest(const FString& Parameters)
 		State->Game.Reset();
 		State->Settings.Reset();
 	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveGameChangeTest, "UnrealExtendedSave.NewGameSupersedesPendingWork",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveGameChangeTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Old = ESaveTest::MakeSlotName();
+		FString Other = ESaveTest::MakeSlotName();
+		TOptional<FEFResult> Written;
+		TOptional<FEFResult> Loaded;
+		TOptional<FEFResult> Queued;
+		int32 LoadAnswers = 0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save))
+	{
+		return false;
+	}
+
+	ESaveTest::Step(Save) = TEXT("old");
+	Save->SaveSlot(State->Old, [State](const FEFResult& Result) { State->Written = Result; });
+	Save->StartNewGame();
+	ESaveTest::Step(Save) = TEXT("new");
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the old write"), [State]()
+	{
+		return State->Written.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		TestTrue(TEXT("the previous snapshot was written"), State->Written.IsSet() && State->Written->IsSuccess() && Current->DoesSlotExist(State->Old));
+		TestTrue(TEXT("its completion did not select the old slot"), Current->GetActiveSlotName().IsEmpty());
+		TestEqual(TEXT("new progress survived"), ESaveTest::Step(Current), FString(TEXT("new")));
+
+		Current->LoadSlot(State->Old, EESaveLoadMode::DataOnly, [State](const FEFResult& Result, bool)
+		{
+			++State->LoadAnswers;
+			State->Loaded = Result;
+		});
+		Current->SaveSlot(State->Other, [State](const FEFResult& Result) { State->Queued = Result; });
+		Current->StartNewGame();
+		ESaveTest::Step(Current) = TEXT("latest");
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("superseded work"), [State]()
+	{
+		return State->Loaded.IsSet() && State->Queued.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		TestEqual(TEXT("the interrupted load was answered once"), State->LoadAnswers, 1);
+		TestTrue(TEXT("the load was cancelled"), State->Loaded.IsSet() && State->Loaded->IsCancelled());
+		TestTrue(TEXT("its dependent save was cancelled"), State->Queued.IsSet() && State->Queued->IsCancelled());
+		TestFalse(TEXT("nothing leaked into the other slot"), Current->DoesSlotExist(State->Other));
+		TestEqual(TEXT("the latest game is still active"), ESaveTest::Step(Current), FString(TEXT("latest")));
+
+		State->Written.Reset();
+		Current->SaveSlot(State->Old, [State](const FEFResult& Result) { State->Written = Result; });
+		TestTrue(TEXT("a newer synchronous save succeeds"), Current->SaveNow(State->Other).IsSuccess());
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the earlier save"), [State]()
+	{
+		return State->Written.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		TestEqual(TEXT("the older callback did not reselect its slot"), Current->GetActiveSlotName(), State->Other);
+		Current->DeleteSlot(State->Old);
+		Current->DeleteSlot(State->Other);
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveDelayedTargetTest, "UnrealExtendedSave.DelayedSaveTarget",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveDelayedTargetTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	UESaveSettings* Config = GetMutableDefault<UESaveSettings>();
+	const TGuardValue<bool> NoCloseSave(Config->bSaveWhenGameCloses, false);
+	const TGuardValue<FString> ProfileName(Config->ProfileSlotName, ESaveTest::MakeSlotName());
+	const FString Slot = ESaveTest::MakeSlotName();
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		if (!TestNotNull(TEXT("the save subsystem exists"), Save)) return false;
+		TestTrue(TEXT("a manual slot is active"), Save->SaveNow(Slot).IsSuccess());
+		ESaveTest::Step(Save) = TEXT("last change");
+		Save->RequestSave(3600.f);
+		Save->StartNewGame();
+		const UESaveGameData* Old = Save->PeekSlot(Slot);
+		FString Step;
+		TestTrue(TEXT("the previous game got the delayed change"), Old &&
+			Old->GetSavedVariable(UESaveGameData::GetSaveObjectId(UESaveTestProgress::StaticClass()), TEXT("Step"), Step) && Step == TEXT("last change"));
+		TestTrue(TEXT("the new game has no slot"), Save->GetActiveSlotName().IsEmpty());
+	}
+	TestFalse(TEXT("closing did not redirect the request into autosave"),
+		UGameplayStatics::DoesSaveGameExist(ESaveTest::GetFileName(Config->AutosaveSlotName, 0), Config->UserIndex));
+
+	// Even the shutdown path must reject a reserved autosave name. A profile is itself a readable save.
+	Config->AutosaveSlotName = Config->ProfileSlotName;
+	const FName Unlock(*Slot);
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		if (!TestNotNull(TEXT("the save subsystem exists"), Save)) return false;
+		Save->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(Unlock);
+		TestTrue(TEXT("the profile is written"), Save->SaveProfileNow().IsSuccess());
+		ESaveTest::Step(Save) = TEXT("must never reach the profile");
+		Save->RequestSave(3600.f);
+	}
+	EFTest::FScopedGameInstance Reopened;
+	UESaveSubsystem* Saved = Reopened.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the game reopens"), Saved)) return false;
+	TestTrue(TEXT("the profile survived a reserved closing target"), Saved->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Contains(Unlock));
+	Saved->DeleteSlot(Slot);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveReentryTest, "UnrealExtendedSave.SynchronousSaveReentry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveReentryTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	const TGuardValue<bool> EnableMessages(GetMutableDefault<UESaveSettings>()->bBroadcastMessages, true);
+	EFTest::FScopedGameInstance Game;
+	UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+	UEFMessageSubsystem* Messages = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save) || !TestNotNull(TEXT("messages exist"), Messages)) return false;
+	const FString Slot = ESaveTest::MakeSlotName();
+	const FString Nested = ESaveTest::MakeSlotName();
+	int32 Calls = 0;
+	TOptional<FEFResult> Reentered;
+	FEFMessageListenerHandle Listener = Messages->RegisterListener<FESaveMessage>(ESaveMessages::Saving.GetTag(),
+		[&](FGameplayTag, const FESaveMessage& Message)
+		{
+			if (Message.SlotName == Slot && ++Calls == 1)
+			{
+				Reentered = Save->SaveNow(Nested);
+			}
+		});
+	TestTrue(TEXT("the outer save completed"), Save->SaveNow(Slot).IsSuccess());
+	Listener.Unregister();
+	TestTrue(TEXT("nested synchronous capture is blocked"), Reentered.IsSet() && Reentered->HasCode(ESaveResultCodes::Blocked));
+	TestFalse(TEXT("no nested file was created"), Save->DoesSlotExist(Nested));
+	TestTrue(TEXT("another save works after the callback"), Save->SaveNow(Nested).IsSuccess());
+	Save->DeleteSlot(Slot);
+	Save->DeleteSlot(Nested);
 	return true;
 }
 

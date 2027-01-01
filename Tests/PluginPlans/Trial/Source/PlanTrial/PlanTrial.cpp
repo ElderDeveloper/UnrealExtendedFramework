@@ -13,6 +13,7 @@
 #include "ExtendedInventoryTest.h"
 #include "HAL/PlatformMisc.h"
 #include "Kismet/GameplayStatics.h"
+#include "NativeGameplayTags.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -23,6 +24,7 @@
 #include "UnrealExtendedPerfSentinel.h"
 #endif
 
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_PlanTrialEnemyKilled, "Game.Combat.EnemyKilled");
 DEFINE_LOG_CATEGORY_STATIC(LogPlanTrial, Log, All);
 #elif UE_BUILD_SHIPPING
 #include "Containers/Ticker.h"
@@ -36,6 +38,28 @@ DEFINE_LOG_CATEGORY_STATIC(LogPlanTrial, Log, All);
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "HAL/IConsoleManager.h"
+#include "Messages/EFMessageCatalog.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_PlanTrialProof, "Game.PlanTrial.ShippingProof");
+
+static bool VerifyShippingMessage(UWorld* World)
+{
+	if (IConsoleManager::Get().FindConsoleVariable(TEXT("Extended.Messages.Log")) ||
+		FModuleManager::Get().IsModuleLoaded(TEXT("ExtendedFoundationEditor")) ||
+		FModuleManager::Get().IsModuleLoaded(TEXT("ExtendedFoundationNodes"))) return false;
+	auto* Bus = UEFMessageSubsystem::Get(World);
+	const FGameplayTag Tag = TAG_PlanTrialProof.GetTag();
+	if (!Bus || !EFMessages::RegisterSignal(Tag.GetTagName(), TEXT("PlanTrial"))) return false;
+	int32 Hits = 0;
+	auto Listener = Bus->RegisterListener(Tag, [&Hits](FGameplayTag, const FInstancedStruct&) { ++Hits; });
+	const auto Result = Bus->PublishFrom(World, Tag, FInstancedStruct());
+	Listener.Unregister();
+	EFMessages::UnregisterOwner(TEXT("PlanTrial"));
+	return Result == EEFMessageResult::Sent && Hits == 1;
+}
 #endif
 
 class FPlanTrialModule final : public FDefaultGameModuleImpl
@@ -183,7 +207,12 @@ public:
 				if (ReadyAt == 0.0) ReadyAt = Now;
 				if (Now - ReadyAt < 3.0) return true;
 				const FString Name = FString::Printf(TEXT("PlanTrialShipping-%s.txt"), *Run.ToString(EGuidFormats::DigitsWithHyphensLower));
-				const FString Proof = FString::Printf(TEXT("Shipping Entry %d %d"), Size.X, Size.Y);
+				if (!VerifyShippingMessage(World))
+				{
+					FPlatformMisc::RequestExit(false);
+					return false;
+				}
+				const FString Proof = FString::Printf(TEXT("Shipping Entry %d %d Messages=1"), Size.X, Size.Y);
 				FFileHelper::SaveStringToFile(Proof, *FPaths::Combine(FPaths::ProjectSavedDir(), Name),
 					FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 				FPlatformMisc::RequestExit(false);

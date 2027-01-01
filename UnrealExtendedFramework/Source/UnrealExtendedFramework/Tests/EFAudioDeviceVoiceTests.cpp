@@ -174,6 +174,13 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	});
 	TestTrue(TEXT("A missing label does not reveal provider identifiers"),
 		Unnamed && !Unnamed->Label.IsEmpty() && Unnamed->Label != Unnamed->Id);
+	Row->OnUnregistered();
+	Session.Inputs.Add({TEXT("added-later"), TEXT("New input")});
+	Devices->RefreshVoiceRoute(Provider);
+	TestFalse(TEXT("An unregistered row no longer receives route events"), Row->Values.Contains(TEXT("added-later")));
+	Row->OnRegistered();
+	TestTrue(TEXT("Registering again picks up the current session"), Row->Values.Contains(TEXT("added-later")));
+	Row->OnUnregistered();
 	TestFalse(TEXT("No automatic microphone loopback"), Devices->IsMicrophoneMonitorActive());
 	return !HasAnyErrors();
 }

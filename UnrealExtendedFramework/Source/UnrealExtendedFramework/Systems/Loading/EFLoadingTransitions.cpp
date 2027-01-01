@@ -1,6 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Systems/Loading/EFLoadingScreenSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EFFrameworkMessages.h"
+#endif
 
 #include "Assets/EFAssetLoading.h"
 #include "Assets/EFAssetLoadSubsystem.h"
@@ -18,6 +23,25 @@
 
 namespace EFLoadingTransitions
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	static void Publish(const UEFLoadingScreenSubsystem* Source, FGameplayTag Channel, const FEFLoadingTransition& Snapshot)
+	{
+		if (auto* Bus = UEFMessageSubsystem::Get(Source))
+		{
+			FEFLoadingMessage Message;
+			Message.TransitionId = Snapshot.TransitionId;
+			Message.Phase = Snapshot.Phase;
+			Message.bScreenVisible = Snapshot.bScreenVisible;
+			if (Snapshot.Phase == EEFLoadingPhase::Finished)
+			{
+				Message.bSucceeded = Snapshot.Result.IsSuccess();
+				Message.bCancelled = Snapshot.Result.IsCancelled();
+			}
+			Bus->PublishFrom(Source, Channel, Message);
+		}
+	}
+#endif
+
 	FText PhaseText(EEFLoadingPhase Phase)
 	{
 		switch (Phase)
@@ -530,6 +554,11 @@ void UEFLoadingScreenSubsystem::SetPhase(EEFLoadingPhase Phase)
 		Widget->SetProgressText(ActiveTransition.ProgressText);
 	}
 	const FEFLoadingTransition Snapshot = ActiveTransition;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFLoadingTransitions::Publish(this, EFFrameworkMessages::LoadingPhaseChanged, Snapshot);
+	if (!IsCurrent(Snapshot.TransitionId) || ActiveTransition.Phase != Phase
+		|| ActiveTransition.bScreenVisible != Snapshot.bScreenVisible) return;
+#endif
 	OnLoadingPhaseChangedNative.Broadcast(Snapshot);
 	if (IsCurrent(Snapshot.TransitionId) && ActiveTransition.Phase == Phase
 		&& ActiveTransition.bScreenVisible == Snapshot.bScreenVisible)
@@ -604,6 +633,10 @@ void UEFLoadingScreenSubsystem::FinishTransition(const FEFResult& Result, bool b
 	History.Add(Done);
 
 	// No writes to current state after this point. Any of these listeners may start the next map.
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFLoadingTransitions::Publish(this, EFFrameworkMessages::LoadingPhaseChanged, Done);
+	EFLoadingTransitions::Publish(this, EFFrameworkMessages::LoadingFinished, Done);
+#endif
 	OnLoadingPhaseChangedNative.Broadcast(Done);
 	OnLoadingPhaseChanged.Broadcast(Done);
 	OnLoadingTransitionFinishedNative.Broadcast(Done);

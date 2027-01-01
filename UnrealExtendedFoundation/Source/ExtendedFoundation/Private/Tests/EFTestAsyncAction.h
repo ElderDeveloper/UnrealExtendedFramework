@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "Async/EFAsyncActionBase.h"
 #include "Assets/EFAssetLoadTypes.h"
+#include "GameplayTagContainer.h"
+#include "StructUtils/InstancedStruct.h"
 #include "EFTestAsyncAction.generated.h"
 
 /** Records what UEFAsyncActionBase does, for the foundation's automation tests. Not for use in games. */
@@ -36,6 +38,15 @@ public:
 	UFUNCTION()
 	void ReceivePlatformFailure(const FEFResult& Result) { ++FailureCount; LastFailure = Result; }
 
+	UFUNCTION()
+	void ReceiveMessage(FGameplayTag Channel, const FInstancedStruct& Payload)
+	{
+		++MessageCount;
+		LastChannel = Channel;
+	}
+
+	int32 MessageCount = 0;
+	FGameplayTag LastChannel;
 	int32 AssetReplies = 0;
 	FEFAssetBatchResult LastBatch;
 	int32 ExecuteCount = 0;

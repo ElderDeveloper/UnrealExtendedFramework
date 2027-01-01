@@ -26,6 +26,9 @@ public:
 	FOnPerfSentinelAnalysisCompleted& OnCompleted() { return CompletedEvent; }
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FPerfSentinelProcessEventsTest;
+#endif
 	void CompleteOnGameThread(bool bSucceeded, FPerfSentinelProcessResult Result, FString Error);
 
 	EPerfSentinelAnalysisState State = EPerfSentinelAnalysisState::Idle;

@@ -90,12 +90,33 @@ public:
 	UPROPERTY(SaveGame)
 	TArray<FString> Unlocked;
 
+	TFunction<void()> BeforeSave;
 	int32 BeforeSaveCalls = 0;
 	int32 AfterLoadCalls = 0;
 
 	virtual FName GetSaveId_Implementation() const override { return TEXT("ESaveTestObject"); }
-	virtual void OnBeforeSave_Implementation() override { ++BeforeSaveCalls; }
+	virtual void OnBeforeSave_Implementation() override
+	{
+		++BeforeSaveCalls;
+		if (BeforeSave) BeforeSave();
+	}
 	virtual void OnAfterLoad_Implementation() override { ++AfterLoadCalls; }
+};
+
+/** Migration fields, including a reference that may need an owning record. */
+USTRUCT()
+struct FESaveTestMigrationFields
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<int32> Numbers;
+
+	UPROPERTY()
+	int32 Score = 0;
+
+	UPROPERTY()
+	TObjectPtr<UESaveTestObject> Other = nullptr;
 };
 
 /** Something in a bag, without an actor of its own. */
@@ -124,6 +145,9 @@ public:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UESaveTestItem>> Bag;
+
+	UPROPERTY()
+	TObjectPtr<AActor> Partner;
 
 	int32 AfterLoadCalls = 0;
 

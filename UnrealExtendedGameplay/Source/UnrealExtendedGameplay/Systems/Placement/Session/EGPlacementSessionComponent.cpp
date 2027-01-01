@@ -11,6 +11,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "EFFoundationVersion.h"
 #include "Misc/App.h"
 #include "Subsystems/EFSubsystems.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
@@ -892,7 +893,11 @@ void UEGPlacementSessionComponent::Announce(const FGameplayTag& Channel, const F
 	{
 		Message.Reasons = *Reasons;
 	}
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Messages->PublishFrom(this, Channel, Message);
+#else
 	Messages->BroadcastMessage(Channel, Message);
+#endif
 }
 
 #undef LOCTEXT_NAMESPACE

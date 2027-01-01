@@ -103,7 +103,7 @@ choose one side for the whole profile instead.
 | A player's pawn, controller or player state | Add **Saveable** as to any actor. The game creates these itself, so a load restores them and never spawns them. See [Players and co-op](#players-and-co-op). |
 | The game mode, the game state, a child actor | The same: restored, never spawned. |
 | Any other actor the game spawns itself every time | Give its Saveable component a **Save Id** and turn **Respawn on Load** off. It then finds its state and is not there twice. |
-| An object that is not an actor, such as an inventory subsystem | Implement **Saveable** (`IESaveable`), return a fixed id from **Get Save Id**, call **Register Saveable**. It goes into the slot, or into the profile. |
+| An object that is not an actor, such as an inventory subsystem | Implement **Saveable** (`IESaveable`), return a fixed id from **Get Save Id** and call **Register Saveable**. Slot and profile objects share a single set of ids. Repeating a registration leaves unsaved changes intact. |
 
 Every kind of variable can be saved, with its exact value: structs, lists, sets, maps, instanced structs, soft and
 weak references.
@@ -158,6 +158,14 @@ The three ways to load:
 
 Saves, loads, deletes and syncs run one at a time, in the order they were asked for. **On Slots Changed** (on the
 subsystem) says when to refresh a load menu.
+
+Starting a new game finishes pending saves for the outgoing game when saving is allowed. It cancels an unfinished
+load and the slot saves queued behind that load. A successful load discards any delayed **Request Save** from the
+previous game. Deleting the target slot also retires its delayed request. A late write can still report its own
+result, but cannot change the slot selected by a new game or a later **Save Now**.
+
+Call **Save Now** and **Save Profile Now** outside capture and restore callbacks. A nested synchronous save can
+return `Blocked`. Use **Request Save** to schedule a subsequent change.
 
 ### When the game closes
 
@@ -218,6 +226,12 @@ virtual void OnUpgrade_Implementation(int32 SavedVersion) override
 C++) whose **From Version** is the old one. Every load runs the steps up to today's version, for slots and for the
 profile. In a migration **Rename Saved Property**, **Rename Record**, **Get / Set / Remove Saved Variable** and, in C++,
 `ReadSavedVariables` and `WriteSavedVariables` change what is in the save.
+
+A version without a migration is allowed. If an upgrade needs to run and a configured class cannot load, or two
+steps claim the same applicable **From Version**, the load returns `MigrationFailed` before applying any step.
+The current game stays active. A profile that fails migration stays locked to protect its file.
+Check the return value from `WriteSavedVariables`. An unsupported live object reference leaves the record unchanged
+and returns false.
 
 ### Saves of older versions of this plugin
 
@@ -397,11 +411,13 @@ place of Steam, and cover:
 - the profile: beside the slots, written on closing, merged from two computers;
 - requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
 - deletes and autosaves asked for while a save runs, and Save Now in between;
-- migration of a renamed property;
+- a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks
+- malformed lengths, oversized collections, invalid build data and interrupted slot list updates
+- registration during callbacks, references across level changes and migration of a renamed property
 - the [reader policy for formatted `FText`](#formatted-text-across-build-targets) in old and new records;
 - saves of a newer version, which are neither loaded nor replaced, here or on Steam;
 - Steam saves: another computer, deletes and one that a crash cut off, quitting in the middle of a save, saving
-  without Steam, a lost list of slots, a conflict the player resolves.
+  without Steam, a lost list of slots, changes to the remote copy during conflict resolution and files belonging to a different slot.
 
 ### Cross-engine checks
 

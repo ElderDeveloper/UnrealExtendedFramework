@@ -17,6 +17,12 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/EFTestHelpers.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "Messages/EFGameplayAction.h"
+#include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementTags.h"
+#endif
 #include "UnrealExtendedGameplay/Systems/Placement/Adapters/EGPlacementInputBinder.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Preview/EGPlacementPreviewRenderer.h"
@@ -182,9 +188,26 @@ bool FEGPlacementTrackedPreviewTest::RunTest(const FString& Parameters)
 	FEGPlacementSelection B;
 	B.Visual.Meshes.AddDefaulted_GetRef().StaticMesh = Cube;
 	TestFalse(TEXT("Tracking is opt-in"), Session->bTrackPreviewAssets);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	TArray<FGameplayTag> Channels;
+	int32 Actions = 0;
+	auto Sessions = Bus->RegisterListener<FEGPlacementSessionMessage>(TAG_EGPlacement_Event,
+		[&](FGameplayTag Channel, const FEGPlacementSessionMessage&) { Channels.Add(Channel); }, EEFMessageMatch::PartialMatch);
+	auto Applied = Bus->RegisterListener<FEFGameplayAction>(EFGameplayActions::Channel,
+		[&](FGameplayTag, const FEFGameplayAction&) { ++Actions; });
+#endif
 	TestTrue(TEXT("Legacy session accepted"), Session->BeginSession(B));
 	TestTrue(TEXT("Resident legacy path is immediate"), Session->GetState() == EEGPlacementSessionState::Previewing);
 	Session->EndSession();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Sessions.Unregister();
+	Applied.Unregister();
+	TestTrue(TEXT("Two typed session notices in order"), Channels == TArray<FGameplayTag>{
+		TAG_EGPlacement_Event_SessionStarted, TAG_EGPlacement_Event_SessionEnded});
+	TestEqual(TEXT("Session lifecycle is never an applied placement"), Actions, 0);
+#endif
 
 	Session->bTrackPreviewAssets = true;
 	auto* Renderer = NewObject<UEGPlacementPreview_ActorClass>(Session);

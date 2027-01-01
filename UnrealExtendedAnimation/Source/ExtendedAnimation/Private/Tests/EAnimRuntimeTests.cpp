@@ -11,6 +11,11 @@
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/EFTestHelpers.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EAnimMessages.h"
+#endif
 
 namespace EAnimTests
 {
@@ -63,6 +68,51 @@ bool FEAnimCueSwitchTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Disabling while bound suppresses the trigger"),Player.CurrentState(),Program->Entry);
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimMessageTest, "UnrealExtendedAnimation.Runtime.Messages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
+
+bool FEAnimMessageTest::RunTest(const FString&)
+{
+	TStrongObjectPtr<UEAnimMotionProgram> Program(EAnimTests::MakeProgram());
+	EFTest::FScopedGameInstance Game;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus || !Program || !Game.GetWorld()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	auto* Runtime = Game.GetWorld()->GetSubsystem<UEAnimSubsystem>();
+	if (!Runtime) return false;
+	FEFResult Result;
+	const auto Handle = Runtime->Acquire(Program.Get(), EEAnimDriver::Program, Result);
+	if (!TestTrue(*Result.ToString(), Handle.IsSet())) return false;
+	const auto First = Runtime->Play(Handle, TEXT("reach"));
+	FEAnimToken Second;
+	TArray<FEAnimMarkerMessage> Markers;
+	TArray<FEAnimTerminalMessage> Terminals;
+	auto Terminal = Bus->RegisterListener<FEAnimTerminalMessage>(EAnimMessages::Terminal,
+		[&](FGameplayTag, const FEAnimTerminalMessage& Message) { Terminals.Add(Message); });
+	auto Marker = Bus->RegisterListener<FEAnimMarkerMessage>(EAnimMessages::Marker,
+		[&](FGameplayTag, const FEAnimMarkerMessage& Message)
+		{
+			Markers.Add(Message);
+			if (Markers.Num() == 1) Second = Runtime->Play(Handle, TEXT("move"));
+		});
+	// Reach crosses hold-open, contact and hold-close in this one step.
+	TestTrue(TEXT("Advance past all markers"), Runtime->Advance(Handle, 1.1));
+	TestTrue(TEXT("Only the first marker from the replaced playback"), Markers.Num() == 1 &&
+		Markers[0].Token == First && Markers[0].Marker.Id == FName(TEXT("hold")) &&
+		Markers[0].Marker.Kind == EEAnimBoundary::Open);
+	TestTrue(TEXT("Replacement cancelled the first token exactly once"), Terminals.Num() == 1 &&
+		Terminals[0].Token == First && Terminals[0].Result.IsCancelled());
+	TestTrue(TEXT("New serial still running in the same slot"), Second.Handle == Handle && Second.Serial != First.Serial &&
+		!Runtime->Stop(First) && Runtime->Stop(Second));
+	TestTrue(TEXT("One terminal for the new serial"), Terminals.Num() == 2 && Terminals[1].Token == Second);
+	Marker.Unregister();
+	Terminal.Unregister();
+	Runtime->Release(Handle);
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimLifetimeTest, "UnrealExtendedAnimation.Runtime.Lifetime",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)

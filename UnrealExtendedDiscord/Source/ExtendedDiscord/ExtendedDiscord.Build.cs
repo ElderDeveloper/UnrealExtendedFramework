@@ -29,6 +29,7 @@ public class ExtendedDiscord : ModuleRules
 		PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{
+				"GameplayTags",
 				// The messages to and from the Discord app.
 				"Json"
 			});

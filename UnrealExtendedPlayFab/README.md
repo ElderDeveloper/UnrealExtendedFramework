@@ -83,6 +83,13 @@ forwarded message channels, session events) go to PlayFab as telemetry through
   `LogEvent` (`manual`).
 - A batch that fails with a retryable error is sent again after a growing delay (5 s to 5 min), with
   at most 1000 events held; other failures drop the batch. Nothing is written to disk.
+- Each Foundation event keeps its session and sequence as the PlayFab `OriginalId` across retries.
+  Send a given action through Foundation once. A separate `WriteEvents` call creates another event.
+- With Foundation 1.16, switching PlayFab accounts excludes earlier buffered events from this sink.
+  The first login still receives anonymous startup events. Changing the Foundation user or revoking
+  consent also cancels pending retries, including failures received after the change. Other sinks
+  retain their own delivery policies. `Extended.PlayFab.SessionChanged` reports login, account
+  replacement and logout without player identifiers or tokens.
 - To turn it off for one project without changing PlayFab settings, list `PlayFab` in the analytics
   settings' `DisabledSinks`.
 

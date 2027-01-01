@@ -6,15 +6,22 @@
 #include "EAnimProgram.h"
 #include "EAnimProviders.h"
 #include "UObject/StrongObjectPtr.h"
+#include "EAnimPlayback.generated.h"
 
+UENUM(BlueprintType)
 enum class EEAnimBoundary : uint8 { Close, Open, Impulse };
 
+/** Marker or cue window boundary in playback order. */
+USTRUCT(BlueprintType)
 struct EXTENDEDANIMATION_API FEAnimEvent
 {
-	FName Id, State;
-	double Seconds = 0;
-	int64 Cycle = 0;
-	EEAnimBoundary Kind = EEAnimBoundary::Impulse;
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Animation") FName Id;
+	UPROPERTY(BlueprintReadOnly, Category = "Animation") FName State;
+	UPROPERTY(BlueprintReadOnly, Category = "Animation") double Seconds = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Animation") int64 Cycle = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Animation") EEAnimBoundary Kind = EEAnimBoundary::Impulse;
 };
 
 struct EXTENDEDANIMATION_API FEAnimTrack

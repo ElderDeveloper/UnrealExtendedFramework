@@ -7,6 +7,9 @@
 #include "Async/Async.h"
 #include "Engine/GameInstance.h"
 #include "Messages/EFMessageSubsystem.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageCatalog.h"
+#endif
 #if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #endif
@@ -17,7 +20,23 @@
 #include "Subsystems/EFSubsystems.h"
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
-IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMeta)
+class FExtendedMetaModule final : public FDefaultModuleImpl
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+public:
+    void StartupModule() override
+    {
+        EFMessages::Register<FEMetaStateChange>(TEXT("Extended.Meta.State"), TEXT("ExtendedMeta"),
+            false, {TEXT("Kind"), TEXT("bReady")});
+    }
+
+    void ShutdownModule() override
+    {
+        EFMessages::UnregisterOwner(TEXT("ExtendedMeta"));
+    }
+#endif
+};
+IMPLEMENT_MODULE(FExtendedMetaModule, ExtendedMeta)
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EMeta_State, "Extended.Meta.State");
 
 namespace EMeta
@@ -166,7 +185,14 @@ void UEMetaSubsystem::Receive(FName Kind)
     FEMetaStateChange Change;
     Change.Kind = Kind;
     Change.bReady = Kind != TEXT("Mobile.Error") && Kind != TEXT("Quest.Error") && Bridge->IsReady();
-    if (auto* Messages = UEFMessageSubsystem::Get(this)) Messages->BroadcastMessage(TAG_EMeta_State, Change);
+    if (auto* Messages = UEFMessageSubsystem::Get(this))
+    {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+        Messages->PublishFrom(this, TAG_EMeta_State, Change);
+#else
+        Messages->BroadcastMessage(TAG_EMeta_State, Change);
+#endif
+    }
     OnStateChanged.Broadcast(Change);
 }
 

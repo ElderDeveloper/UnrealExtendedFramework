@@ -9,10 +9,44 @@
 #include "Misc/Paths.h"
 #include "TimerManager.h"
 #include "Engine/GameInstance.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+#endif
 #include "Status/EFServiceStatus.h"
 
 namespace
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(PlayFabSessionChanged, "Extended.PlayFab.SessionChanged");
+#endif
+
+	// Compare the committed session with the one before the operation. A same-account token
+	// refresh leaves the generation intact. Waiters can also supersede the result synchronously.
+	struct FEPFSessionBefore
+	{
+		explicit FEPFSessionBefore(const UEPFAuthSubsystem& Auth)
+			: Generation(Auth.GetSessionGeneration()), bAuthenticated(Auth.IsLoggedIn()) {}
+
+		void Notify(UEPFAuthSubsystem& Auth) const
+		{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			if (Auth.GetSessionGeneration() != Generation + 1 || (!bAuthenticated && !Auth.IsLoggedIn())) return;
+			if (auto* Messages = UEFMessageSubsystem::Get(&Auth))
+			{
+				FEPFSessionChangedMessage Change;
+				Change.bAuthenticated = Auth.IsLoggedIn();
+				Change.bReplacedAccount = bAuthenticated && Change.bAuthenticated;
+				Messages->PublishFrom(&Auth, PlayFabSessionChanged, Change);
+			}
+#endif
+		}
+
+		uint64 Generation;
+		bool bAuthenticated;
+	};
+
 	const TCHAR* DeviceLoginConfigSection = TEXT("/Script/UnrealExtendedPlayFab.EPFAuthSubsystem");
 	const TCHAR* DeviceLoginIdConfigKey = TEXT("PersistentDeviceLoginId");
 	const TCHAR* DeviceLoginIdSourceConfigKey = TEXT("PersistentDeviceLoginIdSource");
@@ -107,6 +141,9 @@ namespace
 void UEPFAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Collection.InitializeDependency<UEFMessageSubsystem>();
+#endif
 
 	// Extended.Status: configuration and session state for this game instance. No tickets or keys.
 	TWeakObjectPtr<UEPFAuthSubsystem> WeakThis(this);
@@ -587,6 +624,7 @@ void UEPFAuthSubsystem::RegisterUser(const FString& Username, const FString& Ema
 				return;
 			}
 			bLoginInFlight = false;
+			const FEPFSessionBefore Before(*this);
 			FString PlayFabId;
 			if (Result.bSuccess && Response.IsValid())
 			{
@@ -618,9 +656,15 @@ void UEPFAuthSubsystem::RegisterUser(const FString& Username, const FString& Ema
 
 				SetSharedAuthContext(AuthContext);
 
-				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Registration successful. PlayFabId: %s"), *PlayFabId);
+				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Registration successful"));
 			}
 			CompleteReauth(false);
+			if (Result.bSuccess && Response.IsValid()) Before.Notify(*this);
+			if (Attempt != PlayFabSession->LoginAttempt)
+			{
+				OnRegistrationComplete.Broadcast(FEPFResult::Failure(TEXT("PlayFab registration superseded"), TEXT("Cancelled")), TEXT(""));
+				return;
+			}
 			OnRegistrationComplete.Broadcast(Result, PlayFabId);
 		}), Attempt
 	);
@@ -715,8 +759,10 @@ void UEPFAuthSubsystem::Logout()
 {
 	if (bLoggingOut) return;
 	TGuardValue<bool> Guard(bLoggingOut, true);
+	const FEPFSessionBefore Before(*this);
 	if (IsLoggedIn()) OnLoggingOut.Broadcast();
 	ResetSession();
+	Before.Notify(*this);
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::Logout — Session cleared"));
 	OnLogoutComplete.Broadcast();
 }
@@ -788,8 +834,7 @@ void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr
 			}
 		}
 
-		EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Login successful. PlayFabId: %s, NewlyCreated: %s"),
-			*AuthContext.PlayFabId, bNewlyCreated ? TEXT("true") : TEXT("false"));
+		EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Login successful"));
 
 		// Parse Entity Token for Entity API (Groups, Matchmaking)
 		const TSharedPtr<FJsonObject>* EntityTokenObj = nullptr;
@@ -802,9 +847,9 @@ void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr
 				AuthContext.EntityId = (*EntityObj)->GetStringField(TEXT("Id"));
 				AuthContext.EntityType = (*EntityObj)->GetStringField(TEXT("Type"));
 			}
-			EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Entity: %s (%s)"), *AuthContext.EntityId, *AuthContext.EntityType);
 		}
 
+		const FEPFSessionBefore Before(*this);
 		SetSharedAuthContext(AuthContext);
 
 		// Start session refresh timer on successful login
@@ -813,6 +858,7 @@ void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr
 		// Before OnLoginComplete: a request replayed by a waiter must go out against the token
 		// this response just installed, not race whatever a login listener starts doing.
 		CompleteReauth(true);
+		Before.Notify(*this);
 		if (Attempt != PlayFabSession->LoginAttempt)
 		{
 			OnLoginComplete.Broadcast(FEPFResult::Failure(TEXT("PlayFab login superseded"), TEXT("Cancelled")), TEXT(""));

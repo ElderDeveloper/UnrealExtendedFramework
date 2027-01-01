@@ -182,7 +182,10 @@ void UESaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UESaveSubsystem::Deinitialize()
 {
+	++GameGeneration;  // a pending read must never apply to a game that has shut down
 	SaveForClosing();
+	bDeinitialized = true;
+	bEnding = true;
 
 	FEFServiceStatusRegistry::Unregister(StatusHandle);
 	StatusHandle = 0;
@@ -208,12 +211,14 @@ void UESaveSubsystem::Deinitialize()
 	}
 	DeinitializeCloud();
 
-	// Everything is written. Whoever waits for the list is answered now, for the platform's answer comes too late.
-	const TArray<TFunction<void(bool)>> Callbacks = MoveTemp(IndexWriteCallbacks);
+	// The final write included both batches. Their platform callbacks arrive after shutdown.
+	TArray<TFunction<void(bool)>> Callbacks = MoveTemp(IndexWriteCallbacks);
+	Callbacks.Append(MoveTemp(NextIndexWriteCallbacks));
 	IndexWriteCallbacks.Reset();
+	NextIndexWriteCallbacks.Reset();
 	for (const TFunction<void(bool)>& Callback : Callbacks)
 	{
-		Callback(true);
+		Callback(bClosingIndexWritten);
 	}
 
 	// Other subsystems may save once more as they shut down after this one. Nothing that is still under way
@@ -337,6 +342,11 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 		return false;
 	}
 
+	if (GetSlotToSave() == SlotName)
+	{
+		Unschedule(RequestedSave);  // an older request must not recreate the slot or spill into autosave
+	}
+
 	// A save of this slot that was asked for earlier would bring the slot back, so the delete waits its
 	// turn. The slot counts as gone from now on.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
@@ -356,8 +366,10 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
 			// A save of the slot may still be on its way to the disk and would bring it back.
-			This->FinishWrites();
-			This->DeleteNow(SlotName);
+			if (This->FinishWrites())
+			{
+				This->DeleteNow(SlotName);
+			}
 		}
 	};
 	// Also behind a load that the game never came to: the player was told that the slot is gone.
@@ -368,35 +380,64 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 
 void UESaveSubsystem::DoDelete(const FString& SlotName)
 {
-	DeleteNow(SlotName);
-	FinishOperation();
-	if (IsSteamSaveEnabled() && GetCloudProvider())
+	const bool bDeleted = DeleteNow(SlotName);
+	if (bDeleted && IsSteamSaveEnabled() && GetCloudProvider())
 	{
+		// Bind to the deleting user's provider before the next operation can switch the active user.
 		QueueSlotSync(SlotName, TOptional<bool>());
 	}
+	FinishOperation();
 }
 
-void UESaveSubsystem::DeleteNow(const FString& SlotName)
+bool UESaveSubsystem::DeleteNow(const FString& SlotName)
 {
-	if (IsSteamSaveEnabled())
+	const bool bSteam = IsSteamSaveEnabled();
+	TOptional<FESaveDeletedSlot> Previous;
+	bool bRecorded = true;
+	if (bSteam)
 	{
-		// The cloud's copy goes too, as soon as Steam can be reached. That is written down before the files are gone: if the
-		// game crashed in between, Steam would bring the slot back.
+		// Keep the deletion across crashes before removing the files. A failed delete must never reach Steam.
+		if (const FESaveDeletedSlot* Pending = SlotIndex->DeletesDue.Find(SlotName))
+		{
+			Previous = *Pending;
+		}
 		FESaveDeletedSlot Deleted;
 		Deleted.Revisions = SlotIndex->GetRevisions(SlotName);
-		SlotIndex->DeletesDue.Add(SlotName, Deleted);
-		WriteIndexNow(SlotIndex, UserPrefix);
+		SlotIndex->DeletesDue.Add(SlotName, MoveTemp(Deleted));
+		bRecorded = WriteIndexNow(SlotIndex, UserPrefix);
+	}
+	if (!bRecorded || !RemoveSlot(SlotName))
+	{
+		if (bSteam)
+		{
+			if (Previous.IsSet())
+			{
+				SlotIndex->DeletesDue.Add(SlotName, *Previous);
+			}
+			else
+			{
+				SlotIndex->DeletesDue.Remove(SlotName);
+			}
+			WriteIndex();
+		}
+		UE_LOG(LogExtendedSave, Warning, TEXT("Could not delete %s. Its cloud copy will be kept."), *SlotName);
+		NotifySlotsChanged(SlotName);
+		return false;
 	}
 	CloudConflicts.Remove(SlotName);
 	SlotIndex->UploadsDue.Remove(SlotName);
 	ClosedSlots.Remove(SlotName);
-	RemoveSlot(SlotName);
 	WriteIndex();
 	NotifySlotsChanged(SlotName);
+	return true;
 }
 
 bool UESaveSubsystem::StartNewGameInLevel(TSoftObjectPtr<UWorld> Level)
 {
+	if (IsTransferringState() || bStartingNewGame)
+	{
+		return false;
+	}
 	const FString LevelName = Level.GetLongPackageName();
 	if (LevelName.IsEmpty() || !FPackageName::DoesPackageExist(LevelName))
 	{
@@ -405,6 +446,7 @@ bool UESaveSubsystem::StartNewGameInLevel(TSoftObjectPtr<UWorld> Level)
 	}
 	StartNewGame();
 	LeftWorld = GetGameInstance()->GetWorld();
+	++LiveSerial;
 
 	// When it is its turn: a save that is being written, or a level that a load is opening, comes first.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
@@ -416,6 +458,7 @@ bool UESaveSubsystem::StartNewGameInLevel(TSoftObjectPtr<UWorld> Level)
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
 			This->LeftWorld = This->GetGameInstance()->GetWorld();
+			++This->LiveSerial;
 			This->LevelToOpen = LevelName;
 			This->OpenLevel(LevelName);
 		}
@@ -426,10 +469,25 @@ bool UESaveSubsystem::StartNewGameInLevel(TSoftObjectPtr<UWorld> Level)
 
 void UESaveSubsystem::StartNewGame()
 {
-	FinishWaitingSaves(/*bForClosing*/ false);  // they were asked for in the last game
+	if (IsTransferringState() || bStartingNewGame)
+	{
+		UE_LOG(LogExtendedSave, Warning, TEXT("StartNewGame cannot reset the game during capture, restore or another reset."));
+		return;
+	}
+	const TGuardValue<bool> Starting(bStartingNewGame, true);
+	++GameGeneration;
+	const bool bRequested = RequestedSave.Ticker.IsValid() && !bGameChanges && !IsSavingBlocked();
+	Unschedule(RequestedSave);
+	FinishWaitingSaves(/*bForClosing*/ false);
+	// A superseded read still owns the queue until it answers, but saves requested from this point
+	// belong to the new game. A level already opening still has to settle.
+	bGameChanges = IsOpeningLevel();
+	if (bRequested)
+	{
+		SaveSlotNow(GetSlotToSave(), FString());
+	}
 	SetActiveData(NewObject<UESaveGameData>(this));
 	ActiveSlotName.Reset();
-	NextThumbnail.Reset();
 	PlayersToRestore.Reset();
 	PlayTimeBaseSeconds = 0.0;
 	PlayTimeStartSeconds = FPlatformTime::Seconds();
@@ -494,7 +552,7 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 
 	// Both copies are read: the game may have quit after a save was written and before the list said so.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	ReadCopies(SlotName, [WeakThis, SlotName, Mode, OnDone, bRepaired](TArray<FESaveCopy>& Copies, bool bLostCopy)
+	ReadCopies(SlotName, [WeakThis, SlotName, Mode, OnDone, bRepaired, Game = GameGeneration](TArray<FESaveCopy>& Copies, bool bLostCopy)
 	{
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This)
@@ -506,11 +564,17 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 			return;
 		}
 
+		if (This->GameGeneration != Game)
+		{
+			This->FailLoad(SlotName, FEFResult::Cancelled(ESavePrivate::Source), OnDone);
+			return;
+		}
+
 		for (const FESaveCopy& Copy : Copies)
 		{
 			UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes);
 			FESaveSlotInfo Info;
-			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (!Data && ESaveFile::CanRead(Info.FileFormat)))
+			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (ESaveFile::CanRead(Info.FileFormat) && (!Data || IsProfile(Info.SlotName))))
 			{
 				bLostCopy = true;
 				continue;
@@ -544,10 +608,14 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 		{
 			Listed->Revision.Invalidate();
 		}
-		const TFunction<void(bool)> GoOn = [WeakThis, SlotName, Mode, OnDone](bool bFetched)
+		const TFunction<void(bool)> GoOn = [WeakThis, SlotName, Mode, OnDone, Game](bool bFetched)
 		{
 			UESaveSubsystem* Self = WeakThis.Get();
-			if (Self && bFetched)
+			if (Self && Self->GameGeneration != Game)
+			{
+				Self->FailLoad(SlotName, FEFResult::Cancelled(ESavePrivate::Source), OnDone);
+			}
+			else if (Self && bFetched)
 			{
 				Self->DoLoad(SlotName, Mode, OnDone, /*bRepaired*/ true);
 			}
@@ -575,6 +643,10 @@ void UESaveSubsystem::FailLoad(const FString& SlotName, const FEFResult& Failure
 	{
 		OnDone(Failure, false);
 	}
+	if (bDeinitialized)
+	{
+		return;  // a late read was already detached from the queue during shutdown
+	}
 	OnSlotLoaded.Broadcast(SlotName, false);
 	Broadcast(ESaveMessages::Loaded, SlotName, false, false);
 	FinishOperation();
@@ -585,38 +657,54 @@ bool UESaveSubsystem::RunMigrations(UESaveGameData* Data, FEFResult& OutFailure)
 	Data->FollowRenamedClasses();
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	const int32 Current = Settings->CurrentSchemaVersion;
-	int32 Version = FMath::Max(Data->Info.SchemaVersion, 1);
-
-	TArray<UESaveMigration*> Steps;
-	for (const TSoftClassPtr<UESaveMigration>& MigrationClass : Settings->Migrations)
+	const int32 First = FMath::Max(Data->Info.SchemaVersion, 1);
+	if (First >= Current)
 	{
-		if (UClass* Class = EFAssets::Resolve(MigrationClass, TEXT("UESaveSubsystem::RunMigrations")))
-		{
-			if (UESaveMigration* Step = Class->GetDefaultObject<UESaveMigration>())
-			{
-				Steps.Add(Step);
-			}
-		}
-		else if (!MigrationClass.IsNull())
-		{
-			UE_LOG(LogExtendedSave, Warning, TEXT("The save migration %s could not be loaded."), *MigrationClass.ToString());
-		}
+		return true;
 	}
 
-	while (Version < Current)
+	// Validate the whole plan before calling any migration. Empty version steps are allowed. A missing
+	// configured class, however, could be the only step able to repair this save.
+	TMap<int32, UESaveMigration*> Steps;
+	for (const TSoftClassPtr<UESaveMigration>& MigrationClass : Settings->Migrations)
 	{
-		UESaveMigration** Step = Steps.FindByPredicate([Version](const UESaveMigration* Candidate) { return Candidate->FromVersion == Version; });
-		if (Step)
+		if (MigrationClass.IsNull())
 		{
-			UE_LOG(LogExtendedSave, Log, TEXT("Migrating %s from schema version %d with %s."), *Data->Info.SlotName, Version, *(*Step)->GetClass()->GetName());
-			if (!(*Step)->Migrate(Data))
-			{
-				OutFailure = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed,
-					FString::Printf(TEXT("%s could not upgrade the save from schema version %d"), *(*Step)->GetClass()->GetName(), Version));
-				return false;
-			}
+			continue;
 		}
-		++Version;
+		UClass* Class = EFAssets::Resolve(MigrationClass, TEXT("UESaveSubsystem::RunMigrations"));
+		UESaveMigration* Step = Class && Class->IsChildOf(UESaveMigration::StaticClass()) && !Class->HasAnyClassFlags(CLASS_Abstract)
+			? Class->GetDefaultObject<UESaveMigration>() : nullptr;
+		if (!Step)
+		{
+			OutFailure = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed,
+				FString::Printf(TEXT("the configured save migration %s could not be loaded"), *MigrationClass.ToString()));
+			return false;
+		}
+		if (Step->FromVersion < First || Step->FromVersion >= Current)
+		{
+			continue;
+		}
+		if (Steps.Contains(Step->FromVersion))
+		{
+			OutFailure = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed,
+				FString::Printf(TEXT("multiple save migrations are configured for schema version %d"), Step->FromVersion));
+			return false;
+		}
+		Steps.Add(Step->FromVersion, Step);
+	}
+
+	Steps.KeySort([](int32 A, int32 B) { return A < B; });
+	for (const TPair<int32, UESaveMigration*>& Step : Steps)
+	{
+		UE_LOG(LogExtendedSave, Log, TEXT("Migrating %s from schema version %d with %s."), *Data->Info.SlotName, Step.Key, *Step.Value->GetClass()->GetName());
+		if (!Step.Value->Migrate(Data))
+		{
+			OutFailure = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed,
+				FString::Printf(TEXT("%s could not upgrade the save from schema version %d"), *Step.Value->GetClass()->GetName(), Step.Key));
+			return false;
+		}
+		Data->Info.SchemaVersion = Step.Key + 1;
 	}
 	Data->Info.SchemaVersion = Current;
 	return true;
@@ -624,11 +712,18 @@ bool UESaveSubsystem::RunMigrations(UESaveGameData* Data, FEFResult& OutFailure)
 
 void UESaveSubsystem::FinishLoad(const FString& SlotName, EESaveLoadMode Mode, UESaveGameData* Data, bool bRestoredFromBackup, FOnLoaded OnDone)
 {
+	const uint64 Game = GameGeneration;
 	FEFResult Failure;
 	if (!RunMigrations(Data, Failure))
 	{
 		UE_LOG(LogExtendedSave, Warning, TEXT("Loading %s failed: %s"), *SlotName, *Failure.ToString());
 		FailLoad(SlotName, Failure, OnDone);
+		return;
+	}
+
+	if (GameGeneration != Game)
+	{
+		FailLoad(SlotName, FEFResult::Cancelled(ESavePrivate::Source), OnDone);
 		return;
 	}
 
@@ -667,31 +762,37 @@ void UESaveSubsystem::FinishLoad(const FString& SlotName, EESaveLoadMode Mode, U
 		}
 	}
 
-	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-	RestoreObjects();
-	if (bOpenLevel)
 	{
-		// The current level's actors must not write their state over the save, neither as they unload
-		// nor in a save made before the level has opened: other requests wait until then.
-		LeftWorld = World;
-		LevelToOpen = Data->Info.LevelName;
-		ObjectRestore->Notify();
-		UE_LOG(LogExtendedSave, Log, TEXT("Loaded %s; opening %s."), *SlotName, *Data->Info.LevelName);
-		OpenLevel(Data->Info.LevelName);
-	}
-	else if (Mode == EESaveLoadMode::DataOnly)
-	{
-		LeftWorld = World;
-		ObjectRestore->Notify();
-		UE_LOG(LogExtendedSave, Log, TEXT("Loaded the data of %s."), *SlotName);
-	}
-	else
-	{
-		if (World)
+		const TGuardValue<bool> Restoring(bRestoringSlot, true);
+		UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+		if (bOpenLevel || Mode == EESaveLoadMode::DataOnly)
 		{
-			RestoreWorld(*World, /*bLoaded*/ true);
+			// Resolve references against the incoming world. Actors with the same ids in the outgoing
+			// world must neither satisfy those references nor write their state over the loaded save.
+			LeftWorld = World;
+			++LiveSerial;
 		}
-		UE_LOG(LogExtendedSave, Log, TEXT("Loaded %s."), *SlotName);
+		RestoreObjects();
+		if (bOpenLevel)
+		{
+			LevelToOpen = Data->Info.LevelName;
+			ObjectRestore->Notify();
+			UE_LOG(LogExtendedSave, Log, TEXT("Loaded %s; opening %s."), *SlotName, *Data->Info.LevelName);
+			OpenLevel(Data->Info.LevelName);
+		}
+		else if (Mode == EESaveLoadMode::DataOnly)
+		{
+			ObjectRestore->Notify();
+			UE_LOG(LogExtendedSave, Log, TEXT("Loaded the data of %s."), *SlotName);
+		}
+		else
+		{
+			if (World)
+			{
+				RestoreWorld(*World, /*bLoaded*/ true);
+			}
+			UE_LOG(LogExtendedSave, Log, TEXT("Loaded %s."), *SlotName);
+		}
 	}
 
 	if (OnDone)
@@ -735,6 +836,10 @@ void UESaveSubsystem::FinishOpeningLevel()
 void UESaveSubsystem::SetActiveData(UESaveGameData* Data)
 {
 	// These are about the save that was active before.
+	++SlotSelection;
+	++LiveSerial;
+	NextThumbnail.Reset();
+	Unschedule(RequestedSave);
 	UnloadCapture.Reset();
 	ObjectRestore.Reset();
 	LeftWorld.Reset();

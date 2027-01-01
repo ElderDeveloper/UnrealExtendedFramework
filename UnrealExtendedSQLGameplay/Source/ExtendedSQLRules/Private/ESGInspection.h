@@ -2,7 +2,7 @@
 #pragma once
 
 #if !UE_BUILD_SHIPPING
-#include "ESGPlan.h"
+#include "ESGCommitEvents.h"
 #include "Messages/EFGameplayTrace.h"
 
 namespace ESG
@@ -43,25 +43,9 @@ namespace ESG
 			Decision, *LexToString(Result.Revision), Result.Step, Result.bTerminal), Request.TraceContext.Get());
 		if (!bCommit) return;
 
-		// Count committed event types, never serialize payloads. item_given and item_gained
-		// can describe the same grant. Keep their counts separate, never add them as quantities.
-		struct FSummary { const TCHAR* Event; const TCHAR* Stage; int32 Count = 0; };
-		FSummary Summaries[] = {
-			{TEXT("loot_paid"), TEXT("SQL.Reward")}, {TEXT("quest_reward_paid"), TEXT("SQL.Reward")},
-			{TEXT("quest_rewarded"), TEXT("SQL.Reward")}, {TEXT("item_given"), TEXT("SQL.Inventory")},
-			{TEXT("item_gained"), TEXT("SQL.Inventory")}, {TEXT("item_lost"), TEXT("SQL.Inventory")},
-			{TEXT("item_moved"), TEXT("SQL.Inventory")}, {TEXT("item_used"), TEXT("SQL.Inventory")},
-			{TEXT("item_taken"), TEXT("SQL.Inventory")}, {TEXT("item_changed"), TEXT("SQL.Inventory")}
-		};
-		for (const auto& Value : Result.Events)
-		{
-			FString Name;
-			if (!Value || Value->Type != EJson::Object || !Value->AsObject()->TryGetStringField(TEXT("event"), Name)) continue;
-			for (auto& Summary : Summaries)
-				if (Name == Summary.Event) { ++Summary.Count; break; }
-		}
-		for (const auto& Summary : Summaries)
-			if (Summary.Count) Trace.Emit(Summary.Stage, EEFTraceOutcome::Changed,
+		const FCommitEvents Events(Result);
+		for (const auto& Summary : Events.Summaries)
+			if (Summary.Count) Trace.Emit(Summary.bReward ? TEXT("SQL.Reward") : TEXT("SQL.Inventory"), EEFTraceOutcome::Changed,
 				FString::Printf(TEXT("%s  Events=%d"), Summary.Event, Summary.Count));
 	}
 }

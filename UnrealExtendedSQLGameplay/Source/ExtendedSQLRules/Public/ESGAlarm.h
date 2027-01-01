@@ -138,6 +138,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Gameplay") FESGScopeOpened OnGameplayScopeOpened;
 
 private:
+	friend class FESGAlarmMessageTest;
 	UPROPERTY(Config) TArray<FESGAlarmBinding> Bindings;
 	TMap<FString,FESGAlarmBinding> Registered;
 	TMap<FString,TSharedPtr<FESGAlarm>> Alarms;

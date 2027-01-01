@@ -1,6 +1,10 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFModularSettingsSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "ModularSettings/EFSettingCommits.h"
+#endif
 #include "Assets/EFAssetLoading.h"
 #include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFModularSettingsLibrary.h"
@@ -261,11 +265,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 	ResolveDeviceRules();
 	ApplyDeviceRulesToSettings();
 
-	LoadFromDisk();
-
-	// Force apply all settings to ensure engine state matches loaded settings. Overall Quality first,
-	// so its preset can never overwrite an individual setting the player changed on its own.
-	ApplyAllSettingsInOrder();
+	ProcessLoadedSave(SlotGuard.Load(SaveSlotName, SettingsUserIndex), /*bNotify*/ false);
 
 	// UGameUserSettings leaves the quality levels alone until the engine has finished starting, and in a game this
 	// subsystem starts before that: the levels above are saved and shown while the picture keeps the last run's, or Epic
@@ -304,6 +304,8 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 
 void UEFModularSettingsSubsystem::Deinitialize()
 {
+	++LoadSequence;
+	bAwaitingAsyncLoad = false;
 	UEFRenderSettingsLibrary::Shutdown(*this);
 	if (DeviceProfileChangedHandle.IsValid() && UDeviceProfileManager::DeviceProfileManagerSingleton)
 	{
@@ -712,6 +714,8 @@ const FString* UEFModularSettingsSubsystem::FindStoredValue(const UEFModularSett
 
 void UEFModularSettingsSubsystem::ApplyStoredValues()
 {
+	// A reload or a device profile switch establishes a new baseline for local undo.
+	PreviousSettingsSnapshot.Reset();
 	HeldValues.Reset();
 	TGuardValue<bool> ApplyingGuard(bApplyingStoredValues, true);
 
@@ -1167,6 +1171,10 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 		CanonicalValue = FString::SanitizeFloat(ParsedValue);
 	}
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	FEFSettingCommits Commits;
+	Commits.Track(Setting);
+#endif
 	if (!Setting->RequestChange(CanonicalValue))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s rejected value '%s' for '%s'"), CommandLabel, *TrimmedValue, *Tag.ToString());
@@ -1179,6 +1187,9 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 	OnSettingsChanged.Broadcast(Setting);
 	SaveLocalSettings(/*bConfirmedOnly*/ true);
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Commits.Publish(this);
+#endif
 	UE_LOG(LogTemp, Log, TEXT("%s set %s to %s"), CommandLabel, *Tag.ToString(), *Setting->GetValueAsString());
 	return true;
 }
@@ -1253,44 +1264,59 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 }
 
 
-void UEFModularSettingsSubsystem::ApplyLocalChanges()
+void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool bRemovedHeldValue)
 {
-	bool bAnyChanged = false;
-
-	// Populate snapshot BEFORE applying changes so we can revert to the state just before this apply
-	PreviousSettingsSnapshot.Empty();
-	for (const auto& SettingPair : Settings)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	FEFSettingCommits Commits;
+#endif
+	const auto Ordered = GetSettingsInApplyOrder();
+	// Resetting just the preset stages its child rows as well. Custom has no preset levels.
+	const bool bPreset = Category.IsValid() && Ordered.ContainsByPredicate([Category](const UEFModularSettingsBase* Row)
 	{
-		UEFModularSettingsBase* Setting = SettingPair.Value;
-		if (Setting)
+		const auto* Overall = Cast<UEFOverallQualitySetting>(Row);
+		return Overall && Overall->IsEditableOnThisDevice() && Overall->SettingTag.MatchesTag(Category)
+			&& Overall->FindPresetIndex(Overall->GetValueAsString()) != INDEX_NONE;
+	});
+	TMap<FGameplayTag, FString> Snapshot;
+	for (const UEFModularSettingsBase* Setting : Ordered)
+	{
+		// Capture the whole batch before applying or notifying the first row.
+		if (Setting->IsDirty() && (!Category.IsValid() || Setting->SettingTag.MatchesTag(Category) ||
+			(bPreset && UEFOverallQualitySetting::GetGraphicsSettingTags().Contains(Setting->SettingTag))))
 		{
-			PreviousSettingsSnapshot.Add(Setting->SettingTag, Setting->GetSavedValueAsString());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			Commits.Track(Setting);
+#endif
+			Snapshot.Add(Setting->SettingTag, Setting->GetSavedValueAsString());
 		}
 	}
+	PreviousSettingsSnapshot = Snapshot;
 
 	// Overall Quality first (GetApplyPriority), so its preset is in place before the individual quality
 	// settings apply their own values on top. Once it has been applied each of them is applied again,
 	// changed or not: a setting that maps its options to other engine levels (a game's shadow floor)
 	// would otherwise be left on the preset's level.
 	bool bOverallApplied = false;
-	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
+	for (UEFModularSettingsBase* Setting : Ordered)
 	{
-		if (Setting->IsDirty())
+		if (Snapshot.Contains(Setting->SettingTag))
 		{
 			CommitAndApply(*Setting);
-			bAnyChanged = true;
 			bOverallApplied |= Setting->IsA<UEFOverallQualitySetting>();
 			OnSettingsChanged.Broadcast(Setting);
 		}
-		else if (bOverallApplied && IsRewrittenByPreset(*Setting))
+		else if (bOverallApplied && !Setting->HasUnappliedChange() && IsRewrittenByPreset(*Setting))
 		{
 			Setting->RefreshAndApply();
 		}
 	}
     
-	if (bAnyChanged)
+	if (!Snapshot.IsEmpty() || bRemovedHeldValue)
 	{
 		SaveLocalSettings(/*bConfirmedOnly*/ true);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		Commits.Publish(this);
+#endif
 		UE_LOG(LogTemp, Log, TEXT("Applied and saved changed settings. Snapshot created."));
 	}
 }
@@ -1304,7 +1330,17 @@ void UEFModularSettingsSubsystem::RevertPendingChanges()
 	{
 		if (Setting->IsDirty())
 		{
+			const FString Saved = Setting->GetSavedValueAsString();
 			Setting->RevertToSavedValue();
+			if (Setting->IsA<UEFModularSettingsMultiSelect>() && Setting->IsPersisted() &&
+				!Saved.IsEmpty() && !Setting->AreValuesEqual(Setting->GetValueAsString(), Saved) &&
+				!HeldValues.Contains(Setting->SettingTag))
+			{
+				// A device disappeared or the saved option became locked while the menu was open.
+				// Keep the original preference until that option returns.
+				HoldValue(*Setting, Saved);
+				Setting->SaveCurrentValue();
+			}
 			OnSettingsChanged.Broadcast(Setting);
 			++RevertedCount;
 		}
@@ -1320,26 +1356,53 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 {
 	ForEachSettingsComponent(*this, [](auto& Component) { Component.RevertToPreviousSettings(); });
 
-	if (PreviousSettingsSnapshot.IsEmpty())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("No previous settings snapshot exists to revert to."));
-		return;
-	}
+	if (PreviousSettingsSnapshot.IsEmpty()) return;
+	const TMap<FGameplayTag, FString> Snapshot = MoveTemp(PreviousSettingsSnapshot);
+	PreviousSettingsSnapshot.Reset();
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	FEFSettingCommits Commits;
+#endif
 	// In apply order, so Overall Quality's preset never lands on top of the quality settings.
+	bool bOverallRestored = false;
 	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
-		if (const FString* SnapshotValue = PreviousSettingsSnapshot.Find(Setting->SettingTag))
+		if (const FString* SnapshotValue = Snapshot.Find(Setting->SettingTag))
 		{
+			Setting->EnsureFresh();
+			// A previously available option may have gone away since Apply. Never
+			// commit a newer draft just because the old setter now rejects it.
+			if (!Setting->IsEditableOnThisDevice() || !Setting->CanApplyLoadedValue(*SnapshotValue) ||
+				!Setting->CanTakeValueOnThisDevice(*SnapshotValue))
+			{
+				continue;
+			}
+			// Restoring the preset label must not stage fresh edits outside this batch.
+			if (auto* Overall = Cast<UEFOverallQualitySetting>(Setting))
+			{
+				Overall->SetSubSettingSyncSuppressed(true);
+				bOverallRestored = true;
+			}
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			Commits.Track(Setting);
+#endif
 			Setting->SetValueFromString(*SnapshotValue);
+			// ApplyAlone also releases the preset's suppression.
 			CommitAndApply(*Setting);
 
 			// Broadcast change so UI updates
 			OnSettingsChanged.Broadcast(Setting);
 		}
+		else if (bOverallRestored && !Setting->HasUnappliedChange() && IsRewrittenByPreset(*Setting))
+		{
+			Setting->RefreshAndApply();
+		}
 	}
 	
 	SaveLocalSettings(/*bConfirmedOnly*/ true);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Commits.Publish(this);
+#endif
 	UE_LOG(LogTemp, Log, TEXT("Reverted to previous settings snapshot and saved."));
 }
 
@@ -1374,23 +1437,21 @@ bool UEFModularSettingsSubsystem::HasPendingChanges() const
 void UEFModularSettingsSubsystem::ResetToDefaults(FGameplayTag CategoryTag)
 {
 	int32 ResetCount = 0;
+	bool bRemovedHeldValue = false;
 	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
-		if (!CategoryTag.IsValid() || Setting->SettingTag.MatchesTag(CategoryTag))
+		if (Setting->IsEditableOnThisDevice() && (!CategoryTag.IsValid() || Setting->SettingTag.MatchesTag(CategoryTag)))
 		{
 			// A saved value that is waiting for its option goes too, or it would come back later. One this
 			// device does not let the player change stays: the player reset what the page shows.
-			if (Setting->IsEditableOnThisDevice())
-			{
-				HeldValues.Remove(Setting->SettingTag);
-			}
+			bRemovedHeldValue |= HeldValues.Remove(Setting->SettingTag) > 0;
 			Setting->ResetToDefault();
 			OnSettingsChanged.Broadcast(Setting);
 			++ResetCount;
 		}
 	}
 	
-	ApplyLocalChanges(); // Apply and save
+	ApplyLocalChanges(CategoryTag, bRemovedHeldValue);
 	UE_LOG(LogTemp, Log, TEXT("Reset %d setting(s) in category '%s' to defaults."), ResetCount, *CategoryTag.ToString());
 }
 
@@ -1668,7 +1729,7 @@ UEFModularSettingsSubsystem::FOnStoredValuesLoaded& UEFModularSettingsSubsystem:
 }
 
 
-void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame)
+void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame, bool bNotify)
 {
 	LoadedUserValues.Reset();
 	LoadedDeviceBuckets.Reset();
@@ -1678,32 +1739,39 @@ void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedG
 	// save lets a later config patch move every player who never changed a setting.
 	if (!LoadedGame)
 	{
-		OnStoredValuesLoaded().Broadcast(LoadedUserValues, LoadedDeviceBuckets.FindOrAdd(DeviceRules.DeviceFamily));
-		ApplyStoredValues();
 		UE_LOG(LogEFDeviceSettings, Log, TEXT("No settings save; using the defaults for device profile '%s' (family '%s')"),
 			*DeviceRules.ActiveProfile, *DeviceRules.DeviceFamily);
-		return;
 	}
-
-	if (LoadedGame->SaveVersion < UEFSettingsSaveGame::SparseSaveVersion)
+	else if (LoadedGame->SaveVersion < UEFSettingsSaveGame::SparseSaveVersion)
 	{
 		MigrateVersion1Save(*LoadedGame);
-		OnStoredValuesLoaded().Broadcast(LoadedUserValues, LoadedDeviceBuckets.FindOrAdd(DeviceRules.DeviceFamily));
-		ApplyStoredValues();
-
-		// Written at once, so the migration never runs twice on the same file.
-		SaveToDisk();
-		return;
 	}
-
-	LoadedUserValues = LoadedGame->StoredSettings;
-	for (const TPair<FString, FEFDeviceScopedValues>& Bucket : LoadedGame->DeviceScopedSettings)
+	else
 	{
-		LoadedDeviceBuckets.Add(Bucket.Key, Bucket.Value.Values);
+		LoadedUserValues = LoadedGame->StoredSettings;
+		for (const TPair<FString, FEFDeviceScopedValues>& Bucket : LoadedGame->DeviceScopedSettings)
+		{
+			LoadedDeviceBuckets.Add(Bucket.Key, Bucket.Value.Values);
+		}
 	}
 	OnStoredValuesLoaded().Broadcast(LoadedUserValues, LoadedDeviceBuckets.FindOrAdd(DeviceRules.DeviceFamily));
 
 	ApplyStoredValues();
+	if (LoadedGame && LoadedGame->SaveVersion < UEFSettingsSaveGame::SparseSaveVersion)
+	{
+		SaveToDisk();
+	}
+	// Both reload paths, like startup, must apply the imported values and establish a
+	// confirmed baseline before any page or pending-state listener reads them.
+	ApplyAllSettingsInOrder();
+	if (bNotify)
+	{
+		for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
+		{
+			OnSettingsChanged.Broadcast(Setting);
+		}
+		OnSettingsLoaded.Broadcast();
+	}
 	UE_LOG(LogTemp, Log, TEXT("Modular settings loaded from slot: %s (%d user value(s), %d device famil%s)"),
 		*SaveSlotName, LoadedUserValues.Num(), LoadedDeviceBuckets.Num(), LoadedDeviceBuckets.Num() == 1 ? TEXT("y") : TEXT("ies"));
 }
@@ -1779,7 +1847,6 @@ void UEFModularSettingsSubsystem::HandleAsyncLoadComplete(const FString& SlotNam
 	UEFSettingsSaveGame* SettingsSave = Cast<UEFSettingsSaveGame>(LoadedGame);
 	SlotGuard.AfterLoad(SlotName, UserIndex, SettingsSave);
 	ProcessLoadedSave(SettingsSave);
-	OnSettingsLoaded.Broadcast();
 }
 
 

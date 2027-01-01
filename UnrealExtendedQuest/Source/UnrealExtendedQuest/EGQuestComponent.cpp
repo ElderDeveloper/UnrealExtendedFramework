@@ -1,5 +1,10 @@
 ﻿// Copyright Devil of the Plague. All Rights Reserved.
 #include "EGQuestComponent.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EGQuestMessages.h"
+#endif
 
 #include "EGQuestContext.h"
 #include "EGQuestGraph.h"
@@ -216,9 +221,25 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 
 		if (Result.Status == EEGQuestOperationStatus::Applied)
 		{
-			RunRecords = MoveTemp(TransactionRunRecords);
 			TArray<FGuid> RunsToProject = DirtyRunIds.Array();
 			RunsToProject.Sort();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			// Capture the final revision before terminal history can evict it. A cursor-only
+			// update, an unchanged projection or a refused input is not a new revision.
+			TArray<FEGQuestRunChangedMessage, TInlineAllocator<4>> Changes;
+			for (const FGuid& RunId : RunsToProject)
+			{
+				const FEGQuestRunRecord* Next = TransactionRunRecords.Find(RunId);
+				const FEGQuestRunRecord* Prior = RunRecords.Find(RunId);
+				if (!Next || (Prior && Prior->Revision == Next->Revision)) continue;
+				auto& Change = Changes.AddDefaulted_GetRef();
+				Change.RunId = RunId;
+				Change.Revision = Next->Revision;
+				Change.LifecycleState = Next->LifecycleState;
+				Change.bPrivate = Next->bPrivate;
+			}
+#endif
+			RunRecords = MoveTemp(TransactionRunRecords);
 			for (const FGuid& RunId : RunsToProject)
 			{
 				ProjectRun(RunId);
@@ -231,6 +252,15 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 				}
 			}
 			CapTerminalRunHistory();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			// Nested commands are still queued. Every run in this transaction is now projected.
+			for (const auto& Change : Changes)
+			{
+				if (!HasQuestAuthority()) break;
+				if (auto* Bus = UEFMessageSubsystem::Get(this))
+					Bus->PublishFrom(this, EGQuestMessages::RunChanged, Change);
+			}
+#endif
 		}
 		else
 		{

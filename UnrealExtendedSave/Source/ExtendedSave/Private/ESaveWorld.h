@@ -64,14 +64,16 @@ public:
 	FESaveCapture(UESaveSubsystem& InSave, UESaveGameData& Data, bool bInTells = true);
 
 	/** Tells the actor and its components that they are saved, and writes them. They may destroy themselves meanwhile. */
-	void Capture(UESaveableComponent& Component, FESaveRecord& OutRecord);
+	bool Capture(UESaveableComponent& Component, FESaveRecord& OutRecord);
 
 	/** bWhole for a save object: everything in it is saved. */
 	void Capture(UObject& Object, FName Id, bool bWhole, FESaveRecord& OutRecord);
 
 	FESaveWorldDirectory& GetDirectory() { return Directory; }
+	bool IsFor(const UESaveGameData* Data) const { return Destination.Get() == Data; }
 
 private:
+	TStrongObjectPtr<UESaveGameData> Destination;
 	FESaveWorldDirectory Directory;
 	FESaveWriter Writer;
 	int32 Build;

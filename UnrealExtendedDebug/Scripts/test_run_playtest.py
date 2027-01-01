@@ -172,6 +172,8 @@ class PlaytestTests(unittest.TestCase):
                     trace = {"version": 1, "dropped": 2, "events": [row]}
                     if fault == "foreign":
                         row["playtest"] = "Run_Other"
+                    if fault in ("Editor", "Process"):
+                        row["scope"] = fault
                     if fault == "step":
                         row["step"] = 3
                     if fault == "terminal":
@@ -184,7 +186,7 @@ class PlaytestTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0)
 
             with patch.object(cli.subprocess, "run", side_effect=launch):
-                for fault in (None, "foreign", "step", "terminal", "rows", "dropped", "missing"):
+                for fault in (None, "foreign", "Editor", "Process", "step", "terminal", "rows", "dropped", "missing"):
                     with self.subTest(fault=fault):
                         self.assertEqual(cli.main(args), 2 if fault else 0)
 

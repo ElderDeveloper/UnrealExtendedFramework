@@ -58,7 +58,7 @@ struct EXTENDEDFOUNDATION_API FEFGameplayAction
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Action", meta = (ClampMin = "0"))
 	int64 Sequence = 0;
 
-	/** Call at both ends because the generic message bus also accepts arbitrary payloads. */
+	/** Validate on publication and again when consuming a confirmed outcome. */
 	bool IsValidForWorld(const UWorld* World) const;
 
 	/** Dispatch synchronously in the instigator's game instance. No network request is made. */

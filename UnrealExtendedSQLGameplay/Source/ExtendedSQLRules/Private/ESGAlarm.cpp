@@ -524,5 +524,10 @@ void UESGAlarmSubsystem::Ready(FGameplayTag, const FESQLSessionEvent& Event)
 void UESGAlarmSubsystem::Closed(FGameplayTag, const FESQLSessionEvent& Event)
 {
 	for (const auto& Pair : Registered)
-		if (Pair.Value.Profile == Event.ProfileId) Alarms.Remove(Pair.Key);
+	{
+		if (Pair.Value.Profile != Event.ProfileId) continue;
+		// A callback can still hold the alarm. Do not wait for the last reference to stop it.
+		TSharedPtr<FESGAlarm> Retired;
+		if (Alarms.RemoveAndCopyValue(Pair.Key, Retired)) Retired->Stop();
+	}
 }

@@ -60,11 +60,14 @@ protected:
 	float QueryTargetLevel() const;
 	float QueryRawTargetLevel() const;
 	void UpdateMeterVisuals(float RawTargetLevel);
+	bool IsMeterVisible() const;
+	void SetDeviceEventOwner(UEFAudioDeviceSubsystem* Devices);
 
 	bool TickAudioMeter(float DeltaTime);
 	FTSTicker::FDelegateHandle MeterTicker;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> MonitorOwner;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> MeterOwner;
+	TWeakObjectPtr<UEFAudioDeviceSubsystem> DeviceEventOwner;
 	bool bMeterWidgetOpen = false;
 	float DisplayedAudioLevel = 0.0f;
 };

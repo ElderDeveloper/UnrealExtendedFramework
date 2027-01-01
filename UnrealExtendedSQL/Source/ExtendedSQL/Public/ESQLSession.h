@@ -342,7 +342,11 @@ public:
 	FESQLLimits GetLimits() const;
 	const FString& GetId() const;
 
+	/** Weak game-instance subsystem for local notifications. Standalone sessions have no owner. */
+	TWeakObjectPtr<const UObject> GetMessageContext() const { check(IsInGameThread()); return MessageContext; }
+
 private:
+	TWeakObjectPtr<const UObject> MessageContext;
 	friend class UESQLFrameWriter;
 	friend class UESQLSubsystem;
 #if ESQL_WITH_PLATFORM_SAVES

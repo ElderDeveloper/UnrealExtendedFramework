@@ -2,6 +2,8 @@
 
 [30 Aralık 2026 doğrulama kaydı](Verification.md) çevrimdışı kontrolleri ve motor denemelerini ayrı gösterir.
 
+Foundation 1.16 için [merkezi olay doğrulaması](../../UnrealExtendedFoundation/Docs/MessageVerification.md) kanal envanterini, ayrı PIE komutunu, sandık zincirini ve Shipping kanıtını açıklar.
+
 Python 3.9+ ve UE 5.6, 5.8 veya 5.9 kullan. Birleşik varlık raporu için Python 3.10+ gerekir. Her motor sürümünü ayrı bir dizinde çalıştır. Motorun yerel C++ araç zinciri kurulu olmalı.
 
 ## Kendi oyununu kullanmadan dene

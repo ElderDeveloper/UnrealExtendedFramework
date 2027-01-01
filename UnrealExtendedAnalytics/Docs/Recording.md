@@ -11,7 +11,7 @@ In **Project Settings → Extended Framework → Analytics Studio → Instrument
 | Owner | How to configure it |
 |---|---|
 | `Helper` | Call the Studio helper. If the game also broadcasts a message, supply its actual tag in **Message Channel** so Studio can detect accidental forwarding. |
-| `ForwardedMessage` | Supply the actual tag. Configure exactly one matching channel in Foundation's **Forwarded Message Channels**. A parent channel includes every descendant. The game broadcasts the message once. |
+| `ForwardedMessage` | Supply the actual tag. Configure a matching channel in Foundation's **Forwarded Message Channels**. A parent channel includes every descendant. The game broadcasts the message once. |
 | `External` | Keep the existing direct `RecordEvent` call or independent Unreal provider. The game owns that call. Studio never starts a provider or forwards events to it. |
 
 For example, if Foundation already forwards `Game.UI` and the game broadcasts `Game.UI.Zoom`, put the following in `Config/DefaultGame.ini`. The second entry leaves purchases with the game's existing provider.
@@ -24,15 +24,15 @@ For example, if Foundation already forwards `Game.UI` and the game broadcasts `G
 
 With this configuration `RecordDesignEvent("ui", "zoom", 1, "steps")` returns false before Foundation assigns a sequence. The forwarded message keeps its tag name. [Approve it separately](EventFormat.md#action-keys-for-recording) to record it locally. An externally owned attempt returns an invalid start handle. Keep all of its terminal events with that same producer.
 
-Check **Get Action Owner** on the game instance's Studio subsystem. A duplicate key, missing required forwarding or overlapping channels return `Conflict` and block that helper. **Get Destination Summary** and desktop `Extended.Status` report counts and warnings without printing project identifiers. An invalid key or more than 128 entries blocks all helpers until the configuration is corrected and the game instance restarts.
+Check **Get Action Owner** on the game instance's Studio subsystem. A duplicate key, missing required forwarding or two owners for the same action return `Conflict` and block that helper. **Get Destination Summary** and desktop `Extended.Status` report counts and warnings without printing project identifiers. An invalid key or more than 128 entries blocks all helpers until the configuration is corrected and the game instance restarts.
 
-Studio controls only its own submissions. Remove redundant Foundation subscriptions such as a parent and its child, which can each record one broadcast. Direct calls and external providers remain independent. Two uncoordinated submissions get distinct identities, so import cannot merge them by action or timing.
+Foundation 1.16 merges parent, child and repeated subscriptions at game instance startup. Studio reads the same active policy. Earlier Foundation versions install one listener per selection, so remove overlapping roots to avoid a conflict. Direct calls and external providers remain independent. Two uncoordinated submissions get distinct identities, so import cannot merge them by action or timing.
 
 Run `Automation RunTests UnrealExtendedAnalytics.Runtime.ActionOwners+UnrealExtendedAnalytics.Runtime.ProviderCoexistence` in a Development Editor. The [tests](../Source/ExtendedAnalytics/Private/Tests/EAStudioTests.cpp) exercise Foundation's message bus and a separate local Unreal `AnalyticsLog` session. They never instantiate your project's configured provider.
 
 ## Configure the project
 
-Install the bundled Foundation 1.15 (minimum 1.10) and enable Unreal Extended Analytics. Add `ExtendedAnalytics` and `ExtendedFoundation` to your game's module dependencies. Set **Analytics Studio → Local Recording** before launching. The defaults keep recording off. A minimal example for `Config/DefaultGame.ini` follows.
+Install the bundled Foundation 1.16 (minimum 1.10) and enable Unreal Extended Analytics. Add `ExtendedAnalytics` and `ExtendedFoundation` to your game's module dependencies. Set **Analytics Studio → Local Recording** before launching. The defaults keep recording off. A minimal example for `Config/DefaultGame.ini` follows.
 
 ```ini
 [/Script/ExtendedAnalytics.EAStudioSettings]

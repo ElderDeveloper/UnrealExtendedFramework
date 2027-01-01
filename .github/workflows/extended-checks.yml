@@ -21,6 +21,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check shared event ownership, producers, network policy and report gates
+        run: |
+          python -B Tests/PluginPlans/event_inventory.py --csv "$RUNNER_TEMP/event-sites.csv"
+          python -B -m unittest discover -s Tests/PluginPlans -p 'test_event_inventory.py'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: event-inventory
+          path: ${{ runner.temp }}/event-sites.csv
+          if-no-files-found: error
       - name: Test verification tools
         run: |
           python -B -m unittest discover -s UnrealExtendedSave/Scripts

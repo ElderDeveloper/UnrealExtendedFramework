@@ -29,15 +29,30 @@ class IntegrationReport(unittest.TestCase):
                 partial = [row for row in tests if row["fullTestPath"] != name]
                 integration.verify(dict(report, tests=partial, succeeded=len(partial)), integration.REQUIRED)
 
-    def test_filter_includes_every_required_case_and_rejects_stale_save_builds(self):
+    def test_filter_includes_every_required_case_and_rejects_stale_builds(self):
         for name in integration.REQUIRED:
             self.assertTrue(any(name == group or name.startswith(group + ".") for group in integration.GROUPS), name)
-        for missing in ("UnrealExtendedSave.SteamQuitDuringASave", "UnrealExtendedSave.SteamCrashDuringADelete",
-                        "UnrealExtendedSave.SteamLostList", "UnrealExtendedSave.SaveNowInTheQueue"):
+        for case in ("SteamQuitDuringASave", "SteamCrashDuringADelete", "SteamLostList", "SaveNowInTheQueue",
+                     "MalformedSlot", "InterruptedIndex", "NewGameSupersedesPendingWork", "DelayedSaveTarget",
+                     "SynchronousSaveReentry", "ValueBounds", "RegistrationCallbacks", "SteamFileOwnership",
+                     "ProfileSaveReentry", "ProfileBackupSurvivesRecovery"):
+            self.assertIn("UnrealExtendedSave." + case, integration.SAVE_TESTS)
+        for missing in integration.SAVE_TESTS + ("UnrealExtendedFramework.ModularSettings.LocalEdits",
+                                                 "UnrealExtendedFramework.ModularSettings.Listeners"):
             cases = [{"fullTestPath": name, "state": "Success"} for name in integration.REQUIRED if name != missing]
             with self.assertRaisesRegex(ValueError, missing):
                 integration.verify({"tests": cases, "succeeded": len(cases), "succeededWithWarnings": 0},
                                    integration.REQUIRED)
+
+    def test_old_or_skipped_message_tests_cannot_satisfy_suite(self):
+        for name in ("ExtendedFoundation.Messages.Contracts", "ExtendedFoundation.Messages.Reentrancy",
+                     "ExtendedFoundation.Messages.Routing", "ExtendedFoundation.GameplayTrace.Messages"):
+            self.assertIn(name, integration.REQUIRED)
+            for change in ({"fullTestPath": name + ".Other"}, {"state": "Skipped"}, {"errors": 1}):
+                case = dict(self.report["tests"][0], fullTestPath=name)
+                case.update(change)
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    integration.verify(dict(self.report, tests=[case]), (name,))
 
     def test_reject_partial_duplicate_and_error(self):
         for update in ({"notRun": 1}, {"succeeded": 2}, {"tests": self.report["tests"] * 2, "succeeded": 2}):

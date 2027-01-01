@@ -10,6 +10,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "JsonObjectConverter.h"
+#include "Messages/EFMessageCatalog.h"
 #include "Misc/App.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
@@ -20,6 +21,7 @@
 #include "Serialization/JsonWriter.h"
 #include "Status/EFServiceStatus.h"
 #include "Subsystems/EFSubsystems.h"
+#include "UObject/UnrealType.h"
 
 namespace EFAnalyticsPrivate
 {
@@ -173,6 +175,7 @@ void UEFAnalyticsSubsystem::Deinitialize()
 		Handle.Unregister();
 	}
 	ForwardedMessageHandles.Reset();
+	ForwardedMessageRoots.Reset();
 	Sinks.Reset();
 	Super::Deinitialize();
 }
@@ -368,7 +371,10 @@ void UEFAnalyticsSubsystem::Enqueue(FEFAnalyticsEvent&& Event)
 	// A listener may deny and re-grant consent synchronously. Never resurrect the in-flight row.
 	const uint64 Revision = DeliveryRevision;
 	const bool bBlocked = !UEFAnalyticsSettings::Get()->bEnabled || Consent == EEFAnalyticsConsent::Denied;
-	OnEventRecorded.Broadcast(Event);
+	{
+		TGuardValue<bool> Guard(bEmittingAnalytics, true);
+		OnEventRecorded.Broadcast(Event);
+	}
 
 	const UEFAnalyticsSettings* Settings = UEFAnalyticsSettings::Get();
 	if (bBlocked || Revision != DeliveryRevision || !Settings->bEnabled || Consent == EEFAnalyticsConsent::Denied)
@@ -416,6 +422,7 @@ bool UEFAnalyticsSubsystem::CanDeliver(uint64 Revision)
 
 void UEFAnalyticsSubsystem::Flush()
 {
+	TGuardValue<bool> Guard(bEmittingAnalytics, true);
 	const uint64 Revision = DeliveryRevision;
 	DeliverBatch(false);
 	if (!CanDeliver(Revision)) return;
@@ -438,6 +445,7 @@ bool UEFAnalyticsSubsystem::TickFlush(float DeltaTime)
 
 void UEFAnalyticsSubsystem::DeliverBatch(bool bShuttingDown)
 {
+	TGuardValue<bool> Guard(bEmittingAnalytics, true);
 	const uint64 Revision = DeliveryRevision;
 	if (!CanDeliver(Revision)) return;
 	TArray<FEFAnalyticsEvent> ToSend = MoveTemp(Batch);
@@ -620,6 +628,11 @@ void UEFAnalyticsSubsystem::SetGlobalAttribute(const FString& Key, const FString
 
 // Message forwarding
 
+bool UEFAnalyticsSubsystem::IsMessageForwarded(FGameplayTag Channel) const
+{
+	return ForwardedMessageRoots.ContainsByPredicate([Channel](FGameplayTag Root) { return Channel.MatchesTag(Root); });
+}
+
 void UEFAnalyticsSubsystem::BindForwardedMessages()
 {
 	UEFMessageSubsystem* Messages = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFMessageSubsystem>() : nullptr;
@@ -628,13 +641,17 @@ void UEFAnalyticsSubsystem::BindForwardedMessages()
 		return;
 	}
 
-	TWeakObjectPtr<UEFAnalyticsSubsystem> WeakThis(this);
-	for (const FGameplayTag& Channel : UEFAnalyticsSettings::Get()->ForwardedMessageChannels)
+	// Collapse the subscriptions, never the events. Adding a parent after a child must work too.
+	for (FGameplayTag Channel : UEFAnalyticsSettings::Get()->ForwardedMessageChannels)
 	{
-		if (!Channel.IsValid())
-		{
-			continue;
-		}
+		if (!Channel.IsValid() || IsMessageForwarded(Channel)) continue;
+		ForwardedMessageRoots.RemoveAll([Channel](FGameplayTag Root) { return Root.MatchesTag(Channel); });
+		ForwardedMessageRoots.Add(Channel);
+	}
+
+	TWeakObjectPtr<UEFAnalyticsSubsystem> WeakThis(this);
+	for (FGameplayTag Channel : ForwardedMessageRoots)
+	{
 		ForwardedMessageHandles.Add(Messages->RegisterListener(Channel, [WeakThis](FGameplayTag ActualChannel, const FInstancedStruct& Payload)
 		{
 			if (UEFAnalyticsSubsystem* This = WeakThis.Get())
@@ -647,5 +664,49 @@ void UEFAnalyticsSubsystem::BindForwardedMessages()
 
 void UEFAnalyticsSubsystem::HandleForwardedMessage(FGameplayTag Channel, const FInstancedStruct& Payload)
 {
-	RecordStructEvent(Channel.ToString(), Payload.GetScriptStruct(), Payload.GetMemory());
+	// An observer or a sink can synchronously post diagnostic messages. Never feed these back.
+	if (bEmittingAnalytics) return;
+	TGuardValue<bool> Guard(bEmittingAnalytics, true);
+	const FEFMessageContract* Contract = EFMessages::Find(Channel.GetTagName());
+	// An earlier listener can unload a provider during this dispatch. Its registered message
+	// must never fall through to unrestricted project conversion after the contract disappears.
+	const auto* Bus = UEFMessageSubsystem::Get(this);
+	const auto* Publication = Bus ? Bus->GetCurrentMessage() : nullptr;
+	if (!Publication || Publication->OwnerModule != (Contract ? Contract->Owner : NAME_None)) return;
+	if (!Contract)
+	{
+		// Projects that opted in before the catalog keep their original conversion.
+		RecordStructEvent(Channel.ToString(), Payload.GetScriptStruct(), Payload.GetMemory());
+		return;
+	}
+
+	// Project only the declared fields, before conversion. Serializing the whole struct first
+	// would visit object references and private nested values, even for a name-only channel.
+	TMap<FString, FString> Attributes;
+	if (Payload.IsValid() && Contract->Resolve && !Contract->AnalyticsFields.IsEmpty())
+	{
+		const UScriptStruct* Type = Contract->Resolve();
+		if (!Type || !Payload.GetScriptStruct()->IsChildOf(Type)) return;
+		for (FName Field : Contract->AnalyticsFields)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Type, Field);
+			if (!Property || Property->ArrayDim != 1) continue;
+			const void* Value = Property->ContainerPtrToValuePtr<void>(Payload.GetMemory());
+			const FString Key = FJsonObjectConverter::StandardizeCase(Property->GetName());
+			if (const auto* Struct = CastField<FStructProperty>(Property))
+			{
+				if (Struct->Struct == FGameplayTag::StaticStruct())
+				{
+					Attributes.Add(Key, static_cast<const FGameplayTag*>(Value)->ToString());
+				}
+			}
+			else if (CastField<FBoolProperty>(Property) || CastField<FNumericProperty>(Property) ||
+				CastField<FEnumProperty>(Property) || CastField<FNameProperty>(Property) || CastField<FStrProperty>(Property))
+			{
+				const auto Json = FJsonObjectConverter::UPropertyToJsonValue(Property, Value, 0, 0);
+				if (Json.IsValid()) Attributes.Add(Key, EFAnalyticsPrivate::JsonValueToAttribute(Json));
+			}
+		}
+	}
+	RecordEvent(Channel.ToString(), Attributes);
 }

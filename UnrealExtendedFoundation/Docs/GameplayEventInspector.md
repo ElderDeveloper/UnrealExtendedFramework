@@ -36,7 +36,7 @@ Opening the inspector never triggers a payout, retry or upload.
 | Observation | Meaning |
 |---|---|
 | Interaction, GAS or placement rejection / skip | The observed attempt did not emit a confirmed action. Check cancellation, prediction, failure tags or authority. |
-| Action | Check instigator, target, source tags, amount and publisher. Invalid publications stop here. |
+| Action | Check the action tag, amount, player scope and publisher class. Invalid publications stop here. |
 | Quest.Route | Each listening host selects the first exact match. Check the winning row, shadowed matches, audience and player identity. |
 | Quest.Queue | Re-entrant inputs wait for the current transaction. Their later decisions retain the original dispatch ID. |
 | Quest.Run | Check run GUID and revision. Duplicate requires a real publisher cursor comparison. A cursor advance alone need not change the objective. |
@@ -61,6 +61,21 @@ A direct Quest event has its own ID. An action ID is local to the emitting proce
 or an acknowledgement. Independent unsequenced actions cannot be identified as retries. Use
 [stable publisher IDs and sequences](../../UnrealExtendedQuest/Actions.md#report-kills-and-pickups-from-game-code)
 when a producer has those semantics.
+
+## Trace any channel in Foundation 1.16
+
+Use `channel:Extended.Platform.Lobby` for a channel subtree. Narrow a result with
+`owner:ExtendedFoundation`, `publisher:EFPlatformSubsystem`, `type:EFScoreSubmittedMessage`,
+`world:`, `instance:`, `player:Local.0` or `player:Remote`. Use `scope:Game`, `scope:Editor`
+or `scope:Process` to separate game deliveries from local tool diagnostics. An editor
+or process observation has no PIE owner. It cannot trigger a game listener.
+
+A `Bus` rejection has no delivery. A skipped delivery with `NoListeners` is a successful
+publication. Look for a separate `Changed` observation to establish a gameplay effect.
+`chain:` groups related work. `publication:` selects a message within the owning instance.
+Publication numbers are allocated before callbacks so a nested result may appear first.
+Trace v1 supports optional `originVersion=1` metadata, including the parent publication and
+delivery count. Older v1 rows still open. Import only replaces the view after validation.
 
 ## Inspect a recorded session
 
@@ -127,7 +142,7 @@ shutdown and startup testing.
 Run the following groups in a Development Editor with the corresponding plugins enabled.
 
 ```text
-Automation RunTests ExtendedFoundation.GameplayTrace+UnrealExtendedDebug.GameplayTrace+QuestPlugin.Actions.Trace+QuestPlugin.Editor.ActionRoutes+UnrealExtendedSQLGameplay.Rules.Inspector+UnrealExtendedSave.GameplayTrace
+Automation RunTests ExtendedFoundation.Messages+ExtendedFoundation.GameplayTrace+UnrealExtendedDebug.GameplayTrace+QuestPlugin.Actions.Trace+QuestPlugin.Editor.ActionRoutes+UnrealExtendedSQLGameplay.Rules.Inspector+UnrealExtendedSave.GameplayTrace
 ```
 
 Run `UnrealExtendedFoundation.Editor.Menu` in a live Level Editor. For a manual multiplayer check,

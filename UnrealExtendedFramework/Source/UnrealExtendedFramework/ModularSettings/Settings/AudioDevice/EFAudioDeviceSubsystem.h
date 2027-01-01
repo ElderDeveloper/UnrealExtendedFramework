@@ -269,6 +269,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
 	float GetCurrentInputLevel();
 
+	/** Fallback output analysis expires automatically when polling stops. */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
 	float GetCurrentOutputLevel();
 
@@ -390,7 +391,14 @@ private:
 	float ReadCaptureLevel(USoundWaveProcedural* LocalMonitor);
 	void ResetInputMeter();
 	void StopInputLevelCapture();
-	void EnsureOutputAnalysisStarted();
+	friend class UEFSettingsWidgetAudioDevice;
+	float ReadDeviceLevel(EEFAudioDeviceType DeviceType, const FString& DeviceID, UObject* OutputConsumer);
+	bool IsMeteringActiveOutput(const FString& DeviceID) const;
+	void TrackOutputMeter(UObject* Consumer);
+	void EndOutputMeter(UObject* Consumer);
+	bool HasOutputMeterDemand(double Now);
+	void PruneOutputMeters(double Now);
+	bool EnsureOutputAnalysisStarted(UWorld* World);
 	void StopOutputAnalysis();
 	void AddPlatformDefaultFallbacks();
 
@@ -452,7 +460,10 @@ private:
 	double NextCaptureAttempt = 0.;
 	int32 InputLevelCaptureRetryAttempts = 0;
 	TArray<float> OutputAnalysisFrequencies;
-	bool bIsOutputAnalysisActive = false;
+	TSet<TWeakObjectPtr<UObject>> OutputMeters;
+	double DirectOutputMeterDeadline = 0.;
+	TWeakObjectPtr<UWorld> OutputAnalysisWorld;
+	int64 OutputAnalysisDeviceId = INDEX_NONE;
 #if PLATFORM_WINDOWS
 	/** One value-only CoreAudio snapshot may be in flight. Manual refreshes invalidate its generation. */
 	bool bWindowsDeviceSnapshotInFlight = false;

@@ -647,8 +647,11 @@ bool FEFPlatformAlsoSendToTest::RunTest(const FString& Parameters)
 	using EFPlatformTestPrivate::FTestPlatform;
 	const TSharedRef<FTestPlatform> Test = MakeShared<FTestPlatform>();
 	GetMutableDefault<UEFPlatformSettings>()->AlsoSendTo = {
-		{ EEFPlatformFeature::Achievements, TEXT("EOS") }, { EEFPlatformFeature::Stats, TEXT("EOS") }, { EEFPlatformFeature::CloudStorage, TEXT("EOS") } };
-	const TArray<EEFPlatformFeature> Features = { EEFPlatformFeature::Achievements, EEFPlatformFeature::Stats, EEFPlatformFeature::CloudStorage };
+		{ EEFPlatformFeature::Achievements, TEXT("EOS") }, { EEFPlatformFeature::Stats, TEXT("EOS") },
+		{ EEFPlatformFeature::CloudStorage, TEXT("EOS") }, { EEFPlatformFeature::Leaderboards, TEXT("EOS") } };
+	TGuardValue<bool> Broadcast(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true);
+	const TArray<EEFPlatformFeature> Features = { EEFPlatformFeature::Achievements, EEFPlatformFeature::Stats,
+		EEFPlatformFeature::CloudStorage, EEFPlatformFeature::Leaderboards };
 	UEFTestPlatformProvider* Steam = Test->Add(TEXT("Steam"), Features);
 	UEFTestPlatformProvider* Eos = Test->Add(TEXT("EOS"), Features);
 	UEFPlatformSubsystem* Platform = Test->Get();
@@ -663,9 +666,28 @@ bool FEFPlatformAlsoSendToTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("one unlock is announced once"), Announced->Num() == 1 && (*Announced)[0] == FName(TEXT("Steam")));
 	TestEqual(TEXT("cloud files stay with one store"), Platform->GetExtraProviders(EEFPlatformFeature::CloudStorage).Num(), 0);
 
+	const auto Scores = MakeShared<TArray<FEFScoreSubmittedMessage>>();
+	Test->Game.GetSubsystem<UEFMessageSubsystem>()->RegisterListener<FEFScoreSubmittedMessage>(EFPlatformMessages::ScoreSubmitted,
+		[Scores](FGameplayTag, const FEFScoreSubmittedMessage& Message) { Scores->Add(Message); });
+	Platform->SubmitScore(TEXT("Arena"), 42, Test->Record());
+	Steam->bFails = true;
+	Platform->SubmitScore(TEXT("Arena"), 43, Test->Record());
+	Platform->UnlockAchievement(TEXT("OnlyCopy"), Test->Record());
+	Steam->bFails = false;
+	const FString Sent(TEXT("Score Arena 42, Score Arena 43, Unlock OnlyCopy"));
+	TestEqual(TEXT("Primary receives every write"), Steam->TakeCalls(), Sent);
+	TestEqual(TEXT("Secondary receives every write"), Eos->TakeCalls(), Sent);
+	TestTrue(TEXT("Only the serving store can announce a score"), Scores->Num() == 1 &&
+		Scores->Last().Score == 42 && Scores->Last().LeaderboardId == TEXT("Arena") && Scores->Last().Provider == TEXT("Steam"));
+	TestEqual(TEXT("A successful copy cannot announce a failed unlock"), Announced->Num(), 1);
+
 	Eos->bFails = true;
 	AddExpectedMessage(TEXT("went to EOS as well, which answered"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
-	Platform->UnlockAchievement(TEXT("B"), Test->Record());
+	{
+		TGuardValue<bool> Silent(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, false);
+		Platform->UnlockAchievement(TEXT("B"), Test->Record());
+		TestEqual(TEXT("A successful unlock with messages disabled stays local"), Announced->Num(), 1);
+	}
 	Eos->bFails = false;
 	Steam->TakeCalls();
 	Eos->TakeCalls();
@@ -698,7 +720,7 @@ bool FEFPlatformAlsoSendToTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answers"), [Test]() { return !Test->Results->Contains(FString(TEXT("no answer"))); }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test]()
 	{
-		TestEqual(TEXT("every call hears from the store that served it"), FString::Join(*Test->Results, TEXT(" ")), TEXT("Steam Steam Steam Steam Steam EOS EOS"));
+		TestEqual(TEXT("every call hears from the store that served it"), FString::Join(*Test->Results, TEXT(" ")), TEXT("Steam Steam Failed Failed Steam Steam Steam Steam EOS EOS"));
 	}));
 	return true;
 }

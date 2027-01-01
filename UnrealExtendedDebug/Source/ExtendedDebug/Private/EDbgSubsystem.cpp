@@ -4,6 +4,10 @@
 
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "CoreGlobals.h"
+#include "EFFoundationVersion.h"
+#if EXTENDED_DEBUG_ENABLED && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "Debug/DebugDrawService.h"
 #include "EDbgCheatComponent.h"
 #include "EDbgDepotExample.h"
@@ -398,7 +402,11 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 
 	// Copy: the handler may register or unregister cheats.
 	const FCheatEntry Entry = *Found;
-	UE_LOG(LogExtendedDebug, Log, TEXT("Cheat %s (%d arguments, player %s)"), *CheatName.ToString(), Arguments.Num(), *GetNameSafe(Player));
+	UE_LOG(LogExtendedDebug, Log, TEXT("Cheat %s (%d arguments)"), *CheatName.ToString(), Arguments.Num());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Emit only from the executor. A client forwarding a server command never reaches this point.
+	EFGameplayTrace::Record(this, EFGameplayTrace::NewId(), TEXT("Debug.Cheat"), EEFTraceOutcome::Accepted, FString(), Player);
+#endif
 
 	if (Entry.Handler)
 	{

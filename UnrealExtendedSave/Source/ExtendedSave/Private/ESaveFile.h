@@ -3,9 +3,22 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Serialization/MemoryReader.h"
 
 class UESaveGameData;
 struct FESaveSlotInfo;
+
+/** Limit both reads and the sizes that Unreal's serializers may allocate for length-prefixed fields. */
+class FESaveBoundedReader final : public FMemoryReader
+{
+public:
+	explicit FESaveBoundedReader(const TArray<uint8>& InBytes, int64 TrailerSize = 0)
+		: FMemoryReader(InBytes, /*bIsPersistent*/ true)
+	{
+		ArMaxSerializeSize = InBytes.Num() - TrailerSize;
+		SetLimitSize(ArMaxSerializeSize);
+	}
+};
 
 /**
  * The format numbers this build writes.
@@ -93,7 +106,7 @@ namespace ESaveFile
 
 	/**
 	 * Returns when everything that Write was given is in its file, or after a few seconds. The answers of these writes
-	 * still come on their own, on the game thread that waits here.
+	 * still come on their own, on the game thread that waits here. False means an outstanding write timed out.
 	 */
-	void WaitForWrites();
+	bool WaitForWrites();
 }

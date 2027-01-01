@@ -4,6 +4,7 @@
 
 #include "Assets/EFAssetLoading.h"
 #include "Containers/Ticker.h"
+#include "EFFoundationVersion.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
@@ -20,7 +21,7 @@ FEGPlacementDispatchResult UEGPlacementCommitHandler::Commit(const FEGPlacementC
 	TSharedRef<bool> bDropped = MakeShared<bool>(false);
 	const int64 CallId = Pending.Add([OnComplete = MoveTemp(OnComplete), bDropped,
 		Requester = Request.Requester, ModeTag = Request.ModeTag
-#if !UE_BUILD_SHIPPING
+#if !UE_BUILD_SHIPPING || EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		, Producer = TWeakObjectPtr<UEGPlacementCommitHandler>(this)
 #endif
 		](const FEGPlacementOutcome& Outcome)
@@ -46,7 +47,7 @@ FEGPlacementDispatchResult UEGPlacementCommitHandler::Commit(const FEGPlacementC
 				Action.SourceTags.AddTag(ModeTag);
 				Action.ContextName = ModeTag.GetTagName();
 			}
-#if !UE_BUILD_SHIPPING
+#if !UE_BUILD_SHIPPING || EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			Action.PublishFrom(Producer.Get());
 #else
 			Action.Publish();

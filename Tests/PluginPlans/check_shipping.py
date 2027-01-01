@@ -13,12 +13,15 @@ def check_proof(saved, token):
     marker = saved / f"PlanTrialShipping-{token}.txt"
     if not marker.is_file() or marker.stat().st_size > 128:
         raise ValueError("No matching Shipping viewport proof")
-    match = re.fullmatch(r"Shipping Entry ([1-9][0-9]*) ([1-9][0-9]*)", marker.read_text(encoding="utf-8"))
+    match = re.fullmatch(r"Shipping Entry ([1-9][0-9]*) ([1-9][0-9]*) Messages=1", marker.read_text(encoding="utf-8"))
     if not match:
-        raise ValueError("Invalid Shipping map or viewport")
-    for folder in ("ExtendedDebug", "PerfSentinel", "Assets"):
+        raise ValueError("Invalid Shipping map, viewport or message delivery")
+    for folder in ("ExtendedDebug", "PerfSentinel", "Assets", "GameplayTrace", "ExtendedFoundation/GameplayTrace"):
         if any(file.is_file() for file in (saved / folder).rglob("*")):
             raise ValueError(f"Unexpected Shipping files under {folder}")
+    if any("gameplaytrace" in re.sub("[^a-z]", "", file.stem.lower()) or file.name == "ChestTrial.json"
+           for file in saved.rglob("*.json")):
+        raise ValueError("Unexpected gameplay trace in Shipping")
     return tuple(map(int, match.groups()))
 
 
@@ -45,7 +48,7 @@ def main():
         subprocess.run(validate.windows_editor_command(command), timeout=120, check=True,
                        stdout=log, stderr=subprocess.STDOUT)
     width, height = check_proof(output / "Saved", token)
-    print(f"PlanTrial Shipping {token}: live Entry viewport {width}x{height}, no Debug, PerfSentinel or Foundation asset files")
+    print(f"PlanTrial Shipping {token}: live Entry viewport {width}x{height}, one local message, no Debug, PerfSentinel, gameplay trace or Foundation asset files")
 
 
 if __name__ == "__main__":
