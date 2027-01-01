@@ -1136,6 +1136,24 @@ bool FESaveRemoteProfileResetTest::RunTest(const FString& Parameters)
 		ESaveFile::Seal(Bytes, Seal);
 		TestTrue(TEXT("the later reset is on the other device"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
 			->WriteCloudFileNow(ESavePrivate::TestPrefix + ProfileName + TEXT(".sav"), Bytes).IsSuccess());
+		// A failed destination check must also protect live state. The downloaded reset
+		// cannot be applied before the platform finishes checking the older copy.
+		TestTrue(TEXT("another system owns the profile destination"), UGameplayStatics::SaveGameToSlot(
+			NewObject<UESaveGameData>(), Save->GetFileName(ProfileName, 1), UESaveSettings::Get()->UserIndex));
+		Save->SyncProfileFromCloud([State](const FEFResult& Result, bool) { State->Saved = Result; });
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the protected profile destination"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		TestTrue(TEXT("the profile download was blocked"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::Blocked));
+		TestEqual(TEXT("the local score is unchanged"), State->Registered->Score, 42);
+		TestEqual(TEXT("no restore was broadcast"), State->Registered->AfterLoadCalls, 0);
+		const FString Destination = Save->GetFileName(UESaveSettings::Get()->ProfileSlotName, 1);
+		const int32 User = UESaveSettings::Get()->UserIndex;
+		TestNotNull(TEXT("the native profile destination is intact"), Cast<UESaveGameData>(UGameplayStatics::LoadGameFromSlot(Destination, User)));
+		TestTrue(TEXT("the destination is released for a retry"), UGameplayStatics::DeleteGameInSlot(Destination, User));
+		State->Saved.Reset();
 		Save->SyncProfileFromCloud([State](const FEFResult& Result, bool bDownloaded)
 		{
 			State->Saved = Result;

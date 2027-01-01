@@ -323,7 +323,7 @@ bool UESaveSubsystem::IsAboutToBeDeleted(const FString& SlotName) const
 
 TArray<FESaveSlotInfo> UESaveSubsystem::GetSlots() const
 {
-	TArray<FESaveSlotInfo> Slots = SlotIndex ? SlotIndex->Slots : TArray<FESaveSlotInfo>();
+	TArray<FESaveSlotInfo> Slots = IsIndexUserCurrent() ? SlotIndex->Slots : TArray<FESaveSlotInfo>();
 	Slots.RemoveAll([this](const FESaveSlotInfo& Info) { return IsProfile(Info.SlotName) || IsAboutToBeDeleted(Info.SlotName); });
 	Slots.Sort([](const FESaveSlotInfo& A, const FESaveSlotInfo& B) { return A.SaveTimeUtc > B.SaveTimeUtc; });
 	return Slots;
@@ -341,7 +341,8 @@ bool UESaveSubsystem::DoesSlotExist(const FString& SlotName) const
 bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 {
 	const bool bToBeSaved = SavingSlot == SlotName || FindWaitingChange(SlotName) != nullptr;
-	if (!IsValidSlotName(SlotName) || IsAboutToBeDeleted(SlotName) || (!bToBeSaved && !DoFilesExist(SlotName) && !SlotIndex->FindSlot(SlotName)))
+	if (!IsIndexUserCurrent() || !IsValidSlotName(SlotName) || IsAboutToBeDeleted(SlotName)
+		|| (!bToBeSaved && !DoFilesExist(SlotName) && !SlotIndex->FindSlot(SlotName)))
 	{
 		return false;
 	}
@@ -399,6 +400,7 @@ void UESaveSubsystem::DoDelete(const FString& SlotName)
 
 bool UESaveSubsystem::DeleteNow(const FString& SlotName)
 {
+	if (!IsIndexUserCurrent()) return false;
 	const bool bSteam = IsSteamSaveEnabled();
 	TOptional<FESaveDeletedSlot> Previous;
 	bool bRecorded = true;
@@ -573,22 +575,23 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 			return;
 		}
 
-		if (This->GameGeneration != Game)
+		if (!This->IsIndexUserCurrent() || This->GameGeneration != Game)
 		{
 			This->FailLoad(SlotName, FEFResult::Cancelled(ESavePrivate::Source), OnDone);
 			return;
 		}
 
-		for (const FESaveCopy& Copy : Copies)
+		for (int32 CopyIndex = 0; CopyIndex < Copies.Num(); ++CopyIndex)
 		{
+			const FESaveCopy& Copy = Copies[CopyIndex];
 			FESaveSlotInfo Info;
-			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
+			if (!ESaveFile::UnpackInfoVerified(Copy.Bytes, Copy.Seal, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
 			{
 				bLostCopy = true;
 				continue;
 			}
 			const bool bReadable = ESaveFile::CanRead(Info.FileFormat) && !IsFromNewerVersion(Info);
-			UESaveGameData* Data = bReadable ? ESaveFile::Unpack(Copy.Bytes) : nullptr;
+			UESaveGameData* Data = bReadable ? ESaveFile::UnpackVerified(Copy.Bytes, Copy.Seal) : nullptr;
 			if (bReadable && !Data)
 			{
 				bLostCopy = true;
@@ -614,10 +617,13 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 				return;
 			}
 			Data->Info.SlotName = SlotName;
+			// Restore and migration may allocate the full live game state.
+			Copies.Reset();
 			This->FinishLoad(SlotName, Mode, Data, /*bRestoredFromBackup*/ bLostCopy, OnDone);
 			return;
 		}
 
+		Copies.Reset();
 		// Whatever the list says, this machine does not have that save any more. A cloud may.
 		if (FESaveSlotInfo* Listed = This->SlotIndex->FindSlot(SlotName))
 		{

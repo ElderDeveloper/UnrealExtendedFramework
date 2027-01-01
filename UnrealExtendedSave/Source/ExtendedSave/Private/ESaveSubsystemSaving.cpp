@@ -171,20 +171,20 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 	bStateTaken = false;
 	// Which copy is the older one must be certain before it is written over.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	WithKnownSlot(SlotName, [WeakThis, SlotName, DisplayName, Request]()
+	RefreshSlotForWrite(SlotName, [WeakThis, SlotName, DisplayName, Request](bool bCurrent)
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
-			This->CaptureAndWrite(SlotName, DisplayName, Request);
+			This->CaptureAndWrite(SlotName, DisplayName, Request, bCurrent);
 		}
 		else
 		{
 			Request.Complete(FEFResult::Cancelled(ESavePrivate::Source));
 		}
-	}, /*bForWrite*/ true);
+	});
 }
 
-void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request)
+void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent)
 {
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FScope CaptureScope(Request.Trace);
@@ -213,6 +213,11 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 		return;
 	}
 	bStateTaken = true;
+	if (!bCurrent)
+	{
+		FinishLater(FEFResult::Cancelled(ESavePrivate::Source), /*bReported*/ false);
+		return;
+	}
 	FEFResult Problem = FEFResult::Success(ESavePrivate::Source);
 	if (!CanSaveSlot(SlotName, Problem))
 	{
@@ -244,7 +249,7 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 			This->UndoSlotCapture(*Before);
 		}
 		// A later SaveNow or delete already owns this slot. Never send an obsolete copy to the cloud.
-		if (This->bDeinitialized || !Write.bWritten || This->GetListedRevision(SlotName) != Write.Revision)
+		if (This->bDeinitialized || !This->IsIndexUserCurrent() || !Write.bWritten || This->GetListedRevision(SlotName) != Write.Revision)
 		{
 			This->FinishSave(SlotName, Result, Request, /*bReported*/ false);
 			return;
@@ -284,7 +289,7 @@ void UESaveSubsystem::FinishSave(const FString& SlotName, const FEFResult& Resul
 	{
 		ReportSaved(SlotName, Result, SavingGame == GameGeneration);
 	}
-	if (Result.IsSuccess() && SavingGame == GameGeneration && CaptureProfile())
+	if (Result.IsSuccess() && SavingGame == GameGeneration && CanSaveProfile() && CaptureProfile())
 	{
 		SaveProfile();
 	}
@@ -323,6 +328,7 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	{
 		return FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName));
 	}
+	if (!IsIndexUserCurrent()) return FEFResult::Cancelled(ESavePrivate::Source);
 	if (ClosedSlots.Contains(SlotName))
 	{
 		return FEFResult::Success(ESavePrivate::Source);  // the game is closing, and nothing has changed since
@@ -358,7 +364,7 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	}
 	else if (DoFilesExist(SlotName))
 	{
-		RefreshSlotForWrite(SlotName, ReadCopiesNow(SlotName));
+		RefreshSlotForWrite(SlotName);
 	}
 	if (Result.IsSuccess() && CanSaveSlot(SlotName, Result))
 	{

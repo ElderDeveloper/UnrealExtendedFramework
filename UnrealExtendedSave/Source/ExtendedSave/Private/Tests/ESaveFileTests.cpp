@@ -7,6 +7,7 @@
 #include "ESaveFile.h"
 #include "ESaveGameData.h"
 #include "ESaveTestFixture.h"
+#include "Math/RandomStream.h"
 #include "Testing/EFTestHelpers.h"
 #include "Serialization/MemoryWriter.h"
 #include "UObject/UnrealType.h"
@@ -133,6 +134,77 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 		ESaveFile::Seal(Bytes, Seal);
 		TestNull(TEXT("another format is not read, whatever the file holds"), ESaveFile::Unpack(Bytes));
 		TestTrue(TEXT("its seal still tells the format"), ESaveFile::UnpackInfo(Bytes, LoadedInfo) && LoadedInfo.FileFormat == Format);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveVerifiedFileTest, "UnrealExtendedSave.VerifiedFileReads",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveVerifiedFileTest::RunTest(const FString& Parameters)
+{
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	Data->Info.SlotName = TEXT("Large");
+	Data->Info.FileFormat = ESaveFormat::Slot;
+	const FName Id(TEXT("Inventory"));
+	FESaveRecord& Record = Data->Records.FindOrAdd(Id);
+	Record.Id = Id;
+	Record.Values.SetNumZeroed(2 * 1024 * 1024);
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot;
+	Seal.Sequence = 1;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.TimeUtc = FDateTime::UtcNow();
+
+	for (const bool bDense : { false, true })
+	{
+		if (bDense)
+		{
+			// High-entropy bytes exercise the uncompressed fallback in addition to the zero-filled case.
+			FRandomStream Random(21);
+			for (uint8& Byte : Record.Values)
+			{
+				Byte = static_cast<uint8>(Random.GetUnsignedInt() >> 24);
+			}
+		}
+		TArray<uint8> Bytes = ESaveFile::Pack(*Data);
+		ESaveFile::Seal(Bytes, Seal);
+		FESaveSeal Candidate;
+		FESaveSlotInfo Info;
+		if (!TestTrue(TEXT("the footer can order the copy"), ESaveFile::ReadSeal(Bytes, Candidate) && Candidate.Revision == Seal.Revision))
+		{
+			return false;
+		}
+		TestFalse(TEXT("a footer alone cannot verify the header"), ESaveFile::UnpackInfoVerified(Bytes, Candidate, Info));
+		TestNull(TEXT("a footer alone cannot verify records"), ESaveFile::UnpackVerified(Bytes, Candidate));
+		TestFalse(TEXT("a footer alone cannot authorize a reseal"), ESaveFile::ResealVerified(Bytes, Candidate, Seal));
+
+		FESaveSeal Checked;
+		if (!TestTrue(TEXT("one full pass checks the body and reads metadata"),
+			ESaveFile::UnpackInfo(Bytes, Info, Checked) && Info.SlotName == Data->Info.SlotName)) return false;
+		FESaveSlotInfo Validated;
+		TestTrue(TEXT("full validation returns the same revision without creating a live save"),
+			ESaveFile::ValidateBodyVerified(Bytes, Checked, &Validated) && Validated.Revision == Info.Revision);
+		const UESaveGameData* Loaded = ESaveFile::UnpackVerified(Bytes, Checked);
+		const FESaveRecord* Restored = Loaded ? Loaded->Records.Find(Id) : nullptr;
+		TestTrue(TEXT("the entire record is intact"), Restored && Restored->Values == Record.Values);
+
+		const int32 Length = Bytes.Num();
+		FESaveSeal Local = Checked;
+		++Local.Sequence;
+		TestTrue(TEXT("a verified reseal replaces just the trailer"), ESaveFile::ResealVerified(Bytes, Checked, Local) && Bytes.Num() == Length);
+		TestNull(TEXT("the prior seal no longer matches"), ESaveFile::UnpackVerified(Bytes, Checked));
+		TestTrue(TEXT("a fresh full read validates the new sequence"), ESaveFile::UnpackInfo(Bytes, Info, Checked) && Info.SaveSequence == Local.Sequence);
+
+		// Simulate a new platform read whose payload is damaged but whose trailer is intact.
+		Bytes[Bytes.Num() / 2] ^= 1;
+		TestTrue(TEXT("the footer still has the sequence"), ESaveFile::ReadSeal(Bytes, Candidate) && Candidate.Sequence == Local.Sequence);
+		TestFalse(TEXT("a full read rejects the damaged body"), ESaveFile::Check(Bytes, Checked));
+		TestNull(TEXT("a failed check invalidates its previous output"), ESaveFile::UnpackVerified(Bytes, Checked));
+		TestFalse(TEXT("the normal metadata reader rejects damage"), ESaveFile::UnpackInfo(Bytes, Info));
+		TestNull(TEXT("the normal slot reader rejects damage"), ESaveFile::Unpack(Bytes));
+		Bytes.Pop();
+		TestFalse(TEXT("a short trailer cannot be used for ordering"), ESaveFile::ReadSeal(Bytes, Candidate));
 	}
 	return true;
 }

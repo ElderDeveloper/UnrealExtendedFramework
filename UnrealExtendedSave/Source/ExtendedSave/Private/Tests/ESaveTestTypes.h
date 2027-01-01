@@ -144,6 +144,21 @@ struct FESaveTestCollectionFields
 };
 
 USTRUCT()
+struct FESaveTestNumericCollections
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	int32 Score = 0;
+
+	UPROPERTY()
+	TArray<int32> Unlocks;
+
+	UPROPERTY()
+	TMap<int32, int64> Counters;
+};
+
+USTRUCT()
 struct FESaveTestNarrowFields
 {
 	GENERATED_BODY()
@@ -191,6 +206,17 @@ public:
 	int32 AfterLoadCalls = 0;
 
 	virtual void OnAfterLoad_Implementation() override { ++AfterLoadCalls; }
+};
+
+/** A large numeric array that goes through normal object capture and restore. */
+UCLASS(NotBlueprintable, HideDropdown)
+class UESaveTestBulkProgress : public UESaveObject
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY()
+	TArray<uint8> Bytes;
 };
 
 /** What belongs to the player of that game. */

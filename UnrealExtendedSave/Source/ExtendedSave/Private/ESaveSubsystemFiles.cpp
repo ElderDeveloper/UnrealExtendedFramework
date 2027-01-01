@@ -81,7 +81,8 @@ namespace ESaveFilesPrivate
 			return false;
 		}
 		FESaveSlotInfo Info;
-		if (ESaveFile::UnpackInfo(Bytes, Info))
+		FESaveSeal Seal;
+		if (ESaveFile::UnpackInfo(Bytes, Info, Seal))
 		{
 			const bool bReadable = ESaveFile::CanRead(Info.FileFormat);
 			if (!Info.Revision.IsValid() || (bReadable && Info.SlotName != SlotName))
@@ -95,7 +96,7 @@ namespace ESaveFilesPrivate
 			// A valid revision we did not see must not be mistaken for the older backup.
 			if (!Listed || (Info.SaveSequence >= Listed->SaveSequence && Info.Revision != Listed->Revision))
 			{
-				return !ESaveFile::Unpack(Bytes);  // a corrupt body may be replaced after recovery
+				return !ESaveFile::ValidateBodyVerified(Bytes, Seal);  // a corrupt body may be replaced after recovery
 			}
 			return true;
 		}
@@ -168,8 +169,75 @@ namespace ESaveFilesPrivate
 		ESaveFile::Read(FileName, [Done = MoveTemp(Done)](const TArray<uint8>& Bytes) { Done(IndexTarget(Bytes)); });
 	}
 
+	/** A failed read used to retry both copies synchronously, even for a damaged file.
+	 * Retry just the failed platform operation once. Corrupt bytes are handled by the caller. */
+	void ReadWithRetry(const FString& FileName, TFunction<void(bool, const TArray<uint8>&)> Done)
+	{
+		ESaveFile::ReadWithStatus(FileName, [FileName, User = UESaveSettings::Get()->UserIndex, Done = MoveTemp(Done)]
+			(bool bRead, const TArray<uint8>& Bytes)
+		{
+			if (!bRead && User == UESaveSettings::Get()->UserIndex)
+			{
+				ESaveFile::ReadWithStatus(FileName, Done);
+				return;
+			}
+			Done(bRead, Bytes);
+		});
+	}
+
+	/** Inspect one borrowed platform buffer at a time. Never retain either payload across capture. */
+	struct FSlotRotation
+	{
+		explicit FSlotRotation(const UESaveIndex& Index, const FString& SlotName)
+		{
+			if (const int32* Newest = Index.NewestCopy.Find(SlotName))
+			{
+				First = *Newest == 1 ? 1 : 0;
+				bListedCopy = *Newest == First;
+			}
+		}
+
+		int32 First = 0;
+		bool bListedCopy = false;
+		int32 Best = INDEX_NONE;
+		int64 Sequence = 0;
+		TOptional<FESaveSlotInfo> Replacement;
+
+		void Inspect(const FString& SlotName, int32 Copy, const TArray<uint8>& Bytes, const FESaveSlotInfo* Listed)
+		{
+			FESaveSeal Seal;
+			// The older copy cannot win once a valid newer one has been checked. The footer
+			// alone never authorizes a write. The actual destination is checked again after capture.
+			if (Best != INDEX_NONE && (!ESaveFile::ReadSeal(Bytes, Seal) || Seal.Sequence <= Sequence))
+			{
+				return;
+			}
+			if (!ESaveFile::Check(Bytes, Seal) || Seal.bDeleted
+				|| (Seal.Format == ESaveFormat::List && !Seal.Revision.IsValid())) return;
+			if (Listed && bListedCopy && Copy == First && Listed->Revision == Seal.Revision && Listed->SaveSequence == Seal.Sequence
+				&& Listed->FileFormat == Seal.Format)
+			{
+				Best = Copy;
+				Sequence = Seal.Sequence;
+				return;
+			}
+			FESaveSlotInfo Info;
+			if (!ESaveFile::UnpackInfoVerified(Bytes, Seal, Info)) return;
+			if (ESaveFile::CanRead(Info.FileFormat) && (Info.SlotName != SlotName
+				|| (!UESaveSubsystem::IsFromNewerVersion(Info) && !ESaveFile::ValidateBodyVerified(Bytes, Seal))))
+			{
+				return;
+			}
+			Info.SlotName = SlotName;
+			Best = Copy;
+			Sequence = Seal.Sequence;
+			Replacement = MoveTemp(Info);
+		}
+	};
+
 	/** Adds the copy when it is whole, keeping the newest first. */
-	bool AddCopy(const int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies)
+	template <typename Buffer>
+	bool AddCopy(const int32 Copy, Buffer&& Bytes, TArray<FESaveCopy>& InOutCopies)
 	{
 		FESaveCopy Whole;
 		if (!ESaveFile::Check(Bytes, Whole.Seal) || Whole.Seal.bDeleted
@@ -178,7 +246,7 @@ namespace ESaveFilesPrivate
 			return false;
 		}
 		Whole.Copy = Copy;
-		Whole.Bytes = Bytes;
+		Whole.Bytes = Forward<Buffer>(Bytes);
 		const bool bNewer = InOutCopies.Num() > 0 && Whole.Seal.Sequence > InOutCopies[0].Seal.Sequence;
 		InOutCopies.Insert(MoveTemp(Whole), bNewer ? 0 : InOutCopies.Num());
 		return true;
@@ -187,8 +255,14 @@ namespace ESaveFilesPrivate
 
 // Files
 
+bool UESaveSubsystem::IsIndexUserCurrent() const
+{
+	return SlotIndex && IndexUser == UESaveSettings::Get()->UserIndex;
+}
+
 bool UESaveSubsystem::DoFilesExist(const FString& SlotName) const
 {
+	if (!IsIndexUserCurrent()) return false;
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
 	return UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, 0), UserIndex)
 		|| UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, 1), UserIndex);
@@ -196,11 +270,59 @@ bool UESaveSubsystem::DoFilesExist(const FString& SlotName) const
 
 bool UESaveSubsystem::CanReplaceLocalFile(const FString& SlotName, const int32 Copy) const
 {
+	if (!IsIndexUserCurrent()) return false;
 	return ESaveFilesPrivate::CheckLocalFile(GetFileName(SlotName, Copy), UESaveSettings::Get()->UserIndex, SlotName, SlotIndex->FindSlot(SlotName));
+}
+
+void UESaveSubsystem::CheckWriteDestination(const FString& SlotName, int32 Copy, TFunction<void(bool)> Then,
+	const TSharedPtr<FESaveSlotWrite>& Pending, bool bFinishOnShutdown)
+{
+	if (!IsIndexUserCurrent())
+	{
+		Then(false);
+		return;
+	}
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	const FString File = GetFileName(SlotName, Copy);
+	if (!UGameplayStatics::DoesSaveGameExist(File, User))
+	{
+		Then(true);
+		return;
+	}
+
+	const TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
+	const FGuid CheckId = FGuid::NewGuid();
+	const auto Complete = [WeakThis, Owner, User, Pending, File, SlotName, Then = MoveTemp(Then)](const TArray<uint8>* Bytes, bool bRead)
+	{
+		const UESaveSubsystem* Save = WeakThis.Get();
+		if (!bRead || !Save || !Owner.IsValid() || Save->SlotIndex.Get() != Owner.Get() || UESaveSettings::Get()->UserIndex != User)
+		{
+			Then(false);
+			return;
+		}
+		// A local write already has a provisional entry. Only its predecessor proves ownership.
+		const FESaveSlotInfo* Listed = Pending.IsValid() ? (Pending->Previous.IsSet() ? &Pending->Previous.GetValue() : nullptr)
+			: Owner->FindSlot(SlotName);
+		Then(Bytes ? ESaveFilesPrivate::CanReplaceBytes(*Bytes, SlotName, Listed)
+			: ESaveFilesPrivate::CheckLocalFile(File, User, SlotName, Listed));
+	};
+	if (bFinishOnShutdown)
+	{
+		PendingFileChecks.Add(CheckId, [Complete]() { Complete(nullptr, true); });
+	}
+	ESaveFilesPrivate::ReadWithRetry(File, [WeakThis, CheckId, Complete, bFinishOnShutdown](bool bRead, const TArray<uint8>& Bytes)
+	{
+		UESaveSubsystem* Save = WeakThis.Get();
+		if (bFinishOnShutdown && (!Save || !Save->PendingFileChecks.Remove(CheckId))) return;
+		// Only FinishWrites can take over synchronously. A failed platform read never grants ownership.
+		Complete(&Bytes, bRead);
+	});
 }
 
 bool UESaveSubsystem::OwnsLocalFiles(const FString& SlotName) const
 {
+	if (!IsIndexUserCurrent()) return false;
 	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
 	const int32 User = UESaveSettings::Get()->UserIndex;
 	return ESaveFilesPrivate::CheckLocalFile(GetFileName(SlotName, 0), User, SlotName, Listed, /*bInspectOnly*/ true)
@@ -227,6 +349,12 @@ bool UESaveSubsystem::IsFromNewerVersion(const FESaveSlotInfo& Info)
 
 void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone, const bool bReportDamage)
 {
+	if (!IsIndexUserCurrent())
+	{
+		TArray<FESaveCopy> Empty;
+		OnDone(Empty, true);
+		return;
+	}
 	struct FReads
 	{
 		TArray<FESaveCopy> Copies;
@@ -254,9 +382,10 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
 	for (const int32 Copy : Existing)
 	{
-		ESaveFile::Read(GetFileName(SlotName, Copy), [WeakThis, Owner, Reads, SlotName, Listed = GetListedRevision(SlotName), Copy, OnDone, bReportDamage](const TArray<uint8>& Bytes)
+		ESaveFilesPrivate::ReadWithRetry(GetFileName(SlotName, Copy),
+			[WeakThis, Owner, Reads, SlotName, Listed = GetListedRevision(SlotName), Copy, OnDone, bReportDamage](bool bRead, const TArray<uint8>& Bytes)
 		{
-			if (!ESaveFilesPrivate::AddCopy(Copy, Bytes, Reads->Copies))
+			if (!bRead || !ESaveFilesPrivate::AddCopy(Copy, Bytes, Reads->Copies))
 			{
 				Reads->LostCopies.Add(Copy);
 			}
@@ -265,7 +394,7 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 				return;
 			}
 			UESaveSubsystem* This = WeakThis.Get();
-			if (!This || This->SlotIndex.Get() != Owner.Get())
+			if (!This || !This->IsIndexUserCurrent() || This->SlotIndex.Get() != Owner.Get())
 			{
 				Reads->Copies.Reset();
 				OnDone(Reads->Copies, true);
@@ -274,6 +403,7 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 			if (This->GetListedRevision(SlotName) != Listed)
 			{
 				// Save Now has written the slot meanwhile, so these are older, or a part of each.
+				Reads->Copies.Reset();
 				This->ReadCopies(SlotName, OnDone, bReportDamage);
 				return;
 			}
@@ -288,6 +418,7 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 
 TArray<FESaveCopy> UESaveSubsystem::ReadCopiesNow(const FString& SlotName) const
 {
+	if (!IsIndexUserCurrent()) return {};
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
 	TArray<FESaveCopy> Copies;
 	for (int32 Copy = 0; Copy < 2; ++Copy)
@@ -296,7 +427,7 @@ TArray<FESaveCopy> UESaveSubsystem::ReadCopiesNow(const FString& SlotName) const
 		TArray<uint8> Bytes;
 		if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex) && UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UserIndex))
 		{
-			ESaveFilesPrivate::AddCopy(Copy, Bytes, Copies);
+			ESaveFilesPrivate::AddCopy(Copy, MoveTemp(Bytes), Copies);
 		}
 	}
 	return Copies;
@@ -307,10 +438,10 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 	for (const FESaveCopy& Copy : Copies)
 	{
 		FESaveSlotInfo Info;
-		if (ESaveFile::UnpackInfo(Copy.Bytes, Info))
+		if (ESaveFile::UnpackInfoVerified(Copy.Bytes, Copy.Seal, Info))
 		{
 			if (ESaveFile::CanRead(Info.FileFormat) && (Info.SlotName != SlotName
-				|| (!IsFromNewerVersion(Info) && !ESaveFile::Unpack(Copy.Bytes))))
+				|| (!IsFromNewerVersion(Info) && !ESaveFile::ValidateBodyVerified(Copy.Bytes, Copy.Seal))))
 			{
 				continue;
 			}
@@ -322,58 +453,109 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 	return false;
 }
 
-void UESaveSubsystem::RefreshSlotForWrite(const FString& SlotName, const TArray<FESaveCopy>& Copies)
+void UESaveSubsystem::RefreshSlotForWrite(const FString& SlotName, TFunction<void(bool)> Then)
 {
-	if (Copies.IsEmpty()) return;
-	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
-	if (Listed)
+	if (!IsIndexUserCurrent())
 	{
-		// A failed read must not unlock a slot from a newer build. When the top seal
-		// still matches the verified list, no decompression or deserialization is needed.
-		const FESaveCopy& Top = Copies[0];
-		const int32* Newest = SlotIndex->NewestCopy.Find(SlotName);
-		if (IsFromNewerVersion(*Listed) || (Newest && *Newest == Top.Copy && Listed->Revision == Top.Seal.Revision
-			&& Listed->SaveSequence == Top.Seal.Sequence && Listed->FileFormat == Top.Seal.Format))
+		if (Then) Then(false);
+		return;
+	}
+	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
+	if (Listed && IsFromNewerVersion(*Listed))
+	{
+		if (Then) Then(true);
+		return;  // a failed read cannot unlock a newer version
+	}
+	using ESaveFilesPrivate::FSlotRotation;
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	if (!Then)
+	{
+		FSlotRotation Scan(*SlotIndex, SlotName);
+		for (const int32 Copy : { Scan.First, 1 - Scan.First })
 		{
+			const FString File = GetFileName(SlotName, Copy);
+			TArray<uint8> Bytes;
+			if (UGameplayStatics::DoesSaveGameExist(File, User) && UGameplayStatics::LoadDataFromSlot(Bytes, File, User))
+			{
+				Scan.Inspect(SlotName, Copy, Bytes, Listed);
+			}
+		}
+		if (Scan.Replacement.IsSet())
+		{
+			SlotIndex->RecordSlot(*Scan.Replacement, Scan.Best);
+			bIndexWriteNeeded = true;
+		}
+		return;
+	}
+
+	const TSharedRef<FSlotRotation> Scan = MakeShared<FSlotRotation>(*SlotIndex, SlotName);
+	const TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
+	const auto Current = [WeakThis, Owner, User, SlotName, Revision = GetListedRevision(SlotName)]()
+	{
+		const UESaveSubsystem* Save = WeakThis.Get();
+		return Save && !Save->bDeinitialized && !Save->bStateTaken && Owner.IsValid() && Save->SlotIndex.Get() == Owner.Get()
+			&& UESaveSettings::Get()->UserIndex == User && Save->GetListedRevision(SlotName) == Revision;
+	};
+	const auto Finish = [WeakThis, Current, Scan, Then = MoveTemp(Then)]()
+	{
+		const bool bCurrent = Current();
+		if (bCurrent && Scan->Replacement.IsSet())
+		{
+			WeakThis->SlotIndex->RecordSlot(*Scan->Replacement, Scan->Best);
+			WeakThis->bIndexWriteNeeded = true;
+		}
+		Then(bCurrent);  // a superseding SaveNow or shutdown still has a result to deliver
+	};
+	const auto Second = [WeakThis, Current, Finish, Scan, SlotName, User](bool bInReadCallback)
+	{
+		const int32 Copy = 1 - Scan->First;
+		const FString File = Current() ? WeakThis->GetFileName(SlotName, Copy) : FString();
+		if (File.IsEmpty() || !UGameplayStatics::DoesSaveGameExist(File, User))
+		{
+			// Let the platform release the borrowed buffer before capturing a large new save.
+			if (bInReadCallback) ESavePrivate::NextTick(Finish);
+			else Finish();
 			return;
 		}
-	}
-	if (LearnSlot(SlotName, Copies))
+		ESaveFilesPrivate::ReadWithRetry(File, [WeakThis, Current, Finish, Scan, SlotName, Copy](bool bRead, const TArray<uint8>& Bytes)
+		{
+			if (bRead && Current()) Scan->Inspect(SlotName, Copy, Bytes, WeakThis->SlotIndex->FindSlot(SlotName));
+			ESavePrivate::NextTick(Finish);
+		});
+	};
+	const FString FileName = GetFileName(SlotName, Scan->First);
+	if (!UGameplayStatics::DoesSaveGameExist(FileName, User))
 	{
-		bIndexWriteNeeded = true;
+		Second(false);
+		return;
 	}
+	ESaveFilesPrivate::ReadWithRetry(FileName, [WeakThis, Current, Second, Scan, SlotName](bool bRead, const TArray<uint8>& Bytes)
+	{
+		if (bRead && Current()) Scan->Inspect(SlotName, Scan->First, Bytes, WeakThis->SlotIndex->FindSlot(SlotName));
+		Second(true);
+	});
 }
 
-void UESaveSubsystem::WithKnownSlot(const FString& SlotName, TFunction<void()> Then, bool bForWrite)
+void UESaveSubsystem::WithKnownSlot(const FString& SlotName, TFunction<void()> Then)
 {
-	if ((!bForWrite && GetListedRevision(SlotName).IsValid()) || !DoFilesExist(SlotName))
+	if (GetListedRevision(SlotName).IsValid() || !DoFilesExist(SlotName))
 	{
 		Then();
 		return;
 	}
-
-	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
-	ReadCopies(SlotName, [WeakThis, Owner, SlotName, Then = MoveTemp(Then), bForWrite](TArray<FESaveCopy>& Copies, bool bLost)
+	ReadCopies(SlotName, [WeakThis, Owner, SlotName, Then = MoveTemp(Then)](TArray<FESaveCopy>& Copies, bool)
 	{
 		UESaveSubsystem* This = WeakThis.Get();
-		if (This && This->SlotIndex.Get() == Owner.Get() && !This->bDeinitialized)
+		if (This && This->SlotIndex.Get() == Owner.Get() && !This->bDeinitialized && !This->GetListedRevision(SlotName).IsValid())
 		{
-			if (bForWrite && !This->bStateTaken)
-			{
-				if (bLost)
-				{
-					Copies = This->ReadCopiesNow(SlotName);  // distinguish a temporary read failure from a missing or damaged copy
-				}
-				This->RefreshSlotForWrite(SlotName, Copies);
-			}
-			else if (!bForWrite && !This->GetListedRevision(SlotName).IsValid())
-			{
-				This->LearnSlot(SlotName, Copies);
-			}
+			This->LearnSlot(SlotName, Copies);
 		}
+		Copies.Reset();
 		Then();
-	}, /*bReportDamage*/ !bForWrite);
+	});
 }
 
 TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotName, UESaveGameData& Data)
@@ -443,6 +625,19 @@ void UESaveSubsystem::TakeBackWrite(const FESaveSlotWrite& Write)
 
 void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone)
 {
+	// Capture callbacks can change the platform user before a provisional revision is created.
+	if (!IsIndexUserCurrent())
+	{
+		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName, Revision = Data.Info.Revision]()
+		{
+			FESaveSlotWrite Failed;
+			Failed.SlotName = SlotName;
+			Failed.Revision = Revision;
+			Failed.bProtected = true;
+			OnDone(Failed);
+		});
+		return;
+	}
 	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data);
 	const TSharedRef<int32> Remaining = MakeShared<int32>(2);
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
@@ -461,7 +656,7 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 			if (!Write->bWritten)
 			{
 				This->TakeBackWrite(*Write);
-				This->WriteIndex();
+				if (This->IsIndexUserCurrent()) This->WriteIndex();
 			}
 			else if (!Write->bListed)
 			{
@@ -494,32 +689,12 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 		};
 
 		UESaveSubsystem* This = WeakThis.Get();
-		if (!This || !UGameplayStatics::DoesSaveGameExist(FileName, User))
+		if (!This || This->SlotIndex.Get() != Owner.Get() || UESaveSettings::Get()->UserIndex != User)
 		{
-			Send(This != nullptr);
+			Send(false);
 			return;
 		}
-		// Recheck the actual destination after game callbacks and the index queue. A previous
-		// write to this name does not prove that another subsystem has left it alone.
-		// PrepareWrite already listed the provisional revision. Compare against its predecessor.
-		const auto CheckNow = [Write, Send, FileName, User]()
-		{
-			Send(ESaveFilesPrivate::CheckLocalFile(FileName, User, Write->SlotName, Write->Previous.IsSet() ? &Write->Previous.GetValue() : nullptr));
-		};
-		This->PendingFileChecks.Add(Write->Revision, CheckNow);
-		ESaveFile::Read(FileName, [WeakThis, Write, Send, CheckNow](const TArray<uint8>& Bytes)
-		{
-			UESaveSubsystem* Save = WeakThis.Get();
-			if (Save && Save->PendingFileChecks.Remove(Write->Revision))
-			{
-				if (Bytes.IsEmpty())
-				{
-					CheckNow();  // empty copies and failed reads both return no bytes
-					return;
-				}
-				Send(ESaveFilesPrivate::CanReplaceBytes(Bytes, Write->SlotName, Write->Previous.IsSet() ? &Write->Previous.GetValue() : nullptr));
-			}
-		});
+		This->CheckWriteDestination(Write->SlotName, Write->Copy, Send, Write);
 	});
 	WriteIndex([Write, HandleWritten](bool bWritten)
 	{
@@ -598,6 +773,7 @@ bool UESaveSubsystem::RemoveSlot(const FString& SlotName)
 
 void UESaveSubsystem::SelectUser(const FString& SteamUserId)
 {
+	if (SlotIndex && !IsIndexUserCurrent()) return;
 	if (SlotIndex)
 	{
 		if (CanSaveProfile() && !SaveProfileNow().IsSuccess())
@@ -664,6 +840,7 @@ void UESaveSubsystem::SelectUser(const FString& SteamUserId)
 
 void UESaveSubsystem::LoadIndex()
 {
+	IndexUser = UESaveSettings::Get()->UserIndex;
 	SlotIndex = ReadIndex(UserPrefix);
 	if (!SlotIndex)
 	{
@@ -742,9 +919,10 @@ void UESaveSubsystem::AdoptSlots(const UESaveIndex& Shared)
 				continue;
 			}
 			FESaveSlotInfo Copied;
+			FESaveSeal Verified;
 			bool bReady = UGameplayStatics::LoadDataFromSlot(Bytes, InstancePrefix + FileName, UserIndex)
-				&& ESaveFile::UnpackInfo(Bytes, Copied) && (!bRequired || Copied.Revision == Pending.Value())
-				&& (!ESaveFile::CanRead(Copied.FileFormat) || (Copied.SlotName == Slot && ESaveFile::Unpack(Bytes)));
+				&& ESaveFile::UnpackInfo(Bytes, Copied, Verified) && (!bRequired || Copied.Revision == Pending.Value())
+				&& (!ESaveFile::CanRead(Copied.FileFormat) || (Copied.SlotName == Slot && ESaveFile::ValidateBodyVerified(Bytes, Verified)));
 			if (bReady && UGameplayStatics::DoesSaveGameExist(Destination, UserIndex))
 			{
 				// Only finish a partial write of this exact source. Never replace unrelated user bytes.
@@ -886,6 +1064,11 @@ void UESaveSubsystem::StartIndexWrite()
 	// Leave bIndexWriteNeeded set until a destination has been checked. A blocking save,
 	// account switch or shutdown can take over while the platform is reading the file.
 	bIndexWriteRunning = true;
+	if (!IsIndexUserCurrent())
+	{
+		WriteCheckedIndex(INDEX_NONE);
+		return;
+	}
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	const int32 First = 1 - NewestIndexCopies.FindRef(UserPrefix);
 	const FString Name = Settings->IndexSlotName;
@@ -994,7 +1177,12 @@ void UESaveSubsystem::StartSlotWrites()
 
 bool UESaveSubsystem::FinishWrites()
 {
-	if (SlotWritesDue.Num() > 0)
+	if (SlotWritesDue.Num() > 0 && !IsIndexUserCurrent())
+	{
+		// Let the pending operations report their own cancellation without writing this list for another user.
+		StartSlotWrites();
+	}
+	else if (SlotWritesDue.Num() > 0)
 	{
 		WriteIndexNow(SlotIndex, UserPrefix);  // which they are waiting for
 	}
@@ -1025,6 +1213,7 @@ void UESaveSubsystem::FinishIndexWrite(bool bWritten)
 
 bool UESaveSubsystem::WriteIndexNow(UESaveIndex* Index, const FString& Prefix)
 {
+	if (!IsIndexUserCurrent()) return false;
 	if (!ESaveFile::WaitForWrites())  // an older write must not land on top of this one
 	{
 		return false;

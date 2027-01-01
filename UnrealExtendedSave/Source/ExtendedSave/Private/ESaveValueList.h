@@ -31,7 +31,7 @@ namespace ESaveValueList
 	bool Remove(const FESaveNames& Names, TArray<uint8>& Values, const FString& Name);
 
 	/** Adds the variables of Written, or replaces the ones with the same names. */
-	bool Merge(const FESaveNames& Names, TArray<uint8>& Values, const TArray<uint8>& Written);
+	bool Merge(const FESaveNames& Names, TArray<uint8>& Values, TArray<uint8> Written);
 
 	/** Sets a variable from text as Unreal copies values to the clipboard; every type of variable can read it. */
 	bool SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text);

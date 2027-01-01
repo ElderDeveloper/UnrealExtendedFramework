@@ -229,7 +229,8 @@ namespace ESaveFilePrivate
 	}
 
 	/** Everything but the info. */
-	void Serialize(FArchive& Ar, UESaveGameData& Data)
+	template <typename Slot>
+	void SerializeBody(FArchive& Ar, Slot& Data)
 	{
 		Data.Names.Serialize(Ar);
 		SerializeList(Ar, Data.Builds);
@@ -275,85 +276,243 @@ TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
 
 	TArray<uint8> Plain;
 	FMemoryWriter PlainWriter(Plain, /*bIsPersistent*/ true);
-	Serialize(PlainWriter, Data);
-
-	// Zlib is there on every platform and in every build. Fast rather than small: the game waits for this.
-	int32 PackedSize = FCompression::CompressMemoryBound(NAME_Zlib, Plain.Num());
-	TArray<uint8> Packed;
-	Packed.SetNumUninitialized(PackedSize);
-	const bool bPacked = FCompression::CompressMemory(NAME_Zlib, Packed.GetData(), PackedSize, Plain.GetData(), Plain.Num(), COMPRESS_BiasSpeed) && PackedSize < Plain.Num();
-	Packed.SetNum(bPacked ? PackedSize : 0);
+	SerializeBody(PlainWriter, Data);
 
 	TArray<uint8> Bytes;
 	FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
 	uint32 Mark = FileMark;
-	FString Compression = bPacked ? TEXT("Zlib") : TEXT("");
-	int32 PlainSize = Plain.Num();
 	Writer << Mark;
 	Serialize(Writer, Data.Info, ESaveFormat::Slot);
-	Writer << Compression << PlainSize << (bPacked ? Packed : Plain);
+
+	// Compress straight into the file. The existing format stores the compressed array
+	// as its int32 byte count followed by raw bytes. Backfill the count on success.
+	const int32 HeaderEnd = Bytes.Num();
+	FString Compression = TEXT("Zlib");
+	int32 PlainSize = Plain.Num();
+	int32 PackedSize = FCompression::CompressMemoryBound(NAME_Zlib, PlainSize);
+	Writer << Compression << PlainSize << PackedSize;
+	const int32 PayloadStart = Bytes.Num();
+	bool bPacked = false;
+	if (PackedSize > 0 && PackedSize <= MAX_int32 - SealSize - PayloadStart)
+	{
+		Bytes.Reserve(PayloadStart + PackedSize + SealSize);
+		Bytes.SetNumUninitialized(PayloadStart + PackedSize);
+		bPacked = FCompression::CompressMemory(NAME_Zlib, Bytes.GetData() + PayloadStart, PackedSize,
+			Plain.GetData(), PlainSize, COMPRESS_BiasSpeed) && PackedSize > 0 && PackedSize < PlainSize;
+	}
+	if (bPacked)
+	{
+		Writer.Seek(PayloadStart - static_cast<int32>(sizeof(int32)));
+		Writer << PackedSize;
+		Plain.Empty();
+		// Give back significant unused compression capacity, keeping space for the seal.
+		Bytes.SetNumUninitialized(PayloadStart + PackedSize + SealSize);
+		Bytes.SetNum(PayloadStart + PackedSize, EAllowShrinking::No);
+	}
+	else
+	{
+		// Incompressible data uses the same allocation with the shorter, empty codec name.
+		Bytes.SetNum(HeaderEnd, EAllowShrinking::No);
+		Writer.Seek(HeaderEnd);
+		Compression.Reset();
+		Writer << Compression << PlainSize << Plain;
+	}
 	return Bytes;
+}
+
+namespace ESaveFilePrivate
+{
+	/** Constant-size validation. This alone cannot authorize a load or a replacement. */
+	bool ReadFooter(const TArray<uint8>& Bytes, FFields& Fields)
+	{
+		const int32 DataSize = Bytes.Num() - SealSize;
+		if (DataSize < 0)
+		{
+			return false;
+		}
+
+		FMemoryReader Reader(Bytes);
+		Reader.Seek(DataSize);
+		Fields.Serialize(Reader);
+		uint32 SealChecksum = 0;
+		uint32 End = 0;
+		Reader << SealChecksum << End;
+		if (Fields.Start != StartMark || End != EndMark
+			|| SealChecksum != FCrc::MemCrc32(Bytes.GetData() + DataSize, ChecksummedSize)
+			|| Fields.DataSize != DataSize || Fields.Sequence < 0 || Fields.Sequence == MAX_int64
+			|| Fields.TimeTicks < 0 || Fields.TimeTicks > FDateTime::MaxValue().GetTicks()
+			|| (Fields.Format >= ESaveFormat::OldestSlot && !Fields.Revision.IsValid())
+			|| (Fields.Flags != 0 && (Fields.Flags != FlagDeleted || Fields.Format < ESaveFormat::OldestSlot
+				|| DataSize != static_cast<int32>(sizeof(FileMark)) || !ESaveFile::IsOurs(Bytes)))
+			|| Reader.IsError())
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	bool VerifyFile(const TArray<uint8>& Bytes, FFields& Fields)
+	{
+		return ReadFooter(Bytes, Fields) && Fields.DataChecksum == FCrc::MemCrc32(Bytes.GetData(), Fields.DataSize);
+	}
+
+	/** Require the same footer as a previous full Check, including its payload length and checksum. */
+	bool MatchesVerified(const TArray<uint8>& Bytes, FFields& Fields, const FESaveSeal& Verified)
+	{
+		return ReadFooter(Bytes, Fields) && Verified.VerifiedSize == Fields.DataSize && Verified.VerifiedChecksum == Fields.DataChecksum
+			&& Verified.Revision == Fields.Revision && Verified.Format == Fields.Format
+			&& Verified.Sequence == Fields.Sequence && Verified.TimeUtc.GetTicks() == Fields.TimeTicks
+			&& Verified.bDeleted == (Fields.Flags == FlagDeleted);
+	}
+
+	FESaveSeal Describe(const FFields& Fields)
+	{
+		FESaveSeal Result;
+		Result.Format = Fields.Format;
+		Result.Sequence = Fields.Sequence;
+		Result.Revision = Fields.Revision;
+		Result.TimeUtc = FDateTime(Fields.TimeTicks);
+		Result.bDeleted = (Fields.Flags & FlagDeleted) != 0;
+		return Result;
+	}
+
+	void WriteSeal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal, FFields& Fields)
+	{
+		Fields.Format = NewSeal.Format;
+		Fields.Flags = NewSeal.bDeleted ? FlagDeleted : 0;
+		Fields.Sequence = NewSeal.Sequence;
+		Fields.Revision = NewSeal.Revision;
+		Fields.TimeTicks = NewSeal.TimeUtc.GetTicks();
+
+		// Overwrite a previous seal in place, without shrinking and growing the payload.
+		FMemoryWriter Writer(Bytes);
+		Writer.Seek(Fields.DataSize);
+		Fields.Serialize(Writer);
+		uint32 SealChecksum = FCrc::MemCrc32(Bytes.GetData() + Fields.DataSize, ChecksummedSize);
+		uint32 End = EndMark;
+		Writer << SealChecksum << End;
+		check(Bytes.Num() - Fields.DataSize == SealSize);
+	}
 }
 
 UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
 {
-	using namespace ESaveFilePrivate;
-
 	FESaveSeal Found;
-	if (!Check(Bytes, Found) || Found.bDeleted || !CanRead(Found.Format))
+	return Check(Bytes, Found) ? UnpackVerified(Bytes, Found) : nullptr;
+}
+
+namespace ESaveFilePrivate
+{
+	/** Keep decoded data scoped until the whole file is accepted. Index repair and cloud checks
+	 * may inspect many slots in a row without ever needing a live game object. */
+	struct FDecodedSlot
 	{
-		return nullptr;
+		FESaveSlotInfo Info;
+		FESaveNames Names;
+		TArray<FESaveBuild> Builds;
+		TMap<FName, FESaveRecord> Records;
+	};
+
+	bool Decode(const TArray<uint8>& Bytes, const FESaveSeal& Verified, FDecodedSlot& Data)
+	{
+		FFields Fields;
+		if (Verified.bDeleted || !ESaveFile::CanRead(Verified.Format) || !MatchesVerified(Bytes, Fields, Verified))
+		{
+			return false;
+		}
+
+		FESaveBoundedReader Reader(Bytes, SealSize);
+		FPayload Payload;
+		if (!Payload.ReadHeader(Reader, Verified, Data.Info))
+		{
+			return false;
+		}
+
+		if (Payload.bCompressed)
+		{
+			const uint8* Packed = Bytes.GetData() + Reader.Tell();
+			TArray<uint8> Plain;
+			Plain.SetNumUninitialized(Payload.PlainSize);
+			if (!FCompression::UncompressMemory(NAME_Zlib, Plain.GetData(), Plain.Num(), Packed, Payload.PackedSize))
+			{
+				return false;
+			}
+			FESaveBoundedReader PlainReader(Plain);
+			SerializeBody(PlainReader, Data);
+			if (PlainReader.IsError() || PlainReader.Tell() != Plain.Num()) return false;
+		}
+		else
+		{
+			// The reader already ends immediately before the seal. Plain records can be
+			// decoded from that window without a second payload-sized array.
+			Reader.BoundAllocationsToRemainingBytes();
+			SerializeBody(Reader, Data);
+			if (Reader.IsError() || Reader.Tell() != Reader.TotalSize()) return false;
+		}
+		Apply(Verified, Data.Info);
+		return true;
 	}
+}
+
+UESaveGameData* ESaveFile::UnpackVerified(const TArray<uint8>& Bytes, const FESaveSeal& Verified)
+{
+	ESaveFilePrivate::FDecodedSlot Decoded;
+	if (!ESaveFilePrivate::Decode(Bytes, Verified, Decoded)) return nullptr;
 
 	UESaveGameData* Data = NewObject<UESaveGameData>();
-	FESaveBoundedReader Reader(Bytes, SealSize);
-	FPayload Payload;
-	if (!Payload.ReadHeader(Reader, Found, Data->Info))
-	{
-		return nullptr;
-	}
+	Data->Info = MoveTemp(Decoded.Info);
+	Data->Names = MoveTemp(Decoded.Names);
+	Data->Builds = MoveTemp(Decoded.Builds);
+	Data->Records = MoveTemp(Decoded.Records);
+	return Data;
+}
 
-	const uint8* Packed = Bytes.GetData() + Reader.Tell();
-	TArray<uint8> Plain;
-	if (Payload.bCompressed)
-	{
-		Plain.SetNumUninitialized(Payload.PlainSize);
-		if (!FCompression::UncompressMemory(NAME_Zlib, Plain.GetData(), Plain.Num(), Packed, Payload.PackedSize))
-		{
-			return nullptr;
-		}
-	}
-	else
-	{
-		Plain.Append(Packed, Payload.PlainSize);
-	}
-	FESaveBoundedReader PlainReader(Plain);
-	Serialize(PlainReader, *Data);
-	Apply(Found, Data->Info);
-	return PlainReader.IsError() || PlainReader.Tell() != Plain.Num() ? nullptr : Data;
+bool ESaveFile::ValidateBodyVerified(const TArray<uint8>& Bytes, const FESaveSeal& Verified, FESaveSlotInfo* OutInfo)
+{
+	ESaveFilePrivate::FDecodedSlot Decoded;
+	if (!ESaveFilePrivate::Decode(Bytes, Verified, Decoded)) return false;
+	if (OutInfo) *OutInfo = MoveTemp(Decoded.Info);
+	return true;
 }
 
 bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo)
 {
+	FESaveSeal Found;
+	return UnpackInfo(Bytes, OutInfo, Found);
+}
+
+bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo, FESaveSeal& OutSeal)
+{
+	if (!Check(Bytes, OutSeal))
+	{
+		OutInfo = FESaveSlotInfo();
+		return false;
+	}
+	return UnpackInfoVerified(Bytes, OutSeal, OutInfo);
+}
+
+bool ESaveFile::UnpackInfoVerified(const TArray<uint8>& Bytes, const FESaveSeal& Verified, FESaveSlotInfo& OutInfo)
+{
 	using namespace ESaveFilePrivate;
 
 	OutInfo = FESaveSlotInfo();
-	FESaveSeal Found;
-	if (!Check(Bytes, Found) || Found.bDeleted || (Found.Format == ESaveFormat::List && !Found.Revision.IsValid()))
+	FFields Fields;
+	if (Verified.bDeleted || (Verified.Format == ESaveFormat::List && !Verified.Revision.IsValid()) || !MatchesVerified(Bytes, Fields, Verified))
 	{
 		return false;
 	}
-	if (CanRead(Found.Format))
+	if (CanRead(Verified.Format))
 	{
 		FESaveBoundedReader Reader(Bytes, SealSize);
 		FPayload Payload;
-		if (!Payload.ReadHeader(Reader, Found, OutInfo))
+		if (!Payload.ReadHeader(Reader, Verified, OutInfo))
 		{
 			OutInfo = FESaveSlotInfo();
 			return false;
 		}
 	}
-	Apply(Found, OutInfo);
+	Apply(Verified, OutInfo);
 	return true;
 }
 
@@ -361,29 +520,39 @@ void ESaveFile::Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal)
 {
 	using namespace ESaveFilePrivate;
 
-	FESaveSeal Existing;
-	if (Check(Bytes, Existing))
-	{
-		Bytes.SetNum(Bytes.Num() - SealSize);
-	}
-
 	FFields Fields;
-	Fields.Format = NewSeal.Format;
-	Fields.Flags = NewSeal.bDeleted ? FlagDeleted : 0;
-	Fields.DataSize = Bytes.Num();
-	Fields.DataChecksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
-	Fields.Sequence = NewSeal.Sequence;
-	Fields.Revision = NewSeal.Revision;
-	Fields.TimeTicks = NewSeal.TimeUtc.GetTicks();
+	if (!VerifyFile(Bytes, Fields))
+	{
+		Fields.Start = StartMark;
+		Fields.DataSize = Bytes.Num();
+		Fields.DataChecksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
+	}
+	WriteSeal(Bytes, NewSeal, Fields);
+}
 
-	TArray<uint8> SealBytes;
-	FMemoryWriter Writer(SealBytes);
-	Fields.Serialize(Writer);
-	uint32 SealChecksum = FCrc::MemCrc32(SealBytes.GetData(), SealBytes.Num());
-	uint32 End = EndMark;
-	Writer << SealChecksum << End;
-	check(SealBytes.Num() == SealSize);
-	Bytes.Append(SealBytes);
+bool ESaveFile::ResealVerified(TArray<uint8>& Bytes, const FESaveSeal& Verified, const FESaveSeal& NewSeal)
+{
+	ESaveFilePrivate::FFields Fields;
+	if (!ESaveFilePrivate::MatchesVerified(Bytes, Fields, Verified))
+	{
+		return false;
+	}
+	ESaveFilePrivate::WriteSeal(Bytes, NewSeal, Fields);
+	return true;
+}
+
+bool ESaveFile::ReadSeal(const TArray<uint8>& Bytes, FESaveSeal& OutSeal)
+{
+	using namespace ESaveFilePrivate;
+
+	OutSeal = FESaveSeal();
+	FFields Fields;
+	if (!ReadFooter(Bytes, Fields))
+	{
+		return false;
+	}
+	OutSeal = Describe(Fields);
+	return true;
 }
 
 bool ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal)
@@ -391,36 +560,14 @@ bool ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal)
 	using namespace ESaveFilePrivate;
 
 	OutSeal = FESaveSeal();
-	const int32 DataSize = Bytes.Num() - SealSize;
-	if (DataSize < 0)
-	{
-		return false;
-	}
-
-	FMemoryReader Reader(Bytes);
-	Reader.Seek(DataSize);
 	FFields Fields;
-	Fields.Serialize(Reader);
-	uint32 SealChecksum = 0;
-	uint32 End = 0;
-	Reader << SealChecksum << End;
-	if (Fields.Start != StartMark || End != EndMark
-		|| SealChecksum != FCrc::MemCrc32(Bytes.GetData() + DataSize, ChecksummedSize)
-		|| Fields.DataSize != DataSize || Fields.Sequence < 0 || Fields.Sequence == MAX_int64
-		|| Fields.TimeTicks < 0 || Fields.TimeTicks > FDateTime::MaxValue().GetTicks()
-		|| (Fields.Format >= ESaveFormat::OldestSlot && !Fields.Revision.IsValid())
-		|| (Fields.Flags != 0 && (Fields.Flags != FlagDeleted || Fields.Format < ESaveFormat::OldestSlot
-			|| DataSize != static_cast<int32>(sizeof(FileMark)) || !IsOurs(Bytes)))
-		|| Fields.DataChecksum != FCrc::MemCrc32(Bytes.GetData(), DataSize))
+	if (!VerifyFile(Bytes, Fields))
 	{
 		return false;
 	}
-
-	OutSeal.Format = Fields.Format;
-	OutSeal.Sequence = Fields.Sequence;
-	OutSeal.Revision = Fields.Revision;
-	OutSeal.TimeUtc = FDateTime(Fields.TimeTicks);
-	OutSeal.bDeleted = (Fields.Flags & FlagDeleted) != 0;
+	OutSeal = Describe(Fields);
+	OutSeal.VerifiedSize = Fields.DataSize;
+	OutSeal.VerifiedChecksum = Fields.DataChecksum;
 	return true;
 }
 
@@ -516,15 +663,31 @@ bool ESaveFile::WaitForWrites()
 
 void ESaveFile::Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone)
 {
+	ReadWithStatus(FileName, [OnDone = MoveTemp(OnDone)](bool bRead, const TArray<uint8>& Bytes)
+	{
+		// The conditional operator with an empty temporary would copy the entire successful read.
+		if (bRead)
+		{
+			OnDone(Bytes);
+		}
+		else
+		{
+			OnDone(TArray<uint8>());
+		}
+	});
+}
+
+void ESaveFile::ReadWithStatus(const FString& FileName, TFunction<void(bool bRead, const TArray<uint8>& Bytes)> OnDone)
+{
 	ISaveGameSystem* SaveSystem = IPlatformFeaturesModule::Get().GetSaveGameSystem();
 	if (!SaveSystem)
 	{
-		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone)]() { OnDone(TArray<uint8>()); });
+		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone)]() { OnDone(false, TArray<uint8>()); });
 		return;
 	}
 	SaveSystem->LoadGameAsync(/*bAttemptToUseUI*/ false, *FileName, FPlatformMisc::GetPlatformUserForUserIndex(UESaveSettings::Get()->UserIndex),
 		[OnDone = MoveTemp(OnDone)](const FString&, FPlatformUserId, bool bRead, const TArray<uint8>& Bytes)
 		{
-			OnDone(bRead ? Bytes : TArray<uint8>());
+			OnDone(bRead, Bytes);
 		});
 }

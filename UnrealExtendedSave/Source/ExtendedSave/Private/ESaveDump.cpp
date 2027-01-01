@@ -143,7 +143,7 @@ UESaveGameData* UESaveSubsystem::PeekSlot(const FString& SlotName)
 		for (const FESaveCopy& Copy : ReadCopiesNow(SlotName))
 		{
 			FESaveSlotInfo Info;
-			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
+			if (!ESaveFile::UnpackInfoVerified(Copy.Bytes, Copy.Seal, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
 			{
 				continue;
 			}
@@ -151,7 +151,7 @@ UESaveGameData* UESaveSubsystem::PeekSlot(const FString& SlotName)
 			{
 				return nullptr;  // match LoadSlot: the older backup would misrepresent the player's progress
 			}
-			if (UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes))
+			if (UESaveGameData* Data = ESaveFile::UnpackVerified(Copy.Bytes, Copy.Seal))
 			{
 				return Data;
 			}

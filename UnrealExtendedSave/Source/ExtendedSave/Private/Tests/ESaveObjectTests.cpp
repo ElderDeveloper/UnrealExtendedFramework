@@ -98,7 +98,7 @@ bool FESaveCollectionMigrationTest::RunTest(const FString& Parameters)
 	FESaveTestNarrowFields Narrow;
 	Narrow.Inventory.Add(7, TEXT("Keep"));
 	Narrow.Unlocks.Add(8);
-	AddExpectedMessage(TEXT("Unlocks has distinct set elements that collide"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	AddExpectedMessage(TEXT("Unlocks has distinct set elements that collide"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
 	AddExpectedMessage(TEXT("Inventory has duplicate keys after conversion"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	TestFalse(TEXT("narrowing keys reports a collision"), Data->ReadSavedVariables(Id, Narrow));
 	TestTrue(TEXT("key collisions leave the destination alone"), Narrow.Inventory.Num() == 1 && Narrow.Inventory.FindRef(7) == TEXT("Keep"));
@@ -128,6 +128,58 @@ bool FESaveCollectionMigrationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the array stays intact"), Kept.Names.Num() == 1 && Kept.Names[0] == TEXT("Keep"));
 	TestTrue(TEXT("the set stays intact"), Kept.Unlocks.Num() == 1 && Kept.Unlocks.Contains(9));
 	TestEqual(TEXT("the next field remains readable"), Kept.Score, 42);
+
+	UESaveGameData* NumericData = NewObject<UESaveGameData>();
+	const FName NumericId(TEXT("Numeric"));
+	FESaveRecord& NumericRecord = NumericData->Records.FindOrAdd(NumericId);
+	NumericRecord.Id = NumericId;
+	FESaveTestNumericCollections Numeric;
+	for (int32 Index = 0; Index < 4096; ++Index)
+	{
+		Numeric.Unlocks.Add(Index);
+		Numeric.Counters.Add(Index, MAX_int64 - Index);
+	}
+	Numeric.Counters.Remove(42); // The writer must skip holes in the map.
+	if (!TestTrue(TEXT("large numeric collections can be written"), NumericData->WriteSavedVariables(NumericId, Numeric))) return false;
+	TestTrue(TEXT("one field can be replaced before the collections"), NumericData->SetSavedVariable(NumericId, TEXT("Score"), TEXT("84")));
+	FESaveTestNumericCollections Loaded;
+	Loaded.Unlocks.Init(-1, Numeric.Unlocks.Num());
+	TestTrue(TEXT("a partial update keeps both numeric collections"), NumericData->ReadSavedVariables(NumericId, Loaded));
+	TestTrue(TEXT("the entire array and the sparse map survive compaction"), Loaded.Score == 84 && Loaded.Unlocks == Numeric.Unlocks
+		&& Loaded.Counters.Num() == Numeric.Counters.Num() && !Loaded.Counters.Contains(42)
+		&& Loaded.Counters.FindRef(4095) == MAX_int64 - 4095);
+
+	const TArray<ESaveValueList::FEntry> NumericEntries = ESaveValueList::GetEntries(NumericRecord.Values);
+	const ESaveValueList::FEntry* Counters = ESaveValueList::FindEntry(NumericData->Names, NumericEntries, TEXT("Counters"));
+	constexpr int32 CountBytes = sizeof(int32);
+	constexpr int32 PairBytes = sizeof(int32) + sizeof(int64);
+	if (!TestNotNull(TEXT("the numeric map is present"), Counters)
+		|| !TestTrue(TEXT("the numeric map contains two complete pairs"), Counters->End - Counters->ValueStart >= CountBytes + 2 * PairBytes))
+	{
+		return false;
+	}
+	// Make the second key identical to the first without changing the field size.
+	uint8* FirstKey = NumericRecord.Values.GetData() + Counters->ValueStart + CountBytes;
+	FMemory::Memcpy(FirstKey + PairBytes, FirstKey, sizeof(int32));
+	Loaded.Counters.Reset();
+	Loaded.Counters.Add(7, 123);
+	AddExpectedMessage(TEXT("Counters has duplicate keys"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	TestFalse(TEXT("the numeric map rejects duplicate keys"), NumericData->ReadSavedVariables(NumericId, Loaded));
+	TestTrue(TEXT("the invalid map leaves its destination intact"), Loaded.Counters.Num() == 1 && Loaded.Counters.FindRef(7) == 123);
+
+	Numeric.Unlocks = { 7, 7, 150, 256, 256 };
+	Numeric.Counters.Reset();
+	TestTrue(TEXT("all numeric fields can be replaced"), NumericData->WriteSavedVariables(NumericId, Numeric));
+	FESaveTestNarrowFields Converted;
+	TestTrue(TEXT("a saved list may repeat the exact same number"), NumericData->ReadSavedVariables(NumericId, Converted));
+	TestTrue(TEXT("only equal sources deduplicate"), Converted.Unlocks.Num() == 3 && Converted.Unlocks.Contains(7)
+		&& Converted.Unlocks.Contains(150) && Converted.Unlocks.Contains(255));
+	Numeric.Unlocks.Add(257);
+	TestTrue(TEXT("the list can be extended"), NumericData->WriteSavedVariables(NumericId, Numeric));
+	Converted.Unlocks.Reset();
+	Converted.Unlocks.Add(8);
+	TestFalse(TEXT("distinct numbers still collide after exact repeats"), NumericData->ReadSavedVariables(NumericId, Converted));
+	TestTrue(TEXT("a late collision preserves the old set"), Converted.Unlocks.Num() == 1 && Converted.Unlocks.Contains(8));
 	return true;
 }
 

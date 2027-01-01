@@ -6,6 +6,8 @@
 
 #include "ESaveFile.h"
 #include "ESaveTestFixture.h"
+#include "HAL/PlatformTime.h"
+#include "Math/RandomStream.h"
 #include "Testing/EFTestHelpers.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNativeFilesTest, "UnrealExtendedSave.NativeFileOwnership",
@@ -186,6 +188,143 @@ bool FESavePendingFileCheckTest::RunTest(const FString& Parameters)
 			&& State->Native == After);
 		TestTrue(TEXT("the slot list rolled back the failed write"), State->Game.GetSubsystem<UESaveSubsystem>()->GetSlots().ContainsByPredicate(
 			[State](const FESaveSlotInfo& Info) { return Info.SlotName == State->Slot && Info.Revision == State->Revision; }));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveIndexUserTest, "UnrealExtendedSave.UserIndexDuringSave",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveIndexUserTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		FGuid Original;
+		TOptional<FEFResult> Result;
+		int32 Answers = 0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the subsystem exists"), Save) || !TestTrue(TEXT("a slot exists"), Save->SaveNow(State->Slot).IsSuccess())) return false;
+	State->Original = Save->GetActiveData()->Info.Revision;
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Answer)
+	{
+		++State->Answers;
+		State->Result = Answer;
+	});
+	{
+		// The blocking save takes over an outstanding asynchronous scan on the game thread.
+		UESaveSettings* Settings = GetMutableDefault<UESaveSettings>();
+		const TGuardValue<int32> ChangeUser(Settings->UserIndex, Settings->UserIndex == 0 ? 1 : 0);
+		TestTrue(TEXT("another platform user cannot see this list"), Save->GetSlots().IsEmpty());
+		TestFalse(TEXT("the previous profile cannot be saved for this user"), Save->CanSaveProfile());
+		TestTrue(TEXT("the blocking save is cancelled"), Save->SaveNow(State->Slot).IsCancelled());
+		TestFalse(TEXT("the other user cannot delete this slot"), Save->DeleteSlot(State->Slot));
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the original read callback"), [State]()
+	{
+		return State->Result.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		TestTrue(TEXT("the takeover cancelled the original capture once"), State->Result.IsSet() && State->Result->IsCancelled() && State->Answers == 1);
+		const UESaveGameData* Stored = Current->PeekSlot(State->Slot);
+		TestTrue(TEXT("the original data is intact"), Stored && Stored->Info.Revision == State->Original);
+		TestTrue(TEXT("the original user can save again"), Current->SaveNow(State->Slot).IsSuccess());
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveLargeSlotRotationTest, "UnrealExtendedSave.LargeSlotRotation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveLargeSlotRotationTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		FString Backup = ESaveTest::GetFileName(Slot, 1);
+		TArray<uint8> Previous;
+		TArray<uint8> Expected;
+		FESaveSeal PreviousSeal;
+		FGuid Latest;
+		TOptional<FEFResult> Saved;
+		TOptional<FEFResult> Loaded;
+		bool bUsedBackup = false;
+		double SaveMs = 0;
+		double LoadMs = 0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	UESaveTestBulkProgress* Progress = Save ? Save->GetSaveObject<UESaveTestBulkProgress>() : nullptr;
+	if (!TestNotNull(TEXT("the bulk save object exists"), Progress)) return false;
+
+	// Three distinct snapshots. Use the high bits to avoid easily compressed patterns.
+	FRandomStream Random(1717);
+	Progress->Bytes.SetNumUninitialized(2 * 1024 * 1024);
+	for (uint8& Byte : Progress->Bytes)
+	{
+		Byte = static_cast<uint8>(Random.GetUnsignedInt() >> 24);
+	}
+	if (!TestTrue(TEXT("write the primary"), Save->SaveNow(State->Slot).IsSuccess())) return false;
+	Progress->Bytes[0] ^= 1;
+	if (!TestTrue(TEXT("write the other copy"), Save->SaveNow(State->Slot).IsSuccess())) return false;
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	if (!TestTrue(TEXT("the second snapshot is on disk"), UGameplayStatics::LoadDataFromSlot(State->Previous, State->Backup, User)
+		&& ESaveFile::Check(State->Previous, State->PreviousSeal)
+		&& State->PreviousSeal.Revision == Save->GetActiveData()->Info.Revision)) return false;
+
+	Progress->Bytes.Last() ^= 1;
+	State->Expected = Progress->Bytes;
+	Save->SaveSlot(State->Slot, [State, Start = FPlatformTime::Seconds()](const FEFResult& Result)
+	{
+		State->SaveMs = (FPlatformTime::Seconds() - Start) * 1000.0;
+		State->Saved = Result;
+	});
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("rotate two large copies"), [State]()
+	{
+		return State->Saved.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, User]()
+	{
+		if (!TestTrue(TEXT("the third save completed"), State->Saved.IsSet() && State->Saved->IsSuccess())) return;
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		const FESaveSlotInfo& Info = Current->GetActiveData()->Info;
+		State->Latest = Info.Revision;
+		TestTrue(TEXT("the third revision follows the second"), State->Latest.IsValid() && State->Latest != State->PreviousSeal.Revision
+			&& Info.SaveSequence > State->PreviousSeal.Sequence && !Info.EarlierRevisions.IsEmpty()
+			&& Info.EarlierRevisions[0] == State->PreviousSeal.Revision);
+		TArray<uint8> Kept;
+		TestTrue(TEXT("rotation preserved every byte of the backup"), UGameplayStatics::LoadDataFromSlot(Kept, State->Backup, User)
+			&& Kept == State->Previous);
+		Current->StartNewGame();
+		TestTrue(TEXT("the new game begins empty"), Current->GetSaveObject<UESaveTestBulkProgress>()->Bytes.IsEmpty());
+		Current->LoadSlot(State->Slot, EESaveLoadMode::DataOnly, [State, Start = FPlatformTime::Seconds()](const FEFResult& Result, bool bBackup)
+		{
+			State->LoadMs = (FPlatformTime::Seconds() - Start) * 1000.0;
+			State->Loaded = Result;
+			State->bUsedBackup = bBackup;
+		});
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("restore the large slot"), [State]()
+	{
+		return !State->Saved.IsSet() || !State->Saved->IsSuccess() || State->Loaded.IsSet();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		if (!State->Saved.IsSet() || !State->Saved->IsSuccess()) return;
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		TestTrue(TEXT("load chose the newest revision"), State->Loaded.IsSet() && State->Loaded->IsSuccess() && !State->bUsedBackup
+			&& Current->GetActiveData()->Info.Revision == State->Latest);
+		TestTrue(TEXT("all 2 MiB survived rotation and restore"), Current->GetSaveObject<UESaveTestBulkProgress>()->Bytes == State->Expected);
+		AddInfo(FString::Printf(TEXT("2 MiB async rotation took %.1f ms and load took %.1f ms, including platform I/O and frame waits."),
+			State->SaveMs, State->LoadMs));
 	}));
 	return true;
 }

@@ -179,11 +179,12 @@ namespace ESaveSync
 
 class UEFPlatformProviderSubsystem;
 
-/** Requests stay with the provider, account and save mode that queued them. */
+/** Requests stay with the provider, local user, account and save mode that queued them. */
 struct FESaveCloudRequest
 {
 	TWeakObjectPtr<UEFPlatformProviderSubsystem> Provider;
 	FString CloudOwner;
+	int32 UserIndex = INDEX_NONE;
 	uint64 Generation = 0;
 	bool bSteam = false;
 };

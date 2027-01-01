@@ -100,10 +100,10 @@ bool ESaveValueList::Rename(FESaveNames& Names, TArray<uint8>& Values, const FSt
 	return true;
 }
 
-bool ESaveValueList::Merge(const FESaveNames& Names, TArray<uint8>& Values, const TArray<uint8>& Written)
+bool ESaveValueList::Merge(const FESaveNames& Names, TArray<uint8>& Values, TArray<uint8> Written)
 {
 	bool bValid = false;
-	const TArray<FEntry> Previous = GetEntries(Values, &bValid);
+	TArray<FEntry> Previous = GetEntries(Values, &bValid);
 	if (!bValid)
 	{
 		return false;
@@ -113,27 +113,56 @@ bool ESaveValueList::Merge(const FESaveNames& Names, TArray<uint8>& Values, cons
 	{
 		return false;
 	}
-	TSet<FString> Replaced;
-	for (const FEntry& Entry : Entries)
+	if (Entries.IsEmpty())
 	{
-		Replaced.Add(ESaveValueListPrivate::GetName(Names, Entry.Number));
+		if (Values.IsEmpty())
+		{
+			ESaveValueListPrivate::AppendEnd(Values);
+		}
+		return true;
+	}
+	if (!Previous.IsEmpty())
+	{
+		TSet<FString> Replaced;
+		Replaced.Reserve(Entries.Num());
+		for (const FEntry& Entry : Entries)
+		{
+			Replaced.Add(ESaveValueListPrivate::GetName(Names, Entry.Number));
+		}
+		Previous.RemoveAll([&Names, &Replaced](const FEntry& Entry)
+		{
+			return Replaced.Contains(ESaveValueListPrivate::GetName(Names, Entry.Number));
+		});
+	}
+	if (Previous.IsEmpty())
+	{
+		Values = MoveTemp(Written);
+		return true;
 	}
 
-	// Validate both rows before changing the original. Remove from the back to preserve offsets.
-	Values.SetNum(Previous.IsEmpty() ? 0 : Previous.Last().End);
-	for (int32 Index = Previous.Num() - 1; Index >= 0; --Index)
+	// Check the final size before touching the original. Compact each retained span once,
+	// even when a large value follows many small replacements.
+	int32 Retained = 0;
+	for (const FEntry& Entry : Previous)
 	{
-		const FEntry& Entry = Previous[Index];
-		if (Replaced.Contains(ESaveValueListPrivate::GetName(Names, Entry.Number)))
+		Retained += Entry.End - Entry.Start;
+	}
+	if (Retained > MAX_int32 - Written.Num())
+	{
+		return false;
+	}
+	int32 Offset = 0;
+	for (const FEntry& Entry : Previous)
+	{
+		const int32 Size = Entry.End - Entry.Start;
+		if (Offset != Entry.Start)
 		{
-			Values.RemoveAt(Entry.Start, Entry.End - Entry.Start);
+			FMemory::Memmove(Values.GetData() + Offset, Values.GetData() + Entry.Start, Size);
 		}
+		Offset += Size;
 	}
-	if (Entries.Num() > 0)
-	{
-		Values.Append(Written.GetData(), Entries.Last().End);
-	}
-	ESaveValueListPrivate::AppendEnd(Values);
+	Values.SetNum(Retained, EAllowShrinking::No);
+	Values.Append(Written); // Includes the validated terminator.
 	return true;
 }
 
@@ -151,5 +180,5 @@ bool ESaveValueList::SetText(FESaveNames& Names, TArray<uint8>& Values, const FS
 	Writer << Number << Size;
 	Entry.Append(Value);
 	ESaveValueListPrivate::AppendEnd(Entry);
-	return Merge(Names, Values, Entry);
+	return Merge(Names, Values, MoveTemp(Entry));
 }

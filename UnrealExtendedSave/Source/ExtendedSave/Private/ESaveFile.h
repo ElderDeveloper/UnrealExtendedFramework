@@ -18,6 +18,9 @@ public:
 		ArMaxSerializeSize = InBytes.Num() - TrailerSize;
 		SetLimitSize(ArMaxSerializeSize);
 	}
+
+	/** After the slot header, a plain payload has the same allocation limit as a decompressed one. */
+	void BoundAllocationsToRemainingBytes() { ArMaxSerializeSize = TotalSize() - Tell(); }
 };
 
 /**
@@ -64,6 +67,10 @@ struct FESaveSeal
 
 	/** Cloud files only: the slot was deleted and the file holds no save. */
 	bool bDeleted = false;
+
+	/** In-memory proof of which footer Check accepted. These fields are never written as additional data. */
+	int32 VerifiedSize = INDEX_NONE;
+	uint32 VerifiedChecksum = 0;
 };
 
 namespace ESaveFile
@@ -82,9 +89,25 @@ namespace ESaveFile
 	 * only what its seal knows. Returns false when the file is damaged, cut short or not a save of this plugin.
 	 */
 	bool UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo);
+	bool UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo, FESaveSeal& OutSeal);
+
+	/**
+	 * For the same immutable bytes already accepted by Check or UnpackInfo. These recheck the
+	 * footer and payload layout without hashing the body again. Always call Check on a new read
+	 * or after any change to the bytes, even when the filename and revision are unchanged.
+	 */
+	UESaveGameData* UnpackVerified(const TArray<uint8>& Bytes, const FESaveSeal& Verified);
+	/** Validate the entire slot without keeping decoded records alive until garbage collection. */
+	bool ValidateBodyVerified(const TArray<uint8>& Bytes, const FESaveSeal& Verified, FESaveSlotInfo* OutInfo = nullptr);
+	bool UnpackInfoVerified(const TArray<uint8>& Bytes, const FESaveSeal& Verified, FESaveSlotInfo& OutInfo);
+	/** Replace only the footer on an unchanged verified copy. The previous seal then expires. */
+	bool ResealVerified(TArray<uint8>& Bytes, const FESaveSeal& Verified, const FESaveSeal& NewSeal);
 
 	/** Adds a seal to Bytes, replacing the one they have. */
 	void Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal);
+
+	/** Reads only the footer for ordering candidates. The payload is untrusted until Check succeeds. */
+	bool ReadSeal(const TArray<uint8>& Bytes, FESaveSeal& OutSeal);
 
 	/** Whether Bytes end with a seal, and are the ones that were sealed. */
 	bool Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal);
@@ -103,6 +126,8 @@ namespace ESaveFile
 
 	/** Reads a save file off the game thread. OnDone runs on the game thread; Bytes is empty when it could not be read. */
 	void Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone);
+	/** Preserves the platform result even for a successful zero-length read. Bytes live only during the callback. */
+	void ReadWithStatus(const FString& FileName, TFunction<void(bool bRead, const TArray<uint8>& Bytes)> OnDone);
 
 	/**
 	 * Returns when everything that Write was given is in its file, or after a few seconds. The answers of these writes

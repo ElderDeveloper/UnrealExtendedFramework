@@ -261,7 +261,7 @@ public:
 	 * on with an empty profile, and leaves the file as it is.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Profile")
-	bool CanSaveProfile() const { return !bProfileLocked; }
+	bool CanSaveProfile() const { return !bProfileLocked && IsIndexUserCurrent(); }
 
 	/** Gives every object in the profile its defaults, for "delete my progress" in an options menu. Save Profile makes it last. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Profile")
@@ -495,7 +495,7 @@ private:
 	void ReportSaved(const FString& SlotName, const FEFResult& Result, bool bSameGame = true);
 	void DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
 	/** Captures the world into the active save and writes it, together with the list of slots. */
-	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
+	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent);
 	/** bReported: everyone but the caller knows already. */
 	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
 	/** Saves the slot while the game waits. */
@@ -537,6 +537,9 @@ private:
 	bool DoFilesExist(const FString& SlotName) const;
 	/** Native SaveGame files share Unreal's slot directory with the plugin. Leave foreign files alone. */
 	bool CanReplaceLocalFile(const FString& SlotName, int32 Copy) const;
+	/** Check the actual destination after queueing. Only pending writes need a blocking takeover on shutdown. */
+	void CheckWriteDestination(const FString& SlotName, int32 Copy, TFunction<void(bool)> Then,
+		const TSharedPtr<FESaveSlotWrite>& Pending = nullptr, bool bFinishOnShutdown = true);
 	/** An explicit delete can remove a later version of this slot, but never a different file. */
 	bool OwnsLocalFiles(const FString& SlotName) const;
 	/** Deletes the slot's files, the newer one last: when the game crashes in between, the slot still has its last save. */
@@ -558,9 +561,9 @@ private:
 	/** The same, and the game waits for it. */
 	FESaveSlotWrite WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
 	/** Check the disk before rotating a slot. A prior write can have succeeded without updating the list. */
-	void RefreshSlotForWrite(const FString& SlotName, const TArray<FESaveCopy>& Copies);
-	/** For a save, check both copies even when the slot is listed. */
-	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then, bool bForWrite = false);
+	void RefreshSlotForWrite(const FString& SlotName, TFunction<void(bool)> Then = nullptr);
+	/** Discover the latest valid revision when the slot is missing from the list. */
+	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then);
 	/** Lists the newest of the copies that were read. Returns false when none can be used. */
 	bool LearnSlot(const FString& SlotName, const TArray<FESaveCopy>& Copies);
 
@@ -659,6 +662,7 @@ private:
 	FEFResult MakeProfileLockedResult() const;
 	/** Brings the profile and the cloud's in line; the counterpart of CompareSlot. */
 	void CompareProfile(const TSharedRef<FESaveSlotSync>& Sync);
+	void ApplyCloudProfile(const TSharedRef<FESaveSlotSync>& Sync, EESaveSyncAction Action);
 	/** Puts the cloud's profile and this one together. */
 	void MergeProfile(const UESaveGameData& Cloud, bool bCloudIsNewer);
 	/** An object as a save has it, for a comparison. Live: the game's own object, if there is one. Null when its class is gone. */
@@ -726,7 +730,7 @@ private:
 	void CompareSlot(const TSharedRef<FESaveSlotSync>& Sync);
 	EESaveSyncAction ResolveConflict(FESaveSlotSync& Sync, const FESaveSlotInfo& Local, FEFResult& OutProblem);
 	void UploadSlot(const TSharedRef<FESaveSlotSync>& Sync);
-	void UploadBytes(const TSharedRef<FESaveSlotSync>& Sync, const TSharedRef<TArray<uint8>>& Bytes);
+	void UploadBytes(const TSharedRef<FESaveSlotSync>& Sync, const TArray<uint8>& Bytes, const FESaveSlotInfo& Info);
 	/** Writes a revision or a deletion marker for the account that was compared. */
 	void WriteCloudRevision(const TSharedRef<FESaveSlotSync>& Sync, const TArray<uint8>& Bytes, FGuid Revision, EESaveSyncAction Action);
 	/** The cloud has a save that came from here. The list still has to be written. */
@@ -739,7 +743,7 @@ private:
 	/** Sends a save that was just written to the cloud, then runs Then. Waits for Steam, which is quick; not for other stores. */
 	void SyncAfterSave(const FString& SlotName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void()> Then);
 	/** Gives Steam a save and returns when Steam has it. Only when CanSendToSteamNow says yes. */
-	void SendToSteamNow(const FString& SlotName, const TArray<uint8>& Bytes);
+	void SendToSteamNow(const FString& SlotName, const TArray<uint8>& Bytes, const FESaveSlotInfo* VerifiedInfo = nullptr);
 	/** The same for every slot that Steam does not have as it is here, or still has although it was deleted: once the game has ended, nobody hears an answer. */
 	void SendRestToSteamNow();
 	/** Writes the slot's file on Steam and returns whether it is there. */
@@ -771,6 +775,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UESaveIndex> SlotIndex;
+
+	/** Changing the platform user in settings cannot retarget an already loaded list or a pending write. */
+	int32 IndexUser = INDEX_NONE;
+	bool IsIndexUserCurrent() const;
 
 	/** The save objects that the game has asked for, in the slot that is being played. */
 	UPROPERTY(Transient)

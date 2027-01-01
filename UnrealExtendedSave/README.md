@@ -213,6 +213,17 @@ uses the latest valid revision as the parent of the next save. An existing slot 
 reads before capture. A newer revision appearing during capture blocks the write. Before accepting a cloud
 replacement or deletion, Save also checks the listed progress against the files on disk.
 
+For a slot with two existing copies, the platform still reads three whole files on a normal update.
+Save checks the listed copy first. Once it has a valid candidate, a 60-byte footer can rule out an
+older backup without calculating its full checksum at this stage. Save releases the read buffers
+before capture and checks the actual destination again after game callbacks. An async save of an
+existing slot can therefore capture on a later tick. Save Now waits for the same checks.
+A load verifies each file once and reuses the result only for that unchanged buffer.
+
+The platform **User Index** belongs to the loaded list for the lifetime of the game instance.
+Changing it in settings suspends access to that list and prevents pending writes from targeting
+a different user. Restore the original value or start a new game instance for the new platform user.
+
 The list of slots is written twice as well. If both files are lost, Save scans candidate files on platforms
 that support enumeration. This also recovers slots with just one copy. A file whose embedded name belongs to
 a different slot is skipped. A crash in the middle of a delete leaves the whole slot or none of it.
@@ -434,6 +445,11 @@ use generated samples and cannot establish that a game's historical data survive
   autosaves, and the Steam state.
 
 ## Tests
+
+Run `Automation RunTests UnrealExtendedSave.LargeSlotRotation` to time an asynchronous update and
+load with two existing copies of a 2 MiB byte array. The test logs elapsed time including frame
+waits and verifies the new payload and the previous backup. Use `UnrealExtendedSave.VerifiedFileReads`
+to check compressed and uncompressed files, a changed footer and a damaged body.
 
 Run `Automation RunTests UnrealExtendedSave`. The tests run offline, with the Local provider in the
 place of Steam, and cover:

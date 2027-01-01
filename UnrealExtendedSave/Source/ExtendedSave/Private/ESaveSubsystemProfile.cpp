@@ -62,12 +62,12 @@ void UESaveSubsystem::LoadProfile()
 		for (const FESaveCopy& Copy : Copies)
 		{
 			FESaveSlotInfo Info;
-			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
+			if (!ESaveFile::UnpackInfoVerified(Copy.Bytes, Copy.Seal, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
 			{
 				continue;
 			}
 			const bool bNewer = IsFromNewerVersion(Info);
-			UESaveGameData* Data = bNewer ? nullptr : ESaveFile::Unpack(Copy.Bytes);
+			UESaveGameData* Data = bNewer ? nullptr : ESaveFile::UnpackVerified(Copy.Bytes, Copy.Seal);
 			if (!Data && !bNewer)
 			{
 				continue;
@@ -297,6 +297,10 @@ void UESaveSubsystem::ReportProfileSaved(const FEFResult& Result)
 
 FEFResult UESaveSubsystem::MakeProfileLockedResult() const
 {
+	if (!IsIndexUserCurrent())
+	{
+		return FEFResult::Cancelled(ESavePrivate::Source);
+	}
 	const FESaveSlotInfo* Held = SlotIndex->FindSlot(UESaveSettings::Get()->ProfileSlotName);
 	return Held && IsFromNewerVersion(*Held)
 		? ESavePrivate::MakeOtherVersionResult(TEXT("the profile"), *Held)
@@ -332,13 +336,11 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	EFGameplayTrace::FScope CompareScope(Sync->Trace);
 #endif
 	const FString SlotName = Sync->SlotName;
-	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
-	const FESaveSlotInfo Local = Listed ? *Listed : FESaveSlotInfo();
-
+	const FGuid LocalRevision = GetListedRevision(SlotName);
 	FESaveSyncState State;
-	if (Local.Revision.IsValid() && DoFilesExist(SlotName))
+	if (LocalRevision.IsValid() && DoFilesExist(SlotName))
 	{
-		State.Local = Local.Revision;
+		State.Local = LocalRevision;
 	}
 	if (Sync->bCloudExists && !Sync->CloudSeal.bDeleted)
 	{
@@ -352,12 +354,6 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 		Sync->OnDone(MakeProfileLockedResult(), EESaveSyncAction::None);
 		return;
 	}
-	const EESaveProfileConflictPolicy Policy = UESaveSettings::Get()->ProfileConflictPolicy;
-	const bool bMayChangeIt = !Sync->bUploadOnly && !Sync->bAbandoned;
-	// Something that the game has changed a moment ago and not saved yet is no reason to refuse what was saved on
-	// another machine. Merging keeps it as well.
-	const bool bMerges = bMayChangeIt && Policy == EESaveProfileConflictPolicy::Merge
-		&& (Action == EESaveSyncAction::Conflict || (Action == EESaveSyncAction::Download && CaptureProfile()));
 #if !UE_BUILD_SHIPPING
 	if (Sync->Trace.Id) Sync->Trace.Emit(TEXT("Cloud.Compare"), EEFTraceOutcome::Info, ESavePrivate::ActionLabel(Action), this);
 #endif
@@ -380,20 +376,55 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 		return;
 	}
 
-	if (!bMayChangeIt)
+	if (Sync->bUploadOnly || Sync->bAbandoned)
 	{
 		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::CloudConflict,
 			TEXT("the cloud holds a profile that was saved on another machine; sync it first")), EESaveSyncAction::None);
 		return;
 	}
-	// Do not apply or merge a profile whose local destination cannot safely be written.
-	if (!CanReplaceLocalFile(SlotName, GetCopyToWrite(SlotName)))
+	// A profile changes live objects before the file write, so check its destination
+	// before touching the game too. This check must never run as part of FinishWrites.
+	const int32 Copy = GetCopyToWrite(SlotName);
+	const TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
+	const TWeakObjectPtr<UESaveGameData> Profile(ProfileData.Get());
+	CheckWriteDestination(SlotName, Copy, [WeakThis, Owner, Profile, Sync, LocalRevision, Copy, Action, bChanged = bProfileChanged](bool bAllowed)
 	{
-		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked,
-			TEXT("another local file occupies the profile destination")), EESaveSyncAction::None);
-		return;
-	}
-	UESaveGameData* Cloud = ESaveFile::Unpack(Sync->CloudBytes);
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This || !This->IsCloudOwnerCurrent(*Sync) || This->SlotIndex.Get() != Owner.Get() || Sync->bAbandoned
+			|| !IsProfile(Sync->SlotName) || This->bProfileLocked || This->ProfileData.Get() != Profile.Get()
+			|| This->bProfileChanged != bChanged || This->GetListedRevision(Sync->SlotName) != LocalRevision
+			|| This->CompletedUploads.FindRef(Sync->SlotName) > Sync->ReadAfter || This->GetCopyToWrite(Sync->SlotName) != Copy)
+		{
+			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+			return;
+		}
+		if (!bAllowed)
+		{
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked,
+				TEXT("another local file occupies the profile destination")), EESaveSyncAction::None);
+			return;
+		}
+		This->ApplyCloudProfile(Sync, Action);
+	}, nullptr, /*bFinishOnShutdown*/ false);
+}
+
+void UESaveSubsystem::ApplyCloudProfile(const TSharedRef<FESaveSlotSync>& Sync, const EESaveSyncAction Action)
+{
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FScope ApplyScope(Sync->Trace);
+#endif
+	const FString SlotName = Sync->SlotName;
+	const FGuid LocalRevision = GetListedRevision(SlotName);
+	const TWeakObjectPtr<UESaveGameData> Profile(ProfileData.Get());
+	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
+	const bool bCloudIsNewer = !Listed || Sync->CloudSeal.TimeUtc > Listed->SaveTimeUtc;
+	const EESaveProfileConflictPolicy Policy = UESaveSettings::Get()->ProfileConflictPolicy;
+	// Capture after the asynchronous check, including live edits made while it was pending.
+	const bool bMerges = Policy == EESaveProfileConflictPolicy::Merge
+		&& (Action == EESaveSyncAction::Conflict || (Action == EESaveSyncAction::Download && CaptureProfile()));
+	const bool bChanged = bProfileChanged;
+	UESaveGameData* Cloud = ESaveFile::UnpackVerified(Sync->CloudBytes, Sync->CloudSeal);
 	FEFResult Problem = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, TEXT("the cloud copy of the profile could not be read"));
 	if (!Cloud || !RunMigrations(Cloud, Problem))
 	{
@@ -401,14 +432,16 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 		return;
 	}
 
-	if (!IsCloudOwnerCurrent(*Sync) || GetListedRevision(SlotName) != Local.Revision)
+	// Migrations run game code, which may replace the profile without writing a new revision.
+	if (!IsCloudOwnerCurrent(*Sync) || GetListedRevision(SlotName) != LocalRevision
+		|| !Profile.IsValid() || ProfileData.Get() != Profile.Get() || bProfileChanged != bChanged)
 	{
 		Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 		return;
 	}
-	const bool bCloudIsNewer = Sync->CloudSeal.TimeUtc > Local.SaveTimeUtc;
 	if (bMerges)
 	{
+		Sync->CloudBytes.Empty();
 		MergeProfile(*Cloud, bCloudIsNewer);
 		UE_LOG(LogExtendedSave, Log, TEXT("The profile changed both here and in the cloud; the two were merged."));
 		{
@@ -424,6 +457,7 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 		UE_LOG(LogExtendedSave, Log, TEXT("The profile changed both here and in the cloud; the one %s is kept."), bKeepLocal ? TEXT("from this machine") : TEXT("from the cloud"));
 		if (bKeepLocal)
 		{
+			Sync->CloudBytes.Empty();
 			WriteAndUploadProfile(Sync, EESaveSyncAction::Upload);
 			return;
 		}
@@ -432,7 +466,7 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	// Preserve migrations and edits made while the downloaded profile is being written.
 	bProfileChanged = Sync->CloudInfo.IsSet() && Sync->CloudInfo->SchemaVersion != Cloud->Info.SchemaVersion;
 	SetProfileData(*Cloud);
-	if (!IsCloudOwnerCurrent(*Sync) || GetListedRevision(SlotName) != Local.Revision || ProfileData.Get() != Cloud)
+	if (!IsCloudOwnerCurrent(*Sync) || GetListedRevision(SlotName) != LocalRevision || ProfileData.Get() != Cloud)
 	{
 		Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 		return;

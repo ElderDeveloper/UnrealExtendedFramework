@@ -565,12 +565,17 @@ private:
 			return false;
 		}
 		FScriptArrayHelper Helper(Property, Value);
-		Helper.EmptyAndAddValues(Count);
 		if (Count > 0 && IsSameNumber(Property->Inner, Saved))
 		{
+			// ReadCount already proved the complete byte range. Every element is overwritten.
+			if (Helper.Num() != Count)
+			{
+				Helper.EmptyAndAddUninitializedValues(Count);
+			}
 			Ar.Serialize(Helper.GetRawPtr(0), static_cast<int64>(Count) * Saved.Size);
 			return true;
 		}
+		Helper.EmptyAndAddValues(Count);
 		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
 		{
 			ReadValue(Property->Inner, Helper.GetRawPtr(Index), Saved, bWhole);
@@ -587,25 +592,49 @@ private:
 		}
 		FScriptSetHelper Helper(Property, Value);
 		Helper.EmptyElements(Count);
-		// Arrays and sets share the list encoding. Repeated source numbers may deduplicate,
-		// but distinct saved numbers must not silently collapse during conversion.
-		const bool bConverting = Saved.IsNumber() && !IsSameNumber(Property->ElementProp, Saved)
-			&& ESaveValues::GetNumberType(Property->ElementProp).IsNumber();
-		TSet<uint64> SourceNumbers;
-		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
+		const FNumericProperty* Number = CastField<FNumericProperty>(Property->ElementProp);
+		if (Saved.IsNumber() && Number && !Number->GetIntPropertyEnum())
 		{
-			const int32 MissingBefore = NumMissing;
+			const bool bConverting = !IsSameNumber(Property->ElementProp, Saved);
 			const int64 Start = Ar.Tell();
 			FDefaultConstructedPropertyElement Element(Property->ElementProp);
-			ReadValue(Property->ElementProp, Element.GetObjAddress(), Saved, bWhole);
-			if (!Ar.IsError() && NumMissing == MissingBefore)
+			TSet<uint64> SourceNumbers;
+			int32 Checked = 0;
+			for (int32 Index = 0; Index < Count; ++Index)
 			{
-				Helper.AddElement(Element.GetObjAddress());
 				if (bConverting)
 				{
-					uint64 Bits = 0;
-					FMemory::Memcpy(&Bits, Values.GetData() + Start, Saved.Size);
-					SourceNumbers.Add(Bits);
+					const FPlain Plain = ReadPlain(Saved);
+					if (Ar.IsError())
+					{
+						return false;
+					}
+					SetNumber(Number, Element.GetObjAddress(), Plain);
+					if (!Problem.IsEmpty())
+					{
+						return false;
+					}
+				}
+				else
+				{
+					Ar.Serialize(Element.GetObjAddress(), Saved.Size);
+					if (Ar.IsError())
+					{
+						return false;
+					}
+				}
+				const int32 Before = Helper.Num();
+				Helper.AddElement(Element.GetObjAddress());
+				if (bConverting && Helper.Num() == Before)
+				{
+					// Lists can repeat a saved number. Only build the source set on a duplicate
+					// in the destination, then catch up once per source element, at most.
+					for (; Checked <= Index; ++Checked)
+					{
+						uint64 Bits = 0;
+						FMemory::Memcpy(&Bits, Values.GetData() + Start + static_cast<int64>(Checked) * Saved.Size, Saved.Size);
+						SourceNumbers.Add(Bits);
+					}
 					if (Helper.Num() < SourceNumbers.Num())
 					{
 						++NumDamaged;
@@ -613,6 +642,17 @@ private:
 						return false;
 					}
 				}
+			}
+			return true;
+		}
+		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
+		{
+			const int32 MissingBefore = NumMissing;
+			FDefaultConstructedPropertyElement Element(Property->ElementProp);
+			ReadValue(Property->ElementProp, Element.GetObjAddress(), Saved, bWhole);
+			if (!Ar.IsError() && NumMissing == MissingBefore)
+			{
+				Helper.AddElement(Element.GetObjAddress());
 			}
 		}
 		return true;
@@ -627,6 +667,35 @@ private:
 		}
 		FScriptMapHelper Helper(Property, Value);
 		Helper.EmptyValues(Count);
+		const auto AddUniquePair = [this, &Helper](void* Key, void* Item)
+		{
+			const int32 PreviousCount = Helper.Num();
+			Helper.AddPair(Key, Item);
+			if (Helper.Num() == PreviousCount)
+			{
+				// Two distinct saved keys may clamp to the same integer in a narrower type.
+				++NumDamaged;
+				Problem = TEXT("has duplicate keys after conversion and keeps its current value.");
+				return false;
+			}
+			return true;
+		};
+		if (IsSameNumber(Property->KeyProp, Saved.Inner[0]) && IsSameNumber(Property->ValueProp, Saved.Inner[1]))
+		{
+			// The count bounds the entire fixed-width payload. Reuse the numeric pair.
+			FDefaultConstructedPropertyElement Key(Property->KeyProp);
+			FDefaultConstructedPropertyElement Item(Property->ValueProp);
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				Ar.Serialize(Key.GetObjAddress(), Saved.Inner[0].Size);
+				Ar.Serialize(Item.GetObjAddress(), Saved.Inner[1].Size);
+				if (Ar.IsError() || !AddUniquePair(Key.GetObjAddress(), Item.GetObjAddress()))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
 		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
 		{
 			FDefaultConstructedPropertyElement Key(Property->KeyProp);
@@ -636,17 +705,9 @@ private:
 			const bool bHasKey = NumMissing == MissingBefore;
 			ReadValue(Property->ValueProp, Item.GetObjAddress(), Saved.Inner[1], bWhole);
 			// What was kept about an actor that is gone went with it.
-			if (!Ar.IsError() && bHasKey)
+			if (!Ar.IsError() && bHasKey && !AddUniquePair(Key.GetObjAddress(), Item.GetObjAddress()))
 			{
-				const int32 PreviousCount = Helper.Num();
-				Helper.AddPair(Key.GetObjAddress(), Item.GetObjAddress());
-				if (Helper.Num() == PreviousCount)
-				{
-					// Two distinct saved keys may clamp to the same integer in a narrower type.
-					++NumDamaged;
-					Problem = TEXT("has duplicate keys after conversion and keeps its current value.");
-					return false;
-				}
+				return false;
 			}
 		}
 		return true;

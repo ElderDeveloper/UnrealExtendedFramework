@@ -109,6 +109,19 @@ private:
 		Ar << Text;
 	}
 
+	/** Sparse collections cannot be written in bulk, but their numeric type is constant. */
+	void WriteElement(const FProperty* Property, const void* Value, const bool bWhole, const int32 NumberSize)
+	{
+		if (NumberSize > 0)
+		{
+			Ar.Serialize(const_cast<void*>(Value), NumberSize);
+		}
+		else
+		{
+			WriteValue(Property, Value, bWhole);
+		}
+	}
+
 	void WriteValue(const FProperty* Property, const void* Value, const bool bWhole)
 	{
 		if (const FStructProperty* StructProperty = CastField<FStructProperty>(Property))
@@ -136,11 +149,12 @@ private:
 			FScriptSetHelper Helper(SetProperty, Value);
 			int32 Count = Helper.Num();
 			Ar << Count;
+			const int32 ElementBytes = ESaveValues::GetNumberType(SetProperty->ElementProp).Size;
 			for (int32 Index = 0; Index < Helper.GetMaxIndex(); ++Index)
 			{
 				if (Helper.IsValidIndex(Index))
 				{
-					WriteValue(SetProperty->ElementProp, Helper.GetElementPtr(Index), bWhole);
+					WriteElement(SetProperty->ElementProp, Helper.GetElementPtr(Index), bWhole, ElementBytes);
 				}
 			}
 		}
@@ -149,12 +163,14 @@ private:
 			FScriptMapHelper Helper(MapProperty, Value);
 			int32 Count = Helper.Num();
 			Ar << Count;
+			const int32 KeyBytes = ESaveValues::GetNumberType(MapProperty->KeyProp).Size;
+			const int32 ValueBytes = ESaveValues::GetNumberType(MapProperty->ValueProp).Size;
 			for (int32 Index = 0; Index < Helper.GetMaxIndex(); ++Index)
 			{
 				if (Helper.IsValidIndex(Index))
 				{
-					WriteValue(MapProperty->KeyProp, Helper.GetKeyPtr(Index), bWhole);
-					WriteValue(MapProperty->ValueProp, Helper.GetValuePtr(Index), bWhole);
+					WriteElement(MapProperty->KeyProp, Helper.GetKeyPtr(Index), bWhole, KeyBytes);
+					WriteElement(MapProperty->ValueProp, Helper.GetValuePtr(Index), bWhole, ValueBytes);
 				}
 			}
 		}
@@ -349,7 +365,7 @@ bool FESaveWriter::WriteOver(const UScriptStruct* Struct, const void* Value, TAr
 	{
 		return false;
 	}
-	return ESaveValueList::Merge(Names, Values, Written);
+	return ESaveValueList::Merge(Names, Values, MoveTemp(Written));
 }
 
 void FESaveWriter::Report(const FString& Problem) const
