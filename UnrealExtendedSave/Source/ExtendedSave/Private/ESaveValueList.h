@@ -20,7 +20,7 @@ namespace ESaveValueList
 	};
 
 	/** The variables in their order. Empty when the bytes are not whole. */
-	TArray<FEntry> GetEntries(const TArray<uint8>& Values);
+	TArray<FEntry> GetEntries(const TArray<uint8>& Values, bool* bOutValid = nullptr);
 
 	/** Name as the game knows it, without the id of a Blueprint variable. Null when there is no such variable. */
 	const FEntry* FindEntry(const FESaveNames& Names, const TArray<FEntry>& Entries, const FString& Name);
@@ -31,8 +31,8 @@ namespace ESaveValueList
 	bool Remove(const FESaveNames& Names, TArray<uint8>& Values, const FString& Name);
 
 	/** Adds the variables of Written, or replaces the ones with the same names. */
-	void Merge(const FESaveNames& Names, TArray<uint8>& Values, const TArray<uint8>& Written);
+	bool Merge(const FESaveNames& Names, TArray<uint8>& Values, const TArray<uint8>& Written);
 
 	/** Sets a variable from text as Unreal copies values to the clipboard; every type of variable can read it. */
-	void SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text);
+	bool SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text);
 }

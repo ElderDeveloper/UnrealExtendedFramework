@@ -46,7 +46,7 @@ public:
 	TArray<UObject*> GetInnerObjects(int32 Subject) const;
 
 	/** Fills a struct from the variables with the same names, for migrations. */
-	void ReadStruct(const TArray<uint8>& Values, int32 Build, const UScriptStruct* Struct, void* Value);
+	bool ReadStruct(const TArray<uint8>& Values, int32 Build, const UScriptStruct* Struct, void* Value);
 
 private:
 	class FValues;

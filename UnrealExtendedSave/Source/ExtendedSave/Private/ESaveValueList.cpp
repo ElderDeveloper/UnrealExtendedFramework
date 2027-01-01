@@ -26,8 +26,12 @@ namespace ESaveValueListPrivate
 	}
 }
 
-TArray<ESaveValueList::FEntry> ESaveValueList::GetEntries(const TArray<uint8>& Values)
+TArray<ESaveValueList::FEntry> ESaveValueList::GetEntries(const TArray<uint8>& Values, bool* bOutValid)
 {
+	if (bOutValid)
+	{
+		*bOutValid = Values.IsEmpty();
+	}
 	TArray<FEntry> Entries;
 	FMemoryReader Reader(Values, /*bIsPersistent*/ true);
 	while (Reader.Tell() + ESaveValueListPrivate::EndSize <= Reader.TotalSize())
@@ -38,6 +42,14 @@ TArray<ESaveValueList::FEntry> ESaveValueList::GetEntries(const TArray<uint8>& V
 		Reader << Entry.Number;
 		if (Entry.Number == 0)
 		{
+			if (Reader.Tell() != Reader.TotalSize())
+			{
+				break;
+			}
+			if (bOutValid)
+			{
+				*bOutValid = true;
+			}
 			return Entries;
 		}
 		Reader << Size;
@@ -88,24 +100,44 @@ bool ESaveValueList::Rename(FESaveNames& Names, TArray<uint8>& Values, const FSt
 	return true;
 }
 
-void ESaveValueList::Merge(const FESaveNames& Names, TArray<uint8>& Values, const TArray<uint8>& Written)
+bool ESaveValueList::Merge(const FESaveNames& Names, TArray<uint8>& Values, const TArray<uint8>& Written)
 {
-	const TArray<FEntry> Entries = GetEntries(Written);
+	bool bValid = false;
+	const TArray<FEntry> Previous = GetEntries(Values, &bValid);
+	if (!bValid)
+	{
+		return false;
+	}
+	const TArray<FEntry> Entries = GetEntries(Written, &bValid);
+	if (!bValid)
+	{
+		return false;
+	}
+	TSet<FString> Replaced;
 	for (const FEntry& Entry : Entries)
 	{
-		Remove(Names, Values, ESaveValueListPrivate::GetName(Names, Entry.Number));
+		Replaced.Add(ESaveValueListPrivate::GetName(Names, Entry.Number));
 	}
 
-	// In front of the end, which values that hold nothing yet do not have.
-	Values.SetNum(FMath::Max(Values.Num() - ESaveValueListPrivate::EndSize, 0));
+	// Validate both rows before changing the original. Remove from the back to preserve offsets.
+	Values.SetNum(Previous.IsEmpty() ? 0 : Previous.Last().End);
+	for (int32 Index = Previous.Num() - 1; Index >= 0; --Index)
+	{
+		const FEntry& Entry = Previous[Index];
+		if (Replaced.Contains(ESaveValueListPrivate::GetName(Names, Entry.Number)))
+		{
+			Values.RemoveAt(Entry.Start, Entry.End - Entry.Start);
+		}
+	}
 	if (Entries.Num() > 0)
 	{
 		Values.Append(Written.GetData(), Entries.Last().End);
 	}
 	ESaveValueListPrivate::AppendEnd(Values);
+	return true;
 }
 
-void ESaveValueList::SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text)
+bool ESaveValueList::SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text)
 {
 	TArray<uint8> Value;
 	FMemoryWriter ValueWriter(Value, /*bIsPersistent*/ true);
@@ -119,5 +151,5 @@ void ESaveValueList::SetText(FESaveNames& Names, TArray<uint8>& Values, const FS
 	Writer << Number << Size;
 	Entry.Append(Value);
 	ESaveValueListPrivate::AppendEnd(Entry);
-	Merge(Names, Values, Entry);
+	return Merge(Names, Values, Entry);
 }

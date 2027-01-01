@@ -49,8 +49,12 @@ namespace ESaveValuesPrivate
 	};
 
 	/** The type at place At of Text, which moves behind it. */
-	FESaveValueType ParseType(const FString& Text, int32& At)
+	FESaveValueType ParseType(const FString& Text, int32& At, const int32 Depth)
 	{
+		if (Depth >= 32)
+		{
+			return FESaveValueType();
+		}
 		const int32 Start = At;
 		while (At < Text.Len() && FChar::IsAlnum(Text[At]))
 		{
@@ -73,9 +77,21 @@ namespace ESaveValuesPrivate
 			do
 			{
 				++At;  // the parenthesis, or a comma
-				Type.Inner.Add(ParseType(Text, At));
+				if (Type.Inner.Num() >= 2)
+				{
+					return FESaveValueType();
+				}
+				Type.Inner.Add(ParseType(Text, At, Depth + 1));
+				if (Type.Inner.Last().Kind == FESaveValueType::EKind::Unknown)
+				{
+					return FESaveValueType();
+				}
 			}
 			while (At < Text.Len() && Text[At] == TEXT(','));
+			if (At >= Text.Len() || Text[At] != TEXT(')'))
+			{
+				return FESaveValueType();
+			}
 			++At;
 		}
 		else if (At < Text.Len() && Text[At] == TEXT(' '))
@@ -142,7 +158,8 @@ namespace ESaveValuesPrivate
 FESaveValueType FESaveValueType::Parse(const FString& Text)
 {
 	int32 At = 0;
-	return ESaveValuesPrivate::ParseType(Text, At);
+	FESaveValueType Type = ESaveValuesPrivate::ParseType(Text, At, 0);
+	return At == Text.Len() ? MoveTemp(Type) : FESaveValueType();
 }
 
 bool ESaveValues::IsSigned(const FNumericProperty* Property)

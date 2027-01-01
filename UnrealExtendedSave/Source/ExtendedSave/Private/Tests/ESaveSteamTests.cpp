@@ -413,6 +413,14 @@ bool FESaveSteamQuitTest::RunTest(const FString& Parameters)
 		ESaveFile::WaitForWrites();
 		TestTrue(TEXT("put the old copy back"), UGameplayStatics::SaveDataToSlot(Old, First, User));
 		UGameplayStatics::DeleteGameInSlot(Save->GetFileName(State->Slot, 1), User);
+		State->Saved.Reset();
+		Save->UploadSlotToCloud(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the upload with only a stale backup"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("an older backup cannot replace the newer Steam copy"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::Corrupt));
 		State->Quit();
 		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->GetCloudFileName(), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
 	}));
@@ -554,6 +562,7 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		Seal.Revision = FGuid::NewGuid();
 		Seal.TimeUtc = Other->Info.SaveTimeUtc;
 		ESaveFile::Seal(Bytes, Seal);
+		State->CloudFile = Bytes;
 		State->Saved.Reset();
 		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->WriteCloudFile(State->GetCloudFileName(), Bytes, [State](const FEFResult& Result) { State->Saved = Result; });
 	}));
@@ -576,6 +585,38 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("a menu can show both"), LatentSave->GetCloudConflict(State->Slot, Here, There));
 		TestEqual(TEXT("the one from here"), Here.DisplayName, State->Slot);
 		TestEqual(TEXT("and the one from Steam"), There.DisplayName, FString(TEXT("Elsewhere")));
+
+		// While the menu is open, the other computer saves again. The old answer must not overwrite it.
+		FESaveSeal Seal;
+		ESaveFile::Check(State->CloudFile.GetValue(), Seal);
+		Seal.Revision = FGuid::NewGuid();
+		State->PreservedRevision = Seal.Revision;
+		ESaveFile::Seal(State->CloudFile.GetValue(), Seal);
+		TestTrue(TEXT("the other machine saved again"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(State->GetCloudFileName(), State->CloudFile.GetValue()).IsSuccess());
+		LatentSave->ResolveCloudConflict(State->Slot, /*bKeepLocalSave*/ true);
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the updated conflict"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->GetSave();
+		FESaveSlotInfo Here;
+		FESaveSlotInfo There;
+		TestTrue(TEXT("the menu gets the newer revision"), LatentSave->GetCloudConflict(State->Slot, Here, There) && There.Revision == State->PreservedRevision);
+		State->PreservedRevision = Here.Revision;
+		ESaveTest::Step(LatentSave) = TEXT("new local progress");
+		TestTrue(TEXT("the player saved again while choosing"), LatentSave->SaveNow(State->Slot).IsSuccess());
+		LatentSave->ResolveCloudConflict(State->Slot, /*bKeepLocalSave*/ false);
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the newer local revision"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->GetSave();
+		FESaveSlotInfo Here;
+		FESaveSlotInfo There;
+		TestTrue(TEXT("the old answer does not overwrite new local progress"), LatentSave->GetCloudConflict(State->Slot, Here, There) && Here.Revision != State->PreservedRevision);
 		LatentSave->ResolveCloudConflict(State->Slot, /*bKeepLocalSave*/ false);
 		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Loaded = Result; });
 	}));
@@ -651,6 +692,160 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("with its values"), ESaveTest::Step(State->GetSave()), FString(TEXT("here")));
 		State->Finish();
 	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamFileOwnershipTest, "UnrealExtendedSave.SteamFileOwnership",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamFileOwnershipTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+	ESaveTest::Step(State->GetSave()) = TEXT("here");
+	State->GetSave()->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the first upload"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		TestTrue(TEXT("the slot is in sync"), State->Saved->IsSuccess() && Save->GetSteamState() == EESaveSteamState::UpToDate);
+		State->Saved.Reset();
+		Save->SyncSlotFromCloud(State->Slot, [State](const FEFResult& Result, bool) { State->Saved = Result; });
+		Save->SetSteamSaveEnabled(false);
+		Save->SetSteamSaveEnabled(true);
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the replacement sync"), [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("turning Steam back on does not revive a pending request"), State->Saved->IsCancelled());
+		UESaveGameData* Wrong = NewObject<UESaveGameData>();
+		Wrong->Info.SlotName = GetDefault<UESaveSettings>()->ProfileSlotName;
+		Wrong->Info.SchemaVersion = 1;
+		TArray<uint8> Bytes = ESaveFile::Pack(*Wrong);
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		Seal.Revision = FGuid::NewGuid();
+		Seal.Sequence = 1;
+		Seal.TimeUtc = FDateTime::UtcNow();
+		ESaveFile::Seal(Bytes, Seal);
+		TestTrue(TEXT("put a profile in the slot's place"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(State->GetCloudFileName(), Bytes).IsSuccess());
+		State->Saved.Reset();
+		State->GetSave()->SyncSlotFromCloud(State->Slot, [State](const FEFResult& Result, bool) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the misplaced file"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("a profile is not accepted as a slot"), State->Saved->HasCode(ESaveResultCodes::Corrupt));
+		const TArray<uint8> Foreign = { 1, 2, 3, 4 };
+		TestTrue(TEXT("another application took the file name"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(State->GetCloudFileName(), Foreign).IsSuccess());
+		State->Saved.Reset();
+		State->GetSave()->UploadSlotToCloud(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the refused upload"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestFalse(TEXT("a previous sync grants no ownership over foreign files"), State->Saved->IsSuccess());
+		TestTrue(TEXT("an immediate local save still works"), State->GetSave()->SaveNow(State->Slot).IsSuccess());
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->GetCloudFileName(),
+			[State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the untouched file"), [State]() { return State->CloudFile.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		const TArray<uint8> Foreign = { 1, 2, 3, 4 };
+		TestTrue(TEXT("even an immediate write respects the foreign file"), State->CloudFile.GetValue() == Foreign);
+		State->Finish();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveProfileReentryTest, "UnrealExtendedSave.ProfileSaveReentry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveProfileReentryTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	const FString ProfileName = ESaveTest::MakeSlotName();
+	const TGuardValue<FString> Profile(GetMutableDefault<UESaveSettings>()->ProfileSlotName, ProfileName);
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		UESaveTestObject* Object = NewObject<UESaveTestObject>();
+		Save->RegisterSaveable(Object, EESaveTarget::Profile);
+		Object->Score = 42;
+		TOptional<FEFResult> Nested;
+		Object->BeforeSave = [&Nested, Save]()
+		{
+			if (!Nested.IsSet())
+			{
+				Nested = FEFResult::Success(ESavePrivate::Source);
+				Nested = Save->SaveProfileNow();
+			}
+		};
+		TestTrue(TEXT("the outer save writes the profile"), Save->SaveProfileNow().IsSuccess());
+		TestTrue(TEXT("a second save inside capture is blocked"), Nested.IsSet() && Nested->HasCode(ESaveResultCodes::Blocked));
+		TestEqual(TEXT("the profile was captured once"), Object->BeforeSaveCalls, 1);
+		Object->BeforeSave = nullptr;
+		Save->UnregisterSaveable(Object);
+	}
+	ESaveTest::DeleteFiles(ESaveTest::GetFileName(ProfileName, 0));
+	ESaveTest::DeleteFiles(ESaveTest::GetFileName(Settings.IndexSlot, 0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveProfileFallbackTest, "UnrealExtendedSave.ProfileBackupSurvivesRecovery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveProfileFallbackTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	const FString ProfileName = ESaveTest::MakeSlotName();
+	const TGuardValue<FString> Profile(GetMutableDefault<UESaveSettings>()->ProfileSlotName, ProfileName);
+	const FString First = ESaveTest::GetFileName(ProfileName, 0);
+	const int32 User = GetDefault<UESaveSettings>()->UserIndex;
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		Save->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Hat"));
+		TestTrue(TEXT("the first profile is saved"), Save->SaveProfileNow().IsSuccess());
+	}
+	TArray<uint8> Good;
+	TestTrue(TEXT("the first file exists"), UGameplayStatics::LoadDataFromSlot(Good, First, User));
+
+	// The next copy has a valid seal and metadata but duplicate record IDs in its body.
+	UESaveGameData* Broken = NewObject<UESaveGameData>();
+	Broken->Info.SlotName = ProfileName;
+	Broken->Info.SchemaVersion = 1;
+	FESaveRecord Record;
+	Record.Id = TEXT("Duplicate");
+	Broken->Records.Add(Record.Id, Record);
+	Broken->Records.Add(TEXT("Other"), Record);
+	TArray<uint8> Bytes = ESaveFile::Pack(*Broken);
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot;
+	Seal.Sequence = 100;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.TimeUtc = FDateTime::UtcNow();
+	ESaveFile::Seal(Bytes, Seal);
+	TestTrue(TEXT("the damaged profile is newer"), UGameplayStatics::SaveDataToSlot(Bytes, ESaveTest::GetFileName(ProfileName, 1), User));
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		UESaveTestUnlocks* Player = Save->GetProfileObject<UESaveTestUnlocks>();
+		TestTrue(TEXT("the older profile loads"), Player->Unlocks.Contains(TEXT("Hat")));
+		Player->Unlocks.Add(TEXT("Scarf"));
+		TestTrue(TEXT("progress can be saved again"), Save->SaveProfileNow().IsSuccess());
+	}
+	TArray<uint8> Backup;
+	TestTrue(TEXT("the only good backup was not overwritten"), UGameplayStatics::LoadDataFromSlot(Backup, First, User) && Backup == Good);
+	ESaveTest::DeleteFiles(First);
+	ESaveTest::DeleteFiles(ESaveTest::GetFileName(Settings.IndexSlot, 0));
 	return true;
 }
 

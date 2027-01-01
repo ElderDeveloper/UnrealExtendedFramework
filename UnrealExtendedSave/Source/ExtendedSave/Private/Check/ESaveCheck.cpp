@@ -727,6 +727,17 @@ void FESaveCheck::CheckActors(const UESaveGameData& Sample)
 	Expect(Inside, Second->Bag.Num() == 2 && Second->Bag[0] && Second->Bag[0]->Item == TEXT("Gift") && Second->Bag[0]->GetOuter() == First, TEXT("one made for another actor"));
 	Expect(Inside, Second->Bag.Num() == 2 && Rope && Second->Bag[1].Get() == Rope, TEXT("one that two actors have"));
 
+	if (Second->Bag.Num() == 2 && Second->Bag[0])
+	{
+		UESaveCheckItem* Gift = Second->Bag[0].Get();
+		Gift->Item = TEXT("Changed");
+		FESaveReader Again(Directory, Sample);
+		Again.Add(*Second, *SecondRecord, false);
+		Again.Add(*First, *FirstRecord, false);
+		Again.ReadValues();
+		Expect(Inside, Second->Bag.Num() == 2 && Second->Bag[0].Get() == Gift && Gift->Item == TEXT("Gift"), TEXT("an in-place load of an item only saved by another actor"));
+	}
+
 	First->Destroy();
 	Second->Destroy();
 }

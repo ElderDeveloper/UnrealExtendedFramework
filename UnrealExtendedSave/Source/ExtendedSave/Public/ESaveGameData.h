@@ -117,7 +117,10 @@ public:
 		return ReadSavedVariables(Id, T::StaticStruct(), &OutVariables, Component);
 	}
 
-	/** Writes each field of a struct as a saved variable of that name and leaves the others as they are; for migrations. */
+	/**
+	 * Writes each field of a struct as a saved variable and leaves the others as they are.
+	 * A migration has no live object directory. Non-null runtime object references fail the update and leave the record unchanged.
+	 */
 	template <typename T>
 	bool WriteSavedVariables(FName Id, const T& Variables, FName Component = NAME_None)
 	{

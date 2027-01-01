@@ -28,7 +28,7 @@ public:
 	void Write(UObject& Object, TConstArrayView<UActorComponent*> Components, bool bWhole, FESaveRecord& OutRecord);
 
 	/** Writes a struct's variables over those of the same name in Values, for migrations. */
-	void WriteOver(const UScriptStruct* Struct, const void* Value, TArray<uint8>& Values);
+	bool WriteOver(const UScriptStruct* Struct, const void* Value, TArray<uint8>& Values);
 
 private:
 	class FValues;
@@ -59,6 +59,7 @@ private:
 	UObject* Subject = nullptr;
 	FESaveRecord* Record = nullptr;
 	bool bTakesAll = false;
+	bool bUnsupportedReference = false;
 	/** The objects of FESaveRecord::Inner, in that order. */
 	TArray<UObject*> InnerObjects;
 	TMap<const UObject*, int32> InnerIndexes;

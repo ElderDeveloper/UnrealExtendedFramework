@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ESaveFile.h"
 #include "ESaveValueArchive.h"
 #include "ESaveValueType.h"
 #include "Serialization/MemoryReader.h"
@@ -32,7 +33,10 @@ public:
 	 */
 	TArray<FString> GetParts(int32 ValueStart, const FString& Type);
 
+	bool IsError() const { return Ar.IsError(); }
+
 private:
+	int64 BeginField(int32 ValueStart);
 	FString ReadValue(const FESaveValueType& Type, bool bQuote);
 	TArray<FString> ReadParts(const FESaveValueType& Type);
 	FString ReadNative(const FESaveValueType& Type);
@@ -41,7 +45,8 @@ private:
 	int64 ReadEnd();
 
 	const FESaveNames& Names;
-	FMemoryReader Memory;
+	int32 Depth = 0;
+	FESaveBoundedReader Memory;
 	FESaveValueArchive Archive;
 	FArchive& Ar;
 };

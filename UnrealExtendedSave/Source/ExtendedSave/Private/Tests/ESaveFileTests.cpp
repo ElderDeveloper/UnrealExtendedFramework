@@ -6,6 +6,8 @@
 
 #include "ESaveFile.h"
 #include "ESaveGameData.h"
+#include "ESaveTestFixture.h"
+#include "Testing/EFTestHelpers.h"
 #include "Serialization/MemoryWriter.h"
 #include "UObject/UnrealType.h"
 
@@ -50,7 +52,7 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 	Info.Extra.Add(TEXT("Difficulty"), TEXT("Hard"));
 
 	const uint64 Health = Data->Names.Add(TEXT("Health"), TEXT("i32"));
-	Data->Builds.Add({ { 7, 8 } });
+	Data->Builds.Add(FESaveBuild::GetCurrent());
 	FESaveRecord Record;
 	Record.Id = TEXT("Actor");
 	Record.World = TEXT("/Game/Maps/Town");
@@ -132,6 +134,157 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 		TestNull(TEXT("another format is not read, whatever the file holds"), ESaveFile::Unpack(Bytes));
 		TestTrue(TEXT("its seal still tells the format"), ESaveFile::UnpackInfo(Bytes, LoadedInfo) && LoadedInfo.FileFormat == Format);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveMalformedSlotTest, "UnrealExtendedSave.MalformedSlot",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveMalformedSlotTest::RunTest(const FString& Parameters)
+{
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.Sequence = 1;
+	Seal.TimeUtc = FDateTime::UtcNow();
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	Data->Info.SlotName = TEXT("Slot");
+	FESaveSlotInfo Info;
+
+	// A valid checksum does not guarantee a valid payload. Neither the index nor the loader should
+	// accept payload bytes in the seal or extra bytes between the payload and the seal.
+	for (const int32 Difference : { -1, 1 })
+	{
+		TArray<uint8> Bytes = ESaveFile::Pack(*Data);
+		Bytes.SetNumZeroed(Bytes.Num() + Difference);
+		ESaveFile::Seal(Bytes, Seal);
+		TestFalse(TEXT("the index rejects a wrong payload length"), ESaveFile::UnpackInfo(Bytes, Info));
+		TestNull(TEXT("the loader rejects a wrong payload length"), ESaveFile::Unpack(Bytes));
+	}
+
+	// An empty uncompressed payload is three counts. Supply the fields separately to test malformed declarations.
+	const auto MakeSlot = [&Seal](int32 Records, int32 PlainSize, FString Compression, bool bExtra)
+	{
+		TArray<uint8> Bytes;
+		FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
+		uint32 Mark = 0x56415345;
+		FESaveSlotInfo Header;
+		Header.SlotName = TEXT("Slot");
+		Header.FileFormat = Seal.Format;
+		int64 Ticks = Seal.TimeUtc.GetTicks();
+		Writer << Mark << Header.SlotName << Header.DisplayName << Ticks;
+		Writer << Header.PlayTimeSeconds << Header.LevelName << Header.SchemaVersion << Header.FileFormat << Header.BuildVersion;
+		Writer << Header.SaveSequence << Header.Revision << Header.Thumbnail << Header.Extra << Header.EarlierRevisions;
+		int32 PackedSize = bExtra ? 16 : 12;
+		int32 Empty = 0;
+		Writer << Compression << PlainSize << PackedSize << Empty << Empty << Records;
+		if (bExtra)
+		{
+			Writer << Empty;
+		}
+		ESaveFile::Seal(Bytes, Seal);
+		return Bytes;
+	};
+	TestNotNull(TEXT("empty slot"), ESaveFile::Unpack(MakeSlot(0, 12, TEXT(""), false)));
+	TestNull(TEXT("negative record count"), ESaveFile::Unpack(MakeSlot(-1, 12, TEXT(""), false)));
+	TestNull(TEXT("trailing record bytes"), ESaveFile::Unpack(MakeSlot(0, 16, TEXT(""), true)));
+	TestNull(TEXT("wrong plain size"), ESaveFile::Unpack(MakeSlot(0, 24, TEXT(""), false)));
+	TestFalse(TEXT("impossible compressed size"), ESaveFile::UnpackInfo(MakeSlot(0, MAX_int32, TEXT("Zlib"), false), Info));
+	TestFalse(TEXT("unknown compression"), ESaveFile::UnpackInfo(MakeSlot(0, 12, TEXT("Unknown"), false), Info));
+
+	FESaveRecord Record;
+	Record.Id = TEXT("Actor");
+	Data->Records.Add(Record.Id, Record);
+	Data->Records.Add(TEXT("Duplicate"), Record);
+	TArray<uint8> Duplicate = ESaveFile::Pack(*Data);
+	ESaveFile::Seal(Duplicate, Seal);
+	TestNull(TEXT("duplicate record ids cannot replace each other"), ESaveFile::Unpack(Duplicate));
+
+	Data->Records.Remove(TEXT("Duplicate"));
+	Data->Records.FindChecked(Record.Id).Build = 0;
+	TArray<uint8> MissingBuild = ESaveFile::Pack(*Data);
+	ESaveFile::Seal(MissingBuild, Seal);
+	TestNull(TEXT("missing build"), ESaveFile::Unpack(MissingBuild));
+	Data->Builds.Add({ { 7, 8 } });
+	TArray<uint8> BadBuild = ESaveFile::Pack(*Data);
+	ESaveFile::Seal(BadBuild, Seal);
+	TestNull(TEXT("truncated build descriptor"), ESaveFile::Unpack(BadBuild));
+
+	Seal.bDeleted = true;
+	TArray<uint8> FalseDelete = ESaveFile::Pack(*Data);
+	ESaveFile::Seal(FalseDelete, Seal);
+	FESaveSeal Read;
+	TestFalse(TEXT("a slot cannot double as a deletion marker"), ESaveFile::Check(FalseDelete, Read));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveInterruptedIndexTest, "UnrealExtendedSave.InterruptedIndex",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveInterruptedIndexTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	const int32 UserIndex = GetDefault<UESaveSettings>()->UserIndex;
+	const FString Reused = ESaveTest::MakeSlotName();
+	const FString Download = ESaveTest::MakeSlotName();
+	UESaveIndex* Index = NewObject<UESaveIndex>();
+	Index->WriteCount = 1;
+	const auto WriteSlot = [this, UserIndex](const FString& SlotName, int32 Copy, int64 Sequence)
+	{
+		UESaveGameData* Data = NewObject<UESaveGameData>();
+		Data->Info.SlotName = SlotName;
+		Data->Info.SaveSequence = Sequence;
+		Data->Info.FileFormat = ESaveFormat::Slot;
+		Data->Info.Revision = FGuid::NewGuid();
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		Seal.Sequence = Sequence;
+		Seal.Revision = Data->Info.Revision;
+		Seal.TimeUtc = FDateTime::UtcNow();
+		TArray<uint8> Bytes = ESaveFile::Pack(*Data);
+		ESaveFile::Seal(Bytes, Seal);
+		TestTrue(TEXT("slot written"), UGameplayStatics::SaveDataToSlot(Bytes, ESaveTest::GetFileName(SlotName, Copy), UserIndex));
+		return Data->Info;
+	};
+
+	const FESaveSlotInfo Older = WriteSlot(Reused, 0, 1);
+	Index->RecordSlot(Older, 0);
+	Index->DeletesDue.FindOrAdd(Reused).Revisions.Add(Older.Revision);
+	const FESaveSlotInfo Newer = WriteSlot(Reused, 1, 2);
+	// A download can reach disk before the first local entry for its slot was added.
+	Index->BeingWritten.Add(Download);
+	WriteSlot(Download, 0, 3);
+	TArray<uint8> Bytes;
+	if (!TestTrue(TEXT("index serialized"), UGameplayStatics::SaveGameToMemory(Index, Bytes)))
+	{
+		return false;
+	}
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::List;
+	Seal.Sequence = Index->WriteCount;
+	Seal.TimeUtc = FDateTime::UtcNow();
+	ESaveFile::Seal(Bytes, Seal);
+	TestTrue(TEXT("interrupted index written"), UGameplayStatics::SaveDataToSlot(Bytes, ESaveTest::GetFileName(Settings.IndexSlot, 0), UserIndex));
+
+	EFTest::FScopedGameInstance Game;
+	UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("save subsystem"), Save))
+	{
+		return false;
+	}
+	TestTrue(TEXT("a pending deletion preserves a new revision"), UGameplayStatics::DoesSaveGameExist(ESaveTest::GetFileName(Reused, 1), UserIndex));
+	TestTrue(TEXT("the list learns the new revision"), Save->GetSlots().ContainsByPredicate([&Newer](const FESaveSlotInfo& Listed)
+	{
+		return Listed.SlotName == Newer.SlotName && Listed.Revision == Newer.Revision;
+	}));
+	TestTrue(TEXT("a first download is found even when its index entry was never written"), ESaveTest::IsListed(Save, Download));
+
+	TestTrue(TEXT("the listed copy disappears"), UGameplayStatics::DeleteGameInSlot(ESaveTest::GetFileName(Reused, 1), UserIndex));
+	TestTrue(TEXT("the next save succeeds"), Save->SaveNow(Reused).IsSuccess());
+	TArray<uint8> Backup;
+	FESaveSeal BackupSeal;
+	TestTrue(TEXT("the sole remaining backup is untouched"), UGameplayStatics::LoadDataFromSlot(Backup, ESaveTest::GetFileName(Reused, 0), UserIndex)
+		&& ESaveFile::Check(Backup, BackupSeal) && BackupSeal.Revision == Older.Revision);
 	return true;
 }
 

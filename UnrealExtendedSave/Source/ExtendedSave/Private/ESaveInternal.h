@@ -81,6 +81,7 @@ struct FESaveSlotWrite
 	/** What the list said about the slot before. */
 	TOptional<FESaveSlotInfo> Previous;
 	int32 PreviousCopy = 0;
+	TOptional<FString> PreviousUpload;
 
 	bool bWritten = false;
 	/** The list of slots was written as well. Without it the save is still good: the slot's files say themselves which is the newer. */
@@ -170,16 +171,24 @@ namespace ESaveSync
 	extern FName SteamProviderName;
 }
 
+class UEFPlatformProviderSubsystem;
+
+/** Requests stay with the provider, account and save mode that queued them. */
+struct FESaveCloudRequest
+{
+	TWeakObjectPtr<UEFPlatformProviderSubsystem> Provider;
+	FString CloudOwner;
+	uint64 Generation = 0;
+	bool bSteam = false;
+};
+
 /** One slot being compared with the cloud and brought in line. */
-struct FESaveSlotSync
+struct FESaveSlotSync : FESaveCloudRequest
 {
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FContinuation Trace;
 #endif
 	FString SlotName;
-	/** A delayed response must still belong to the account and mode that started this read. */
-	FString CloudOwner;
-	bool bSteam = false;
 
 	/** Leaves this machine's files alone: only an upload may come of it. */
 	bool bUploadOnly = false;
@@ -195,11 +204,13 @@ struct FESaveSlotSync
 
 	/** The player's or game's answer to a conflict: true keeps this machine's save, false the cloud's. */
 	TOptional<bool> KeepLocal;
+	FGuid OfferedLocal;
+	FGuid OfferedCloud;
 
 	/** The slot's newest file when the caller has it at hand; read from disk otherwise. */
 	TSharedPtr<TArray<uint8>> LocalBytes;
 
-	/** The upload that came before the cloud was asked for its save. */
+	/** Last completed upload for this slot when the cloud was asked for its save. */
 	int64 ReadAfter = 0;
 	bool bCloudExists = false;
 	FESaveSeal CloudSeal;
@@ -212,12 +223,11 @@ struct FESaveSlotSync
 };
 
 /** A pass over every slot. */
-struct FESaveSteamSync
+struct FESaveSteamSync : FESaveCloudRequest
 {
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FContinuation Trace;
 #endif
-	FString CloudOwner;
 	TArray<FString> SlotNames;
 	int32 Next = 0;
 	int32 Downloaded = 0;

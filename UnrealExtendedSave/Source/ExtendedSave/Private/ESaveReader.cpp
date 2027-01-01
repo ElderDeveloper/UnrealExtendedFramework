@@ -3,6 +3,7 @@
 #include "ESaveReader.h"
 
 #include "Components/ActorComponent.h"
+#include "ESaveFile.h"
 #include "ESaveGameData.h"
 #include "ESaveValueArchive.h"
 #include "GameFramework/Actor.h"
@@ -70,7 +71,7 @@ public:
 		, Subject(InSubject)
 		, Values(InValues)
 		, Holder(InHolder)
-		, Memory(InValues, /*bIsPersistent*/ true)
+		, Memory(InValues)
 		, Archive(FESaveBuild::Prepare(Memory, InReader.FindBuild(Build)), [this](UObject*& Object)
 		{
 			bool bKept = false;
@@ -79,6 +80,8 @@ public:
 		, Ar(Archive)
 	{
 	}
+
+	bool IsError() const { return Ar.IsError() || bDamaged; }
 
 	/** Object is set for the variables of the object itself, not for those of a struct in it. */
 	void ReadVariables(const UStruct* Struct, void* Container, const bool bWhole, UObject* Object = nullptr)
@@ -95,9 +98,10 @@ public:
 			}
 			if (const FESaveVariable* Variable = FindVariable(Struct, Layout, Head, Next))
 			{
+				const FESaveValueLimit Limit(Memory, Head.End);
 				const int32 MissingBefore = NumMissing;
 				Problem.Reset();
-				if (!ReadVariable(*Variable, Container, Head.Saved->Type, bWhole))
+				if (!ReadVariable(*Variable, Container, Head.Saved->Type, bWhole) && Problem.IsEmpty())
 				{
 					Problem = FString::Printf(TEXT("was saved as %s and is %s today; it keeps its current value."), *Head.Saved->TypeText, *Variable->Type);
 				}
@@ -128,6 +132,7 @@ public:
 		const FESaveVariable* Variable = ReadHead(Head) ? FindVariable(Holder->GetClass(), Reader.GetLayout(Holder->GetClass(), bWhole), Head, Next) : nullptr;
 		if (Variable)
 		{
+			const FESaveValueLimit Limit(Memory, Head.End);
 			ReadVariable(*Variable, Holder, Head.Saved->Type, bWhole);
 		}
 	}
@@ -186,18 +191,19 @@ private:
 	/** Reads a size and, at its end, goes to what is behind it whatever was read. */
 	struct FSized
 	{
-		explicit FSized(FArchive& InAr)
+		FSized(FArchive& InAr, FMemoryReader& InMemory)
 			: SizedAr(InAr)
 		{
 			int32 Size = 0;
 			SizedAr << Size;
 			End = SizedAr.Tell();
-			if (Size < 0 || Size > SizedAr.TotalSize() - End)
+			if (SizedAr.IsError() || Size < 0 || Size > SizedAr.TotalSize() - End)
 			{
 				SizedAr.SetError();
 				return;
 			}
 			End += Size;
+			Limit.Emplace(InMemory, End);
 		}
 
 		~FSized()
@@ -211,6 +217,7 @@ private:
 	private:
 		FArchive& SizedAr;
 		int64 End = 0;
+		TOptional<FESaveValueLimit> Limit;
 	};
 
 	/** False at the end of the variables, or when the bytes are not whole. */
@@ -227,6 +234,7 @@ private:
 		OutHead.End = Ar.Tell() + Size;
 		if (Ar.IsError() || Size < 0 || OutHead.End > Ar.TotalSize() || !OutHead.Saved)
 		{
+			bDamaged = true;
 			Reader.Directory.Report(Holder ? Holder->GetClass()->GetName() : FString(TEXT("A saved struct")), TEXT("has saved values that are damaged; some of them are not restored."));
 			return false;
 		}
@@ -278,9 +286,12 @@ private:
 		{
 			return false;
 		}
-		int32 Count = 0;
-		Ar << Count;
-		for (int32 Index = 0; Index < FMath::Min(Count, static_cast<int32>(Property->ArrayDim)); ++Index)
+		const int32 Count = ReadCount(Saved.Inner[0].MinBytes());
+		if (Count == INDEX_NONE)
+		{
+			return false;
+		}
+		for (int32 Index = 0; Index < FMath::Min(Count, static_cast<int32>(Property->ArrayDim)) && !Ar.IsError(); ++Index)
 		{
 			ReadValue(Property, Property->ContainerPtrToValuePtr<void>(Container, Index), Saved.Inner[0], bWhole);
 		}
@@ -344,10 +355,21 @@ private:
 	/** Reads a value that fits. Returns false when its bytes are not whole. */
 	bool ReadValue(const FProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole)
 	{
+		if (Ar.IsError() || Saved.MinBytes() > Ar.TotalSize() - Ar.Tell())
+		{
+			bDamaged = true;
+			Problem = TEXT("has a truncated value and cannot be restored.");
+			Ar.SetError();
+			return false;
+		}
 		if (Saved.Kind == FESaveValueType::EKind::Exported)
 		{
 			FString Text;
 			Ar << Text;
+			if (Ar.IsError())
+			{
+				return false;
+			}
 			if (ESaveValues::IsPlain(Property) && !Property->IsA<FTextProperty>())
 			{
 				FPlain Plain;
@@ -390,7 +412,11 @@ private:
 		}
 		if (Saved.Kind == FESaveValueType::EKind::Other)
 		{
-			const FSized Sized(Ar);
+			const FSized Sized(Ar, Memory);
+			if (Ar.IsError())
+			{
+				return false;
+			}
 			FStructuredArchiveFromArchive Structured(Ar);
 			Property->SerializeItem(Structured.GetSlot(), Value, nullptr);
 			return true;
@@ -400,21 +426,32 @@ private:
 			Ar.Serialize(Value, Saved.Size);
 			return true;
 		}
-		SetPlain(Property, Value, ReadPlain(Saved));
+		const FPlain Plain = ReadPlain(Saved);
+		if (Ar.IsError())
+		{
+			return false;
+		}
+		SetPlain(Property, Value, Plain);
 		return true;
 	}
 
 	/** The number of elements of a list, or INDEX_NONE when the bytes cannot hold that many. */
-	int32 ReadCount()
+	int32 ReadCount(const int32 MinBytes)
 	{
 		int32 Count = 0;
 		Ar << Count;
-		return Ar.IsError() || Count < 0 || Count > Ar.TotalSize() - Ar.Tell() ? INDEX_NONE : Count;
+		if (Ar.IsError() || Count < 0 || Count > (Ar.TotalSize() - Ar.Tell()) / MinBytes)
+		{
+			bDamaged = true;
+			Problem = TEXT("has a damaged element count and cannot be restored.");
+			return INDEX_NONE;
+		}
+		return Count;
 	}
 
 	bool ReadArray(const FArrayProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole)
 	{
-		const int32 Count = ReadCount();
+		const int32 Count = ReadCount(Saved.MinBytes());
 		if (Count == INDEX_NONE)
 		{
 			return false;
@@ -435,7 +472,7 @@ private:
 
 	bool ReadSet(const FSetProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole)
 	{
-		const int32 Count = ReadCount();
+		const int32 Count = ReadCount(Saved.MinBytes());
 		if (Count == INDEX_NONE)
 		{
 			return false;
@@ -447,7 +484,7 @@ private:
 			const int32 MissingBefore = NumMissing;
 			FDefaultConstructedPropertyElement Element(Property->ElementProp);
 			ReadValue(Property->ElementProp, Element.GetObjAddress(), Saved, bWhole);
-			if (NumMissing == MissingBefore)
+			if (!Ar.IsError() && NumMissing == MissingBefore)
 			{
 				Helper.AddElement(Element.GetObjAddress());
 			}
@@ -457,7 +494,7 @@ private:
 
 	bool ReadMap(const FMapProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole)
 	{
-		const int32 Count = ReadCount();
+		const int32 Count = ReadCount(Saved.Inner[0].MinBytes() + Saved.Inner[1].MinBytes());
 		if (Count == INDEX_NONE)
 		{
 			return false;
@@ -473,7 +510,7 @@ private:
 			const bool bHasKey = NumMissing == MissingBefore;
 			ReadValue(Property->ValueProp, Item.GetObjAddress(), Saved.Inner[1], bWhole);
 			// What was kept about an actor that is gone went with it.
-			if (bHasKey)
+			if (!Ar.IsError() && bHasKey)
 			{
 				Helper.AddPair(Key.GetObjAddress(), Item.GetObjAddress());
 			}
@@ -493,6 +530,12 @@ private:
 
 	void ReadStruct(UScriptStruct* Struct, void* Value, const FESaveValueType& Saved, const bool bWhole)
 	{
+		if (Depth >= 64)
+		{
+			Ar.SetError();
+			return;
+		}
+		const TGuardValue<int32> ReadingStruct(Depth, Depth + 1);
 		if (ESaveValues::IsPathStruct(Struct))
 		{
 			*static_cast<FSoftObjectPath*>(Value) = ReadPath(Saved);
@@ -503,13 +546,16 @@ private:
 		}
 		else if (Saved.Kind == FESaveValueType::EKind::Native)
 		{
-			const FSized Sized(Ar);
-			Struct->SerializeItem(Ar, Value, nullptr);
+			const FSized Sized(Ar, Memory);
+			if (!Ar.IsError())
+			{
+				Struct->SerializeItem(Ar, Value, nullptr);
+			}
 		}
 		else
 		{
 			ReadVariables(Struct, Value, bWhole || Reader.Layouts.IsTakenWhole(Struct));
-			if ((Struct->StructFlags & STRUCT_PostSerializeNative) != 0)
+			if (!Ar.IsError() && (Struct->StructFlags & STRUCT_PostSerializeNative) != 0)
 			{
 				// Lets it repair itself; a gameplay tag that was renamed finds its new name here.
 				Struct->GetCppStructOps()->PostSerialize(Ar, Value);
@@ -521,13 +567,20 @@ private:
 	{
 		uint64 Number = 0;
 		Ar << Number;
-		const FSavedVariable* SavedStruct = Number == 0 ? nullptr : Reader.FindSaved(Number);
-		if (Number == 0 || !SavedStruct)
+		if (Number == 0)
 		{
 			Value.Reset();
 			return;
 		}
-		const FSized Sized(Ar);
+		const FSized Sized(Ar, Memory);
+		const FSavedVariable* SavedStruct = Reader.FindSaved(Number);
+		if (Ar.IsError() || !SavedStruct)
+		{
+			bDamaged = true;
+			Problem = TEXT("held an unknown struct type.");
+			Value.Reset();
+			return;
+		}
 		const FESaveValueType& Saved = SavedStruct->Type;
 		UScriptStruct* Struct = Reader.FindStruct(Saved.Path);
 		if (!Struct || !Fits(Struct, Saved))
@@ -569,6 +622,11 @@ private:
 			{
 				return;
 			}
+		}
+
+		if (Ar.IsError())
+		{
+			return;
 		}
 
 		if (const FInterfaceProperty* InterfaceProperty = CastField<FInterfaceProperty>(Property))
@@ -729,7 +787,13 @@ private:
 		}
 		else if (const FNameProperty* NameProperty = CastField<FNameProperty>(Property))
 		{
-			NameProperty->SetPropertyValue(Value, FName(*Plain.GetString()));
+			const FString Name = Plain.GetString();
+			if (Name.Len() >= NAME_SIZE)
+			{
+				ReportValue(Plain);
+				return;
+			}
+			NameProperty->SetPropertyValue(Value, FName(*Name));
 		}
 		else if (const FTextProperty* TextProperty = CastField<FTextProperty>(Property))
 		{
@@ -800,9 +864,11 @@ private:
 	UObject* Holder;
 	/** References to something that is not there. */
 	int32 NumMissing = 0;
+	int32 Depth = 0;
+	bool bDamaged = false;
 	/** What was wrong with the variable that is being read. */
 	FString Problem;
-	FMemoryReader Memory;
+	FESaveBoundedReader Memory;
 	FESaveValueArchive Archive;
 	/** The archive as what it is based on: only there are all of Unreal's operators in sight. */
 	FArchive& Ar;
@@ -925,12 +991,15 @@ void FESaveReader::ReadObject(const FSubject& Subject, const TArray<uint8>& Valu
 	}
 }
 
-void FESaveReader::ReadStruct(const TArray<uint8>& Values, const int32 Build, const UScriptStruct* Struct, void* Value)
+bool FESaveReader::ReadStruct(const TArray<uint8>& Values, const int32 Build, const UScriptStruct* Struct, void* Value)
 {
-	if (!Values.IsEmpty())
+	if (Values.IsEmpty())
 	{
-		FValues(*this, nullptr, Values, nullptr, Build).ReadVariables(Struct, Value, /*bWhole*/ true);
+		return true;
 	}
+	FValues Reading(*this, nullptr, Values, nullptr, Build);
+	Reading.ReadVariables(Struct, Value, /*bWhole*/ true);
+	return !Reading.IsError();
 }
 
 void FESaveReader::ReadWaiting(FSubject& Subject)
@@ -1046,6 +1115,10 @@ UObject* FESaveReader::FindInside(UObject& Home, const FName HomeId, const FStri
 	{
 		Name = Path;
 	}
+	if (Name.IsEmpty() || Name.Len() >= NAME_SIZE)
+	{
+		return nullptr;
+	}
 	UObject* OuterObject = FindInside(Home, HomeId, Outer);
 	UObject* Object = OuterObject ? FindObjectFast<UObject>(OuterObject, FName(*Name)) : nullptr;
 	return IsValid(Object) ? Object : nullptr;
@@ -1055,6 +1128,10 @@ FESaveReader::FInner FESaveReader::FindOrMake(UObject& Subject, UObject* Home, c
 {
 	const bool bOwn = Home == &Subject;
 	FInner Inner;
+	if (Saved.Class.IsNull() || Saved.Path.IsEmpty() || ESaveReaderPrivate::CountDots(Saved.Path) >= 64)
+	{
+		return Inner;
+	}
 	const FString Key = HomeId.ToString() + TEXT(":") + Saved.Path;
 	if (const TWeakObjectPtr<UObject>* Known = KnownInner.Find(Key))
 	{
@@ -1067,7 +1144,7 @@ FESaveReader::FInner FESaveReader::FindOrMake(UObject& Subject, UObject* Home, c
 	FSoftClassPath ClassPath = Saved.Class;
 	ClassPath.FixupCoreRedirects();
 	UClass* Class = ClassPath.TryLoadClass<UObject>();
-	if (!Class || Class->HasAnyClassFlags(CLASS_Abstract))
+	if (!Class || Class->HasAnyClassFlags(CLASS_Abstract) || Class->IsChildOf(AActor::StaticClass()))
 	{
 		Directory.Report(Saved.Class.ToString(), TEXT("is the class of a saved object, and is gone or abstract today; what pointed to the object is empty now."));
 		return Inner;
@@ -1079,6 +1156,10 @@ FESaveReader::FInner FESaveReader::FindOrMake(UObject& Subject, UObject* Home, c
 	if (!Saved.Path.Split(TEXT("."), &OuterPath, &Name, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
 	{
 		Name = Saved.Path;
+	}
+	if (Name.IsEmpty() || Name.Len() >= NAME_SIZE)
+	{
+		return Inner;
 	}
 	UObject* Outer = Home ? FindInside(*Home, HomeId, OuterPath) : nullptr;
 	Outer = Outer ? Outer : Home ? Home : &Subject;
@@ -1095,6 +1176,16 @@ FESaveReader::FInner FESaveReader::FindOrMake(UObject& Subject, UObject* Home, c
 		}
 		Object = NewObject<UObject>(Outer, Class, bFree ? FName(*Name) : MakeUniqueObjectName(Outer, Class, FName(*Name)));
 		Inner.bReads = true;
+	}
+	// An existing object may live in one actor and only be referenced by another. On an
+	// in-place load that reference holds the only saved copy, just as on a fresh load.
+	if (!Inner.bReads && !bOwn)
+	{
+		const FESaveRecord* OwnerRecord = Data->Records.Find(HomeId);
+		Inner.bReads = !OwnerRecord || !OwnerRecord->Inner.ContainsByPredicate([&Saved](const FESaveInnerObject& Candidate)
+		{
+			return Candidate.Owner.IsNone() && Candidate.Path == Saved.Path;
+		});
 	}
 	Inner.bReads |= bOwn;
 	Inner.Object = Object;

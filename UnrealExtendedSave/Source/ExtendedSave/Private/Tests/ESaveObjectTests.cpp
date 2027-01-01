@@ -9,9 +9,122 @@
 #include "ESaveSubsystem.h"
 #include "ESaveTestFixture.h"
 #include "ESaveTestTypes.h"
+#include "ESaveValueList.h"
+#include "ESaveValueType.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
 #include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveValueBoundsTest, "UnrealExtendedSave.ValueBounds",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveValueBoundsTest::RunTest(const FString& Parameters)
+{
+	TArray<uint8> Bytes;
+	FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
+	int32 Negative = -1;
+	Writer << Negative;
+	FMemoryReader NamesReader(Bytes, /*bIsPersistent*/ true);
+	FESaveNames Names;
+	Names.Serialize(NamesReader);
+	TestTrue(TEXT("a negative name count is invalid"), NamesReader.IsError());
+	FESaveBuild Truncated;
+	Truncated.Versions = Bytes;
+	FMemoryReader BuildReader(Bytes, /*bIsPersistent*/ true);
+	TestTrue(TEXT("a partial version header cannot select a reader policy"), FESaveBuild::Prepare(BuildReader, &Truncated).IsError());
+
+	FString Deep = TEXT("i32");
+	for (int32 Index = 0; Index < 100; ++Index)
+	{
+		Deep = TEXT("list(") + Deep + TEXT(")");
+	}
+	TestTrue(TEXT("excessive nesting is rejected"), FESaveValueType::Parse(Deep).Kind == FESaveValueType::EKind::Unknown);
+	TestTrue(TEXT("a map with no closing delimiter is rejected"), FESaveValueType::Parse(TEXT("map(name,i32")).Kind == FESaveValueType::EKind::Unknown);
+
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	const FName Id(TEXT("Test"));
+	FESaveRecord& Record = Data->Records.FindOrAdd(Id);
+	Record.Id = Id;
+	FESaveTestMigrationFields Fields;
+	Fields.Numbers = { 11 };
+	Fields.Score = 42;
+	if (!TestTrue(TEXT("a migration can write plain data and empty references"), Data->WriteSavedVariables(Id, Fields)))
+	{
+		return false;
+	}
+	const TArray<uint8> Original = Record.Values;
+	Fields.Other = NewObject<UESaveTestObject>();
+	Fields.Score = 9;
+	TestFalse(TEXT("a migration cannot attach a live object without a directory"), Data->WriteSavedVariables(Id, Fields));
+	TestTrue(TEXT("the failed migration leaves the record unchanged"), Original == Record.Values);
+
+	const TArray<ESaveValueList::FEntry> Entries = ESaveValueList::GetEntries(Record.Values);
+	const ESaveValueList::FEntry* Numbers = ESaveValueList::FindEntry(Data->Names, Entries, TEXT("Numbers"));
+	if (!TestNotNull(TEXT("the array was written"), Numbers))
+	{
+		return false;
+	}
+	// Enough bytes in the entire record, but the field contains only one int32.
+	FMemoryWriter Corrupt(Record.Values, /*bIsPersistent*/ true);
+	Corrupt.Seek(Numbers->ValueStart);
+	int32 Count = 2;
+	Corrupt << Count;
+	FString Text;
+	TestFalse(TEXT("a text read stops at the end of the field"), Data->GetSavedVariable(Id, TEXT("Numbers"), Text));
+	AddExpectedMessage(TEXT("Numbers has a damaged element count"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	FESaveTestMigrationFields Read;
+	Read.Numbers = { 17 };
+	TestFalse(TEXT("a typed migration reports the damaged field"), Data->ReadSavedVariables(Id, Read));
+	TestTrue(TEXT("the malformed array did not replace the old value"), Read.Numbers.Num() == 1 && Read.Numbers[0] == 17);
+	TestEqual(TEXT("the following field still reads independently"), Read.Score, 42);
+	Record.Values.Pop();
+	const TArray<uint8> Partial = Record.Values;
+	TestFalse(TEXT("a migration cannot append behind a truncated terminator"), Data->SetSavedVariable(Id, TEXT("Score"), TEXT("0")));
+	TestTrue(TEXT("failure preserves the original bytes"), Record.Values == Partial);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveRegistrationTest, "UnrealExtendedSave.RegistrationCallbacks",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveRegistrationTest::RunTest(const FString& Parameters)
+{
+	const ESaveTest::FScopedSettings Settings;
+	EFTest::FScopedGameInstance Game;
+	UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("save subsystem"), Save))
+	{
+		return false;
+	}
+	UESaveTestObject* Object = NewObject<UESaveTestObject>();
+	Save->RegisterSaveable(Object);
+	const FESaveReference Reference = Save->MakeReference(Object);
+	Object->BeforeSave = [Object, Save]()
+	{
+		Object->Score = 37;
+		Save->CaptureWorldState();
+		Save->UnregisterSaveable(Object);
+	};
+	Save->CaptureWorldState();
+	TestEqual(TEXT("an object can unregister during capture without recursive callbacks"), Object->BeforeSaveCalls, 1);
+	TestNull(TEXT("it is no longer registered"), Save->FindReferenced(Reference));
+	Object->BeforeSave = nullptr;
+	Object->Score = 0;
+	Save->RegisterSaveable(Object);
+	TestEqual(TEXT("unregister kept the value produced by the callback"), Object->Score, 37);
+	Object->Score = 55;
+	Save->RegisterSaveable(Object);
+	TestEqual(TEXT("duplicate registration does not discard unsaved changes"), Object->Score, 55);
+	AddExpectedMessage(TEXT("is already registered as ESaveTestObject"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
+	Save->RegisterSaveable(NewObject<UESaveTestObject>());
+	TestTrue(TEXT("a duplicate id does not redirect existing references"), Save->FindReferenced(Reference) == Object);
+	Save->RegisterSaveable(NewObject<UESaveTestObject>(), EESaveTarget::Profile);
+	TestTrue(TEXT("profile registrations share the reference directory"), Save->FindReferenced(Reference) == Object);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveObjectsTest, "UnrealExtendedSave.SaveObjects",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -23,6 +136,7 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 		TSharedPtr<ESaveTest::FScopedSettings> Settings;
 		TSharedPtr<EFTest::FScopedGameInstance> Game;
 		TStrongObjectPtr<UESaveTestObject> Marked;
+		FESaveReference ActorReference;
 		FString Slot;
 		TOptional<FEFResult> Save;
 		TOptional<FEFResult> Load;
@@ -40,6 +154,15 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("and always the same one"), Save->GetSaveObject<UESaveTestProgress>() == Progress);
 	TestEqual(TEXT("with the defaults of its class"), Progress->Money, 10);
+	State->Game->GetWorld()->InitializeActorsForPlay(FURL());
+	AESaveTestActor* Partner = State->Game->GetWorld()->SpawnActor<AESaveTestActor>();
+	if (!TestNotNull(TEXT("the saved actor exists"), Partner))
+	{
+		return false;
+	}
+	Partner->Saveable->SaveId = TEXT("Partner");
+	State->ActorReference = Save->MakeReference(Partner);
+	Progress->Partner = Partner;
 	Progress->Money = 0;
 	Progress->Bag.Add(NewObject<UESaveTestItem>(Progress));
 	Progress->Bag[0]->Item = TEXT("Rope");
@@ -63,6 +186,13 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("before a load it is a new game"), LatentSave->GetSaveObject<UESaveTestProgress>()->Money, 10);
 		TestTrue(TEXT("and the player still has the profile"), LatentSave->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Contains(TEXT("Hat")));
 		LatentSave->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Scarf"));
+		State->Game->GetWorld()->InitializeActorsForPlay(FURL());
+		AESaveTestActor* OldActor = State->Game->GetWorld()->SpawnActor<AESaveTestActor>();
+		if (TestNotNull(TEXT("the previous level has another actor with this id"), OldActor))
+		{
+			OldActor->Saveable->SaveId = TEXT("Partner");
+			TestTrue(TEXT("a reference resolves before loading"), LatentSave->FindReferenced(State->ActorReference) == OldActor);
+		}
 		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::DataOnly, [State](const FEFResult& Result, bool) { State->Load = Result; });
 	}));
 
@@ -72,6 +202,8 @@ bool FESaveObjectsTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		UESaveTestProgress* Loaded = LatentSave->GetSaveObject<UESaveTestProgress>();
 		TestTrue(TEXT("the slot loads"), State->Load->IsSuccess());
+		TestNull(TEXT("data-only loads defer object references to actors in the next world"), Loaded->Partner.Get());
+		TestNull(TEXT("cached references cannot resolve against the previous world"), LatentSave->FindReferenced(State->ActorReference));
 		TestEqual(TEXT("a marked object shares the slot with the save object"), State->Marked->Score, 42);
 		TestEqual(TEXT("a value that is 0 is saved like any other"), Loaded->Money, 0);
 		TestTrue(TEXT("an object that lives in it comes back"), Loaded->Bag.Num() == 1 && Loaded->Bag[0] && Loaded->Bag[0]->Item == TEXT("Rope") && Loaded->Bag[0]->GetOuter() == Loaded);

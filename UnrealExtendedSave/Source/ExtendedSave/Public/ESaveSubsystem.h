@@ -29,6 +29,7 @@ class UWorld;
 struct FWorldContext;
 struct FESaveCopy;
 struct FESaveWriteRequest;
+struct FESaveCloudRequest;
 struct FESaveSlotSync;
 struct FESaveSlotWrite;
 struct FESaveSteamSync;
@@ -98,6 +99,7 @@ public:
 	/**
 	 * Saves soon: into the slot that is being played, or into the autosave slot when none is yet. Requests that come
 	 * while one waits are answered by the same save, so call it whenever something worth saving has changed.
+	 * A new game finishes the old request if saving is allowed. Loading another game discards the old request.
 	 * WithinSeconds is the longest it may wait; -1 takes Request Save Delay of the project settings.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
@@ -146,13 +148,14 @@ public:
 	 * Forgets the active save: play time 0, save objects with their defaults. Actors and registered objects keep their
 	 * current state. To leave a level for the new game, use StartNewGameInLevel: otherwise the level that is left still
 	 * counts as a part of the new game, and is the same as before when the player comes back to it.
+	 * Supersedes unfinished loads and their dependent saves. Call outside of save capture callbacks.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void StartNewGame();
 
 	/**
 	 * Starts a new game and opens its first level, which may be the one that is running. Save objects have their
-	 * defaults as soon as this returns. False, and nothing happens, when there is no such level.
+	 * defaults as soon as this returns. Returns false during capture or when there is no such level.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	bool StartNewGameInLevel(TSoftObjectPtr<UWorld> Level);
@@ -279,6 +282,7 @@ public:
 	/**
 	 * Includes an object that implements IESaveable (and is not an actor with a UESaveableComponent)
 	 * in saves of the slot, or in the profile. If its state is saved there, it is restored at once.
+	 * Each id must be unique across both targets. Registering the same object again is safe.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void RegisterSaveable(UObject* Object, EESaveTarget Target = EESaveTarget::Slot);
@@ -436,6 +440,8 @@ private:
 	struct FLiveSaveable
 	{
 		TWeakObjectPtr<UObject> Object;
+		/** Stable for this registration. Asking the game for the id while walking the list may change it. */
+		FName Id;
 		EESaveTarget Target = EESaveTarget::Slot;
 	};
 
@@ -470,12 +476,14 @@ private:
 
 	// Saving (ESaveSubsystemSaving.cpp)
 
+	/** A callback during capture or restoration must not replace the data being traversed. */
+	bool IsTransferringState() const;
 	/** False when saving is blocked, or the slot holds a save of a newer version. */
 	bool CanSaveSlot(const FString& SlotName, FEFResult& OutProblem) const;
 	/** Takes the state of the game into the active save, as it goes into that slot. */
 	void CaptureSlot(const FString& SlotName, const FString& DisplayName);
 	/** Tells everyone but the caller how a save went. */
-	void ReportSaved(const FString& SlotName, const FEFResult& Result);
+	void ReportSaved(const FString& SlotName, const FEFResult& Result, bool bSameGame = true);
 	void DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
 	/** Captures the world into the active save and writes it, together with the list of slots. */
 	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
@@ -485,6 +493,8 @@ private:
 	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName);
 	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
 	void FinishWaitingSaves(bool bForClosing);
+	/** Capture now when the running save is still looking up its slot. Its callback consumes EarlyResult. */
+	void FinishCurrentCapture();
 	/** Deletes the slot now if that waits for its turn. */
 	void FinishWaitingDeletes(const FString& SlotName);
 	/** The slot that is being played, or the autosave slot. */
@@ -506,7 +516,7 @@ private:
 	void FinishOpeningLevel();
 	void DoDelete(const FString& SlotName);
 	/** Deletes the slot's files and remembers to delete the cloud's. */
-	void DeleteNow(const FString& SlotName);
+	bool DeleteNow(const FString& SlotName);
 	/** Whether SlotName is one that this subsystem writes: a slot, or the profile. */
 	static bool IsOwnSlotName(const FString& SlotName);
 	static bool IsProfile(const FString& SlotName);
@@ -517,9 +527,9 @@ private:
 
 	bool DoFilesExist(const FString& SlotName) const;
 	/** Deletes the slot's files, the newer one last: when the game crashes in between, the slot still has its last save. */
-	void DeleteFiles(const FString& SlotName) const;
+	bool DeleteFiles(const FString& SlotName) const;
 	/** Deletes the slot's files and takes it off the list. */
-	void RemoveSlot(const FString& SlotName);
+	bool RemoveSlot(const FString& SlotName);
 	/** The copy the next save writes over: the older one with backups, otherwise always the first. */
 	int32 GetCopyToWrite(const FString& SlotName) const;
 	/** Reads the slot's files off the game thread. Copies holds the readable ones, newest first; bLostCopy: one could not be read. */
@@ -556,11 +566,11 @@ private:
 	void StartIndexWrite();
 	void FinishIndexWrite(bool bWritten);
 	/** The same, and the game waits for it. Prefix is the user's whose list it is. */
-	void WriteIndexNow(UESaveIndex* Index, const FString& Prefix);
+	bool WriteIndexNow(UESaveIndex* Index, const FString& Prefix);
 	/** Starts the writes in SlotWritesDue. A list that names those slots is on its way. */
 	void StartSlotWrites();
-	/** Returns when every file is written that was asked for. */
-	void FinishWrites();
+	/** False if the platform still owns an outstanding write after the timeout. */
+	bool FinishWrites();
 	/** Changes the list that belongs to nobody and writes it. */
 	void UpdateSharedIndex(TFunctionRef<void(UESaveIndex&)> Change);
 	/** The list as a sealed file. */
@@ -670,7 +680,9 @@ private:
 	UEFPlatformProviderSubsystem* GetCloudProvider() const;
 	/** The same, or null when the store or its user is not the one slots were last compared with. */
 	UEFPlatformProviderSubsystem* GetComparedProvider() const;
-	bool IsCloudOwnerCurrent(const FString& Owner, bool bSteam) const;
+	void BindCloudRequest(FESaveCloudRequest& Request) const;
+	bool IsCloudRequestCurrent(const FESaveCloudRequest& Request) const;
+	bool IsCloudOwnerCurrent(const FESaveCloudRequest& Request) const;
 	FString GetCloudFileName(const FString& SlotName) const;
 	/** The slot a cloud file belongs to, or empty when it is not one of this plugin's. */
 	FString GetSlotOfCloudFile(const FString& FileName) const;
@@ -756,6 +768,9 @@ private:
 
 	TSet<TWeakObjectPtr<UESaveableComponent>> LiveComponents;
 	TArray<FLiveSaveable> LiveSaveables;
+	/** Save callbacks can unregister themselves or ask for another capture. */
+	TSet<const UObject*> CapturingObjects;
+	bool bCapturingWorld = false;
 	/** Counts up whenever one of the two above, or an id in them, changes. */
 	int32 LiveSerial = 0;
 	/** Counts up with every load, so that each actor is restored from it once. */
@@ -810,12 +825,23 @@ private:
 	TSharedPtr<FStreamableHandle> MigrationPreloadHandle;
 	int32 StatusHandle = 0;
 	bool bOperationRunning = false;
+	/** Incremented when a new game supersedes an outstanding load, including its cloud retry. */
+	uint64 GameGeneration = 0;
+	/** A synchronous save can select a different slot while a previous write is waiting for the platform. */
+	uint64 SlotSelection = 0;
+	uint64 SavingGame = 0;
+	bool bStartingNewGame = false;
+	bool bRestoringSlot = false;
+	bool bCapturingSlot = false;
+	bool bReportingSlot = false;
 	/** The running operation loads a save or opens a level. */
 	bool bGameChanges = false;
 	/** The running save has taken the state of the game. */
 	bool bStateTaken = false;
 	/** SaveForClosing runs. */
 	bool bClosing = false;
+	/** Actual result to deliver to operations still waiting on the slot list during shutdown. */
+	bool bClosingIndexWritten = false;
 	/** The game ends, and its level is taken apart. */
 	bool bEnding = false;
 	/** Set while a load restores the world, so destroying actors it does not need is not recorded. */
@@ -824,13 +850,21 @@ private:
 	bool bGameInProgress = false;
 	/** ProfileData has something that its file has not. */
 	bool bProfileChanged = false;
+	/** A game callback must not start another profile capture inside the current one. */
+	bool bInsideProfileSave = false;
+	/** Restore notifications must not trigger a recursive ResetProfile. */
+	bool bRestoringProfile = false;
 	/** The profile's file must stay as it is; see CanSaveProfile. */
 	bool bProfileLocked = false;
 	bool bAutosaveQueued = false;
 
+	/** Per user, keep the last good copy of the list intact until the other write succeeds. */
+	TMap<FString, int32> NewestIndexCopies;
 	/** Callbacks of the index write that runs, and of the one that has to follow it. */
 	TArray<TFunction<void(bool)>> IndexWriteCallbacks;
 	TArray<TFunction<void(bool)>> NextIndexWriteCallbacks;
+	/** Ignore completions already drained by Deinitialize. Later shutdown saves can still write. */
+	bool bDeinitialized = false;
 	bool bIndexWriteRunning = false;
 	bool bIndexWriteNeeded = false;
 	/**
@@ -841,8 +875,13 @@ private:
 
 	// Cloud
 
-	/** Slots waiting for ResolveCloudConflict -> the cloud save that was offered. */
-	TMap<FString, FESaveSlotInfo> CloudConflicts;
+	/** The exact pair offered to the player, including the local revision at that time. */
+	struct FCloudConflict
+	{
+		FESaveSlotInfo Local;
+		FESaveSlotInfo Cloud;
+	};
+	TMap<FString, FCloudConflict> CloudConflicts;
 	/** Slots UploadInBackground is sending -> whether they were saved again meanwhile. */
 	struct FBackgroundUpload
 	{
@@ -864,8 +903,10 @@ private:
 	TMap<FString, FGuid> CloudSaves;
 	/** Counts the saves given to the cloud, in their order. */
 	int64 LastUpload = 0;
-	/** Slot name -> the number of the last one that Steam had at once. The answer to one before it comes too late to mean anything. */
-	TMap<FString, int64> UploadsAtOnce;
+	/** Slot name -> the number of the latest successful write. Older reads and callbacks are stale. */
+	TMap<FString, int64> CompletedUploads;
+	/** Invalidate outstanding requests even if the player immediately switches back. */
+	uint64 CloudRequestGeneration = 1;
 	bool bSteamSyncing = false;
 	bool bCloudProblemReported = false;
 };

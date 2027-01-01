@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Serialization/MemoryReader.h"
 #include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 
 /** Knows the saved actors and objects by their id. In a game that is the save subsystem. */
@@ -48,7 +49,19 @@ public:
 
 	virtual FArchive& operator<<(FName& Value) override
 	{
-		return FNameAsStringProxyArchive::operator<<(Value);
+		if (IsSaving())
+		{
+			return FNameAsStringProxyArchive::operator<<(Value);
+		}
+		FString Text;
+		static_cast<FArchive&>(*this) << Text;
+		if (IsError() || Text.Len() >= NAME_SIZE)
+		{
+			SetError();
+			return *this;
+		}
+		Value = FName(*Text);
+		return *this;
 	}
 
 	virtual FArchive& operator<<(UObject*& Object) override
@@ -81,4 +94,28 @@ public:
 
 private:
 	TFunction<void(UObject*& Object)> SerializeReference;
+};
+
+/** Bound reads to one length-prefixed field, including any nested fields it contains. */
+class FESaveValueLimit
+{
+public:
+	FESaveValueLimit(FMemoryReader& InReader, const int64 End)
+		: Reader(InReader)
+		, Previous(InReader.TotalSize())
+	{
+		Reader.SetLimitSize(FMath::Min(End, Previous));
+	}
+
+	~FESaveValueLimit()
+	{
+		Reader.SetLimitSize(Previous);
+	}
+
+	FESaveValueLimit(const FESaveValueLimit&) = delete;
+	FESaveValueLimit& operator=(const FESaveValueLimit&) = delete;
+
+private:
+	FMemoryReader& Reader;
+	int64 Previous;
 };

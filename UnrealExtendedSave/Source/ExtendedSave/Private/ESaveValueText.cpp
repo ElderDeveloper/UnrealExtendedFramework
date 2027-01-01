@@ -26,7 +26,7 @@ namespace ESaveValueTextPrivate
 
 FESaveValueText::FESaveValueText(const TArray<uint8>& Values, const FESaveNames& InNames, const FESaveBuild* Build)
 	: Names(InNames)
-	, Memory(Values, /*bIsPersistent*/ true)
+	, Memory(Values)
 	, Archive(FESaveBuild::Prepare(Memory, Build), [this](UObject*& Object)
 	{
 		ReadReference();
@@ -36,15 +36,27 @@ FESaveValueText::FESaveValueText(const TArray<uint8>& Values, const FESaveNames&
 {
 }
 
+int64 FESaveValueText::BeginField(const int32 ValueStart)
+{
+	constexpr int32 PrefixSize = sizeof(int32);
+	if (ValueStart < PrefixSize || ValueStart > Ar.TotalSize())
+	{
+		Ar.SetError();
+		return Ar.Tell();
+	}
+	Ar.Seek(ValueStart - PrefixSize);
+	return ReadEnd();
+}
+
 FString FESaveValueText::GetText(const int32 ValueStart, const FString& Type, const bool bQuote)
 {
-	Ar.Seek(ValueStart);
+	const FESaveValueLimit Limit(Memory, BeginField(ValueStart));
 	return ReadValue(FESaveValueType::Parse(Type), bQuote);
 }
 
 TArray<FString> FESaveValueText::GetParts(const int32 ValueStart, const FString& Type)
 {
-	Ar.Seek(ValueStart);
+	const FESaveValueLimit Limit(Memory, BeginField(ValueStart));
 	return ReadParts(FESaveValueType::Parse(Type));
 }
 
@@ -53,7 +65,7 @@ int64 FESaveValueText::ReadEnd()
 	int32 Size = 0;
 	Ar << Size;
 	const int64 Start = Ar.Tell();
-	if (Size < 0 || Size > Ar.TotalSize() - Start)
+	if (Ar.IsError() || Size < 0 || Size > Ar.TotalSize() - Start)
 	{
 		Ar.SetError();
 		return Start;
@@ -65,6 +77,12 @@ FString FESaveValueText::ReadValue(const FESaveValueType& Type, const bool bQuot
 {
 	using EKind = FESaveValueType::EKind;
 	using namespace ESaveValueTextPrivate;
+	if (Ar.IsError() || Depth >= 64 || Type.MinBytes() > Ar.TotalSize() - Ar.Tell())
+	{
+		Ar.SetError();
+		return TEXT("<damaged>");
+	}
+	const TGuardValue<int32> ReadingValue(Depth, Depth + 1);
 	switch (Type.Kind)
 	{
 	case EKind::Bool:
@@ -126,12 +144,18 @@ FString FESaveValueText::ReadValue(const FESaveValueType& Type, const bool bQuot
 	{
 		uint64 Number = 0;
 		Ar << Number;
-		const FESaveNames::FVariable* Struct = Names.Find(Number);
-		if (!Struct)
+		if (Number == 0)
 		{
 			return TEXT("None");
 		}
 		const int64 End = ReadEnd();
+		const FESaveValueLimit Limit(Memory, End);
+		const FESaveNames::FVariable* Struct = Names.Find(Number);
+		if (!Struct)
+		{
+			Ar.SetError();
+			return TEXT("<unknown>");
+		}
 		const FESaveValueType Held = FESaveValueType::Parse(Struct->Type);
 		const FString Text = Held.Path + ReadValue(Held, bQuote);
 		Ar.Seek(End);
@@ -152,6 +176,7 @@ FString FESaveValueText::ReadValue(const FESaveValueType& Type, const bool bQuot
 	}
 
 	default:
+		Ar.SetError();
 		return TEXT("<unknown>");
 	}
 }
@@ -169,9 +194,14 @@ TArray<FString> FESaveValueText::ReadParts(const FESaveValueType& Type)
 			const FESaveNames::FVariable* Variable = Names.Find(Number);
 			if (!Variable)
 			{
+				if (Number != 0)
+				{
+					Ar.SetError();
+				}
 				break;
 			}
 			const int64 End = ReadEnd();
+			const FESaveValueLimit Limit(Memory, End);
 			Parts.Add(FESaveLayouts::GetPlainName(Variable->Name) + TEXT("=") + ReadValue(FESaveValueType::Parse(Variable->Type), true));
 			Ar.Seek(End);
 		}
@@ -180,6 +210,12 @@ TArray<FString> FESaveValueText::ReadParts(const FESaveValueType& Type)
 	{
 		int32 Count = 0;
 		Ar << Count;
+		const int32 MinBytes = Type.Inner[0].MinBytes() + (Type.Kind == EKind::Map ? Type.Inner[1].MinBytes() : 0);
+		if (Ar.IsError() || Count < 0 || Count > (Ar.TotalSize() - Ar.Tell()) / MinBytes)
+		{
+			Ar.SetError();
+			return Parts;
+		}
 		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
 		{
 			if (Type.Kind == EKind::List)
@@ -197,6 +233,11 @@ TArray<FString> FESaveValueText::ReadParts(const FESaveValueType& Type)
 FString FESaveValueText::ReadNative(const FESaveValueType& Type)
 {
 	const int64 End = ReadEnd();
+	const FESaveValueLimit Limit(Memory, End);
+	if (Ar.IsError())
+	{
+		return TEXT("<damaged>");
+	}
 	FString Text = FString::Printf(TEXT("<%lld bytes>"), static_cast<int64>(End - Ar.Tell()));
 
 	FSoftObjectPath Path(Type.Path);
@@ -205,6 +246,10 @@ FString FESaveValueText::ReadNative(const FESaveValueType& Type)
 	{
 		const FStructOnScope Value(Struct);
 		Struct->SerializeItem(Ar, const_cast<uint8*>(Value.GetStructMemory()), nullptr);
+		if (Ar.IsError())
+		{
+			return TEXT("<damaged>");
+		}
 		Text.Reset();
 		Struct->ExportText(Text, Value.GetStructMemory(), nullptr, nullptr, PPF_None, nullptr);
 	}
@@ -250,7 +295,11 @@ FString FESaveValueText::ReadReference()
 	case EESaveReferenceKind::Kept:
 		return TEXT("(not saved)");
 
-	default:
+	case EESaveReferenceKind::None:
 		return TEXT("None");
+
+	default:
+		Ar.SetError();
+		return TEXT("<damaged>");
 	}
 }

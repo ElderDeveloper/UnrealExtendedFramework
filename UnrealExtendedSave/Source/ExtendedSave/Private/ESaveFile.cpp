@@ -23,6 +23,7 @@ namespace ESaveFilePrivate
 	struct FWriting
 	{
 		FString FileName;
+		int32 UserIndex;
 		TSharedRef<TArray<uint8>> Bytes;
 		bool bOver = false;
 	};
@@ -97,6 +98,11 @@ namespace ESaveFilePrivate
 		}
 		if (Ar.IsLoading())
 		{
+			if (Rotation.ContainsNaN() || Location.ContainsNaN() || Scale.ContainsNaN())
+			{
+				Ar.SetError();
+				return;
+			}
 			Transform = FTransform(Rotation, Location, Scale);
 		}
 	}
@@ -132,9 +138,46 @@ namespace ESaveFilePrivate
 		Info.Revision = Seal.Revision;
 	}
 
+	/** Pack writes a TArray<uint8>: its count is followed by exactly that many bytes, then the seal. */
+	struct FPayload
+	{
+		bool bCompressed = false;
+		int32 PlainSize = 0;
+		int32 PackedSize = 0;
+
+		bool ReadHeader(FArchive& Reader, const FESaveSeal& Seal, FESaveSlotInfo& Info)
+		{
+			uint32 Mark = 0;
+			Reader << Mark;
+			if (Mark != FileMark)
+			{
+				return false;
+			}
+			Serialize(Reader, Info, Seal.Format);
+			FString Compression;
+			Reader << Compression << PlainSize << PackedSize;
+			// Names, builds and records each have at least a count. Never borrow bytes from the seal.
+			if (Reader.IsError() || PlainSize < 12 || PackedSize <= 0 || PackedSize != Reader.TotalSize() - Reader.Tell())
+			{
+				return false;
+			}
+			bCompressed = !Compression.IsEmpty();
+			// DEFLATE can encode at most 258 bytes with two bits. Check before allocating the output buffer.
+			return bCompressed ? Compression == TEXT("Zlib") && PlainSize <= 1032LL * PackedSize : PlainSize == PackedSize;
+		}
+	};
+
 	void Serialize(FArchive& Ar, FESaveBuild& Build)
 	{
 		Ar << Build.Versions;
+		if (Ar.IsLoading() && !Ar.IsError())
+		{
+			FESaveBoundedReader Probe(Build.Versions);
+			if (FESaveBuild::Prepare(Probe, &Build).IsError())
+			{
+				Ar.SetError();
+			}
+		}
 	}
 
 	void Serialize(FArchive& Ar, FESaveComponentRecord& Component)
@@ -155,12 +198,18 @@ namespace ESaveFilePrivate
 		Ar << Count;
 		if (Ar.IsLoading())
 		{
-			if (Count < 0 || Count > Ar.TotalSize() - Ar.Tell())
+			// Even an empty build has a four-byte size. Grow only as items are read successfully.
+			if (Ar.IsError() || Count < 0 || Count > (Ar.TotalSize() - Ar.Tell()) / 4)
 			{
 				Ar.SetError();
 				return;
 			}
-			List.SetNum(Count);
+			List.Reset();
+			for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
+			{
+				Serialize(Ar, List.AddDefaulted_GetRef());
+			}
+			return;
 		}
 		for (T& Item : List)
 		{
@@ -188,11 +237,22 @@ namespace ESaveFilePrivate
 		Ar << Count;
 		if (Ar.IsLoading())
 		{
+			if (Count < 0)
+			{
+				Ar.SetError();
+				return;
+			}
 			for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
 			{
 				FESaveRecord Record;
 				Serialize(Ar, Record);
 				const FName Id = Record.Id;
+				if (Ar.IsError() || Id.IsNone() || Data.Records.Contains(Id)
+					|| (Record.Build != INDEX_NONE && !Data.Builds.IsValidIndex(Record.Build)))
+				{
+					Ar.SetError();
+					return;
+				}
 				Data.Records.Add(Id, MoveTemp(Record));
 			}
 			return;
@@ -246,37 +306,31 @@ UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
 	}
 
 	UESaveGameData* Data = NewObject<UESaveGameData>();
-	FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
-	uint32 Mark = 0;
-	FString Compression;
-	int32 PlainSize = 0;
-	TArray<uint8> Packed;
-	Reader << Mark;
-	Serialize(Reader, Data->Info, Found.Format);
-	Reader << Compression << PlainSize << Packed;
-	if (Reader.IsError() || Mark != FileMark || PlainSize < 0)
+	FESaveBoundedReader Reader(Bytes, SealSize);
+	FPayload Payload;
+	if (!Payload.ReadHeader(Reader, Found, Data->Info))
 	{
 		return nullptr;
 	}
 
+	const uint8* Packed = Bytes.GetData() + Reader.Tell();
 	TArray<uint8> Plain;
-	if (Compression.IsEmpty())
+	if (Payload.bCompressed)
 	{
-		Plain = MoveTemp(Packed);
-	}
-	else
-	{
-		const FName Format(*Compression);
-		Plain.SetNumUninitialized(PlainSize);
-		if (!FCompression::IsFormatValid(Format) || !FCompression::UncompressMemory(Format, Plain.GetData(), Plain.Num(), Packed.GetData(), Packed.Num()))
+		Plain.SetNumUninitialized(Payload.PlainSize);
+		if (!FCompression::UncompressMemory(NAME_Zlib, Plain.GetData(), Plain.Num(), Packed, Payload.PackedSize))
 		{
 			return nullptr;
 		}
 	}
-	FMemoryReader PlainReader(Plain, /*bIsPersistent*/ true);
+	else
+	{
+		Plain.Append(Packed, Payload.PlainSize);
+	}
+	FESaveBoundedReader PlainReader(Plain);
 	Serialize(PlainReader, *Data);
 	Apply(Found, Data->Info);
-	return PlainReader.IsError() ? nullptr : Data;
+	return PlainReader.IsError() || PlainReader.Tell() != Plain.Num() ? nullptr : Data;
 }
 
 bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo)
@@ -285,18 +339,17 @@ bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo)
 
 	OutInfo = FESaveSlotInfo();
 	FESaveSeal Found;
-	if (!Check(Bytes, Found) || Found.bDeleted)
+	if (!Check(Bytes, Found) || Found.bDeleted || (Found.Format == ESaveFormat::List && !Found.Revision.IsValid()))
 	{
 		return false;
 	}
 	if (CanRead(Found.Format))
 	{
-		FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
-		uint32 Mark = 0;
-		Reader << Mark;
-		Serialize(Reader, OutInfo, Found.Format);
-		if (Reader.IsError() || Mark != FileMark)
+		FESaveBoundedReader Reader(Bytes, SealSize);
+		FPayload Payload;
+		if (!Payload.ReadHeader(Reader, Found, OutInfo))
 		{
+			OutInfo = FESaveSlotInfo();
 			return false;
 		}
 	}
@@ -353,7 +406,11 @@ bool ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal)
 	Reader << SealChecksum << End;
 	if (Fields.Start != StartMark || End != EndMark
 		|| SealChecksum != FCrc::MemCrc32(Bytes.GetData() + DataSize, ChecksummedSize)
-		|| Fields.DataSize != DataSize
+		|| Fields.DataSize != DataSize || Fields.Sequence < 0 || Fields.Sequence == MAX_int64
+		|| Fields.TimeTicks < 0 || Fields.TimeTicks > FDateTime::MaxValue().GetTicks()
+		|| (Fields.Format >= ESaveFormat::OldestSlot && !Fields.Revision.IsValid())
+		|| (Fields.Flags != 0 && (Fields.Flags != FlagDeleted || Fields.Format < ESaveFormat::OldestSlot
+			|| DataSize != static_cast<int32>(sizeof(FileMark)) || !IsOurs(Bytes)))
 		|| Fields.DataChecksum != FCrc::MemCrc32(Bytes.GetData(), DataSize))
 	{
 		return false;
@@ -402,10 +459,11 @@ void ESaveFile::Write(const FString& FileName, const TSharedRef<TArray<uint8>>& 
 		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone)]() { OnDone(false); });
 		return;
 	}
-	const TSharedRef<ESaveFilePrivate::FWriting> Entry = MakeShared<ESaveFilePrivate::FWriting>(ESaveFilePrivate::FWriting{ FileName, Bytes });
+	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+	const TSharedRef<ESaveFilePrivate::FWriting> Entry = MakeShared<ESaveFilePrivate::FWriting>(ESaveFilePrivate::FWriting{ FileName, UserIndex, Bytes });
 	ESaveFilePrivate::Writing.RemoveAll([](const TWeakPtr<ESaveFilePrivate::FWriting>& Candidate) { return !Candidate.IsValid(); });
 	ESaveFilePrivate::Writing.Add(Entry);
-	SaveSystem->SaveGameAsync(/*bAttemptToUseUI*/ false, *FileName, FPlatformMisc::GetPlatformUserForUserIndex(UESaveSettings::Get()->UserIndex), Bytes,
+	SaveSystem->SaveGameAsync(/*bAttemptToUseUI*/ false, *FileName, FPlatformMisc::GetPlatformUserForUserIndex(UserIndex), Bytes,
 		[Entry, OnDone = MoveTemp(OnDone)](const FString&, FPlatformUserId, bool bWritten)
 		{
 			Entry->bOver = true;
@@ -413,7 +471,7 @@ void ESaveFile::Write(const FString& FileName, const TSharedRef<TArray<uint8>>& 
 		});
 }
 
-void ESaveFile::WaitForWrites()
+bool ESaveFile::WaitForWrites()
 {
 	using namespace ESaveFilePrivate;
 
@@ -431,12 +489,12 @@ void ESaveFile::WaitForWrites()
 			if (!FSaveIO::WaitForPendingIO())
 			{
 				UE_LOG(LogExtendedSave, Warning, TEXT("Pending save I/O did not finish within %.0f seconds."), MaxWaitSeconds);
-				return;
+				return false;
 			}
 			bWaitedForIO = true;
 		}
 		TArray<uint8> Bytes;
-		const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+		const int32 UserIndex = Entry->UserIndex;
 		while (!Entry->bOver)
 		{
 			// Verify the bytes as well. Some platforms implement saves outside the generic pipe.
@@ -445,7 +503,7 @@ void ESaveFile::WaitForWrites()
 			if (!Entry->bOver && FPlatformTime::Seconds() > GiveUp)
 			{
 				UE_LOG(LogExtendedSave, Warning, TEXT("%s is not written after %.0f seconds; the game goes on without it."), *Entry->FileName, MaxWaitSeconds);
-				break;
+				return false;
 			}
 			if (!Entry->bOver)
 			{
@@ -453,6 +511,7 @@ void ESaveFile::WaitForWrites()
 			}
 		}
 	}
+	return true;
 }
 
 void ESaveFile::Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone)

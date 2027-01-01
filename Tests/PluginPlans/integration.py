@@ -3,11 +3,18 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import sys
 
 import validate
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "UnrealExtendedSave/Scripts"))
+try:
+    from check_engines import expected_tests as expected_save_tests
+finally:
+    sys.path.pop(0)
+
 EXTRA_PLUGINS = ("UnrealExtendedGameplay", "UnrealExtendedSteam", "UnrealExtendedEOS", "UnrealExtendedFirebase")
 FEATURES = ("attributes", "dialogue", "director", "dynamic_actions", "effects", "interactions",
             "progression", "quests", "scenarios", "simulation")
@@ -51,18 +58,13 @@ GROUPS = (
     "UnrealExtendedSQL.Network.Attachments",
     "UnrealExtendedSQL.Network.GuestCheckpoints",
 )
+# Match the standalone Save runner so a stale editor cannot silently miss a regression.
+SAVE_TESTS = tuple(sorted(expected_save_tests(ROOT / "UnrealExtendedSave")))
 # A single legacy test must not satisfy the Foundation 1.14 asset suite.
-REQUIRED = GROUPS + tuple(sorted(test for test in validate.EXPECTED if test.startswith("ExtendedFoundation.Assets."))) + (
+REQUIRED = GROUPS + SAVE_TESTS + tuple(sorted(test for test in validate.EXPECTED if test.startswith("ExtendedFoundation.Assets."))) + (
     "UnrealExtendedGameplay.Assets.MontageCancellation",
     "UnrealExtendedGameplay.Assets.ChessContentGroups",
     "UnrealExtendedSQL.Assets.FoundationLease",
-    "UnrealExtendedSave.GameplayTrace",
-    "UnrealExtendedSave.SyncRules",
-    "UnrealExtendedSave.SteamSync",
-    "UnrealExtendedSave.SaveNowInTheQueue",
-    "UnrealExtendedSave.SteamQuitDuringASave",
-    "UnrealExtendedSave.SteamLostList",
-    "UnrealExtendedSave.SteamCrashDuringADelete",
     "UnrealExtendedFramework.ModularSettings.UnreadableFile",
     "UnrealExtendedFramework.ModularSettings.PlayerSaving",
     "UnrealExtendedFramework.ModularSettings.LocalBeforeWorld",
