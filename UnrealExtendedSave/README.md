@@ -169,8 +169,13 @@ the capture callbacks get their own save. Requests after a queued load belong to
 
 Use a distinct name for each system that writes to Unreal's save directory. The plugin checks the destination
 before replacing a slot or profile and checks both copies before deleting a slot. Native Unreal saves such as
-settings files and Extended SQL platform saves block replacement with `Blocked`. Asynchronous saves read an existing destination through the
-platform's asynchronous storage API. A blocking save or shutdown can finish an outstanding check on the game thread.
+settings files and Extended SQL platform saves block replacement with `Blocked`. Asynchronous saves read an
+existing destination through the platform's asynchronous storage API. A blocking save or shutdown can finish an
+outstanding check on the game thread.
+
+The slot list also checks each destination, including the mirror. An unrelated file leaves just one usable
+index copy until the name conflict is resolved. An unreadable preferred destination stops the index write.
+A torn list with a matching Unreal header and index class can be repaired without loading its damaged body.
 
 Call **Save Now** and **Save Profile Now** outside capture and restore callbacks. A nested synchronous save can
 return `Blocked`. Use **Request Save** to schedule a subsequent change.

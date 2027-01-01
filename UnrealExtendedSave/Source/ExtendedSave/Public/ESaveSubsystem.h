@@ -571,6 +571,7 @@ private:
 	/** Writes the list off the game thread. Writes asked for while one runs become one more write after it. */
 	void WriteIndex(TFunction<void(bool bWritten)> OnDone = nullptr);
 	void StartIndexWrite();
+	void WriteCheckedIndex(int32 First);
 	void FinishIndexWrite(bool bWritten);
 	/** The same, and the game waits for it. Prefix is the user's whose list it is. */
 	bool WriteIndexNow(UESaveIndex* Index, const FString& Prefix);

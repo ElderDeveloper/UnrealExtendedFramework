@@ -1280,7 +1280,7 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 		});
 	};
 	SlotIndex->BeingWritten.Add(Info.SlotName);
-	SlotWritesDue.Add([WeakThis, Owner, Sync, Replaced, Bytes, HandleWritten, Copy, SlotName = Info.SlotName, bDeferred = bIndexWriteRunning]()
+	SlotWritesDue.Add([WeakThis, Owner, Sync, Replaced, Bytes, HandleWritten, Copy, SlotName = Info.SlotName]()
 	{
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This || This->SlotIndex.Get() != Owner.Get() || !This->IsCloudOwnerCurrent(*Sync) || This->GetListedRevision(Sync->SlotName) != Replaced)
@@ -1289,7 +1289,7 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 			return;
 		}
 		// An earlier index write can keep the download waiting while another subsystem writes this file.
-		if (bDeferred && !This->CanReplaceLocalFile(SlotName, Copy))
+		if (!This->CanReplaceLocalFile(SlotName, Copy))
 		{
 			This->SlotIndex->BeingWritten.Remove(SlotName);
 			This->bIndexWriteNeeded = true;

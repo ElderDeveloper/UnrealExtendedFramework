@@ -64,6 +64,63 @@ bool FESaveNativeFilesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveIndexFileOwnershipTest, "UnrealExtendedSave.IndexFileOwnership",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveIndexFileOwnershipTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		FString First = ESaveTest::GetFileName(Settings.IndexSlot, 0);
+		FString Other = ESaveTest::GetFileName(Settings.IndexSlot, 1);
+		TArray<uint8> Native;
+		TOptional<FEFResult> Saved;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	if (!TestNotNull(TEXT("the subsystem exists"), Save)
+		|| !TestTrue(TEXT("the initial slot is saved"), Save->SaveNow(State->Slot).IsSuccess())) return false;
+
+	TArray<uint8> Index;
+	FESaveSeal Before;
+	if (!TestTrue(TEXT("there is an index to interrupt"), UGameplayStatics::LoadDataFromSlot(Index, State->First, User)
+		&& ESaveFile::Check(Index, Before))) return false;
+	Index.Pop();
+	TestTrue(TEXT("the last index byte is missing"), UGameplayStatics::SaveDataToSlot(Index, State->First, User));
+	TestTrue(TEXT("the slot can be updated"), Save->SaveNow(State->Slot).IsSuccess());
+	FESaveSeal After;
+	TestTrue(TEXT("a torn index with an identifiable class header is repaired"),
+		UGameplayStatics::LoadDataFromSlot(Index, State->First, User) && ESaveFile::Check(Index, After) && After.Sequence > Before.Sequence);
+
+	if (!TestTrue(TEXT("a different system reused the index name"), UGameplayStatics::SaveGameToMemory(NewObject<UESaveTestProgress>(), State->Native)
+		&& UGameplayStatics::SaveDataToSlot(State->Native, State->First, User))) return false;
+	TestTrue(TEXT("the blocking write can still use the other index"), Save->SaveNow(State->Slot).IsSuccess());
+	TArray<uint8> Check;
+	TestTrue(TEXT("the mirror skipped the native file"), UGameplayStatics::LoadDataFromSlot(Check, State->First, User) && Check == State->Native);
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("an asynchronous write with one index destination"), [State]()
+	{
+		return State->Saved.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, User]()
+	{
+		TestTrue(TEXT("the save completed"), State->Saved.IsSet() && State->Saved->IsSuccess());
+		TArray<uint8> Bytes;
+		TestTrue(TEXT("the asynchronous write skipped the native file"), UGameplayStatics::LoadDataFromSlot(Bytes, State->First, User) && Bytes == State->Native);
+		FESaveSeal Seal;
+		const UESaveIndex* List = UGameplayStatics::LoadDataFromSlot(Bytes, State->Other, User) && ESaveFile::Check(Bytes, Seal)
+			? Cast<UESaveIndex>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
+		const FESaveSlotInfo* SavedSlot = List ? List->FindSlot(State->Slot) : nullptr;
+		TestTrue(TEXT("the remaining index contains the latest revision"), SavedSlot
+			&& SavedSlot->Revision == State->Game.GetSubsystem<UESaveSubsystem>()->GetActiveData()->Info.Revision);
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESavePendingFileCheckTest, "UnrealExtendedSave.PendingFileCheck",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
