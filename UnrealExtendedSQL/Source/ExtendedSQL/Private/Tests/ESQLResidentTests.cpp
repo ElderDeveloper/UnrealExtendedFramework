@@ -2,7 +2,7 @@
 
 #include "ESQLRead.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+#if WITH_DEV_AUTOMATION_TESTS && ESQL_WITH_WIN32_VFS
 
 #include "ESQLResident.h"
 #include "Misc/AutomationTest.h"

@@ -2,7 +2,7 @@
 
 #include "ESQLSession.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS)
+#if WITH_DEV_AUTOMATION_TESTS && (ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS)
 
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
@@ -238,7 +238,7 @@ bool FESQLReadBudgetTest::RunTest(const FString&)
 	return true;
 }
 
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLSnapshotTest, "UnrealExtendedSQL.Session.Snapshots",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -310,5 +310,5 @@ bool FESQLSnapshotTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Original bytes unchanged"), FFileHelper::LoadFileToArray(Unchanged, *ReadOnly.Path) && Original == Unchanged);
 	return true;
 }
-#endif // PLATFORM_WINDOWS
+#endif // ESQL_WITH_WIN32_VFS
 #endif

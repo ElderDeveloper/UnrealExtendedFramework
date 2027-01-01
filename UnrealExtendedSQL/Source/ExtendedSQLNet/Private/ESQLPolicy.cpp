@@ -4,6 +4,7 @@
 
 #include "ESQLFormat.h"
 #include "ESQLFileLayer.h"
+#include "ESQLSubsystem.h"
 #include "Hash/xxhash.h"
 #include "IncludeSQLite.h"
 #include "Json/EFJsonTypes.h"
@@ -728,6 +729,7 @@ FESQLResult FESQLPolicy::Compile(const FString& WorldSchema, const TArray<FStrin
 	sqlite3* Db = nullptr;
 	ON_SCOPE_EXIT { if (Db) sqlite3_close_v2(Db); };
 	if (WorldSchema.IsEmpty() || WorldSchema.Len() != FCString::Strlen(*WorldSchema) ||
+		!UESQLSubsystem::SupportsSQLMemorySessions() ||
 		sqlite3_open_v2(":memory:", &Db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_PRIVATECACHE,
 			ESQL::FileLayer::Name()) != SQLITE_OK || !ESQL::FileLayer::Configure(Db) ||
 		sqlite3_exec(Db, "PRAGMA temp_store=MEMORY", nullptr, nullptr, nullptr) != SQLITE_OK ||

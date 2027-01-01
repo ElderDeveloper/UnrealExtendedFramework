@@ -2,7 +2,7 @@
 
 #include "ESQLSession.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && (PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS)
+#if WITH_DEV_AUTOMATION_TESTS && (ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS)
 
 #include "ESQLFileLayer.h"
 #include "ESQLSubsystem.h"
@@ -17,6 +17,9 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#if ESQL_WITH_CONSOLE_MEMORY
+#include "Interfaces/IPluginManager.h"
+#endif
 
 namespace ESQL::PortableTests
 {
@@ -34,6 +37,7 @@ namespace ESQL::PortableTests
 			Result.Rows[0][0] == FESQLValue::Integer(Expected);
 	}
 
+#if !ESQL_WITH_CONSOLE_MEMORY
 	static FString Scratch()
 	{
 		return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Automation") /
@@ -54,6 +58,7 @@ namespace ESQL::PortableTests
 		return FBase64::Decode(Encoded, Packed)
 			&& FCompression::UncompressMemory(NAME_Zlib, Image.GetData(), Image.Num(), Packed.GetData(), Packed.Num());
 	}
+#endif
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPortableMemoryTest, "UnrealExtendedSQL.Portable.Memory",
@@ -119,11 +124,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPortableCatalogTest, "UnrealExtendedSQL.Po
 bool FESQLPortableCatalogTest::RunTest(const FString&)
 {
 	using namespace ESQL::PortableTests;
+#if !ESQL_WITH_CONSOLE_MEMORY
 	const FString Root = Scratch();
 	if (!TestTrue(TEXT("Create catalog scratch directory"), IFileManager::Get().MakeDirectory(*Root, true))) return false;
 	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
 	TArray<uint8> Image;
 	if (!TestTrue(TEXT("Decode fixture"), CatalogBytes(Image))) return false;
+#endif
 	FESQLProfile Reader;
 	Reader.Id = TEXT("goods");
 	Reader.Storage = EESQLStorage::Image;
@@ -136,9 +143,16 @@ bool FESQLPortableCatalogTest::RunTest(const FString&)
 	}
 	else
 	{
+#if ESQL_WITH_CONSOLE_MEMORY
+		const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedSQL"));
+		if (!TestTrue(TEXT("Find the SQL plugin for the staged fixture"), Plugin.IsValid())) return false;
+		Reader.Path = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Tests/Fixtures/goods.db"));
+		AddInfo(TEXT("Using the console UFS fixture staged with UnrealExtendedSQL."));
+#else
 		AddInfo(TEXT("Using the local Saved fixture. Staged catalog loading is untested."));
 		Reader.Path = Root / TEXT("goods.db");
 		if (!TestTrue(TEXT("Write local fixture"), FFileHelper::SaveArrayToFile(Image, *Reader.Path))) return false;
+#endif
 	}
 	TSharedPtr<FESQLSession> Catalog;
 	if (!TestTrue(TEXT("Catalog supported"), Reader.CheckSupport().IsSuccess()) ||
@@ -180,6 +194,7 @@ bool FESQLPortableCatalogTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("SQLite itself refuses catalog writes"), !Failed &&
 		Denied.Status == EESQLStatus::SchemaMismatch && (Denied.SQLiteCode & 255) == SQLITE_READONLY)) return false;
 
+#if !ESQL_WITH_CONSOLE_MEMORY
 	Reader.Path = Root / TEXT("invalid.db");
 	Image[18] = Image[19] = 2;
 	TestTrue(TEXT("A WAL header is not a standalone catalog"), FFileHelper::SaveArrayToFile(Image, *Reader.Path) &&
@@ -189,6 +204,7 @@ bool FESQLPortableCatalogTest::RunTest(const FString&)
 	Image.SetNumZeroed(1024 * 1024 + 1);
 	TestTrue(TEXT("Enforce the attachment byte limit before loading"), FFileHelper::SaveArrayToFile(Image, *Reader.Path) &&
 		FESQLSession::Open(Profile, Failed).Status == EESQLStatus::TooLarge && !Failed);
+#endif
 	return !HasAnyErrors();
 }
 
@@ -199,9 +215,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPortableNativeBoundaryTest, "UnrealExtende
 bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 {
 	using namespace ESQL::PortableTests;
+#if ESQL_WITH_CONSOLE_MEMORY
+	// A syntactically valid path only. Every storage call must fail before it can touch the filesystem.
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() /
+		(TEXT("ESQL-NoStorage-") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+#else
 	const FString Root = Scratch();
 	if (!TestTrue(TEXT("Create native probe directory"), IFileManager::Get().MakeDirectory(*Root, true))) return false;
 	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
+#endif
 	const FString Copy = Root / TEXT("snapshot.db");
 	FESQLProfile Memory;
 	Memory.Id = TEXT("native_probe");
@@ -212,7 +234,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	const auto Collector = Session->OnCollect().AddLambda([&Collected](FESQLCommand&) { ++Collected; });
 	TArray<FESQLResult> Replies;
 	const int64 Ticket = Session->CopyTo(Copy, [&Replies](FESQLResult Result) { Replies.Add(MoveTemp(Result)); });
-#if !PLATFORM_WINDOWS
+#if !ESQL_WITH_WIN32_VFS
 	FESQLSlot Slot;
 	Slot.Directory = Root / TEXT("slot");
 	Slot.bSQLOnly = true;
@@ -259,11 +281,11 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 #endif
 	Session->OnCollect().Remove(Collector);
 	TestTrue(TEXT("Close copy source"), Session->Close().IsSuccess());
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 	TestTrue(TEXT("Windows can publish a standalone snapshot"), Ticket > 0 && Collected == 1 &&
 		Replies.Num() == 1 && Replies[0].IsSuccess() && FPaths::FileExists(Copy));
 #else
-	TestTrue(TEXT("Unsupported operations never publish or reply twice"), RepliedOnce() && !FPaths::FileExists(Copy));
+	TestTrue(TEXT("Unsupported operations never reply twice"), RepliedOnce());
 	// Even a caller bypassing profile validation must not get a native handle through the memory VFS.
 	sqlite3* Db = nullptr;
 	const int Code = sqlite3_open_v2(TCHAR_TO_UTF8(*Copy), &Db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, ESQL::FileLayer::Name());
@@ -277,6 +299,17 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	const int Flags = SQLITE_OPEN_TEMP_DB | SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_DELETEONCLOSE;
 	TestTrue(TEXT("Temporary spills fail without installing file methods"),
 		Vfs->xOpen(Vfs, nullptr, &Temp, Flags, nullptr) == SQLITE_CANTOPEN && !Temp.pMethods);
+#if ESQL_WITH_CONSOLE_MEMORY
+	// Check a short request and one spanning multiple seed buffers without overwriting the caller's bounds.
+	if (!TestTrue(TEXT("Console random provider installed"), Vfs->xRandomness != nullptr)) return false;
+	for (const int Size : {1, 8, 32, 65})
+	{
+		char Bytes[67]{};
+		Bytes[0] = Bytes[Size + 1] = 42;
+		TestTrue(TEXT("Console random fill respects request bounds"),
+			Vfs->xRandomness(Vfs, Size, Bytes + 1) == Size && Bytes[0] == 42 && Bytes[Size + 1] == 42);
+	}
+#endif
 #endif
 
 	auto CheckNative = [this](const TCHAR* Label, const FESQLProfile& Profile)
@@ -284,7 +317,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 		TSharedPtr<FESQLSession> Opened;
 		const auto Support = Profile.CheckSupport();
 		const auto Result = FESQLSession::Open(Profile, Opened);
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		if (!TestTrue(Label, Support.IsSuccess() && Result.IsSuccess() && Opened)) return;
 		FESQLResult Read;
 		Opened->Read(Statement(TEXT("SELECT n FROM probe")), [&Read](FESQLResult Answer) { Read = MoveTemp(Answer); });
@@ -297,7 +330,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	Native.Storage = EESQLStorage::Durable;
 	Native.Path = Root / TEXT("world.db");
 	CheckNative(TEXT("Create durable world"), Native);
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 	TSharedPtr<FESQLSession> Duplicate;
 	TestTrue(TEXT("Create refuses an existing world"), FESQLSession::Open(Native, Duplicate).Status == EESQLStatus::InUse && !Duplicate);
 #endif
@@ -335,7 +368,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	TestTrue(TEXT("Invalid profiles fail validation before the platform check"),
 		Native.CheckSupport().Status == EESQLStatus::InvalidProfile &&
 		FESQLSession::Open(Native, Invalid).Status == EESQLStatus::InvalidProfile && !Invalid);
-#if !PLATFORM_WINDOWS
+#if !ESQL_WITH_WIN32_VFS && !ESQL_WITH_CONSOLE_MEMORY
 	TArray<FString> Leftovers;
 	IFileManager::Get().FindFiles(Leftovers, *(Root / TEXT("*")), true, true);
 	TestTrue(TEXT("Native probes leave no artifacts"), Leftovers.IsEmpty());

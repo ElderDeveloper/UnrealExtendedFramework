@@ -1,7 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESQLSession.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+#if WITH_DEV_AUTOMATION_TESTS && ESQL_WITH_WIN32_VFS
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLProjectionTest, "UnrealExtendedSQL.Session.ProjectedRead",

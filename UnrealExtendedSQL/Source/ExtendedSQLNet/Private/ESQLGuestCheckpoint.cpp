@@ -5,6 +5,7 @@
 #include "ESQLFileLayer.h"
 #include "ESQLFormat.h"
 #include "ESQLGuestWork.h"
+#include "ESQLSubsystem.h"
 #include "ESQLWireBuffer.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
@@ -170,7 +171,8 @@ namespace ESQL::Guest
 		sqlite3* Db = nullptr;
 		ON_SCOPE_EXIT { if (Db) sqlite3_close_v2(Db); };
 		const int Flags = bReceive ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE : SQLITE_OPEN_READONLY;
-		if (sqlite3_open_v2(TCHAR_TO_UTF8(*File), &Db, Flags | SQLITE_OPEN_PRIVATECACHE, FileLayer::Name()) != SQLITE_OK ||
+		if (!UESQLSubsystem::SupportsSQLNativeFiles() ||
+			sqlite3_open_v2(TCHAR_TO_UTF8(*File), &Db, Flags | SQLITE_OPEN_PRIVATECACHE, FileLayer::Name()) != SQLITE_OK ||
 			!FileLayer::Configure(Db) || sqlite3_exec(Db, "PRAGMA trusted_schema=OFF;PRAGMA temp_store=MEMORY;", nullptr, nullptr, nullptr) != SQLITE_OK)
 			return false;
 		if constexpr (bReceive)
@@ -306,6 +308,7 @@ namespace ESQL::Guest
 
 	static bool FindLatest(const FESQLGuestCheckpointOptions& Options, FESQLGuestCheckpointResult& Result)
 	{
+		if (!UESQLSubsystem::SupportsSQLNativeFiles()) return false;
 		const auto Files = Generations(Options);
 		for (const FString& File : Files)
 		{
@@ -321,6 +324,7 @@ namespace ESQL::Guest
 
 	static bool Stage(const FESQLGuestCheckpointOptions& Options, const TArray<uint8>& Payload, FESQLGuestWork& Work)
 	{
+		if (!UESQLSubsystem::SupportsSQLNativeFiles()) return false;
 		auto& Result = Work.Result;
 		Sweep(Options.Directory / TEXT("*.partial*"));
 		const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -346,6 +350,7 @@ namespace ESQL::Guest
 
 	static bool Publish(FESQLGuestWork& Work)
 	{
+		if (!UESQLSubsystem::SupportsSQLNativeFiles()) return false;
 		// Same-directory rename only after the current transfer survives cancellation,
 		// travel, disconnect and timeout checks on the game thread.
 		if (!FPlatformFileManager::Get().GetPlatformFile().MoveFile(*Work.Result.Path, *Work.Temp)) return false;
@@ -374,6 +379,11 @@ bool UESQLAttachmentComponent::ConfigureGuestCheckpoints(const FESQLGuestCheckpo
 		(Options.IntervalSeconds != 0 && Options.IntervalSeconds < 1) || Options.Retain < 2)
 	{
 		Error = TEXT("Use an idle controller, retain at least two generations and specify zero or at least one second.");
+		return false;
+	}
+	if (!UESQLSubsystem::SupportsSQLNativeFiles())
+	{
+		Error = TEXT("Guest checkpoints require native SQL file storage.");
 		return false;
 	}
 	FString Signature;
@@ -443,7 +453,8 @@ void UESQLAttachmentComponent::BeginCheckpoint()
 {
 	const auto Session = ActiveSession.Pin();
 	const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ExtendedSQL/GuestScratch"));
-	if (!Session || !IFileManager::Get().MakeDirectory(*Directory, true)) return Reply(EESQLAttachmentStatus::Unavailable);
+	if (!Session || !UESQLSubsystem::SupportsSQLNativeFiles() || !IFileManager::Get().MakeDirectory(*Directory, true))
+		return Reply(EESQLAttachmentStatus::Unavailable);
 	const FString Snapshot = Directory / (FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".db"));
 	bWaitingOnSql = true;
 	const int64 Ticket = Session->CopyTo(Snapshot, [Weak = TWeakObjectPtr<UESQLAttachmentComponent>(this), Id = Host.Id, Snapshot](FESQLResult Result)
@@ -463,6 +474,7 @@ void UESQLAttachmentComponent::BeginCheckpoint()
 		Self->Host.Work = ESQL::Guest::Submit([Snapshot, Options = Self->Checkpoints, Player = Self->Host.Key](FESQLGuestWork& Work)
 		{
 			ON_SCOPE_EXIT { IFileManager::Get().Delete(*Snapshot); };
+			if (!UESQLSubsystem::SupportsSQLNativeFiles()) return false;
 			ESQL::Guest::Sweep(FPaths::GetPath(Snapshot) / TEXT("*"));
 			return !Work.Abandoned.Load() && ESQL::Guest::Pack(Snapshot, Options, Player, Work.Bytes);
 		});

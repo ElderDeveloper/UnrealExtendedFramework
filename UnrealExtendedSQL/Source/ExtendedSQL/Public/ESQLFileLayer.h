@@ -14,6 +14,13 @@ namespace ESQL::FileLayer
 	// Register the target's native or memory-only VFS at startup. Drain sessions before unloading.
 	bool RegisterRuntime();
 	bool IsRuntimeReady();
+#if defined(ESQL_WITH_CONSOLE_MEMORY) && ESQL_WITH_CONSOLE_MEMORY
+	// Optional fallback for a console whose default SQLite VFS cannot supply random bytes.
+	// On the game thread, before any session. The function must remain loaded through SQL
+	// shutdown, be safe on workers and fill the entire buffer without calling SQLite.
+	using FConsoleRandomSource = bool (*)(uint8* Out, int32 Count);
+	EXTENDEDSQL_API bool TryRegisterConsoleMemory(FConsoleRandomSource Fill);
+#endif
 	// Check ownership before touching native paths, including on workers that must not register a VFS.
 	inline bool IsNativeReady() { return IsSupported() && IsRuntimeReady(); }
 	void Unregister();

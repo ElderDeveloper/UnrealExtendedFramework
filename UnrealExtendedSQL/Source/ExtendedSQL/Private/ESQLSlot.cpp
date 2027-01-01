@@ -12,7 +12,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 #include "Windows/WindowsHWrapper.h"
 #endif
 
@@ -26,7 +26,7 @@ namespace ESQL::Slots
 	/** Call right after a refused file call. A full disk, a missing right and a busy file need different answers. */
 	static FESQLResult Refused(const TCHAR* Message)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		switch (::GetLastError())
 		{
 		case ERROR_SHARING_VIOLATION:
@@ -44,7 +44,7 @@ namespace ESQL::Slots
 
 	bool Flush(const FString& Path, const TArray<uint8>* Data)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		HANDLE File = FileLayer::OpenHandle(Path, GENERIC_WRITE, 0, Data ? CREATE_NEW : OPEN_EXISTING);
 		if (File == INVALID_HANDLE_VALUE) return false;
 		DWORD Written = 0;
@@ -77,7 +77,7 @@ namespace ESQL::Slots
 	static FESQLResult ReadBlocks(const FString& Path, int64 Limit, const TAtomic<bool>* Cancelled,
 		TFunctionRef<void(const uint8*, int32)> Take)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		HANDLE File = FileLayer::OpenHandle(Path, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING);
 		if (File == INVALID_HANDLE_VALUE)
 		{
@@ -218,7 +218,7 @@ namespace ESQL::Slots
 	{
 		FString Root;
 		TArray<FString> Names;
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		HANDLE Handle = INVALID_HANDLE_VALUE;
 		~FLock() { if (Handle != INVALID_HANDLE_VALUE) ::CloseHandle(Handle); }
 #endif
@@ -236,7 +236,7 @@ namespace ESQL::Slots
 
 		FESQLResult Open(const FString& Directory)
 		{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 			if (Directory.IsEmpty() || FPaths::IsRelative(Directory) || Directory.Len() != FCString::Strlen(*Directory))
 				return Failure(TEXT("Expected an absolute private slot directory."), EESQLStatus::InvalidArgument);
 			// Even listing a slot can finish interrupted deletions.

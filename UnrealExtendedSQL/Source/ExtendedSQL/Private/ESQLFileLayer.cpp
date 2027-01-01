@@ -9,7 +9,7 @@
 #include "Math/UnrealMathUtility.h"
 #include "Misc/Paths.h"
 
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 #include "Windows/WindowsHWrapper.h"
 #include "Windows/AllowWindowsPlatformTypes.h"
 THIRD_PARTY_INCLUDES_START
@@ -18,6 +18,10 @@ THIRD_PARTY_INCLUDES_END
 #include "Windows/HideWindowsPlatformTypes.h"
 #elif ESQL_WITH_MEMORY_VFS
 #include "Misc/DateTime.h"
+#if ESQL_WITH_CONSOLE_MEMORY
+#include "CoreGlobals.h"
+#include "HAL/UnrealMemory.h"
+#else
 THIRD_PARTY_INCLUDES_START
 #if PLATFORM_LINUX
 #include <errno.h>
@@ -26,6 +30,7 @@ THIRD_PARTY_INCLUDES_START
 #include <stdlib.h>
 #endif
 THIRD_PARTY_INCLUDES_END
+#endif
 #endif
 
 namespace ESQL::FileLayer
@@ -37,15 +42,18 @@ namespace ESQL::FileLayer
 
 	bool IsSupported()
 	{
-		return PLATFORM_WINDOWS != 0;
+		return ESQL_WITH_WIN32_VFS != 0;
 	}
 
-#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS
 	namespace
 	{
 		sqlite3_vfs Layer{};
+#if ESQL_WITH_CONSOLE_MEMORY
+		FConsoleRandomSource ConsoleRandom = nullptr;
+#endif
 
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		// Windows sharing modes enforce ownership across processes and path aliases.
 		// In particular OpenWrite(bAppend=true) would create a missing database on
 		// an open-existing request, and would also let unrelated readers in.
@@ -427,7 +435,36 @@ namespace ESQL::FileLayer
 
 		bool RandomBytes(void* Out, int Count)
 		{
-#if PLATFORM_LINUX
+#if ESQL_WITH_CONSOLE_MEMORY
+			// A licensed target supplies its own default SQLiteCore VFS. Never call
+			// sqlite3_randomness from a VFS callback (it can recurse while seeding).
+			// SQLite itself can still call the default VFS when a project supplies
+			// our SQL functions with a separate source. Require a valid callback.
+			sqlite3_vfs* Source = sqlite3_vfs_find(nullptr);
+			if (!Source || Source == &Layer || !Source->xRandomness || Source->xRandomness == Layer.xRandomness)
+				return false;
+			// VFS randomness is a seed interface. Some implementations require a
+			// minimum buffer even when SQL asks for just one byte.
+			auto* Cursor = static_cast<uint8*>(Out);
+			while (Count > 0)
+			{
+				constexpr int BlockSize = 32;
+				uint8 Block[BlockSize]{};
+				if (ConsoleRandom)
+				{
+					if (!ConsoleRandom(Block, BlockSize)) return false;
+				}
+				else if (Source->xRandomness(Source, BlockSize, reinterpret_cast<char*>(Block)) != BlockSize) return false;
+				// Reject disabled providers that report success but only return zeros.
+				bool bAny = false;
+				for (const uint8 Byte : Block) bAny |= Byte != 0;
+				if (!bAny) return false;
+				const int Take = Count < BlockSize ? Count : BlockSize;
+				FMemory::Memcpy(Cursor, Block, Take);
+				Cursor += Take;
+				Count -= Take;
+			}
+#elif PLATFORM_LINUX
 			auto* Cursor = static_cast<uint8*>(Out);
 			while (Count > 0)
 			{
@@ -549,7 +586,7 @@ namespace ESQL::FileLayer
 	int CommitFull(sqlite3* Db)
 	{
 		const auto Commit = [Db] { return sqlite3_exec(Db, "COMMIT", nullptr, nullptr, nullptr); };
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		sqlite3_file* Journal = nullptr;
 		if (sqlite3_file_control(Db, "main", SQLITE_FCNTL_JOURNAL_POINTER, &Journal) == SQLITE_OK &&
 			Journal && Journal->pMethods == &Methods)
@@ -574,7 +611,7 @@ namespace ESQL::FileLayer
 
 	void* OpenHandle(const FString& Path, uint32 Access, uint32 Share, uint32 Disposition)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		HANDLE File = INVALID_HANDLE_VALUE;
 		DWORD Error;
 		{
@@ -596,7 +633,7 @@ namespace ESQL::FileLayer
 
 	bool Rename(const FString& From, const FString& To)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		bool bDone;
 		DWORD Error;
 		{
@@ -613,7 +650,7 @@ namespace ESQL::FileLayer
 
 	bool Remove(const FString& Path)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		bool bGone;
 		DWORD Error;
 		{
@@ -632,7 +669,7 @@ namespace ESQL::FileLayer
 
 	bool NeedsRecovery(const FString& Path)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		return !EmptyOrMissing(Path + TEXT("-wal")) || !EmptyOrMissing(Path + TEXT("-journal"));
 #else
 		return false;
@@ -641,7 +678,7 @@ namespace ESQL::FileLayer
 
 	uint64 LastWrite(const FString& Path)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		WIN32_FILE_ATTRIBUTE_DATA Info;
 		if (::GetFileAttributesExW(*Native(Path), GetFileExInfoStandard, &Info))
 			return (static_cast<uint64>(Info.ftLastWriteTime.dwHighDateTime) << 32) | Info.ftLastWriteTime.dwLowDateTime;
@@ -656,7 +693,7 @@ namespace ESQL::FileLayer
 
 	bool IsRuntimeReady()
 	{
-#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS
 		return sqlite3_vfs_find(Name()) == &Layer;
 #else
 		return false;
@@ -665,7 +702,7 @@ namespace ESQL::FileLayer
 
 	bool RegisterRuntime()
 	{
-#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS
 		if (sqlite3_vfs* Existing = sqlite3_vfs_find(Name()))
 		{
 			return Existing == &Layer;
@@ -674,7 +711,7 @@ namespace ESQL::FileLayer
 		Layer.iVersion = 2;
 		Layer.mxPathname = 4096;
 		Layer.zName = Name();
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		Layer.szOsFile = sizeof(FDiskFile);
 		Layer.xOpen = OpenFileHandle;
 		Layer.xAccess = PathAccess;
@@ -713,6 +750,11 @@ namespace ESQL::FileLayer
 		{
 			return Size > 0 && RandomBytes(Out, Size) ? Size : 0;
 		};
+#if ESQL_WITH_CONSOLE_MEMORY
+		// Assign our callback first so the probe can reject a copy of our own VFS.
+		uint8 Probe;
+		if (!RandomBytes(&Probe, 1)) return false;
+#endif
 		Layer.xCurrentTime = [](sqlite3_vfs*, double* Out)
 		{
 			*Out = UtcMilliseconds() / 86400000.0;
@@ -729,19 +771,34 @@ namespace ESQL::FileLayer
 #endif
 	}
 
+#if ESQL_WITH_CONSOLE_MEMORY
+	bool TryRegisterConsoleMemory(FConsoleRandomSource Fill)
+	{
+		// Never swap a provider under a live connection or take over a foreign VFS.
+		if (!IsInGameThread() || !Fill || ConsoleRandom || sqlite3_vfs_find(Name())) return false;
+		ConsoleRandom = Fill;
+		if (RegisterRuntime()) return true;
+		ConsoleRandom = nullptr;
+		return false;
+	}
+#endif
+
 	void Unregister()
 	{
-#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS
 		if (IsRuntimeReady())
 		{
 			sqlite3_vfs_unregister(&Layer);
 		}
+#if ESQL_WITH_CONSOLE_MEMORY
+		ConsoleRandom = nullptr;
+#endif
 #endif
 	}
 
 	void DiscardNewFile(sqlite3* Db)
 	{
-#if PLATFORM_WINDOWS
+#if ESQL_WITH_WIN32_VFS
 		// Only mark our own CREATE_NEW handle for deletion. A failed open can
 		// mean someone else owns the path. Never unlink by name on that path.
 		sqlite3_file* Raw = nullptr;
@@ -757,7 +814,7 @@ namespace ESQL::FileLayer
 
 	bool Configure(sqlite3* Db)
 	{
-#if PLATFORM_WINDOWS || ESQL_WITH_MEMORY_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS
 		// SQLite normally takes its global random seed from the default VFS.
 		// Override the two SQL functions on our own connections instead.
 		using FScalar = void (*)(sqlite3_context*, int, sqlite3_value**);

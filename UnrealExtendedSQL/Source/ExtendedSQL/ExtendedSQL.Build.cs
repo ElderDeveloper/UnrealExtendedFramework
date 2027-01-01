@@ -1,5 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
+using System.IO;
+using System.Linq;
 using UnrealBuildTool;
 
 public class ExtendedSQL : ModuleRules
@@ -9,14 +11,32 @@ public class ExtendedSQL : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "ExtendedFoundation" });
 		PrivateDependencyModuleNames.AddRange(new[] { "SQLiteCore", "Json", "GameplayTags" });
-		// Keep platform extensions (including console targets) opt-in until their SQLite build is qualified.
-		bool bMemoryVfs = Target.Platform == UnrealTargetPlatform.Linux || Target.Platform == UnrealTargetPlatform.LinuxArm64 ||
+		// A console can share platform macros with a desktop. Only Win64 gets the native backend.
+		bool bWin32Vfs = Target.Platform == UnrealTargetPlatform.Win64;
+		bool bPortable = Target.Platform == UnrealTargetPlatform.Linux || Target.Platform == UnrealTargetPlatform.LinuxArm64 ||
 			Target.Platform == UnrealTargetPlatform.Mac || Target.Platform == UnrealTargetPlatform.Android ||
 			Target.Platform == UnrealTargetPlatform.IOS;
-		PrivateDefinitions.Add("ESQL_WITH_MEMORY_VFS=" + (bMemoryVfs ? "1" : "0"));
-		if (Target.Platform == UnrealTargetPlatform.Win64)
+		// Keep licensed platform names in the project's target rules. A definition for one
+		// extension must never opt in a second target or override an existing backend.
+		string ConsoleOptIn = "ESQL_CONSOLE_MEMORY_" + Target.Platform.ToString().ToUpperInvariant() + "=1";
+		bool bConsoleMemory = !bWin32Vfs && !bPortable &&
+			(Target.Type == TargetType.Game || Target.Type == TargetType.Client) &&
+			Target.ProjectDefinitions?.Contains(ConsoleOptIn) == true;
+		PrivateDefinitions.Add("ESQL_WITH_WIN32_VFS=" + (bWin32Vfs ? "1" : "0"));
+		PrivateDefinitions.Add("ESQL_WITH_MEMORY_VFS=" + (bPortable || bConsoleMemory ? "1" : "0"));
+		PublicDefinitions.Add("ESQL_WITH_CONSOLE_MEMORY=" + (bConsoleMemory ? "1" : "0"));
+		if (bWin32Vfs)
 		{
 			PublicSystemLibraries.Add("bcrypt.lib");
+		}
+		if (bConsoleMemory)
+		{
+			// Console automation loads a real UFS image without writing to Saved.
+			PrivateDependencyModuleNames.Add("Projects");
+			if (Target.Configuration != UnrealTargetConfiguration.Shipping && Target.Configuration != UnrealTargetConfiguration.Test)
+			{
+				RuntimeDependencies.Add(Path.Combine(PluginDirectory, "Tests", "Fixtures", "goods.db"), StagedFileType.UFS);
+			}
 		}
 	}
 }

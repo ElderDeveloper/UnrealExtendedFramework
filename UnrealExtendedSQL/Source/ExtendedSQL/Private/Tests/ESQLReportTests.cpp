@@ -2,7 +2,7 @@
 
 #include "ESQLPIE.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && ESQL_WITH_WIN32_VFS
 
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
