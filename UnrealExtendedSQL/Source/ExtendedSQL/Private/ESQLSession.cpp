@@ -56,6 +56,10 @@ namespace
 		FESQLCommand Command;
 		FString Destination;
 		TUniquePtr<FESQLSlot> SnapshotSlot;
+#if ESQL_WITH_PLATFORM_SAVES
+		TSharedPtr<TArray<uint8>> PlatformImage;
+		int32 PlatformBudget = 0;
+#endif
 		TOptional<FESQLActorSnapshot> Actors;
 		bool bStampCollectedRevision = false;
 		bool bFrameGroup = false;
@@ -536,6 +540,13 @@ struct FESQLSession::FImpl
 						Job->Result = Job->Report->Save(Connection, WorkerRevision);
 					else if (Job->Kind == EKind::Copy)
 						Job->Result = Connection.CopyTo(Job->Destination, &Job->Cancelled);
+#if ESQL_WITH_PLATFORM_SAVES
+					else if (Job->PlatformImage)
+					{
+						Job->Result = Connection.CaptureMemory(Job->PlatformBudget, *Job->PlatformImage);
+						Job->Bytes += Job->PlatformImage->Num();
+					}
+#endif
 					else
 					{
 						// This variant admitted no earlier work and collected the SQL and UObject at the same barrier.
@@ -687,11 +698,24 @@ struct FESQLSession::FImpl
 FESQLSession::FESQLSession(const FESQLProfile& Profile) : Impl(MakeUnique<FImpl>(Profile)) {}
 FESQLSession::~FESQLSession() { Close(); }
 
+#if ESQL_WITH_PLATFORM_SAVES
 FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out)
+{
+	return OpenInternal(Profile, Out, nullptr);
+}
+
+FESQLResult FESQLSession::OpenInternal(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out, ESQL::FConnection* Prepared)
+#else
+FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out)
+#endif
 {
 	check(IsInGameThread());
 	if (Out.IsValid()) return FESQLResult::Error(EESQLStatus::InUse, TEXT("Provide an empty session handle."));
+#if ESQL_WITH_PLATFORM_SAVES
+	FESQLResult Result = Prepared ? Profile.Validate() : Profile.CheckSupport();
+#else
 	FESQLResult Result = Profile.CheckSupport();
+#endif
 	if (!Result.IsSuccess()) return Result;
 	const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
 	if (!Profile.SnapshotPath.IsEmpty() && Owners.Contains(FPaths::ConvertRelativePathToFull(Profile.SnapshotPath).ToLower()))
@@ -704,7 +728,19 @@ FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSess
 			return FESQLResult::Error(EESQLStatus::InUse, FString::Printf(TEXT("Database already owned by %s."), **Owner));
 	}
 	TSharedPtr<FESQLSession> Session = MakeShareable(new FESQLSession(Profile));
+#if ESQL_WITH_PLATFORM_SAVES
+	if (Prepared)
+	{
+		check(Profile.Storage == EESQLStorage::Memory && Profile.bManagedWorld && Profile.Role == EESQLRole::Authority);
+		Swap(Session->Impl->Connection, *Prepared);
+	}
+	else
+	{
+		Result = Session->Impl->Connection.Open(Profile);
+	}
+#else
 	Result = Session->Impl->Connection.Open(Profile);
+#endif
 	if (Result.IsSuccess() && Profile.bManagedWorld)
 	{
 		FESQLUpgradeReport Meta;
@@ -1562,6 +1598,45 @@ int64 FESQLSession::SaveGameSlot(FESQLSlot Slot, USaveGame* Game, FSnapshotCallb
 		if (Reply) Reply(MoveTemp(Result), MoveTemp(*Generation));
 	});
 }
+
+#if ESQL_WITH_PLATFORM_SAVES
+void FESQLSession::CapturePlatform(int32 MaxBytes, int32 MaxDatabaseBytes, USaveGame* Game, FPlatformCapture Callback)
+{
+	check(IsInGameThread());
+	const auto KeepAlive = AsShared();
+	auto Reject = [&](EESQLStatus Status, const TCHAR* Message)
+	{
+		Callback(FESQLResult::Error(Status, Message), {}, {});
+	};
+	if (!IsManagedAuthority() || Impl->bDurable)
+		return Reject(EESQLStatus::Closed, TEXT("Expected an open managed memory world."));
+	if (Impl->bCollecting || Impl->bClosing || Impl->bSuspending || Impl->bCloseAfterUpdate)
+		return Reject(EESQLStatus::Busy, TEXT("A session barrier is already active."));
+	if (!FlushFrameWrites())
+		return Reject(EESQLStatus::Refused, TEXT("Cannot collect pending frame writes."));
+	TArray<uint8> Paired;
+	if (Game)
+	{
+		if (!IsValid(Game)) return Reject(EESQLStatus::InvalidArgument, TEXT("Invalid SaveGame."));
+		if (NumPending()) return Reject(EESQLStatus::Busy, TEXT("Drain SQL before capturing a paired save."));
+		{
+			TGuardValue<bool> Guard(Impl->bCollecting, true);
+			if (!UGameplayStatics::SaveGameToMemory(Game, Paired)) Paired.Reset();
+		}
+		if (Paired.IsEmpty()) return Reject(EESQLStatus::Failed, TEXT("Cannot serialize the paired SaveGame."));
+		if (Paired.Num() > 64 * 1024 * 1024 || Paired.Num() >= MaxBytes)
+			return Reject(EESQLStatus::TooLarge, TEXT("Paired save exceeds its budget."));
+	}
+	// Use the existing snapshot barrier so collectors and capture share one writer queue entry.
+	FJob Job = MakeShared<FRequest>(EKind::Snapshot);
+	Job->PlatformImage = MakeShared<TArray<uint8>>();
+	Job->PlatformBudget = FMath::Min(MaxDatabaseBytes, MaxBytes - Paired.Num());
+	Impl->Submit(Job, [Image = Job->PlatformImage, Data = MoveTemp(Paired), Reply = MoveTemp(Callback)](FESQLResult Result) mutable
+	{
+		Reply(MoveTemp(Result), MoveTemp(*Image), MoveTemp(Data));
+	});
+}
+#endif
 
 FESQLResult FESQLSession::Suspend(double TimeoutSeconds)
 {

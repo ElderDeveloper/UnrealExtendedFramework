@@ -24,6 +24,13 @@ namespace ESQL::World
 	FESQLResult Build(const FESQLWorldPlan& Plan, const FString& SourcePath, FESQLUpgradeReport& Out,
 		TUniquePtr<FPrivateWorld>& Previous, bool bRestore = false, const FBeforeSeed& BeforeSeed = {},
 		int32 PortableVersion = 0);
+#if ESQL_WITH_PLATFORM_SAVES
+	/** Empty Source starts a new world. After validation, rebuild from the trusted release schema.
+	 * Source metadata describes the stored generation before migration or newcomer seeds. */
+	FESQLResult BuildMemory(const FESQLWorldPlan& Plan, TArray<uint8>& Source, FESQLUpgradeReport& Out,
+		TUniquePtr<FPrivateWorld>& Prepared, FESQLUpgradeReport* SourceMeta = nullptr, FString* SourceCatalogHash = nullptr,
+		int32 MaxValueBytes = FESQLLimits().MaxValueBytes);
+#endif
 
 	FString Fingerprint(const void* Bytes, int32 Count);
 	FString Quote(const FString& Name);

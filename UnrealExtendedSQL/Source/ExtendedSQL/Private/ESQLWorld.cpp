@@ -56,6 +56,16 @@ FString FESQLWorld::Checksum(const FESQLRelease& Release)
 	auto Add = [&Text](FString Value)
 	{
 		Value.ReplaceInline(TEXT("\r\n"), TEXT("\n"));
+#if ESQL_WITH_PLATFORM_SAVES
+		// Releases authored on Win64 prefix UTF-16 code units, even on a UTF-32 host.
+		if constexpr (sizeof(TCHAR) == 4)
+		{
+			int64 Units = Value.Len();
+			for (const uint32 CodePoint : Value) Units += CodePoint > 0xffff;
+			Text += LexToString(Units) + TEXT(":") + Value;
+			return;
+		}
+#endif
 		Text += FString::FromInt(Value.Len()) + TEXT(":") + Value;
 	};
 	Add(FString::FromInt(Release.Version));
@@ -861,9 +871,9 @@ namespace ESQL::World
 		return Out.Unresolved.IsEmpty() || Run.Fail(TEXT("Unresolved catalog reference ") + Out.Unresolved[0]);
 	}
 
-	bool Seed(FRun& Run, const FESQLWorldPlan& Plan, const FESQLRelease& Release)
+	bool Seed(FRun& Run, const FESQLWorldPlan& Plan, const FESQLRelease& Release, bool bSeedWorld)
 	{
-		if (!Run.Script(Release.WorldSeed, FRun::EScript::Seed, TEXT("seeds/world.sql"))) return false;
+		if (bSeedWorld && !Run.Script(Release.WorldSeed, FRun::EScript::Seed, TEXT("seeds/world.sql"))) return false;
 		for (const auto& Player : Plan.Players)
 		{
 			if (Player.IsEmpty() || Player.Len() > 256 || Player.Len() != FCString::Strlen(*Player))
@@ -878,7 +888,7 @@ namespace ESQL::World
 
 	bool Stage(FRun& Run, const FESQLWorldPlan& Plan, const FESQLRelease& Release, FRenames& Maps,
 		sqlite3* Prior, FESQLUpgradeReport& Out, const FString& CatalogHash, bool bRestore, const FBeforeSeed& BeforeSeed,
-		bool bPortable)
+		bool bPortable, bool bSeedWorld = true)
 	{
 		const bool bFinal = Release.Version == Plan.Releases.Num();
 		const bool bAdvance = Prior && Out.Version != Release.Version;
@@ -953,7 +963,7 @@ namespace ESQL::World
 		if (!RemoveMerged(Run, References, Merged, Out)) return false;
 		if (bFinal)
 		{
-			if (!Seed(Run, Plan, Release) || !CheckReferences(Run, Release, Maps, Out) ||
+			if (!Seed(Run, Plan, Release, bSeedWorld) || !CheckReferences(Run, Release, Maps, Out) ||
 				!Run.Script(Release.CheckSql, FRun::EScript::Check, TEXT("Project world checks failed."))) return false;
 			if (!Run.Exec(TEXT("UPDATE esql_meta SET catalog_hash=") + Literal(CatalogHash) + TEXT(" WHERE catalog_hash<>") +
 				Literal(CatalogHash), Label)) return false;
@@ -974,23 +984,13 @@ namespace ESQL::World
 
 }
 
-FESQLResult ESQL::World::Build(const FESQLWorldPlan& Plan, const FString& SourcePath, FESQLUpgradeReport& Out,
-	TUniquePtr<FPrivateWorld>& Previous, bool bRestore, const FBeforeSeed& BeforeSeed, int32 PortableVersion)
+static FESQLResult ValidateWorldReleases(const FESQLWorldPlan& Plan)
 {
 	using namespace ESQL;
 	using namespace ESQL::World;
-	Out = {};
-	const int32 Latest = Plan.Releases.Num();
-	if (!Format::ValidName(Plan.ProfileId) || Plan.OldestSupportedVersion < 1 || Plan.OldestSupportedVersion > Latest ||
-		Plan.MaxImageMB < 1 || Plan.MaxImageMB > 1024 || (SourcePath.IsEmpty() && bRestore) ||
-		(PortableVersion && (!SourcePath.IsEmpty() || !BeforeSeed || PortableVersion < Plan.OldestSupportedVersion || PortableVersion > Latest)) ||
-		(!SourcePath.IsEmpty() && (FPaths::IsRelative(SourcePath) || SourcePath.Len() != FCString::Strlen(*SourcePath))))
-		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid world release plan or path."));
-	if (!FileLayer::IsSupported() || !FileLayer::Register()) return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite file layer unavailable."));
-
 	TSet<FString> Names;
 	FRenames Maps;
-	for (int32 I = 0; I < Latest; ++I)
+	for (int32 I = 0; I < Plan.Releases.Num(); ++I)
 	{
 		const FESQLRelease& Entry = Plan.Releases[I];
 		const FString Name = StepName(Entry);
@@ -1012,7 +1012,26 @@ FESQLResult ESQL::World::Build(const FESQLWorldPlan& Plan, const FString& Source
 				return Failed(TEXT("Invalid reference in ") + Name);
 		}
 	}
-	Maps.Reset();
+	return {};
+}
+
+FESQLResult ESQL::World::Build(const FESQLWorldPlan& Plan, const FString& SourcePath, FESQLUpgradeReport& Out,
+	TUniquePtr<FPrivateWorld>& Previous, bool bRestore, const FBeforeSeed& BeforeSeed, int32 PortableVersion)
+{
+	using namespace ESQL;
+	using namespace ESQL::World;
+	Out = {};
+	const int32 Latest = Plan.Releases.Num();
+	if (!Format::ValidName(Plan.ProfileId) || Plan.OldestSupportedVersion < 1 || Plan.OldestSupportedVersion > Latest ||
+		Plan.MaxImageMB < 1 || Plan.MaxImageMB > 1024 || (SourcePath.IsEmpty() && bRestore) ||
+		(PortableVersion && (!SourcePath.IsEmpty() || !BeforeSeed || PortableVersion < Plan.OldestSupportedVersion || PortableVersion > Latest)) ||
+		(!SourcePath.IsEmpty() && (FPaths::IsRelative(SourcePath) || SourcePath.Len() != FCString::Strlen(*SourcePath))))
+		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid world release plan or path."));
+	if (!FileLayer::IsSupported() || !FileLayer::Register()) return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite file layer unavailable."));
+
+	const auto Validated = ValidateWorldReleases(Plan);
+	if (!Validated.IsSuccess()) return Validated;
+	FRenames Maps;
 	FString CatalogHash;
 	if (!Plan.CatalogPath.IsEmpty())
 	{
@@ -1068,6 +1087,145 @@ FESQLResult ESQL::World::Build(const FESQLWorldPlan& Plan, const FString& Source
 	}
 	return {};
 }
+
+#if ESQL_WITH_PLATFORM_SAVES
+namespace ESQL::World
+{
+	// A release checksum in player-controlled data is not proof of its schema.
+	// Compare against a trusted reconstruction before reading even esql_meta.
+	static FESQLResult CheckSaveSchema(sqlite3* Source, const FESQLRelease& Release)
+	{
+		FPrivateWorld Reference;
+		auto Result = Reference.Connection.Open(FESQLProfile{});
+		if (!Result.IsSuccess()) return Result;
+		FRun Own(Reference.Connection.Get());
+		const FString Label = StepName(Release);
+		if (!Own.Exec(Metadata, Label) || !Own.Exec(FESQLLedger::Schema(), Label) ||
+			!Own.Script(Release.Schema, FRun::EScript::Schema, Label)) return Own.Status;
+
+		// Ignore physical root page numbers. Match the line-ending policy of Checksum.
+		const char* Sql = "SELECT type,name,tbl_name,replace(sql,char(13)||char(10),char(10)) "
+			"FROM main.sqlite_schema ORDER BY type,name";
+		sqlite3_stmt* Expected = nullptr;
+		sqlite3_stmt* Found = nullptr;
+		ON_SCOPE_EXIT { sqlite3_finalize(Expected); sqlite3_finalize(Found); };
+		if (sqlite3_prepare_v2(Own.Db, Sql, -1, &Expected, nullptr) != SQLITE_OK ||
+			sqlite3_prepare_v2(Source, Sql, -1, &Found, nullptr) != SQLITE_OK)
+			return Failed(TEXT("Cannot inspect the platform save schema."));
+		const auto Mismatch = [] { return FESQLResult::Error(EESQLStatus::SchemaMismatch,
+			TEXT("Platform save schema differs from its release.")); };
+		for (;;)
+		{
+			const int Left = sqlite3_step(Expected);
+			const int Right = sqlite3_step(Found);
+			if (Left == SQLITE_DONE && Right == SQLITE_DONE) return {};
+			if (Left != SQLITE_ROW || Right != SQLITE_ROW) return Mismatch();
+			for (int32 I = 0; I < 4; ++I)
+			{
+				if (sqlite3_column_type(Expected, I) != sqlite3_column_type(Found, I)) return Mismatch();
+				if (sqlite3_column_type(Expected, I) == SQLITE_NULL) continue;
+				const auto* A = sqlite3_column_text(Expected, I);
+				const auto* B = sqlite3_column_text(Found, I);
+				const int Bytes = sqlite3_column_bytes(Expected, I);
+				if (!A || !B || Bytes != sqlite3_column_bytes(Found, I) || FMemory::Memcmp(A, B, Bytes))
+					return Mismatch();
+			}
+		}
+	}
+
+	FESQLResult BuildMemory(const FESQLWorldPlan& Plan, TArray<uint8>& Source, FESQLUpgradeReport& Out,
+		TUniquePtr<FPrivateWorld>& Prepared, FESQLUpgradeReport* SourceMeta, FString* SourceCatalogHash, int32 MaxValueBytes)
+	{
+		Prepared.Reset();
+		Out = {};
+		if (SourceMeta) *SourceMeta = {};
+		if (SourceCatalogHash) SourceCatalogHash->Reset();
+		const int32 Latest = Plan.Releases.Num();
+		FESQLProfile Profile;
+		Profile.Id = Plan.ProfileId;
+		Profile.MaxImageMB = Plan.MaxImageMB;
+		Profile.Limits.MaxValueBytes = MaxValueBytes;
+		if (!Profile.Limits.IsValid() || !Format::ValidName(Plan.ProfileId) ||
+			Plan.OldestSupportedVersion < 1 || Plan.OldestSupportedVersion > Latest ||
+			Plan.MaxImageMB < 1 || Plan.MaxImageMB > 1024 || (!Plan.CatalogPath.IsEmpty() &&
+				(FPaths::IsRelative(Plan.CatalogPath) || Plan.CatalogPath.Len() != FCString::Strlen(*Plan.CatalogPath))))
+			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid platform save world plan."));
+		if (!FileLayer::RegisterRuntime())
+			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite memory backend unavailable."));
+		auto Result = ValidateWorldReleases(Plan);
+		if (!Result.IsSuccess()) return Result;
+		const int32 MaxBytes = Plan.MaxImageMB * 1024 * 1024;
+		TUniquePtr<FPrivateWorld> Previous;
+		if (!Source.IsEmpty())
+		{
+			Previous = MakeUnique<FPrivateWorld>();
+			Result = Previous->Connection.OpenMemoryImage(Source, MaxBytes, MaxValueBytes);
+			if (!Result.IsSuccess()) return Result;
+			FRun Run(Previous->Connection.Get());
+			const int64 Version = Run.Number(TEXT("PRAGMA main.user_version"));
+			if (Run.Number(TEXT("PRAGMA main.application_id")) != Application)
+				return Failed(TEXT("Unmanaged platform save."));
+			if (Version > Latest) return FESQLResult::Error(EESQLStatus::TooNew, TEXT("World needs a newer release."));
+			if (Version < Plan.OldestSupportedVersion)
+				return FESQLResult::Error(EESQLStatus::TooOld, TEXT("World precedes the oldest supported release."));
+			Result = CheckSaveSchema(Run.Db, Plan.Releases[static_cast<int32>(Version) - 1]);
+			if (!Result.IsSuccess()) return Result;
+			Result = FESQLWorld::ReadMeta(Run.Db, Out);
+			if (!Result.IsSuccess()) return Result;
+			Out.SourceVersion = Out.Version;
+			if (!Out.ProfileId.Equals(Plan.ProfileId)) return Failed(TEXT("World belongs to a different profile."));
+			if (!ValidateHistory(Run, Plan, Out.Version) || !Run.Verify())
+				return Run.Status.IsSuccess() ? Failed(TEXT("Cannot verify the platform save.")) : Run.Status;
+			if (SourceMeta) *SourceMeta = Out;
+			if (SourceCatalogHash && !Run.Query(TEXT("SELECT catalog_hash FROM main.esql_meta WHERE id=1"),
+				[SourceCatalogHash](sqlite3_stmt* Row) { *SourceCatalogHash = Field(Row, 0); return true; }))
+				return Run.Status;
+		}
+
+		// New worlds and migrations get their release seed. Resuming an existing
+		// release must not reinsert deleted rows or require a conflict clause.
+		const bool bSeedWorld = Out.Version != Latest;
+		const int32 First = Previous ? FMath::Min(Out.Version + 1, Latest) : Latest;
+		FRenames Maps;
+		for (const auto& Release : Plan.Releases)
+		{
+			if (!AddRenames(Release.Renames, Maps)) return Failed(TEXT("Invalid rename graph."));
+			if (Release.Version < First) continue;
+			auto Next = MakeUnique<FPrivateWorld>();
+			if (Release.Version == Latest) Profile.CatalogPath = Plan.CatalogPath;
+			Result = Next->Connection.Open(Profile);
+			if (!Result.IsSuccess()) return Result;
+			FRun Run(Next->Connection.Get());
+			// Bound private expansion as well as the stored image. Use the actual
+			// page size of this SQLite build and the exact attached catalog bytes.
+			const int64 PageSize = Run.Number(TEXT("PRAGMA main.page_size"));
+			const int64 OriginalPages = Run.Number(TEXT("PRAGMA main.max_page_count"));
+			if (PageSize <= 0 || OriginalPages <= 0) return Failed(TEXT("Cannot measure the platform save budget."));
+			const int64 PageLimit = FMath::Min<int64>(OriginalPages, MaxBytes / PageSize);
+			if (Run.Number(TEXT("PRAGMA main.max_page_count=") + LexToString(PageLimit)) != PageLimit)
+				return Failed(TEXT("Cannot enforce the platform save budget."));
+			if (!Stage(Run, Plan, Release, Maps, Previous ? Previous->Connection.Get() : nullptr, Out,
+				Next->Connection.CatalogFingerprint(), false, {}, false, bSeedWorld))
+			{
+				if ((Run.Status.SQLiteCode & 255) == SQLITE_FULL)
+					return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("World exceeds the platform save budget."));
+				return Run.Status.IsSuccess() ? Failed(StepName(Release)) : Run.Status;
+			}
+			// Unlike native preparation there is no close/reopen before play. A
+			// migration must not leave temp objects that shadow the rebuilt world.
+			if (Run.Number(TEXT("SELECT count(*) FROM temp.sqlite_schema WHERE name NOT GLOB 'sqlite_*'")) != 0)
+				return Failed(TEXT("A platform migration left temporary objects."));
+			// The budget governs stored images. Crossing it later must reject a save,
+			// not fault the live session with SQLITE_FULL during a gameplay write.
+			if (Run.Number(TEXT("PRAGMA main.max_page_count=") + LexToString(OriginalPages)) != OriginalPages)
+				return Failed(TEXT("Cannot restore the gameplay page limit."));
+			Previous = MoveTemp(Next);
+		}
+		Prepared = MoveTemp(Previous);
+		return {};
+	}
+}
+#endif
 
 FESQLResult FESQLWorld::Prepare(const FESQLWorldPlan& Plan, const FString& SourcePath,
 	const FString& CandidatePath, FESQLUpgradeReport& Out, bool bRestore)

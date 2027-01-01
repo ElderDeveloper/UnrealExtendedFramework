@@ -25,6 +25,8 @@ public class ExtendedSQL : ModuleRules
 		PrivateDefinitions.Add("ESQL_WITH_WIN32_VFS=" + (bWin32Vfs ? "1" : "0"));
 		PrivateDefinitions.Add("ESQL_WITH_MEMORY_VFS=" + (bPortable || bConsoleMemory ? "1" : "0"));
 		PublicDefinitions.Add("ESQL_WITH_CONSOLE_MEMORY=" + (bConsoleMemory ? "1" : "0"));
+		// Keep the existing Win64 backend and its SQLite link requirements unchanged.
+		PublicDefinitions.Add("ESQL_WITH_PLATFORM_SAVES=" + (bPortable || bConsoleMemory ? "1" : "0"));
 		if (bWin32Vfs)
 		{
 			PublicSystemLibraries.Add("bcrypt.lib");

@@ -343,6 +343,86 @@ namespace ESQL
 		return Image ? World::Fingerprint(Image->GetData(), Image->Num()) : FString();
 	}
 
+#if ESQL_WITH_PLATFORM_SAVES
+	FESQLResult FConnection::OpenMemoryImage(TArray<uint8>& Source, int32 MaxBytes, int32 ValueLimit)
+	{
+		if (Db || MaxBytes <= 0 || ValueLimit <= 0)
+			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid platform save reader."));
+		if (Source.Num() > MaxBytes)
+			return Failure(SQLITE_TOOBIG, TEXT("Platform save exceeds the database budget."));
+		if (Source.Num() < 100 || FMemory::Memcmp(Source.GetData(), "SQLite format 3", 16) != 0 ||
+			Source[18] != 1 || Source[19] != 1)
+			return Failure(SQLITE_NOTADB, TEXT("Expected a standalone platform save."));
+		// Require a complete image. SQLite can otherwise accept trailing bytes or
+		// infer a different page count from a damaged header.
+		const int32 Encoded = (Source[16] << 8) | Source[17];
+		const int32 PageSize = Encoded == 1 ? 65536 : Encoded;
+		const uint32 Pages = (uint32(Source[28]) << 24) | (Source[29] << 16) | (Source[30] << 8) | Source[31];
+		if (PageSize < 512 || (PageSize & (PageSize - 1)) || int64(Pages) * PageSize != Source.Num())
+			return Failure(SQLITE_CORRUPT, TEXT("Invalid platform save length."));
+
+		auto Result = Connect(TEXT(":memory:"), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, Db);
+		if (!Result.IsSuccess()) return Result;
+		FileBytes = Source.Num();
+		MaxValueBytes = ValueLimit;
+		BoundFile();
+		if (!Protect(Db) || sqlite3_db_config(Db, SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, nullptr) != SQLITE_OK ||
+			sqlite3_db_config(Db, SQLITE_DBCONFIG_ENABLE_VIEW, 0, nullptr) != SQLITE_OK)
+			return Failure(SQLITE_ERROR, TEXT("Cannot protect the platform save reader."));
+		const int Code = sqlite3_deserialize(Db, "main", Source.GetData(), FileBytes, FileBytes, SQLITE_DESERIALIZE_READONLY);
+		if (Code != SQLITE_OK) return Failure(Code, TEXT("Cannot load the platform save."));
+		// The reader runs only internal inspection queries. Migration scripts and
+		// project triggers run on the newly constructed database, never on these pages.
+		if (!Exec(Db, "PRAGMA query_only=ON") || !CheckValue(Db, "PRAGMA query_only", "1") ||
+			sqlite3_set_authorizer(Db, [](void*, int Action, const char*, const char*, const char*, const char*)
+			{
+				return Action == SQLITE_SELECT || Action == SQLITE_READ || Action == SQLITE_FUNCTION ||
+					Action == SQLITE_PRAGMA ? SQLITE_OK : SQLITE_DENY;
+			}, nullptr) != SQLITE_OK)
+			return Failure(SQLITE_ERROR, TEXT("Cannot restrict platform save inspection."));
+		return {};
+	}
+
+	FESQLResult FConnection::CaptureMemory(int32 MaxBytes, TArray<uint8>& Out) const
+	{
+		Out.Reset();
+		if (!Db || bDurable || MaxBytes <= 0 || sqlite3_db_readonly(Db, "main") != 0)
+			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected a writable memory world."));
+		if (!sqlite3_get_autocommit(Db))
+			return FESQLResult::Error(EESQLStatus::Busy, TEXT("Finish the transaction before saving."));
+
+		// For a private :memory: pager NOCOPY returns the length without allocating
+		// a contiguous image. The serialized session worker owns both calls.
+		sqlite3_int64 Size = -1;
+		sqlite3_serialize(Db, "main", &Size, SQLITE_SERIALIZE_NOCOPY);
+		if (Size < 100) return Failure(SQLITE_ERROR, TEXT("Cannot measure the platform save."));
+		if (Size > MaxBytes) return Failure(SQLITE_TOOBIG, TEXT("World exceeds the platform save budget."));
+		sqlite3_int64 Written = 0;
+		uint8* Buffer = sqlite3_serialize(Db, "main", &Written, 0);
+		if (!Buffer || Written != Size)
+		{
+			sqlite3_free(Buffer);
+			return Failure(SQLITE_ERROR, TEXT("Cannot serialize the memory world."));
+		}
+		TArray<uint8> Candidate(Buffer, static_cast<int32>(Size));
+		sqlite3_free(Buffer);
+
+		FConnection Reader;
+		ON_SCOPE_EXIT { Reader.Close(); };
+		auto Result = Reader.OpenMemoryImage(Candidate, MaxBytes, MaxValueBytes);
+		if (!Result.IsSuccess()) return Result;
+		if (!CheckValue(Reader.Db, "PRAGMA main.integrity_check(1)", "ok"))
+			return Failure(SQLITE_CORRUPT, TEXT("Platform save integrity check failed."));
+		sqlite3_stmt* Keys = nullptr;
+		ON_SCOPE_EXIT { sqlite3_finalize(Keys); };
+		if (sqlite3_prepare_v2(Reader.Db, "PRAGMA main.foreign_key_check", -1, &Keys, nullptr) != SQLITE_OK ||
+			sqlite3_step(Keys) != SQLITE_DONE)
+			return Failure(SQLITE_CORRUPT, TEXT("Platform save foreign key check failed."));
+		Out = MoveTemp(Candidate);
+		return {};
+	}
+#endif
+
 #if WITH_EDITOR
 	FESQLResult FConnection::OpenReportImages(const FString& WorldPath, const FString& WorldHash, const FString& CatalogPath,
 		const FString& CatalogHash, const FESQLLimits& Limits)
