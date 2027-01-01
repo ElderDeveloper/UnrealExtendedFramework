@@ -7,6 +7,7 @@
 #include "ESaveSettings.h"
 #include "Engine/GameInstance.h"
 #include "ExtendedSaveModule.h"
+#include "Misc/Base64.h"
 #include "Misc/CoreMisc.h"
 #include "Platform/EFPlatformProvider.h"
 #include "Platform/EFPlatformSubsystem.h"
@@ -249,23 +250,75 @@ FString UESaveSubsystem::GetSlotOfCloudFile(const FString& FileName) const
 	return IsOwnSlotName(SlotName) ? SlotName : FString();
 }
 
+namespace ESaveCloudPrivate
+{
+	// Keep the original provider:user value for the default namespace. The encoded form never
+	// contains a colon, and the separator cannot occur in any of the three Base64 fields.
+	FString ScopedOwner(const FString& Provider, const FString& User)
+	{
+		const FString& Prefix = UESaveSettings::Get()->CloudFilePrefix;
+		if (Prefix.IsEmpty())
+		{
+			return Provider.IsEmpty() ? FString() : Provider + TEXT(":") + User;
+		}
+		return TEXT("p1|") + FBase64::Encode(Prefix) + TEXT("|") + FBase64::Encode(Provider) + TEXT("|") + FBase64::Encode(User);
+	}
+
+	FString UnboundOwner()
+	{
+		return ScopedOwner(FString(), FString());
+	}
+
+	// A new offline save still belongs to the previous account, in the currently configured prefix.
+	FString OfflineOwner(const FString& Previous)
+	{
+		FString Provider;
+		FString User;
+		if (Previous.IsEmpty() || Previous.Split(TEXT(":"), &Provider, &User))
+		{
+			return ScopedOwner(Provider, User);
+		}
+		TArray<FString> Fields;
+		Previous.ParseIntoArray(Fields, TEXT("|"), false);
+		if (Fields.Num() == 4 && Fields[0] == TEXT("p1")
+			&& (Fields[2].IsEmpty() || FBase64::Decode(Fields[2], Provider))
+			&& (Fields[3].IsEmpty() || FBase64::Decode(Fields[3], User)))
+		{
+			return ScopedOwner(Provider, User);
+		}
+		return Previous;  // an unknown owner must never become a wildcard
+	}
+}
+
 FString UESaveSubsystem::GetCloudOwner(const UEFPlatformProviderSubsystem& Provider)
 {
-	return FString::Printf(TEXT("%s:%s"), *Provider.GetProviderName().ToString(), *Provider.GetLocalUser().UserId);
+	return ESaveCloudPrivate::ScopedOwner(Provider.GetProviderName().ToString(), Provider.GetLocalUser().UserId);
+}
+
+void UESaveSubsystem::BindDeleteNamespace()
+{
+	SetCloudComparisonOwner(ESaveCloudPrivate::OfflineOwner(SlotIndex->SyncedWith));
 }
 
 void UESaveSubsystem::CheckSyncedWith(const UEFPlatformProviderSubsystem& Provider)
 {
-	const FString Owner = GetCloudOwner(Provider);
+	SetCloudComparisonOwner(GetCloudOwner(Provider));
+}
+
+void UESaveSubsystem::SetCloudComparisonOwner(const FString& Owner)
+{
 	if (!SlotIndex->SyncedWith.Equals(Owner, ESearchCase::CaseSensitive))
 	{
-		if (!SlotIndex->SyncedWith.IsEmpty())
+		// Legacy records do not identify a custom prefix. Compare the files afresh before
+		// making any destructive decision. A pre-login delete knows its prefix but no account.
+		if (!SlotIndex->SyncedWith.Equals(ESaveCloudPrivate::UnboundOwner(), ESearchCase::CaseSensitive))
 		{
 			SlotIndex->SyncedRevisions.Reset();
 			SlotIndex->DeletesDue.Reset();
 		}
 		SlotIndex->SyncedWith = Owner;
 		bIndexWriteNeeded = true;
+		SteamSlots.Reset();
 		CloudSaves.Reset();
 		CloudConflicts.Reset();
 		bSteamSynced = false;
@@ -1056,6 +1109,14 @@ void UESaveSubsystem::UploadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("no copy of %s could be read"), *Sync->SlotName)), EESaveSyncAction::None);
 			return;
 		}
+		// The seal and header alone do not prove a disk copy can be loaded. A damaged body
+		// must never replace a working cloud save, even if its revision still matches the list.
+		if (ESaveFile::CanRead(Copies[0].Seal.Format) && !ESaveFile::Unpack(Copies[0].Bytes))
+		{
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt,
+				FString::Printf(TEXT("the local copy of %s could not be decoded"), *Sync->SlotName)), EESaveSyncAction::None);
+			return;
+		}
 		if (Copies[0].Seal.Revision != This->GetListedRevision(Sync->SlotName) && !IsProfile(Sync->SlotName) && !Sync->bLearned)
 		{
 			const FESaveSlotInfo* Listed = This->SlotIndex->FindSlot(Sync->SlotName);
@@ -1156,6 +1217,15 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 	}
 
 	FESaveSlotInfo Info = *Sync->CloudInfo;
+	// Over the older local copy, like a save.
+	const int32 Copy = GetCopyToWrite(Info.SlotName);
+	if (!CanReplaceLocalFile(Info.SlotName, Copy))
+	{
+		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked,
+			FString::Printf(TEXT("another local file occupies the destination of %s"), *Info.SlotName)), EESaveSyncAction::None);
+		return;
+	}
+
 	// Its sequence comes from the machine that made it; here it becomes the newest.
 	FESaveSeal Seal = Sync->CloudSeal;
 	Seal.Sequence = ++SlotIndex->LastSaveSequence;
@@ -1163,8 +1233,6 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 	const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>(Sync->CloudBytes);
 	ESaveFile::Seal(*Bytes, Seal);
 
-	// Over the older local copy, like a save.
-	const int32 Copy = GetCopyToWrite(Info.SlotName);
 	const FGuid Replaced = GetListedRevision(Info.SlotName);
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
@@ -1212,7 +1280,7 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 		});
 	};
 	SlotIndex->BeingWritten.Add(Info.SlotName);
-	SlotWritesDue.Add([WeakThis, Owner, Sync, Replaced, Bytes, HandleWritten, FileName = GetFileName(Info.SlotName, Copy)]()
+	SlotWritesDue.Add([WeakThis, Owner, Sync, Replaced, Bytes, HandleWritten, Copy, SlotName = Info.SlotName, bDeferred = bIndexWriteRunning]()
 	{
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This || This->SlotIndex.Get() != Owner.Get() || !This->IsCloudOwnerCurrent(*Sync) || This->GetListedRevision(Sync->SlotName) != Replaced)
@@ -1220,7 +1288,16 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 			HandleWritten(false);
 			return;
 		}
-		ESaveFile::Write(FileName, Bytes, HandleWritten);
+		// An earlier index write can keep the download waiting while another subsystem writes this file.
+		if (bDeferred && !This->CanReplaceLocalFile(SlotName, Copy))
+		{
+			This->SlotIndex->BeingWritten.Remove(SlotName);
+			This->bIndexWriteNeeded = true;
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked,
+				FString::Printf(TEXT("the local destination of %s changed during download"), *SlotName)), EESaveSyncAction::None);
+			return;
+		}
+		ESaveFile::Write(This->GetFileName(SlotName, Copy), Bytes, HandleWritten);
 	});
 	WriteIndex();
 }
@@ -1359,7 +1436,7 @@ void UESaveSubsystem::SendRestToSteamNow()
 	for (const FString& SlotName : SlotNames)
 	{
 		const TArray<FESaveCopy> Copies = ReadCopiesNow(SlotName);
-		if (Copies.Num() > 0)
+		if (Copies.Num() > 0 && ESaveFile::Unpack(Copies[0].Bytes))
 		{
 			SendToSteamNow(SlotName, Copies[0].Bytes);
 		}
@@ -1386,7 +1463,7 @@ void UESaveSubsystem::NoteUploadDue(const FString& SlotName)
 		// For whoever is signed in now: the save must not end up with another user who signs in later.
 		const UEFPlatformProviderSubsystem* Cloud = GetCloudProvider();
 		const FString* Pending = SlotIndex->UploadsDue.Find(SlotName);
-		const FString Owner = Cloud ? GetCloudOwner(*Cloud) : (Pending ? *Pending : SlotIndex->SyncedWith);
+		const FString Owner = Cloud ? GetCloudOwner(*Cloud) : ESaveCloudPrivate::OfflineOwner(Pending ? *Pending : SlotIndex->SyncedWith);
 		SlotIndex->UploadsDue.Add(SlotName, Owner);
 		EnsureCloudTicker();
 	}
@@ -1401,10 +1478,11 @@ void UESaveSubsystem::RetryUploads()
 	}
 
 	const FString Owner = GetCloudOwner(*Cloud);
+	const FString Unbound = ESaveCloudPrivate::UnboundOwner();
 	TArray<FString> SlotNames;
 	for (const TPair<FString, FString>& Due : SlotIndex->UploadsDue)
 	{
-		if (!BackgroundUploads.Contains(Due.Key) && (Due.Value.IsEmpty() || Due.Value.Equals(Owner, ESearchCase::CaseSensitive)))
+		if (!BackgroundUploads.Contains(Due.Key) && (Due.Value.Equals(Unbound, ESearchCase::CaseSensitive) || Due.Value.Equals(Owner, ESearchCase::CaseSensitive)))
 		{
 			SlotNames.Add(Due.Key);
 		}
@@ -1419,7 +1497,8 @@ void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedP
 {
 	const FString* Owner = SlotIndex->UploadsDue.Find(SlotName);
 	const UEFPlatformProviderSubsystem* Provider = GetCloudProvider();
-	if (!Provider || (Owner && !Owner->IsEmpty() && !Owner->Equals(GetCloudOwner(*Provider), ESearchCase::CaseSensitive)))
+	if (!Provider || !Owner || (!Owner->Equals(ESaveCloudPrivate::UnboundOwner(), ESearchCase::CaseSensitive)
+		&& !Owner->Equals(GetCloudOwner(*Provider), ESearchCase::CaseSensitive)))
 	{
 		return;  // the account may have changed during the local write
 	}

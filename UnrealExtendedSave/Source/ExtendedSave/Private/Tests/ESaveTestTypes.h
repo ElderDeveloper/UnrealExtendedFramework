@@ -117,6 +117,12 @@ struct FESaveTestMigrationFields
 
 	UPROPERTY()
 	TObjectPtr<UESaveTestObject> Other = nullptr;
+
+	UPROPERTY()
+	double Fraction = 0.0;
+
+	UPROPERTY()
+	uint64 Identifier = 0;
 };
 
 /** Something in a bag, without an actor of its own. */

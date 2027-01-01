@@ -249,7 +249,7 @@ void UESaveSubsystem::DoSaveProfile(const FESaveWriteRequest& Request)
 		if (!Write.bWritten || This->GetListedRevision(SlotName) != Write.Revision)
 		{
 			// A failed write has already rolled its index entry back. Only retry the profile it captured.
-			This->bProfileChanged |= !Write.bWritten && This->ProfileData->Info.Revision == Write.Revision;
+			This->bProfileChanged |= !Write.bWritten && (!Write.Revision.IsValid() || This->ProfileData->Info.Revision == Write.Revision);
 			This->FinishSaveProfile(Result, Request);
 			return;
 		}
@@ -383,6 +383,13 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	{
 		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::CloudConflict,
 			TEXT("the cloud holds a profile that was saved on another machine; sync it first")), EESaveSyncAction::None);
+		return;
+	}
+	// Do not apply or merge a profile whose local destination cannot safely be written.
+	if (!CanReplaceLocalFile(SlotName, GetCopyToWrite(SlotName)))
+	{
+		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked,
+			TEXT("another local file occupies the profile destination")), EESaveSyncAction::None);
 		return;
 	}
 	UESaveGameData* Cloud = ESaveFile::Unpack(Sync->CloudBytes);
@@ -552,7 +559,7 @@ void UESaveSubsystem::WriteAndUploadProfile(const TSharedRef<FESaveSlotSync>& Sy
 		}
 		if (!Write.bWritten)
 		{
-			This->bProfileChanged |= This->ProfileData->Info.Revision == Write.Revision;
+			This->bProfileChanged |= !Write.Revision.IsValid() || This->ProfileData->Info.Revision == Write.Revision;
 			Sync->OnDone(Write.GetResult(), EESaveSyncAction::None);
 			return;
 		}

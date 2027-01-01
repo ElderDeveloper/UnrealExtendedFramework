@@ -81,7 +81,7 @@ public:
 	{
 	}
 
-	bool IsError() const { return Ar.IsError() || bDamaged; }
+	bool IsComplete() const { return !Ar.IsError() && !bDamaged && Ar.Tell() == Ar.TotalSize(); }
 
 	/** Object is set for the variables of the object itself, not for those of a struct in it. */
 	void ReadVariables(const UStruct* Struct, void* Container, const bool bWhole, UObject* Object = nullptr)
@@ -148,42 +148,97 @@ private:
 	/** A plain value on its way from one type to another. */
 	struct FPlain
 	{
-		enum class EKind : uint8 { Whole, Real, Text };
+		enum class EKind : uint8 { Whole, Unsigned, Real, Text };
 		EKind Kind = EKind::Whole;
 		int64 Whole = 0;
+		uint64 Unsigned = 0;
 		double Real = 0.0;
 		FString String;
 		/** Set for what was saved as a text, with its key for other languages. */
 		TOptional<FText> Text;
 
-		bool IsNumber() const { return Kind != EKind::Text || String.IsNumeric(); }
+		/** Text exported by GetSavedVariable can be an exact integer or a real in scientific notation. */
+		bool ParseNumber(const FString& Input)
+		{
+			int32 At = 0;
+			const auto SkipSign = [&Input, &At]()
+			{
+				if (At < Input.Len() && (Input[At] == TEXT('+') || Input[At] == TEXT('-'))) ++At;
+			};
+			const auto ReadDigits = [&Input, &At]()
+			{
+				const int32 Start = At;
+				while (At < Input.Len() && Input[At] >= TEXT('0') && Input[At] <= TEXT('9')) ++At;
+				return At > Start;
+			};
+			SkipSign();
+			bool bHasDigits = ReadDigits();
+			const bool bDecimal = At < Input.Len() && Input[At] == TEXT('.');
+			if (bDecimal)
+			{
+				++At;
+				bHasDigits |= ReadDigits();
+			}
+			if (!bHasDigits) return false;
+			const bool bExponent = At < Input.Len() && (Input[At] == TEXT('e') || Input[At] == TEXT('E'));
+			if (bExponent)
+			{
+				++At;
+				SkipSign();
+				if (!ReadDigits()) return false;
+			}
+			if (At != Input.Len()) return false;
+			if (bDecimal || bExponent)
+			{
+				Kind = EKind::Real;
+				Real = FCString::Atod(*Input);
+				return FMath::IsFinite(Real);
+			}
+			if (Input.StartsWith(TEXT("-")))
+			{
+				Kind = EKind::Whole;
+				Whole = FCString::Strtoi64(*Input, nullptr, 10);
+			}
+			else
+			{
+				Kind = EKind::Unsigned;
+				Unsigned = FCString::Strtoui64(*Input, nullptr, 10);
+			}
+			return true;
+		}
 
 		int64 GetWhole() const
 		{
 			if (Kind == EKind::Real)
 			{
-				return static_cast<int64>(FMath::Clamp(Real, -9.0e18, 9.0e18));
+				if (Real >= static_cast<double>(MAX_int64)) return MAX_int64;
+				if (Real <= static_cast<double>(MIN_int64)) return MIN_int64;
+				return static_cast<int64>(Real);
 			}
-			int64 Number = Whole;
-			if (Kind == EKind::Text)
+			return Kind == EKind::Unsigned ? static_cast<int64>(FMath::Min(Unsigned, static_cast<uint64>(MAX_int64))) : Whole;
+		}
+
+		uint64 GetUnsigned() const
+		{
+			if (Kind == EKind::Real)
 			{
-				LexFromString(Number, *String);
+				if (Real >= static_cast<double>(MAX_uint64)) return MAX_uint64;
+				return Real > 0.0 ? static_cast<uint64>(Real) : 0;
 			}
-			return Number;
+			return Kind == EKind::Unsigned ? Unsigned : Whole > 0 ? static_cast<uint64>(Whole) : 0;
 		}
 
 		double GetReal() const
 		{
-			double Number = Kind == EKind::Whole ? static_cast<double>(Whole) : Real;
-			if (Kind == EKind::Text)
-			{
-				LexFromString(Number, *String);
-			}
-			return Number;
+			return Kind == EKind::Unsigned ? static_cast<double>(Unsigned) : Kind == EKind::Whole ? static_cast<double>(Whole) : Real;
 		}
 
 		FString GetString() const
 		{
+			if (Kind == EKind::Unsigned)
+			{
+				return LexToString(Unsigned);
+			}
 			return Kind == EKind::Text ? String : Kind == EKind::Whole ? LexToString(Whole) : FString::SanitizeFloat(Real);
 		}
 	};
@@ -728,8 +783,8 @@ private:
 			Plain.Whole = Saved.Size == 1 ? ReadNumber<int8>(Ar) : Saved.Size == 2 ? ReadNumber<int16>(Ar) : Saved.Size == 4 ? ReadNumber<int32>(Ar) : ReadNumber<int64>(Ar);
 			break;
 		case EKind::Unsigned:
-			Plain.Whole = Saved.Size == 1 ? ReadNumber<uint8>(Ar) : Saved.Size == 2 ? ReadNumber<uint16>(Ar) : Saved.Size == 4 ? ReadNumber<uint32>(Ar)
-				: static_cast<int64>(FMath::Min(ReadNumber<uint64>(Ar), static_cast<uint64>(MAX_int64)));
+			Plain.Kind = FPlain::EKind::Unsigned;
+			Plain.Unsigned = Saved.Size == 1 ? ReadNumber<uint8>(Ar) : Saved.Size == 2 ? ReadNumber<uint16>(Ar) : Saved.Size == 4 ? ReadNumber<uint32>(Ar) : ReadNumber<uint64>(Ar);
 			break;
 		case EKind::Real:
 			Plain.Kind = FPlain::EKind::Real;
@@ -779,7 +834,10 @@ private:
 		}
 		else if (const FBoolProperty* BoolProperty = CastField<FBoolProperty>(Property))
 		{
-			BoolProperty->SetPropertyValue(Value, Plain.IsNumber() ? Plain.GetReal() != 0.0 : Plain.String.ToBool());
+			FPlain Parsed;
+			const bool bValue = Plain.Kind != FPlain::EKind::Text ? Plain.GetReal() != 0.0
+				: (Parsed.ParseNumber(Plain.String) ? Parsed.GetReal() != 0.0 : Plain.String.ToBool());
+			BoolProperty->SetPropertyValue(Value, bValue);
 		}
 		else if (const FStrProperty* StringProperty = CastField<FStrProperty>(Property))
 		{
@@ -803,30 +861,32 @@ private:
 
 	void SetNumber(const FNumericProperty* Property, void* Value, const FPlain& Plain)
 	{
-		if (!Plain.IsNumber())
+		FPlain Parsed;
+		const bool bText = Plain.Kind == FPlain::EKind::Text;
+		if ((bText && !Parsed.ParseNumber(Plain.String)) || (Plain.Kind == FPlain::EKind::Real && !FMath::IsFinite(Plain.Real)))
 		{
 			ReportValue(Plain);
 			return;
 		}
+		const FPlain& Source = bText ? Parsed : Plain;
 		if (Property->IsFloatingPoint())
 		{
-			Property->SetFloatingPointPropertyValue(Value, Plain.GetReal());
+			Property->SetFloatingPointPropertyValue(Value, Source.GetReal());
 			return;
 		}
 		// A number the variable has no room for becomes the closest one it can hold.
-		int64 Number = Plain.GetWhole();
 		const int32 Bits = static_cast<int32>(Property->GetElementSize()) * 8;
 		const bool bSigned = ESaveValues::IsSigned(Property);
-		if (Bits < 64)
+		if (bSigned)
 		{
-			const int64 Highest = (static_cast<int64>(1) << (bSigned ? Bits - 1 : Bits)) - 1;
-			Number = FMath::Clamp(Number, bSigned ? -Highest - 1 : static_cast<int64>(0), Highest);
+			const int64 Highest = Bits == 64 ? MAX_int64 : (static_cast<int64>(1) << (Bits - 1)) - 1;
+			Property->SetIntPropertyValue(Value, FMath::Clamp(Source.GetWhole(), -Highest - 1, Highest));
 		}
-		else if (!bSigned)
+		else
 		{
-			Number = FMath::Max(Number, static_cast<int64>(0));
+			const uint64 Highest = Bits == 64 ? MAX_uint64 : (static_cast<uint64>(1) << Bits) - 1;
+			Property->SetIntPropertyValue(Value, FMath::Min(Source.GetUnsigned(), Highest));
 		}
-		Property->SetIntPropertyValue(Value, Number);
 	}
 
 	void SetEnum(const UEnum* Enum, const FNumericProperty* Number, void* Value, const FPlain& Plain)
@@ -999,7 +1059,7 @@ bool FESaveReader::ReadStruct(const TArray<uint8>& Values, const int32 Build, co
 	}
 	FValues Reading(*this, nullptr, Values, nullptr, Build);
 	Reading.ReadVariables(Struct, Value, /*bWhole*/ true);
-	return !Reading.IsError();
+	return Reading.IsComplete();
 }
 
 void FESaveReader::ReadWaiting(FSubject& Subject)

@@ -84,11 +84,17 @@ struct FESaveSlotWrite
 	TOptional<FString> PreviousUpload;
 
 	bool bWritten = false;
+	bool bProtected = false;
 	/** The list of slots was written as well. Without it the save is still good: the slot's files say themselves which is the newer. */
 	bool bListed = false;
 
 	FEFResult GetResult() const
 	{
+		if (bProtected)
+		{
+			return FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked,
+				FString::Printf(TEXT("the existing file for %s could not be identified as an Extended Save slot"), *SlotName));
+		}
 		return bWritten
 			? FEFResult::Success(ESavePrivate::Source)
 			: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be written"), *SlotName));

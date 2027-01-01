@@ -133,6 +133,7 @@ void UESaveSubsystem::SaveSlot(const FString& SlotName, FOnSaved OnDone, const F
 	FOperation Operation;
 	Operation.Description = FString::Printf(TEXT("Save %s"), *SlotName);
 	Operation.ChangedSlot = SlotName;
+	Operation.DisplayName = DisplayName;
 	Operation.Run = [WeakThis, SlotName, DisplayName, Request]()
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
@@ -294,13 +295,13 @@ FEFResult UESaveSubsystem::SaveNow(const FString& SlotName)
 		FinishCurrentCapture();  // a pending lookup must not take a newer snapshot after this save
 		FinishWaitingDeletes(Slot);  // previously requested deletes must not take this save away later
 	}
-	const FEFResult Result = SaveSlotNow(Slot, FString());
+	const FEFResult Result = SaveSlotNow(Slot, FString(), /*bAnswerWaiting*/ true);
 	SaveProfileNow();
 	Request.Complete(Result);
 	return Result;
 }
 
-FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& DisplayName)
+FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& DisplayName, const bool bAnswerWaiting)
 {
 	if (!IsValidSlotName(SlotName))
 	{
@@ -317,12 +318,34 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	// Slot events can enqueue work, including a delete or another save. Keep it behind this capture.
 	const bool bOwnsQueue = !bOperationRunning;
 	bOperationRunning = true;
+	// Only the requests already waiting for this game can share this snapshot. Capture and completion
+	// callbacks may enqueue more work, including a new request on the same delayed ticker.
+	const uint64 DelayedBefore = RequestedSave.Serial;
+	const bool bDelayed = bAnswerWaiting && !bGameChanges && RequestedSave.Ticker.IsValid() && GetSlotToSave() == SlotName;
+	int32 Waiting = 0;
+	FString Label = DisplayName;
+	if (bAnswerWaiting && !bGameChanges)
+	{
+		for (const FOperation& Operation : PendingOperations)
+		{
+			if (Operation.bChangesGame)
+			{
+				break;
+			}
+			++Waiting;
+			if (Operation.ChangedSlot == SlotName && !Operation.DisplayName.IsEmpty())
+			{
+				Label = Operation.DisplayName;
+			}
+		}
+	}
 	FEFResult Result = FEFResult::Success(ESavePrivate::Source);
 	if (CanSaveSlot(SlotName, Result))
 	{
-		CaptureSlot(SlotName, DisplayName);
+		CaptureSlot(SlotName, Label);
 		Result = WriteSlotNow(SlotName, *ActiveData).GetResult();
 	}
+	TArray<TFunction<void(const FEFResult&)>> Answers;
 	if (Result.IsSuccess())
 	{
 		++SlotSelection;
@@ -332,8 +355,31 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 		{
 			ClosedSlots.Add(SlotName);
 		}
+		if (bDelayed && RequestedSave.Serial == DelayedBefore)
+		{
+			Unschedule(RequestedSave);
+		}
+		// Remove all matching entries before calling game code. Each original caller gets one answer.
+		for (int32 Index = 0; Index < Waiting && PendingOperations.IsValidIndex(Index); )
+		{
+			FOperation& Operation = PendingOperations[Index];
+			if (!Operation.bDeletes && Operation.ChangedSlot == SlotName && Operation.Cancel)
+			{
+				Answers.Add(MoveTemp(Operation.Cancel));
+				PendingOperations.RemoveAt(Index);
+				--Waiting;
+			}
+			else
+			{
+				++Index;
+			}
+		}
 	}
 	ReportSaved(SlotName, Result);
+	for (const TFunction<void(const FEFResult&)>& Answer : Answers)
+	{
+		Answer(Result);
+	}
 	if (bOwnsQueue)
 	{
 		FinishOperation();
@@ -411,6 +457,7 @@ void UESaveSubsystem::RequestProfileSave(float WithinSeconds)
 
 void UESaveSubsystem::Schedule(FRequested& Requested, const float WithinSeconds, bool (UESaveSubsystem::*Tick)(float))
 {
+	++Requested.Serial;
 	const float Delay = WithinSeconds < 0.f ? UESaveSettings::Get()->RequestSaveDelaySeconds : WithinSeconds;
 	const float Wait = FMath::IsFinite(Delay) ? FMath::Max(0.f, Delay) : 0.f;
 	const double Due = FPlatformTime::Seconds() + Wait;

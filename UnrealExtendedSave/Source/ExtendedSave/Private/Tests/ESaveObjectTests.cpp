@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Check/ESaveCheckTypes.h"
+#include "ESaveFile.h"
 #include "ESaveSettings.h"
 #include "ESaveSubsystem.h"
 #include "ESaveTestFixture.h"
@@ -17,6 +18,57 @@
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 #include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNumericMigrationTest, "UnrealExtendedSave.NumericMigration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveNumericMigrationTest::RunTest(const FString& Parameters)
+{
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	const FName Id(TEXT("Inventory"));
+	Data->Records.FindOrAdd(Id).Id = Id;
+	FESaveTestMigrationFields Original;
+	Original.Fraction = 1.25e-12;
+	Original.Identifier = MAX_uint64 - 7;
+	if (!TestTrue(TEXT("numeric fields are saved"), Data->WriteSavedVariables(Id, Original)))
+	{
+		return false;
+	}
+
+	// A Blueprint migration reads the exact text and puts it back into a slot.
+	for (const FName Field : { FName(TEXT("Fraction")), FName(TEXT("Identifier")) })
+	{
+		FString Text;
+		if (!TestTrue(TEXT("the numeric field exports"), Data->GetSavedVariable(Id, Field, Text))
+			|| !TestTrue(TEXT("the exported text is stored"), Data->SetSavedVariable(Id, Field, Text)))
+		{
+			return false;
+		}
+	}
+	TestTrue(TEXT("scientific notation is accepted for integral fields"), Data->SetSavedVariable(Id, TEXT("Score"), TEXT("-2.5E+2")));
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.TimeUtc = FDateTime::UtcNow();
+	TArray<uint8> Bytes = ESaveFile::Pack(*Data);
+	ESaveFile::Seal(Bytes, Seal);
+	const UESaveGameData* Loaded = ESaveFile::Unpack(Bytes);
+	FESaveTestMigrationFields Read;
+	if (!TestTrue(TEXT("saved numeric text can be restored into a struct"), Loaded && Loaded->ReadSavedVariables(Id, Read)))
+	{
+		return false;
+	}
+	TestTrue(TEXT("the exponent survived"), Read.Fraction == Original.Fraction);
+	TestTrue(TEXT("the full unsigned range survived"), Read.Identifier == Original.Identifier);
+	TestEqual(TEXT("the exponent is applied before integer conversion"), Read.Score, -250);
+
+	TestTrue(TEXT("negative text replaces the identifier"), Data->SetSavedVariable(Id, TEXT("Identifier"), TEXT("-23")));
+	TestTrue(TEXT("oversized text replaces the score"), Data->SetSavedVariable(Id, TEXT("Score"), TEXT("18446744073709551615")));
+	TestTrue(TEXT("the converted fields can be read"), Data->ReadSavedVariables(Id, Read));
+	TestTrue(TEXT("a negative integer clamps to zero"), Read.Identifier == 0);
+	TestEqual(TEXT("an unsigned value clamps to the signed destination"), Read.Score, MAX_int32);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveValueBoundsTest, "UnrealExtendedSave.ValueBounds",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -80,6 +132,10 @@ bool FESaveValueBoundsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a typed migration reports the damaged field"), Data->ReadSavedVariables(Id, Read));
 	TestTrue(TEXT("the malformed array did not replace the old value"), Read.Numbers.Num() == 1 && Read.Numbers[0] == 17);
 	TestEqual(TEXT("the following field still reads independently"), Read.Score, 42);
+	Record.Values = Original;
+	Record.Values.Add(0x7f);
+	TestFalse(TEXT("a typed read rejects bytes behind the row terminator"), Data->ReadSavedVariables(Id, Read));
+	Record.Values.Pop();
 	Record.Values.Pop();
 	const TArray<uint8> Partial = Record.Values;
 	TestFalse(TEXT("a migration cannot append behind a truncated terminator"), Data->SetSavedVariable(Id, TEXT("Score"), TEXT("0")));

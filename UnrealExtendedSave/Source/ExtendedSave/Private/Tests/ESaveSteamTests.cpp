@@ -695,6 +695,111 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamPrefixTest, "UnrealExtendedSave.SteamPrefixPersistence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamPrefixTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+	ESaveTest::Step(State->GetSave()) = TEXT("keep");
+	State->GetSave()->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the original sync"), [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		// A legacy provider:user entry does not prove this copy ever existed in the new prefix.
+		TestTrue(TEXT("an unrelated deletion marker exists"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(TEXT("First_") + State->GetCloudFileName(), ESaveFile::MakeDeletedMark(FGuid::NewGuid())).IsSuccess());
+		State->Game.Reset();
+		GetMutableDefault<UESaveSettings>()->CloudFilePrefix = TEXT("First_");
+		State->Restart(false);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("sync with a custom prefix"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		TestTrue(TEXT("the unrelated marker did not remove local progress"), Save->DoesSlotExist(State->Slot));
+		TArray<uint8> Bytes;
+		TestTrue(TEXT("the local save is readable"), UGameplayStatics::LoadDataFromSlot(Bytes, Save->GetFileName(State->Slot, 0), UESaveSettings::Get()->UserIndex));
+		TestTrue(TEXT("a second prefix has an identical revision"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(TEXT("Second_") + State->GetCloudFileName(), Bytes).IsSuccess());
+		{
+			const TGuardValue<bool> Offline(GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage, false);
+			TestTrue(TEXT("the delete waits for the first prefix"), Save->DeleteSlot(State->Slot));
+			State->Game.Reset();
+		}
+		GetMutableDefault<UESaveSettings>()->CloudFilePrefix = TEXT("Second_");
+		State->Restart(false);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("sync with another prefix"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestNotNull(TEXT("the new namespace can restore its own copy despite the previous delete"), State->GetSave()->PeekSlot(State->Slot));
+		State->Finish();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamUploadIntegrityTest, "UnrealExtendedSave.SteamUploadIntegrity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamUploadIntegrityTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+	ESaveTest::Step(State->GetSave()) = TEXT("good");
+	State->GetSave()->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the initial upload"), [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		State->PreservedRevision = Save->GetActiveData()->Info.Revision;
+		TestTrue(TEXT("the original save reached Steam"), State->Saved.IsSet() && State->Saved->IsSuccess() && State->PreservedRevision.IsValid());
+		{
+			const TGuardValue<bool> Offline(GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage, false);
+			ESaveTest::Step(Save) = TEXT("local");
+			TestTrue(TEXT("a second revision is local only"), Save->SaveNow(State->Slot).IsSuccess());
+		}
+
+		// Simulate a faulty writer. The envelope is intact and matches the index, but the body
+		// contains two records with the same id. Upload must not strand other devices on it.
+		UESaveGameData* Broken = NewObject<UESaveGameData>();
+		Broken->Info = Save->GetActiveData()->Info;
+		FESaveRecord Record;
+		Record.Id = TEXT("Duplicate");
+		Broken->Records.Add(Record.Id, Record);
+		Broken->Records.Add(TEXT("Another"), Record);
+		TArray<uint8> Bytes = ESaveFile::Pack(*Broken);
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		Seal.Sequence = Broken->Info.SaveSequence;
+		Seal.Revision = Broken->Info.Revision;
+		Seal.TimeUtc = Broken->Info.SaveTimeUtc;
+		ESaveFile::Seal(Bytes, Seal);
+		FESaveSlotInfo Header;
+		TestTrue(TEXT("a valid header masks a broken body"), ESaveFile::UnpackInfo(Bytes, Header) && Header.Revision == Seal.Revision && !ESaveFile::Unpack(Bytes));
+		TestTrue(TEXT("replace only the newest copy"), UGameplayStatics::SaveDataToSlot(Bytes, Save->GetFileName(State->Slot, 1), UESaveSettings::Get()->UserIndex));
+		State->Saved.Reset();
+		Save->UploadSlotToCloud(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the broken upload"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("an unreadable local save cannot be uploaded"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::Corrupt));
+		const TGuardValue<bool> NoClosingSave(GetMutableDefault<UESaveSettings>()->bSaveWhenGameCloses, false);
+		State->Quit();
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->GetCloudFileName(),
+			[State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the preserved remote save"), [State]() { return State->CloudFile.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		const UESaveGameData* Preserved = State->CloudFile.IsSet() ? ESaveFile::Unpack(State->CloudFile.GetValue()) : nullptr;
+		TestTrue(TEXT("the final upload also left the good cloud revision intact"), Preserved && Preserved->Info.Revision == State->PreservedRevision);
+		State->Finish();
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamFileOwnershipTest, "UnrealExtendedSave.SteamFileOwnership",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -710,6 +815,26 @@ bool FESaveSteamFileOwnershipTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* Save = State->GetSave();
 		TestTrue(TEXT("the slot is in sync"), State->Saved->IsSuccess() && Save->GetSteamState() == EESaveSteamState::UpToDate);
 		State->Saved.Reset();
+		Save->SyncSlotFromCloud(State->Slot, [State](const FEFResult& Result, bool) { State->Saved = Result; });
+		GetMutableDefault<UESaveSettings>()->CloudFilePrefix = TEXT("Other_");
+		UEFLocalPlatformProvider* Store = State->Game->GetSubsystem<UEFLocalPlatformProvider>();
+		const FString Other = TEXT("Other_") + State->GetCloudFileName();
+		const TArray<uint8> Foreign = { 1, 2, 3, 4 };
+		TestTrue(TEXT("the other prefix is in use"), Store->WriteCloudFileNow(Other, Foreign).IsSuccess());
+		TestTrue(TEXT("local saving still works"), Save->SaveNow(State->Slot).IsSuccess());
+		Store->ReadCloudFile(Other, [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the prefix change"), [State]() { return State->CloudFile.IsSet() && State->Saved.IsSet() && !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		const TArray<uint8> Foreign = { 1, 2, 3, 4 };
+		TestTrue(TEXT("a queued sync stays bound to its prefix"), State->Saved.IsSet() && State->Saved->IsCancelled());
+		TestTrue(TEXT("the old listing cannot authorize writes to another prefix"), State->CloudFile.IsSet() && State->CloudFile.GetValue() == Foreign);
+		GetMutableDefault<UESaveSettings>()->CloudFilePrefix.Reset();
+		State->CloudFile.Reset();
+		State->Saved.Reset();
+		UESaveSubsystem* Save = State->GetSave();
 		Save->SyncSlotFromCloud(State->Slot, [State](const FEFResult& Result, bool) { State->Saved = Result; });
 		Save->SetSteamSaveEnabled(false);
 		Save->SetSteamSaveEnabled(true);
@@ -760,6 +885,35 @@ bool FESaveSteamFileOwnershipTest::RunTest(const FString& Parameters)
 	{
 		const TArray<uint8> Foreign = { 1, 2, 3, 4 };
 		TestTrue(TEXT("even an immediate write respects the foreign file"), State->CloudFile.GetValue() == Foreign);
+
+		const FString Protected = State->Slot + TEXT(" Native");
+		const FString Local = State->GetSave()->GetFileName(Protected, 0);
+		TestTrue(TEXT("an ordinary Unreal save exists locally"), UGameplayStatics::SaveGameToSlot(
+			NewObject<UESaveGameData>(), Local, UESaveSettings::Get()->UserIndex));
+		UESaveGameData* Remote = NewObject<UESaveGameData>();
+		Remote->Info.SlotName = Protected;
+		TArray<uint8> Bytes = ESaveFile::Pack(*Remote);
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		Seal.Sequence = 1;
+		Seal.TimeUtc = FDateTime::UtcNow();
+		Seal.Revision = FGuid::NewGuid();
+		ESaveFile::Seal(Bytes, Seal);
+		TestTrue(TEXT("a valid remote slot has the same name"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(ESavePrivate::TestPrefix + Protected + TEXT(".sav"), Bytes).IsSuccess());
+		AddExpectedMessage(TEXT("it is damaged, cut short or not a save"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+		State->Saved.Reset();
+		State->GetSave()->SyncSlotFromCloud(Protected, [State](const FEFResult& Result, bool) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the refused download"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		const FString Local = State->GetSave()->GetFileName(State->Slot + TEXT(" Native"), 0);
+		TestTrue(TEXT("downloads respect a local file owned by another system"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::Blocked));
+		TestNotNull(TEXT("the original Unreal save remains readable"), Cast<UESaveGameData>(
+			UGameplayStatics::LoadGameFromSlot(Local, UESaveSettings::Get()->UserIndex)));
+		ESaveTest::DeleteFiles(Local);
 		State->Finish();
 	}));
 	return true;

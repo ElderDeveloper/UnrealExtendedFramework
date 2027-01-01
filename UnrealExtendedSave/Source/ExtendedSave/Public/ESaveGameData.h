@@ -223,6 +223,10 @@ public:
 	UPROPERTY()
 	FString AdoptedBy;
 
+	/** In the adopting user's list, exact shared revisions still waiting for a verified local copy. */
+	UPROPERTY()
+	TMap<FString, FGuid> PendingAdoptions;
+
 	/** In the list that belongs to no Steam user: the player's own choice about Steam saves; 0 none, 1 on, 2 off. */
 	UPROPERTY()
 	uint8 SteamChoice = 0;

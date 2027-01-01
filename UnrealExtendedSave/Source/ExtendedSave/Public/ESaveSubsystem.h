@@ -108,7 +108,8 @@ public:
 	/**
 	 * Saves at once and returns when the files are written, together with the profile. The game stands still
 	 * meanwhile, so use it only where nothing may come after it; Save When Game Closes in the project settings does
-	 * this by itself. Without a name it saves where RequestSave would.
+	 * this by itself. Without a name it saves where RequestSave would. A successful write also answers earlier
+	 * queued saves for this slot in the current game. Requests issued during capture still run later.
 	 */
 	FEFResult SaveNow(const FString& SlotName = FString());
 
@@ -450,6 +451,8 @@ private:
 		FString Description;
 		/** The slot it saves or deletes; empty for anything else. */
 		FString ChangedSlot;
+		/** A manual save's label, also used if SaveNow supplies its snapshot before it runs. */
+		FString DisplayName;
 		bool bDeletes = false;
 		/** A load, or a new level: a save that stands behind it is about another game than the one that runs now. */
 		bool bChangesGame = false;
@@ -465,6 +468,8 @@ private:
 	{
 		FTSTicker::FDelegateHandle Ticker;
 		double Due = 0.0;
+		/** Includes requests coalesced into an existing ticker during a capture. */
+		uint64 Serial = 0;
 	};
 
 	void RunOrQueue(FOperation&& Operation);
@@ -490,7 +495,7 @@ private:
 	/** bReported: everyone but the caller knows already. */
 	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
 	/** Saves the slot while the game waits. */
-	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName);
+	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false);
 	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
 	void FinishWaitingSaves(bool bForClosing);
 	/** Capture now when the running save is still looking up its slot. Its callback consumes EarlyResult. */
@@ -526,6 +531,8 @@ private:
 	// Files
 
 	bool DoFilesExist(const FString& SlotName) const;
+	/** Native SaveGame files share Unreal's slot directory with the plugin. Leave foreign files alone. */
+	bool CanReplaceLocalFile(const FString& SlotName, int32 Copy, bool bTrustListing = true) const;
 	/** Deletes the slot's files, the newer one last: when the game crashes in between, the slot still has its last save. */
 	bool DeleteFiles(const FString& SlotName) const;
 	/** Deletes the slot's files and takes it off the list. */
@@ -688,10 +695,13 @@ private:
 	FString GetSlotOfCloudFile(const FString& FileName) const;
 	/** What a Steam user's file names start with; for no user what every file name starts with. */
 	FString MakeUserPrefix(const FString& SteamUserId) const;
-	/** The store and its user, e.g. "Firebase:uid", to tell whose cloud something is about. */
+	/** The store, its user and the cloud file prefix. Without a prefix this remains "Firebase:uid". */
 	static FString GetCloudOwner(const UEFPlatformProviderSubsystem& Provider);
 	/** Forgets what was in line with another store or user. */
 	void CheckSyncedWith(const UEFPlatformProviderSubsystem& Provider);
+	void SetCloudComparisonOwner(const FString& Owner);
+	/** Keep pending deletes within the current file prefix, including when Steam is offline. */
+	void BindDeleteNamespace();
 	void DoSteamSync(const TSharedRef<FESaveSteamSync>& Sync);
 	void SyncNextSlot(const TSharedRef<FESaveSteamSync>& Sync);
 	void FinishSteamSync(const TSharedRef<FESaveSteamSync>& Sync);
@@ -872,6 +882,8 @@ private:
 	 * can be looked up at the next start, while nobody would know of one that it does not name.
 	 */
 	TArray<TFunction<void()>> SlotWritesDue;
+	/** Existing destinations are checked off-thread. FinishWrites can take over a pending check once. */
+	TMap<FGuid, TFunction<void()>> PendingFileChecks;
 
 	// Cloud
 

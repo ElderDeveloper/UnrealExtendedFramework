@@ -758,6 +758,58 @@ bool FESaveDelayedTargetTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNowAnswersWaitingTest, "UnrealExtendedSave.SaveNowAnswersWaiting",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveNowAnswersWaitingTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		FString Other = ESaveTest::MakeSlotName();
+		FGuid Revision;
+		int32 Answers = 0;
+		bool bSucceeded = false;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save)) return false;
+
+	TestTrue(TEXT("the slot is active"), Save->SaveNow(State->Slot).IsSuccess());
+	Save->SaveSlot(State->Other);
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result)
+	{
+		++State->Answers;
+		State->bSucceeded = Result.IsSuccess();
+	}, TEXT("Chapter 3"));
+	Save->RequestSave(3600.f);
+	ESaveTest::Step(Save) = TEXT("checkpoint");
+	TestTrue(TEXT("the synchronous save succeeds"), Save->SaveNow(State->Slot).IsSuccess());
+	State->Revision = Save->GetActiveData()->Info.Revision;
+	ESaveTest::Step(Save) = TEXT("later");
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the outstanding saves"), [State]()
+	{
+		return !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		TestEqual(TEXT("the queued caller was answered once"), State->Answers, 1);
+		TestTrue(TEXT("the queued save succeeded"), State->bSucceeded);
+		Current->StartNewGame();  // flushes any delayed request that was left behind
+		const UESaveGameData* Saved = Current->PeekSlot(State->Slot);
+		TestTrue(TEXT("neither older request recaptured the game"), Saved && Saved->Info.Revision == State->Revision);
+		TestTrue(TEXT("the queued display name was kept"), Saved && Saved->Info.DisplayName == TEXT("Chapter 3"));
+		TestTrue(TEXT("the independent save completed"), Current->DoesSlotExist(State->Other));
+		Current->DeleteSlot(State->Slot);
+		Current->DeleteSlot(State->Other);
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveReentryTest, "UnrealExtendedSave.SynchronousSaveReentry",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -771,6 +823,8 @@ bool FESaveReentryTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("the save subsystem exists"), Save) || !TestNotNull(TEXT("messages exist"), Messages)) return false;
 	const FString Slot = ESaveTest::MakeSlotName();
 	const FString Nested = ESaveTest::MakeSlotName();
+	GetMutableDefault<UESaveSettings>()->AutosaveSlotName = Slot;
+	Save->RequestSave(3600.f);
 	int32 Calls = 0;
 	TOptional<FEFResult> Reentered;
 	FEFMessageListenerHandle Listener = Messages->RegisterListener<FESaveMessage>(ESaveMessages::Saving.GetTag(),
@@ -779,12 +833,17 @@ bool FESaveReentryTest::RunTest(const FString& Parameters)
 			if (Message.SlotName == Slot && ++Calls == 1)
 			{
 				Reentered = Save->SaveNow(Nested);
+				Save->RequestSave(3600.f);  // a new request merged into the ticker being answered
 			}
 		});
 	TestTrue(TEXT("the outer save completed"), Save->SaveNow(Slot).IsSuccess());
 	Listener.Unregister();
 	TestTrue(TEXT("nested synchronous capture is blocked"), Reentered.IsSet() && Reentered->HasCode(ESaveResultCodes::Blocked));
 	TestFalse(TEXT("no nested file was created"), Save->DoesSlotExist(Nested));
+	const FGuid Before = Save->GetActiveData()->Info.Revision;
+	Save->StartNewGame();
+	const UESaveGameData* Updated = Save->PeekSlot(Slot);
+	TestTrue(TEXT("the request made during capture was still pending"), Updated && Updated->Info.Revision != Before);
 	TestTrue(TEXT("another save works after the callback"), Save->SaveNow(Nested).IsSuccess());
 	Save->DeleteSlot(Slot);
 	Save->DeleteSlot(Nested);

@@ -69,6 +69,25 @@ namespace ESaveFilesPrivate
 		return false;
 	}
 
+	/** Other Unreal systems keep native USaveGame files in the same directory. Even a stale
+	 * listing of our slot does not confer ownership of a native file or a different profile. */
+	bool CanReplaceBytes(const TArray<uint8>& Bytes, const FString& SlotName, bool bListed)
+	{
+		// Some projects also use the platform's save directory for Extended SQL envelopes.
+		if (Bytes.Num() >= 4 && (FMemory::Memcmp(Bytes.GetData(), "GVAS", 4) == 0 || FMemory::Memcmp(Bytes.GetData(), "ESQP", 4) == 0))
+		{
+			return false;
+		}
+		FESaveSlotInfo Info;
+		if (ESaveFile::UnpackInfo(Bytes, Info))
+		{
+			// Old formats only have a seal. Allow deliberate replacement of those saves.
+			return Info.Revision.IsValid() && (!ESaveFile::CanRead(Info.FileFormat) || Info.SlotName == SlotName);
+		}
+		// A truncated save may only have the plugin mark left. A listed copy can lose even that.
+		return ESaveFile::IsOurs(Bytes) || bListed;
+	}
+
 	/** Adds the copy when it is whole, keeping the newest first. */
 	bool AddCopy(const int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies)
 	{
@@ -93,6 +112,22 @@ bool UESaveSubsystem::DoFilesExist(const FString& SlotName) const
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
 	return UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, 0), UserIndex)
 		|| UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, 1), UserIndex);
+}
+
+bool UESaveSubsystem::CanReplaceLocalFile(const FString& SlotName, const int32 Copy, const bool bTrustListing) const
+{
+	const FString FileName = GetFileName(SlotName, Copy);
+	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+	if (!UGameplayStatics::DoesSaveGameExist(FileName, UserIndex))
+	{
+		return true;
+	}
+	TArray<uint8> Bytes;
+	if (!UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UserIndex))
+	{
+		return false;
+	}
+	return ESaveFilesPrivate::CanReplaceBytes(Bytes, SlotName, bTrustListing && SlotIndex->FindSlot(SlotName) != nullptr);
 }
 
 int32 UESaveSubsystem::GetCopyToWrite(const FString& SlotName) const
@@ -197,10 +232,12 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 		FESaveSlotInfo Info;
 		if (ESaveFile::UnpackInfo(Copy.Bytes, Info))
 		{
-			if (Info.SlotName != SlotName)  // ignores case: the save knows the name as the game wrote it
+			if (ESaveFile::CanRead(Info.FileFormat) && (Info.SlotName != SlotName
+				|| (!IsFromNewerVersion(Info) && !ESaveFile::Unpack(Copy.Bytes))))
 			{
-				Info.SlotName = SlotName;
+				continue;
 			}
+			Info.SlotName = SlotName;  // only the seal is readable for older and future formats
 			SlotIndex->RecordSlot(Info, Copy.Copy);
 			return true;
 		}
@@ -307,7 +344,7 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 			return;
 		}
 		UESaveSubsystem* This = WeakThis.Get();
-		if (This && This->SlotIndex.Get() == Owner.Get() && This->GetListedRevision(Write->SlotName) == Write->Revision)
+		if (This && !This->bDeinitialized && This->SlotIndex.Get() == Owner.Get() && This->GetListedRevision(Write->SlotName) == Write->Revision)
 		{
 			This->SlotIndex->BeingWritten.Remove(Write->SlotName);
 			This->bIndexWriteNeeded = true;  // the next write of the list is soon enough
@@ -325,12 +362,50 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 	};
 
 	// Neither waits for the other to be done, so a game that quits meanwhile still gets both.
-	SlotWritesDue.Add([Write, HandleWritten, FileName = GetFileName(SlotName, Write->Copy)]()
+	const FString FileName = GetFileName(SlotName, Write->Copy);
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	SlotWritesDue.Add([WeakThis, Owner, Write, HandleWritten, FileName, User]()
 	{
-		ESaveFile::Write(FileName, Write->Bytes, [Write, HandleWritten](bool bWritten)
+		const auto Send = [WeakThis, Owner, Write, HandleWritten, FileName, User](bool bAllowed)
 		{
-			Write->bWritten = bWritten;
-			HandleWritten();
+			const UESaveSubsystem* This = WeakThis.Get();
+			if (!bAllowed || !This || This->SlotIndex.Get() != Owner.Get() || UESaveSettings::Get()->UserIndex != User
+				|| This->GetListedRevision(Write->SlotName) != Write->Revision)
+			{
+				Write->bProtected = true;
+				ESavePrivate::NextTick(HandleWritten);
+				return;
+			}
+			ESaveFile::Write(FileName, Write->Bytes, [Write, HandleWritten](bool bWritten)
+			{
+				Write->bWritten = bWritten;
+				HandleWritten();
+			});
+		};
+
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This || !UGameplayStatics::DoesSaveGameExist(FileName, User))
+		{
+			Send(This != nullptr);
+			return;
+		}
+		// Recheck the actual destination after game callbacks and the index queue. A previous
+		// write to this name does not prove that another subsystem has left it alone.
+		This->PendingFileChecks.Add(Write->Revision, [WeakThis, Write, Send]()
+		{
+			const UESaveSubsystem* Save = WeakThis.Get();
+			// PrepareWrite already listed the provisional revision. Only a previous listing counts.
+			Send(Save && Save->CanReplaceLocalFile(Write->SlotName, Write->Copy, Write->Previous.IsSet()));
+		});
+		ESaveFile::Read(FileName, [WeakThis, Write, Send](const TArray<uint8>& Bytes)
+		{
+			UESaveSubsystem* Save = WeakThis.Get();
+			if (Save && Save->PendingFileChecks.Remove(Write->Revision))
+			{
+				// The platform reports both an empty copy and a failed read with zero bytes.
+				Send(Bytes.IsEmpty() ? Save->CanReplaceLocalFile(Write->SlotName, Write->Copy, Write->Previous.IsSet())
+					: ESaveFilesPrivate::CanReplaceBytes(Bytes, Write->SlotName, Write->Previous.IsSet()));
+			}
 		});
 	});
 	WriteIndex([Write, HandleWritten](bool bWritten)
@@ -342,10 +417,12 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 
 FESaveSlotWrite UESaveSubsystem::WriteSlotNow(const FString& SlotName, UESaveGameData& Data)
 {
-	if (!FinishWrites())
+	const bool bFinished = FinishWrites();
+	if (!bFinished || !CanReplaceLocalFile(SlotName, GetCopyToWrite(SlotName)))
 	{
 		FESaveSlotWrite Failed;
 		Failed.SlotName = SlotName;
+		Failed.bProtected = bFinished;
 		return Failed;
 	}
 	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data);
@@ -369,6 +446,11 @@ FESaveSlotWrite UESaveSubsystem::WriteSlotNow(const FString& SlotName, UESaveGam
 
 bool UESaveSubsystem::DeleteFiles(const FString& SlotName) const
 {
+	// Check both before removing either, including deletes replayed after a crash or requested by Steam.
+	if (!CanReplaceLocalFile(SlotName, 0) || !CanReplaceLocalFile(SlotName, 1))
+	{
+		return false;
+	}
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
 	const int32 Newest = SlotIndex->NewestCopy.FindRef(SlotName);
 	for (const int32 Copy : { 1 - Newest, Newest })
@@ -390,6 +472,7 @@ bool UESaveSubsystem::RemoveSlot(const FString& SlotName)
 	{
 		return false;
 	}
+	SlotIndex->PendingAdoptions.Remove(SlotName);  // the user chose to delete this slot
 	SlotIndex->RemoveSlot(SlotName);
 	if (ActiveSlotName == SlotName)
 	{
@@ -404,15 +487,19 @@ void UESaveSubsystem::SelectUser(const FString& SteamUserId)
 {
 	if (SlotIndex)
 	{
-		SaveProfileNow();
+		if (CanSaveProfile() && !SaveProfileNow().IsSuccess())
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("Cannot change the save user until the current profile has been written."));
+			return;
+		}
 		if (!FinishWrites())
 		{
 			UE_LOG(LogExtendedSave, Warning, TEXT("Cannot change the save user while a previous save is still pending."));
 			return;
 		}
-		if (bIndexWriteNeeded)
+		if (bIndexWriteNeeded && !WriteIndexNow(SlotIndex, UserPrefix))
 		{
-			WriteIndexNow(SlotIndex, UserPrefix);  // the next write is about another list
+			return;  // the next write would be about another list
 		}
 	}
 
@@ -435,14 +522,29 @@ void UESaveSubsystem::SelectUser(const FString& SteamUserId)
 	Shared->LastSteamUser = User;
 	if (Shared->AdoptedBy.IsEmpty() && Shared->Slots.Num() > 0)
 	{
-		// Saves from before Steam saves were turned on go to the first user who plays.
-		AdoptSlots(*Shared);
+		// Persist the work in this user's index before claiming the shared saves. A crash after
+		// the claim must not strand untouched slots or offer them to another Steam account.
+		SlotIndex->PendingAdoptions.Reset();
+		for (const FESaveSlotInfo& Info : Shared->Slots)
+		{
+			if (!SlotIndex->FindSlot(Info.SlotName) && !SlotIndex->DeletesDue.Contains(Info.SlotName)
+				&& !Shared->DeletesDue.Contains(Info.SlotName) && Info.Revision.IsValid())
+			{
+				SlotIndex->PendingAdoptions.Add(Info.SlotName, Info.Revision);
+			}
+		}
+		if (SlotIndex->PendingAdoptions.Num() > 0 && !WriteIndexNow(SlotIndex, UserPrefix))
+		{
+			LoadProfile();
+			return;
+		}
 		Shared->AdoptedBy = User;
 		bUpdateShared = true;
 	}
-	if (bUpdateShared)
+	const bool bOwnerRecorded = !bUpdateShared || WriteIndexNow(Shared, InstancePrefix);
+	if (bOwnerRecorded && Shared->AdoptedBy.Equals(User, ESearchCase::CaseSensitive) && SlotIndex->PendingAdoptions.Num() > 0)
 	{
-		WriteIndexNow(Shared, InstancePrefix);
+		AdoptSlots(*Shared);
 	}
 	LoadProfile();
 }
@@ -497,43 +599,72 @@ void UESaveSubsystem::AdoptSlots(const UESaveIndex& Shared)
 {
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
 	int32 NumAdopted = 0;
-	for (const FESaveSlotInfo& Info : Shared.Slots)
+	for (auto Pending = SlotIndex->PendingAdoptions.CreateIterator(); Pending; ++Pending)
 	{
-		if (SlotIndex->FindSlot(Info.SlotName) || SlotIndex->DeletesDue.Contains(Info.SlotName))
+		const FString& Slot = Pending.Key();
+		const FESaveSlotInfo* Source = Shared.FindSlot(Slot);
+		if (!Source || !IsOwnSlotName(Slot) || Source->Revision != Pending.Value() || Shared.DeletesDue.Contains(Slot)
+			|| SlotIndex->DeletesDue.Contains(Slot))
 		{
+			Pending.RemoveCurrent();
 			continue;
 		}
-		if (DoFilesExist(Info.SlotName))
+		if (DoFilesExist(Slot) && LearnSlot(Slot, ReadCopiesNow(Slot)))
 		{
-			// A crash may have left the user's own files out of the list. Never replace those.
-			LearnSlot(Info.SlotName, ReadCopiesNow(Info.SlotName));
+			// The player already saved here, or the copy finished before the index was written.
+			Pending.RemoveCurrent();
 			continue;
 		}
-		const int32 Newest = Shared.NewestCopy.FindRef(Info.SlotName);
+
+		// A stale entry alone is not evidence that the transfer completed.
+		SlotIndex->RemoveSlot(Slot);
+		const int32 Newest = Shared.NewestCopy.FindRef(Slot);
 		for (const int32 Copy : { Newest, 1 - Newest })
 		{
-			const FString FileName = GetCopyFileName(Info.SlotName, Copy);
+			const FString FileName = GetCopyFileName(Slot, Copy);
+			const FString Destination = UserPrefix + FileName;
+			const bool bRequired = Copy == Newest;
 			TArray<uint8> Bytes;
-			if (!UGameplayStatics::DoesSaveGameExist(InstancePrefix + FileName, UserIndex))
+			if (!bRequired && !UGameplayStatics::DoesSaveGameExist(InstancePrefix + FileName, UserIndex))
 			{
 				continue;
 			}
 			FESaveSlotInfo Copied;
-			if (!UGameplayStatics::LoadDataFromSlot(Bytes, InstancePrefix + FileName, UserIndex)
-				|| !ESaveFile::UnpackInfo(Bytes, Copied)
-				|| !ESaveFilesPrivate::Insist([&]() { return UGameplayStatics::SaveDataToSlot(Bytes, UserPrefix + FileName, UserIndex); }))
+			bool bReady = UGameplayStatics::LoadDataFromSlot(Bytes, InstancePrefix + FileName, UserIndex)
+				&& ESaveFile::UnpackInfo(Bytes, Copied) && (!bRequired || Copied.Revision == Pending.Value())
+				&& (!ESaveFile::CanRead(Copied.FileFormat) || (Copied.SlotName == Slot && ESaveFile::Unpack(Bytes)));
+			if (bReady && UGameplayStatics::DoesSaveGameExist(Destination, UserIndex))
+			{
+				// Only finish a partial write of this exact source. Never replace unrelated user bytes.
+				TArray<uint8> Partial;
+				bReady = UGameplayStatics::LoadDataFromSlot(Partial, Destination, UserIndex)
+					&& Partial.Num() <= Bytes.Num() && (Partial.IsEmpty() || FMemory::Memcmp(Partial.GetData(), Bytes.GetData(), Partial.Num()) == 0);
+			}
+			if (!bReady || !ESaveFilesPrivate::Insist([&]()
+			{
+				TArray<uint8> Check;
+				return UGameplayStatics::SaveDataToSlot(Bytes, Destination, UserIndex)
+					&& UGameplayStatics::LoadDataFromSlot(Check, Destination, UserIndex) && Check == Bytes;
+			}))
 			{
 				UE_LOG(LogExtendedSave, Warning, TEXT("Could not copy %s to the Steam user. The original file was kept."), *FileName);
+				break;  // never present an older backup as a successful transfer of the latest progress
+			}
+			if (bRequired)
+			{
+				Copied.SlotName = Slot;
+				SlotIndex->RecordSlot(Copied, Copy);
+				++NumAdopted;
 			}
 		}
-		if (LearnSlot(Info.SlotName, ReadCopiesNow(Info.SlotName)))
+		if (SlotIndex->FindSlot(Slot))
 		{
-			++NumAdopted;
+			Pending.RemoveCurrent();
 		}
 	}
 	SlotIndex->LastSaveSequence = FMath::Max(SlotIndex->LastSaveSequence, Shared.LastSaveSequence);
 	WriteIndexNow(SlotIndex, UserPrefix);
-	UE_LOG(LogExtendedSave, Log, TEXT("%d slot(s) saved before Steam saves were on now belong to this Steam user."), NumAdopted);
+	UE_LOG(LogExtendedSave, Log, TEXT("Copied %d shared slot(s) to this Steam user. %d still pending."), NumAdopted, SlotIndex->PendingAdoptions.Num());
 }
 
 UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix, bool& bOutLost)
@@ -715,7 +846,14 @@ bool UESaveSubsystem::FinishWrites()
 	{
 		WriteIndexNow(SlotIndex, UserPrefix);  // which they are waiting for
 	}
-	return SlotWritesDue.Num() == 0 && ESaveFile::WaitForWrites();
+	// The game thread cannot wait for its own read callbacks. Claim each once before waiting on I/O.
+	const auto Checks = MoveTemp(PendingFileChecks);
+	PendingFileChecks.Reset();
+	for (const auto& Pair : Checks)
+	{
+		Pair.Value();
+	}
+	return SlotWritesDue.Num() == 0 && PendingFileChecks.Num() == 0 && ESaveFile::WaitForWrites();
 }
 
 void UESaveSubsystem::FinishIndexWrite(bool bWritten)

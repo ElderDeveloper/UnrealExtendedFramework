@@ -1,0 +1,200 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "ESaveFile.h"
+#include "ESaveTestFixture.h"
+#include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNativeFilesTest, "UnrealExtendedSave.NativeFileOwnership",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveNativeFilesTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	EFTest::FScopedGameInstance Game;
+	UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the subsystem exists"), Save))
+	{
+		return false;
+	}
+
+	// Other plugins use Unreal's native save format in the same directory. Use only the test prefix.
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	TArray<uint8> Native;
+	if (!TestTrue(TEXT("a native save can be serialized"), UGameplayStatics::SaveGameToMemory(NewObject<UESaveTestProgress>(), Native)))
+	{
+		return false;
+	}
+	for (const FString& Name : { FString(TEXT("ModularSettingsSave")), FString(TEXT("EFInputChords_0")) })
+	{
+		const FString File = ESaveTest::GetFileName(Name, 0);
+		TestTrue(TEXT("write native data"), UGameplayStatics::SaveDataToSlot(Native, File, User));
+		TestFalse(TEXT("the file is not a gameplay slot"), Save->DoesSlotExist(Name));
+		TestTrue(TEXT("the native file cannot be replaced"), Save->SaveNow(Name).HasCode(ESaveResultCodes::Blocked));
+		TestFalse(TEXT("the native file cannot be deleted"), Save->DeleteSlot(Name));
+		TArray<uint8> After;
+		TestTrue(TEXT("native data is intact"), UGameplayStatics::LoadDataFromSlot(After, File, User) && After == Native);
+	}
+
+	const FString Rotated = ESaveTest::MakeSlotName();
+	TestTrue(TEXT("both copies have belonged to the plugin"), Save->SaveNow(Rotated).IsSuccess() && Save->SaveNow(Rotated).IsSuccess());
+	const FString Replaced = ESaveTest::GetFileName(Rotated, 0);
+	TestTrue(TEXT("another system reused the first file"), UGameplayStatics::SaveDataToSlot(Native, Replaced, User));
+	TestTrue(TEXT("past writes grant no permanent ownership"), Save->SaveNow(Rotated).HasCode(ESaveResultCodes::Blocked));
+	TArray<uint8> Unchanged;
+	TestTrue(TEXT("the replacement survived"), UGameplayStatics::LoadDataFromSlot(Unchanged, Replaced, User) && Unchanged == Native);
+	const TArray<uint8> SqlPrefix = { 'E', 'S', 'Q', 'P', 1, 0, 0, 0 };
+	TestTrue(TEXT("a platform provider uses the same storage"), UGameplayStatics::SaveDataToSlot(SqlPrefix, Replaced, User));
+	TestTrue(TEXT("an Extended SQL envelope is protected"), Save->SaveNow(Rotated).HasCode(ESaveResultCodes::Blocked));
+	TestFalse(TEXT("an Extended SQL envelope cannot be deleted"), Save->DeleteSlot(Rotated));
+	TestTrue(TEXT("the SQL header survived"), UGameplayStatics::LoadDataFromSlot(Unchanged, Replaced, User) && Unchanged == SqlPrefix);
+
+	const FString Slot = ESaveTest::MakeSlotName();
+	TestTrue(TEXT("the primary copy exists"), Save->SaveNow(Slot).IsSuccess());
+	const FString Backup = ESaveTest::GetFileName(Slot, 1);
+	TestTrue(TEXT("another system owns the backup filename"), UGameplayStatics::SaveDataToSlot(Native, Backup, User));
+	TestTrue(TEXT("rotation cannot replace the foreign file"), Save->SaveNow(Slot).HasCode(ESaveResultCodes::Blocked));
+	TestFalse(TEXT("deletion checks both files first"), Save->DeleteSlot(Slot));
+	TArray<uint8> Kept;
+	TestTrue(TEXT("the legitimate slot remains"), Save->DoesSlotExist(Slot));
+	TestTrue(TEXT("the other file remains too"), UGameplayStatics::LoadDataFromSlot(Kept, Backup, User) && Kept == Native);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESavePendingFileCheckTest, "UnrealExtendedSave.PendingFileCheck",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESavePendingFileCheckTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		TArray<uint8> Native;
+		FGuid Revision;
+		TOptional<FEFResult> Result;
+		int32 Answers = 0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the subsystem exists"), Save)) return false;
+	const FString Primary = ESaveTest::GetFileName(State->Slot, 0);
+	if (!TestTrue(TEXT("fill both copies"), Save->SaveNow(State->Slot).IsSuccess() && Save->SaveNow(State->Slot).IsSuccess()))
+	{
+		return false;
+	}
+	State->Revision = Save->GetActiveData()->Info.Revision;
+	TestTrue(TEXT("another subsystem reused the older file"),
+		UGameplayStatics::SaveGameToMemory(NewObject<UESaveTestProgress>(), State->Native)
+		&& UGameplayStatics::SaveDataToSlot(State->Native, Primary, UESaveSettings::Get()->UserIndex));
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result)
+	{
+		State->Result = Result;
+		++State->Answers;
+	});
+	// Peek must finish outstanding writes on the game thread. A late verification cannot write again.
+	const UESaveGameData* Previous = Save->PeekSlot(State->Slot);
+	TestTrue(TEXT("the previous backup remains readable"), Previous && Previous->Info.Revision == State->Revision);
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the rejected overwrite"), [State]()
+	{
+		return State->Result.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Primary]()
+	{
+		TestEqual(TEXT("the request completed once"), State->Answers, 1);
+		TestTrue(TEXT("the file check blocked the write"), State->Result.IsSet() && State->Result->HasCode(ESaveResultCodes::Blocked));
+		TArray<uint8> After;
+		TestTrue(TEXT("the native file survived the async callback"), UGameplayStatics::LoadDataFromSlot(After, Primary, UESaveSettings::Get()->UserIndex)
+			&& State->Native == After);
+		TestTrue(TEXT("the slot list rolled back the failed write"), State->Game.GetSubsystem<UESaveSubsystem>()->GetSlots().ContainsByPredicate(
+			[State](const FESaveSlotInfo& Info) { return Info.SlotName == State->Slot && Info.Revision == State->Revision; }));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveAdoptionTest, "UnrealExtendedSave.InterruptedSteamAdoption",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveAdoptionTest::RunTest(const FString& Parameters)
+{
+	ESaveTest::FScopedSettings Settings;
+	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+	const FString First = ESaveTest::MakeSlotName();
+	const FString Second = ESaveTest::MakeSlotName();
+	const FString Adopted = TEXT("Steam12345__");
+	const FString Dest = ESaveTest::GetFileName(Adopted + Second, 0);
+	const FString SharedIndex = ESaveTest::GetFileName(Settings.IndexSlot, 0);
+	UESaveIndex* Shared = NewObject<UESaveIndex>();
+	Shared->LastSteamUser = TEXT("12345");  // same offline path as starting without the Steam client
+	Shared->WriteCount = 1;
+	TArray<uint8> Source;
+	for (const FString& Name : { First, Second })
+	{
+		UESaveGameData* Data = NewObject<UESaveGameData>();
+		Data->Info.SlotName = Name;
+		Data->Info.Revision = FGuid::NewGuid();
+		Data->Info.FileFormat = ESaveFormat::Slot;
+		Data->Info.SaveSequence = 1;
+		Data->Info.SchemaVersion = 1;
+		Shared->RecordSlot(Data->Info, 0);
+		Source = ESaveFile::Pack(*Data);
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		Seal.Revision = Data->Info.Revision;
+		Seal.Sequence = 1;
+		Seal.TimeUtc = FDateTime::UtcNow();
+		ESaveFile::Seal(Source, Seal);
+		TestTrue(TEXT("write the original"), UGameplayStatics::SaveDataToSlot(Source, ESaveTest::GetFileName(Name, 0), UserIndex));
+	}
+	TArray<uint8> Index;
+	if (!TestTrue(TEXT("serialize the shared index"), UGameplayStatics::SaveGameToMemory(Shared, Index)))
+	{
+		return false;
+	}
+	FESaveSeal List;
+	List.Format = ESaveFormat::List;
+	List.Sequence = Shared->WriteCount;
+	List.TimeUtc = FDateTime::UtcNow();
+	ESaveFile::Seal(Index, List);
+	TestTrue(TEXT("save the shared index"), UGameplayStatics::SaveDataToSlot(Index, SharedIndex, UserIndex));
+
+	// The first attempt cannot copy the second slot. Its destination is occupied by different bytes.
+	const TArray<uint8> Occupied = { 1, 2, 3, 4 };
+	TestTrue(TEXT("occupy the second destination"), UGameplayStatics::SaveDataToSlot(Occupied, Dest, UserIndex));
+	AddExpectedMessage(TEXT("Could not copy"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		if (!TestNotNull(TEXT("the first session starts"), Save)) return false;
+		TestEqual(TEXT("the correct user was selected"), Save->GetFileName(Second, 0), Dest);
+		TestTrue(TEXT("first slot copied"), ESaveTest::IsListed(Save, First));
+		TestFalse(TEXT("second slot not falsely listed"), ESaveTest::IsListed(Save, Second));
+		TArray<uint8> Existing;
+		TestTrue(TEXT("unrelated data survived"), UGameplayStatics::LoadDataFromSlot(Existing, Dest, UserIndex) && Existing == Occupied);
+		TestTrue(TEXT("the player can delete the first slot"), Save->DeleteSlot(First));
+	}
+
+	// A subsequent attempt found only a prefix of the original after interruption.
+	const TArray<uint8> Partial(Source.GetData(), Source.Num() / 2);
+	TestTrue(TEXT("simulate a partial copy"), UGameplayStatics::SaveDataToSlot(Partial, Dest, UserIndex));
+	{
+		EFTest::FScopedGameInstance Game;
+		UESaveSubsystem* Save = Game.GetSubsystem<UESaveSubsystem>();
+		if (!TestNotNull(TEXT("the second session starts"), Save)) return false;
+		TArray<uint8> Restored;
+		TestFalse(TEXT("the first slot stays deleted"), Save->DoesSlotExist(First));
+		TestTrue(TEXT("only the unfinished copy is retried"), ESaveTest::IsListed(Save, Second)
+			&& UGameplayStatics::LoadDataFromSlot(Restored, Dest, UserIndex) && Restored == Source);
+		TestTrue(TEXT("the source is kept"), UGameplayStatics::LoadDataFromSlot(Restored, ESaveTest::GetFileName(Second, 0), UserIndex) && Restored == Source);
+		TestTrue(TEXT("delete the recovered slot"), Save->DeleteSlot(Second));
+	}
+	EFTest::FScopedGameInstance Reopened;
+	UESaveSubsystem* Save = Reopened.GetSubsystem<UESaveSubsystem>();
+	return TestTrue(TEXT("a completed transfer is never replayed"), Save && !Save->DoesSlotExist(First) && !Save->DoesSlotExist(Second));
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

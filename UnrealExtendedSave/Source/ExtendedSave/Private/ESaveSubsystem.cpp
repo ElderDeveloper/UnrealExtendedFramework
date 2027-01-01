@@ -331,7 +331,11 @@ TArray<FESaveSlotInfo> UESaveSubsystem::GetSlots() const
 
 bool UESaveSubsystem::DoesSlotExist(const FString& SlotName) const
 {
-	return IsValidSlotName(SlotName) && !IsAboutToBeDeleted(SlotName) && DoFilesExist(SlotName);
+	if (!IsValidSlotName(SlotName) || IsAboutToBeDeleted(SlotName) || !DoFilesExist(SlotName))
+	{
+		return false;
+	}
+	return SlotIndex->FindSlot(SlotName) || (CanReplaceLocalFile(SlotName, 0) && CanReplaceLocalFile(SlotName, 1));
 }
 
 bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
@@ -342,6 +346,10 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 		return false;
 	}
 
+	if (!bToBeSaved && (!CanReplaceLocalFile(SlotName, 0) || !CanReplaceLocalFile(SlotName, 1)))
+	{
+		return false;
+	}
 	if (GetSlotToSave() == SlotName)
 	{
 		Unschedule(RequestedSave);  // an older request must not recreate the slot or spill into autosave
@@ -396,6 +404,7 @@ bool UESaveSubsystem::DeleteNow(const FString& SlotName)
 	bool bRecorded = true;
 	if (bSteam)
 	{
+		BindDeleteNamespace();
 		// Keep the deletion across crashes before removing the files. A failed delete must never reach Steam.
 		if (const FESaveDeletedSlot* Pending = SlotIndex->DeletesDue.Find(SlotName))
 		{
@@ -572,9 +581,15 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 
 		for (const FESaveCopy& Copy : Copies)
 		{
-			UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes);
 			FESaveSlotInfo Info;
-			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (ESaveFile::CanRead(Info.FileFormat) && (!Data || IsProfile(Info.SlotName))))
+			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (ESaveFile::CanRead(Info.FileFormat) && Info.SlotName != SlotName))
+			{
+				bLostCopy = true;
+				continue;
+			}
+			const bool bReadable = ESaveFile::CanRead(Info.FileFormat) && !IsFromNewerVersion(Info);
+			UESaveGameData* Data = bReadable ? ESaveFile::Unpack(Copy.Bytes) : nullptr;
+			if (bReadable && !Data)
 			{
 				bLostCopy = true;
 				continue;
@@ -590,7 +605,7 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 				This->SlotIndex->RecordSlot(Info, Copy.Copy);
 				This->WriteIndex();
 			}
-			if (!Data || IsFromNewerVersion(Info))
+			if (!Data)
 			{
 				// Not the older copy instead: the player would go on from there and leave this progress behind.
 				const FEFResult Failure = ESavePrivate::MakeOtherVersionResult(TEXT("the save"), Info);

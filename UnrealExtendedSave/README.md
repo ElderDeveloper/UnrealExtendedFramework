@@ -164,6 +164,14 @@ load and the slot saves queued behind that load. A successful load discards any 
 previous game. Deleting the target slot also retires its delayed request. A late write can still report its own
 result, but cannot change the slot selected by a new game or a later **Save Now**.
 
+A successful **Save Now** also satisfies earlier requests for the same slot in this game. Changes requested from
+the capture callbacks get their own save. Requests after a queued load belong to the incoming game.
+
+Use a distinct name for each system that writes to Unreal's save directory. The plugin checks the destination
+before replacing a slot or profile and checks both copies before deleting a slot. Native Unreal saves such as
+settings files and Extended SQL platform saves block replacement with `Blocked`. Asynchronous saves read an existing destination through the
+platform's asynchronous storage API. A blocking save or shutdown can finish an outstanding check on the game thread.
+
 Call **Save Now** and **Save Profile Now** outside capture and restore callbacks. A nested synchronous save can
 return `Blocked`. Use **Request Save** to schedule a subsequent change.
 
@@ -231,7 +239,8 @@ A version without a migration is allowed. If an upgrade needs to run and a confi
 steps claim the same applicable **From Version**, the load returns `MigrationFailed` before applying any step.
 The current game stays active. A profile that fails migration stays locked to protect its file.
 Check the return value from `WriteSavedVariables`. An unsupported live object reference leaves the record unchanged
-and returns false.
+and returns false. Numeric values can pass through text in scientific notation. Unsigned 64-bit integers retain
+their full range when the destination is also a 64-bit unsigned field.
 
 ### Saves of older versions of this plugin
 
@@ -298,6 +307,10 @@ What the player gets:
 - **On a shared machine** each Steam user has their own slots and profile. Those from before Steam saves were
   turned on go to the first Steam user who plays. When Steam is not running, the game goes on with the
   saves of the user who played last. A cloud comparison stops if the account changes or Steam saves are turned off.
+  The first transfer records the source revisions in the adopting user's slot list before copying. It verifies
+  each destination against its source. After an interruption the same user retries the unfinished slots on the
+  next start. A valid destination takes precedence, and a deleted transfer stays deleted. Original files are kept.
+  This retry list is created for new transfers. It cannot reconstruct missing history from earlier builds.
 - **A deleted slot** is deleted on their other machines as well, unless they have played it there
   since: progress is worth more than the delete.
 - **A slot that is being played** is never swapped under the running game.
@@ -333,7 +346,10 @@ call it when the player has signed in.
 With **Save to Steam** on, saves go to Steam only.
 
 A cloud file that is not from this plugin is never overwritten. If the game keeps such files, set
-`CloudFilePrefix` to keep the saves apart from them.
+`CloudFilePrefix` to keep the saves apart from them. The prefix is part of the cloud identity. Changing it
+requires a fresh comparison. Pending uploads and deletions from a different prefix have no authority over the
+new files. The default empty prefix keeps the original identity format. With a custom prefix, existing unscoped
+sync history is treated as unknown on the first comparison.
 
 ## Look into a save
 
@@ -411,13 +427,15 @@ place of Steam, and cover:
 - the profile: beside the slots, written on closing, merged from two computers;
 - requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
 - deletes and autosaves asked for while a save runs, and Save Now in between;
+- native settings files sharing the save directory and pending destination checks at shutdown
 - a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks
 - malformed lengths, oversized collections, invalid build data and interrupted slot list updates
 - registration during callbacks, references across level changes and migration of a renamed property
 - the [reader policy for formatted `FText`](#formatted-text-across-build-targets) in old and new records;
 - saves of a newer version, which are neither loaded nor replaced, here or on Steam;
 - Steam saves: another computer, deletes and one that a crash cut off, quitting in the middle of a save, saving
-  without Steam, a lost list of slots, changes to the remote copy during conflict resolution and files belonging to a different slot.
+  without Steam, a lost list of slots, changes to the remote copy during conflict resolution, interrupted first
+  transfers, corrupt local uploads and a change of cloud prefix between sessions.
 
 ### Cross-engine checks
 
