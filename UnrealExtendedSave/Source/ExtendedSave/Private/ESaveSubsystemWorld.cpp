@@ -650,7 +650,7 @@ bool UESaveSubsystem::TakeRecord(UESaveableComponent& Component, FESaveRecord& O
 
 void UESaveSubsystem::ApplyToComponent(UESaveableComponent* Component)
 {
-	if (!Component)
+	if (!IsValid(Component) || !IsValid(Component->GetOwner()))
 	{
 		return;
 	}
@@ -686,6 +686,9 @@ void UESaveSubsystem::ApplyToComponent(UESaveableComponent* Component)
 		return;
 	}
 
+	// Streaming levels and late players can restore outside LoadSlot. Their callbacks
+	// must not replace the active game while this group is still being applied.
+	const TGuardValue<bool> Restoring(bRestoringSlot, true);
 	TOptional<FESaveRestore> Own;
 	FESaveRestore& Restore = WorldRestore ? *WorldRestore : Own.Emplace(*this, *ActiveData);
 	for (int32 Index = 0; Index < Components.Num(); ++Index)
@@ -722,6 +725,9 @@ void UESaveSubsystem::RestoreWorld(UWorld& World, const bool bLoaded)
 	{
 		return;
 	}
+	// WorldRestore must be clear before notification so newly spawned actors get
+	// their own restore. Keep the game transition guard until all callbacks return.
+	const TGuardValue<bool> Restoring(bRestoringSlot, true);
 	for (FConstPlayerControllerIterator It = World.GetPlayerControllerIterator(); It; ++It)
 	{
 		IdentifyPlayer(It->Get());
@@ -1042,7 +1048,7 @@ void UESaveSubsystem::HandlePlayerReady(APlayerController* Player, const APawn* 
 	for (UESaveableComponent* Component : GetPlayerComponents(Player, NewPawn))
 	{
 		// One that has yet to begin play is restored then.
-		if (Component->BelongsToPlayer() && Component->HasBegunPlay() && PlayersToRestore.Contains(Component->GetResolvedSaveId()))
+		if (IsValid(Component) && Component->BelongsToPlayer() && Component->HasBegunPlay() && PlayersToRestore.Contains(Component->GetResolvedSaveId()))
 		{
 			ApplyToComponent(Component);
 		}

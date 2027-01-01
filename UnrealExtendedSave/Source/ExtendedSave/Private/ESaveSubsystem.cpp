@@ -335,7 +335,7 @@ bool UESaveSubsystem::DoesSlotExist(const FString& SlotName) const
 	{
 		return false;
 	}
-	return SlotIndex->FindSlot(SlotName) || (CanReplaceLocalFile(SlotName, 0) && CanReplaceLocalFile(SlotName, 1));
+	return SlotIndex->FindSlot(SlotName) || OwnsLocalFiles(SlotName);
 }
 
 bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
@@ -346,7 +346,7 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 		return false;
 	}
 
-	if (!bToBeSaved && (!CanReplaceLocalFile(SlotName, 0) || !CanReplaceLocalFile(SlotName, 1)))
+	if (!bToBeSaved && !OwnsLocalFiles(SlotName))
 	{
 		return false;
 	}

@@ -388,7 +388,11 @@ bool FESaveNewerFormatTest::RunTest(const FString& Parameters)
 		ESaveFile::Seal(State->NewerFile, Seal);
 		TestTrue(TEXT("the newer file is written"), UGameplayStatics::SaveDataToSlot(State->NewerFile, ESaveTest::GetFileName(State->Slot, 1), GetDefault<UESaveSettings>()->UserIndex));
 
-		AddExpectedMessage(TEXT("file format"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
+		AddExpectedMessage(TEXT("file format"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 3, false);
+		UESaveSubsystem* Current = State->Game->GetSubsystem<UESaveSubsystem>();
+		TestNull(TEXT("a debug read cannot silently substitute the old backup"), Current->PeekSlot(State->Slot));
+		TestTrue(TEXT("a save before the first load discovers the newer format"), Current->SaveNow(State->Slot).HasCode(ESaveResultCodes::NewerVersion));
+		TestTrue(TEXT("the unlisted newer file is unchanged"), State->ReadFile(1) == State->NewerFile);
 		State->Game->GetSubsystem<UESaveSubsystem>()->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Load = Result; });
 	}));
 

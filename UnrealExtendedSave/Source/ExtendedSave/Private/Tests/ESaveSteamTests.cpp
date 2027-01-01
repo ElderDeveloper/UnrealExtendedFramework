@@ -13,6 +13,7 @@
 #include "Platform/EFLocalPlatformProvider.h"
 #include "Platform/EFPlatformSettings.h"
 #include "Testing/EFTestHelpers.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace ESaveTest
 {
@@ -525,6 +526,94 @@ bool FESaveSteamDeleteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamStaleIndexTest, "UnrealExtendedSave.SteamStaleIndex",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamStaleIndexTest::RunTest(const FString& Parameters)
+{
+	struct FState : ESaveTest::FSteamState
+	{
+		FGuid LocalRevision;
+		FGuid RemoteRevision;
+
+		// Advance a slot without updating its index, as happens when the slot write alone succeeds.
+		TArray<uint8> NextVersion(const FESaveSlotInfo& Previous, FGuid& NewRevision) const
+		{
+			UESaveGameData* Data = NewObject<UESaveGameData>();
+			Data->Info = Previous;
+			Data->Info.EarlierRevisions.Insert(Previous.Revision, 0);
+			FESaveSeal Seal;
+			Seal.Format = ESaveFormat::Slot;
+			Seal.Sequence = Previous.SaveSequence + 1;
+			Seal.Revision = FGuid::NewGuid();
+			Seal.TimeUtc = FDateTime::UtcNow();
+			NewRevision = Seal.Revision;
+			TArray<uint8> Bytes = ESaveFile::Pack(*Data);
+			ESaveFile::Seal(Bytes, Seal);
+			return Bytes;
+		}
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	const auto Compare = [State]()
+	{
+		State->Saved.Reset();
+		State->GetSave()->SyncSlotFromCloud(State->Slot, [State](const FEFResult& Result, bool) { State->Saved = Result; });
+	};
+	GetMutableDefault<UESaveSettings>()->CloudConflictPolicy = EESaveCloudConflictPolicy::AskPlayer;
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the initial sync"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Compare]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		TestTrue(TEXT("the common save is listed"), Save->SaveNow(State->Slot).IsSuccess());
+		const FESaveSlotInfo& Common = Save->GetActiveData()->Info;
+		TestTrue(TEXT("a newer local copy arrived without its index"), UGameplayStatics::SaveDataToSlot(
+			State->NextVersion(Common, State->LocalRevision), Save->GetFileName(State->Slot, 1), UESaveSettings::Get()->UserIndex));
+		TestTrue(TEXT("another machine deleted the common save"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(State->GetCloudFileName(), ESaveFile::MakeDeletedMark(Common.Revision)).IsSuccess());
+		Compare();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the stale delete"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Compare]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		const UESaveGameData* Latest = Save->PeekSlot(State->Slot);
+		if (!TestTrue(TEXT("the later local save survived"), State->Saved.IsSet() && State->Saved->IsSuccess()
+			&& Latest && Latest->Info.Revision == State->LocalRevision))
+		{
+			return;
+		}
+		// Both machines now advance independently. The index still names their common parent.
+		TestTrue(TEXT("the next local write missed the index too"), UGameplayStatics::SaveDataToSlot(
+			State->NextVersion(Latest->Info, State->LocalRevision), Save->GetFileName(State->Slot, 0), UESaveSettings::Get()->UserIndex));
+		TestTrue(TEXT("the remote changed independently"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(State->GetCloudFileName(), State->NextVersion(Latest->Info, State->RemoteRevision)).IsSuccess());
+		Compare();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the concurrent edits"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		FESaveSlotInfo Local;
+		FESaveSlotInfo Remote;
+		TestTrue(TEXT("the player is offered both actual revisions"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::CloudConflict)
+			&& State->GetSave()->GetCloudConflict(State->Slot, Local, Remote)
+			&& Local.Revision == State->LocalRevision && Remote.Revision == State->RemoteRevision);
+		const UESaveGameData* Latest = State->GetSave()->PeekSlot(State->Slot);
+		TestTrue(TEXT("the unlisted copy was not overwritten"), Latest && Latest->Info.Revision == State->LocalRevision);
+		const TArray<uint8> DamagedBackup = { 'E', 'S', 'A', 'V' };
+		TestTrue(TEXT("only the older backup is damaged"), UGameplayStatics::SaveDataToSlot(
+			DamagedBackup, State->GetSave()->GetFileName(State->Slot, 1), UESaveSettings::Get()->UserIndex));
+		State->GetSave()->ResolveCloudConflict(State->Slot, /*bKeepLocalSave*/ false);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the player's choice"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		const UESaveGameData* Latest = State->GetSave()->PeekSlot(State->Slot);
+		TestTrue(TEXT("a damaged backup does not block an authorized download"), Latest && Latest->Info.Revision == State->RemoteRevision);
+		State->Finish();
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamConflictTest, "UnrealExtendedSave.SteamOfflineAndConflict",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -1003,6 +1092,77 @@ bool FESaveProfileFallbackTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveRemoteProfileResetTest, "UnrealExtendedSave.RemoteProfileReset",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveRemoteProfileResetTest::RunTest(const FString& Parameters)
+{
+	struct FState : ESaveTest::FSteamState
+	{
+		TStrongObjectPtr<UESaveTestObject> Registered;
+		bool bDownloaded = false;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the initial profile sync"), [State]() { return !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		State->Registered.Reset(NewObject<UESaveTestObject>());
+		Save->RegisterSaveable(State->Registered.Get(), EESaveTarget::Profile);
+		State->Registered->Score = 42;
+		State->Registered->Unlocked.Add(TEXT("Hat"));
+		TestTrue(TEXT("the local profile contains progress"), Save->SaveProfileNow().IsSuccess());
+
+		const FString ProfileName = UESaveSettings::Get()->ProfileSlotName;
+		const UESaveGameData* Local = Save->PeekSlot(ProfileName);
+		if (!TestNotNull(TEXT("the local profile is readable"), Local))
+		{
+			State->Saved = FEFResult::Cancelled(ESavePrivate::Source);
+			return;
+		}
+		// Another device received this revision and then reset its profile. This is an
+		// authoritative successor, so no object from the old revision should be merged back.
+		UESaveGameData* Empty = NewObject<UESaveGameData>();
+		Empty->Info.SlotName = ProfileName;
+		Empty->Info.SchemaVersion = UESaveSettings::Get()->CurrentSchemaVersion;
+		Empty->Info.EarlierRevisions.Add(Local->Info.Revision);
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		Seal.Sequence = Local->Info.SaveSequence + 1;
+		Seal.Revision = FGuid::NewGuid();
+		Seal.TimeUtc = FDateTime::UtcNow();
+		State->PreservedRevision = Seal.Revision;
+		TArray<uint8> Bytes = ESaveFile::Pack(*Empty);
+		ESaveFile::Seal(Bytes, Seal);
+		TestTrue(TEXT("the later reset is on the other device"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(ESavePrivate::TestPrefix + ProfileName + TEXT(".sav"), Bytes).IsSuccess());
+		Save->SyncProfileFromCloud([State](const FEFResult& Result, bool bDownloaded)
+		{
+			State->Saved = Result;
+			State->bDownloaded = bDownloaded;
+		});
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the authoritative profile reset"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Save = State->GetSave();
+		TestTrue(TEXT("the profile was downloaded"), State->Saved.IsSet() && State->Saved->IsSuccess() && State->bDownloaded);
+		TestEqual(TEXT("the old score was cleared"), State->Registered->Score, 0);
+		TestTrue(TEXT("the old collection was cleared"), State->Registered->Unlocked.IsEmpty());
+		TestEqual(TEXT("the registered object can rebuild its runtime state"), State->Registered->AfterLoadCalls, 1);
+		TestTrue(TEXT("the next save succeeds"), Save->SaveProfileNow().IsSuccess());
+		const UESaveGameData* Profile = Save->PeekSlot(UESaveSettings::Get()->ProfileSlotName);
+		TestTrue(TEXT("the save did not recreate stale progress"), Profile && Profile->Records.IsEmpty()
+			&& Profile->Info.Revision == State->PreservedRevision);
+		State->Registered->Score = 12;
+		Save->ResetProfile();
+		TestTrue(TEXT("a local reset also notifies the object once"), State->Registered->Score == 0 && State->Registered->AfterLoadCalls == 2);
+		State->Finish();
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamProfileTest, "UnrealExtendedSave.SteamProfileOfTwoComputers",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -1026,6 +1186,8 @@ bool FESaveSteamProfileTest::RunTest(const FString& Parameters)
 
 		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = true;
 		State->Restart(/*bElsewhere*/ false);
+		// The merge notification must guard against a recursive reset just like a direct replacement.
+		State->GetSave()->OnProfileLoaded.AddDynamic(State->GetSave(), &UESaveSubsystem::ResetProfile);
 	}));
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the sync"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));

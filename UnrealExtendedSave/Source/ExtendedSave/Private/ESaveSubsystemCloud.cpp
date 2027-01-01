@@ -106,8 +106,7 @@ EESaveSyncAction ESaveSync::Decide(const FESaveSyncState& State)
 
 void UESaveSubsystem::InitializeCloud(FSubsystemCollectionBase& Collection)
 {
-	bool bLost = false;
-	if (const UESaveIndex* Shared = ReadIndex(InstancePrefix, bLost))
+	if (const UESaveIndex* Shared = ReadIndex(InstancePrefix))
 	{
 		if (Shared->SteamChoice != 0)
 		{
@@ -949,6 +948,49 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 	{
 		CloudConflicts.Remove(SlotName);
 		Sync->OnDone(ESavePrivate::MakeOtherVersionResult(FString::Printf(TEXT("the save in %s"), *SlotName), Local), EESaveSyncAction::None);
+		return;
+	}
+	// A slot write can succeed while both index writes fail. Before accepting a cloud
+	// replacement or offering a choice, compare against the latest actual copy on disk.
+	const bool bMayReplace = Action == EESaveSyncAction::Download || Action == EESaveSyncAction::DeleteLocal
+		|| Action == EESaveSyncAction::Conflict;
+	if (bMayReplace && State.Local.IsSet() && !Sync->bLearned && !Sync->bUploadOnly && !Sync->bAbandoned)
+	{
+		const TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+		ReadCopies(SlotName, [WeakThis, Sync, Revision = Local.Revision, Sequence = Local.SaveSequence](TArray<FESaveCopy>& Copies, bool bLost)
+		{
+			UESaveSubsystem* This = WeakThis.Get();
+			if (!This || !This->IsCloudOwnerCurrent(*Sync) || This->GetListedRevision(Sync->SlotName) != Revision
+				|| This->CompletedUploads.FindRef(Sync->SlotName) > Sync->ReadAfter)
+			{
+				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+				return;
+			}
+			if (bLost)
+			{
+				// Retry a transient read failure before a destructive decision. A damaged older backup
+				// alone must not prevent replacement when the latest copy is still verifiable.
+				Copies = This->ReadCopiesNow(Sync->SlotName);
+			}
+			if (Copies.IsEmpty() || Copies[0].Seal.Sequence < Sequence)
+			{
+				Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt,
+					FString::Printf(TEXT("the latest local copy of %s could not be verified"), *Sync->SlotName)), EESaveSyncAction::None);
+				return;
+			}
+			if (Copies[0].Seal.Revision != Revision || Copies[0].Copy != This->SlotIndex->NewestCopy.FindRef(Sync->SlotName))
+			{
+				if (!This->LearnSlot(Sync->SlotName, Copies) || This->GetListedRevision(Sync->SlotName) != Copies[0].Seal.Revision)
+				{
+					Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt,
+						TEXT("The local save is invalid.")), EESaveSyncAction::None);
+					return;
+				}
+				This->WriteIndex();
+			}
+			Sync->bLearned = true;
+			This->CompareSlot(Sync);
+		}, /*bReportDamage*/ false);
 		return;
 	}
 	if (Sync->KeepLocal.IsSet() && (Sync->OfferedLocal != Local.Revision || Sync->OfferedCloud != Sync->CloudSeal.Revision

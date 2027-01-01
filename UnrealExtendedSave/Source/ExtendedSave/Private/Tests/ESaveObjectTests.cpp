@@ -70,6 +70,67 @@ bool FESaveNumericMigrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveCollectionMigrationTest, "UnrealExtendedSave.CollectionMigration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveCollectionMigrationTest::RunTest(const FString& Parameters)
+{
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	const FName Id(TEXT("Test"));
+	FESaveRecord& Record = Data->Records.FindOrAdd(Id);
+	Record.Id = Id;
+	FESaveTestCollectionFields Original;
+	Original.Inventory.Add(256, TEXT("Sword"));
+	Original.Inventory.Add(257, TEXT("Shield"));
+	Original.Names = { TEXT("one"), TEXT("two") };
+	Original.Unlocks.Add(256);
+	Original.Unlocks.Add(257);
+	Original.Score = 42;
+	if (!TestTrue(TEXT("the collections can be written"), Data->WriteSavedVariables(Id, Original))) return false;
+
+	FESaveTestCollectionFields Restored;
+	TestTrue(TEXT("valid collections restore"), Data->ReadSavedVariables(Id, Restored));
+	TestTrue(TEXT("all items remain distinct"), Restored.Inventory.Num() == 2 && Restored.Inventory.FindRef(256) == TEXT("Sword")
+		&& Restored.Inventory.FindRef(257) == TEXT("Shield") && Restored.Names == Original.Names
+		&& Restored.Unlocks.Num() == 2 && Restored.Unlocks.Contains(256) && Restored.Unlocks.Contains(257));
+
+	// Both source keys would become 255. Neither value may silently replace the other.
+	FESaveTestNarrowFields Narrow;
+	Narrow.Inventory.Add(7, TEXT("Keep"));
+	Narrow.Unlocks.Add(8);
+	AddExpectedMessage(TEXT("Unlocks has distinct set elements that collide"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	AddExpectedMessage(TEXT("Inventory has duplicate keys after conversion"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	TestFalse(TEXT("narrowing keys reports a collision"), Data->ReadSavedVariables(Id, Narrow));
+	TestTrue(TEXT("key collisions leave the destination alone"), Narrow.Inventory.Num() == 1 && Narrow.Inventory.FindRef(7) == TEXT("Keep"));
+	TestTrue(TEXT("set collisions leave the destination alone"), Narrow.Unlocks.Num() == 1 && Narrow.Unlocks.Contains(8));
+	TestEqual(TEXT("the following field still loads"), Narrow.Score, 42);
+
+	const TArray<ESaveValueList::FEntry> Entries = ESaveValueList::GetEntries(Record.Values);
+	FMemoryWriter Corrupt(Record.Values, /*bIsPersistent*/ true);
+	for (const FString& Name : { FString(TEXT("Inventory")), FString(TEXT("Names")), FString(TEXT("Unlocks")) })
+	{
+		const ESaveValueList::FEntry* Entry = ESaveValueList::FindEntry(Data->Names, Entries, Name);
+		if (!TestNotNull(TEXT("the collection is present"), Entry)) return false;
+		Corrupt.Seek(Entry->ValueStart);
+		int32 Count = 1;
+		Corrupt << Count;
+		FString Text;
+		TestFalse(TEXT("a short count cannot export a partial collection"), Data->GetSavedVariable(Id, FName(*Name), Text));
+	}
+
+	FESaveTestCollectionFields Kept;
+	Kept.Inventory.Add(8, TEXT("Keep"));
+	Kept.Names.Add(TEXT("Keep"));
+	Kept.Unlocks.Add(9);
+	AddExpectedMessage(TEXT("has an incomplete or inconsistent collection"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 3, false);
+	TestFalse(TEXT("the field sizes disagree with the counts"), Data->ReadSavedVariables(Id, Kept));
+	TestTrue(TEXT("the map stays intact"), Kept.Inventory.Num() == 1 && Kept.Inventory.FindRef(8) == TEXT("Keep"));
+	TestTrue(TEXT("the array stays intact"), Kept.Names.Num() == 1 && Kept.Names[0] == TEXT("Keep"));
+	TestTrue(TEXT("the set stays intact"), Kept.Unlocks.Num() == 1 && Kept.Unlocks.Contains(9));
+	TestEqual(TEXT("the next field remains readable"), Kept.Score, 42);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveValueBoundsTest, "UnrealExtendedSave.ValueBounds",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -126,12 +187,18 @@ bool FESaveValueBoundsTest::RunTest(const FString& Parameters)
 	Corrupt << Count;
 	FString Text;
 	TestFalse(TEXT("a text read stops at the end of the field"), Data->GetSavedVariable(Id, TEXT("Numbers"), Text));
-	AddExpectedMessage(TEXT("Numbers has a damaged element count"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	AddExpectedMessage(TEXT("Numbers has a damaged element count"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
 	FESaveTestMigrationFields Read;
 	Read.Numbers = { 17 };
 	TestFalse(TEXT("a typed migration reports the damaged field"), Data->ReadSavedVariables(Id, Read));
 	TestTrue(TEXT("the malformed array did not replace the old value"), Read.Numbers.Num() == 1 && Read.Numbers[0] == 17);
 	TestEqual(TEXT("the following field still reads independently"), Read.Score, 42);
+	Corrupt.Seek(Numbers->ValueStart);
+	Count = 0;
+	Corrupt << Count;
+	TestFalse(TEXT("a short numeric count cannot export an empty array"), Data->GetSavedVariable(Id, TEXT("Numbers"), Text));
+	TestFalse(TEXT("the bulk reader also rejects a short count"), Data->ReadSavedVariables(Id, Read));
+	TestTrue(TEXT("the short array did not replace the old value"), Read.Numbers.Num() == 1 && Read.Numbers[0] == 17);
 	Record.Values = Original;
 	Record.Values.Add(0x7f);
 	TestFalse(TEXT("a typed read rejects bytes behind the row terminator"), Data->ReadSavedVariables(Id, Read));

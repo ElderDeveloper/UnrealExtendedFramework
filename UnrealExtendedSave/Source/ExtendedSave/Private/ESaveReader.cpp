@@ -81,7 +81,7 @@ public:
 	{
 	}
 
-	bool IsComplete() const { return !Ar.IsError() && !bDamaged && Ar.Tell() == Ar.TotalSize(); }
+	bool IsComplete() const { return !Ar.IsError() && NumDamaged == 0 && Ar.Tell() == Ar.TotalSize(); }
 
 	/** Object is set for the variables of the object itself, not for those of a struct in it. */
 	void ReadVariables(const UStruct* Struct, void* Container, const bool bWhole, UObject* Object = nullptr)
@@ -289,7 +289,7 @@ private:
 		OutHead.End = Ar.Tell() + Size;
 		if (Ar.IsError() || Size < 0 || OutHead.End > Ar.TotalSize() || !OutHead.Saved)
 		{
-			bDamaged = true;
+			++NumDamaged;
 			Reader.Directory.Report(Holder ? Holder->GetClass()->GetName() : FString(TEXT("A saved struct")), TEXT("has saved values that are damaged; some of them are not restored."));
 			return false;
 		}
@@ -335,7 +335,22 @@ private:
 		const FProperty* Property = Variable.Property;
 		if (Property->ArrayDim == 1)
 		{
-			return Fits(Property, Saved) && ReadValue(Property, Property->ContainerPtrToValuePtr<void>(Container), Saved, bWhole);
+			if (!Fits(Property, Saved))
+			{
+				return false;
+			}
+			void* Value = Property->ContainerPtrToValuePtr<void>(Container);
+			const FArrayProperty* Array = CastField<FArrayProperty>(Property);
+			if (Array && Saved.Kind == FESaveValueType::EKind::List && IsSameNumber(Array->Inner, Saved.Inner[0]))
+			{
+				// A bulk numeric read can prove the whole field is valid before resizing the array.
+				return ReadArray(Array, Value, Saved.Inner[0], bWhole, /*bWholeField*/ true);
+			}
+			if (Array || Property->IsA<FSetProperty>() || Property->IsA<FMapProperty>())
+			{
+				return ReadCollection(Property, Value, Saved, bWhole);
+			}
+			return ReadValue(Property, Value, Saved, bWhole);
 		}
 		if (Saved.Kind != FESaveValueType::EKind::List || !Fits(Property, Saved.Inner[0]))
 		{
@@ -349,6 +364,38 @@ private:
 		for (int32 Index = 0; Index < FMath::Min(Count, static_cast<int32>(Property->ArrayDim)) && !Ar.IsError(); ++Index)
 		{
 			ReadValue(Property, Property->ContainerPtrToValuePtr<void>(Container, Index), Saved.Inner[0], bWhole);
+		}
+		return true;
+	}
+
+	/** Never clear a live collection until its last element has been decoded successfully. */
+	bool ReadCollection(const FProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole)
+	{
+		const int32 Before = NumDamaged;
+		// Match the mutable descriptor accepted by older Unreal property helpers.
+		FDefaultConstructedPropertyElement Staged(const_cast<FProperty*>(Property));
+		const bool bRead = ReadValue(Property, Staged.GetObjAddress(), Saved, bWhole);
+		if (!bRead || Ar.IsError() || NumDamaged != Before || !Problem.IsEmpty() || Ar.Tell() != Ar.TotalSize())
+		{
+			++NumDamaged;
+			if (Problem.IsEmpty())
+			{
+				Problem = TEXT("has an incomplete or inconsistent collection and keeps its current value.");
+			}
+			return false;
+		}
+		// Transfer the validated allocation once, including non-trivial map and array values.
+		if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
+		{
+			FScriptArrayHelper(Array, Value).MoveAssign(Staged.GetObjAddress());
+		}
+		else if (const FSetProperty* Set = CastField<FSetProperty>(Property))
+		{
+			FScriptSetHelper(Set, Value).MoveAssign(Staged.GetObjAddress());
+		}
+		else
+		{
+			FScriptMapHelper(CastFieldChecked<FMapProperty>(Property), Value).MoveAssign(Staged.GetObjAddress());
 		}
 		return true;
 	}
@@ -412,7 +459,7 @@ private:
 	{
 		if (Ar.IsError() || Saved.MinBytes() > Ar.TotalSize() - Ar.Tell())
 		{
-			bDamaged = true;
+			++NumDamaged;
 			Problem = TEXT("has a truncated value and cannot be restored.");
 			Ar.SetError();
 			return false;
@@ -497,18 +544,24 @@ private:
 		Ar << Count;
 		if (Ar.IsError() || Count < 0 || Count > (Ar.TotalSize() - Ar.Tell()) / MinBytes)
 		{
-			bDamaged = true;
+			++NumDamaged;
 			Problem = TEXT("has a damaged element count and cannot be restored.");
 			return INDEX_NONE;
 		}
 		return Count;
 	}
 
-	bool ReadArray(const FArrayProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole)
+	bool ReadArray(const FArrayProperty* Property, void* Value, const FESaveValueType& Saved, const bool bWhole, const bool bWholeField = false)
 	{
 		const int32 Count = ReadCount(Saved.MinBytes());
 		if (Count == INDEX_NONE)
 		{
+			return false;
+		}
+		if (bWholeField && static_cast<int64>(Count) * Saved.Size != Ar.TotalSize() - Ar.Tell())
+		{
+			++NumDamaged;
+			Problem = TEXT("has a damaged element count and cannot be restored.");
 			return false;
 		}
 		FScriptArrayHelper Helper(Property, Value);
@@ -534,14 +587,32 @@ private:
 		}
 		FScriptSetHelper Helper(Property, Value);
 		Helper.EmptyElements(Count);
+		// Arrays and sets share the list encoding. Repeated source numbers may deduplicate,
+		// but distinct saved numbers must not silently collapse during conversion.
+		const bool bConverting = Saved.IsNumber() && !IsSameNumber(Property->ElementProp, Saved)
+			&& ESaveValues::GetNumberType(Property->ElementProp).IsNumber();
+		TSet<uint64> SourceNumbers;
 		for (int32 Index = 0; Index < Count && !Ar.IsError(); ++Index)
 		{
 			const int32 MissingBefore = NumMissing;
+			const int64 Start = Ar.Tell();
 			FDefaultConstructedPropertyElement Element(Property->ElementProp);
 			ReadValue(Property->ElementProp, Element.GetObjAddress(), Saved, bWhole);
 			if (!Ar.IsError() && NumMissing == MissingBefore)
 			{
 				Helper.AddElement(Element.GetObjAddress());
+				if (bConverting)
+				{
+					uint64 Bits = 0;
+					FMemory::Memcpy(&Bits, Values.GetData() + Start, Saved.Size);
+					SourceNumbers.Add(Bits);
+					if (Helper.Num() < SourceNumbers.Num())
+					{
+						++NumDamaged;
+						Problem = TEXT("has distinct set elements that collide after conversion and keeps its current value.");
+						return false;
+					}
+				}
 			}
 		}
 		return true;
@@ -567,7 +638,15 @@ private:
 			// What was kept about an actor that is gone went with it.
 			if (!Ar.IsError() && bHasKey)
 			{
+				const int32 PreviousCount = Helper.Num();
 				Helper.AddPair(Key.GetObjAddress(), Item.GetObjAddress());
+				if (Helper.Num() == PreviousCount)
+				{
+					// Two distinct saved keys may clamp to the same integer in a narrower type.
+					++NumDamaged;
+					Problem = TEXT("has duplicate keys after conversion and keeps its current value.");
+					return false;
+				}
 			}
 		}
 		return true;
@@ -631,7 +710,7 @@ private:
 		const FSavedVariable* SavedStruct = Reader.FindSaved(Number);
 		if (Ar.IsError() || !SavedStruct)
 		{
-			bDamaged = true;
+			++NumDamaged;
 			Problem = TEXT("held an unknown struct type.");
 			Value.Reset();
 			return;
@@ -925,7 +1004,7 @@ private:
 	/** References to something that is not there. */
 	int32 NumMissing = 0;
 	int32 Depth = 0;
-	bool bDamaged = false;
+	int32 NumDamaged = 0;
 	/** What was wrong with the variable that is being read. */
 	FString Problem;
 	FESaveBoundedReader Memory;

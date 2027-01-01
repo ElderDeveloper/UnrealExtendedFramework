@@ -76,6 +76,17 @@ void UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& Displa
 	UnloadCapture.Reset();  // it remembers the place of its build, which writing the save may change
 }
 
+void UESaveSubsystem::UndoSlotCapture(FESaveSlotInfo& Before)
+{
+	FESaveSlotInfo& Info = ActiveData->Info;
+	Before.Extra = MoveTemp(Info.Extra);
+	if (NextThumbnail.IsEmpty() && Info.Thumbnail != Before.Thumbnail)
+	{
+		NextThumbnail = MoveTemp(Info.Thumbnail);
+	}
+	Info = MoveTemp(Before);
+}
+
 void UESaveSubsystem::ReportSaved(const FString& SlotName, const FEFResult& Result, const bool bSameGame)
 {
 	const TGuardValue<bool> Reporting(bReportingSlot, true);
@@ -170,7 +181,7 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 		{
 			Request.Complete(FEFResult::Cancelled(ESavePrivate::Source));
 		}
-	});
+	}, /*bForWrite*/ true);
 }
 
 void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request)
@@ -209,8 +220,9 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 		return;
 	}
 
+	const TSharedRef<FESaveSlotInfo> Before = MakeShared<FESaveSlotInfo>(ActiveData->Info);
 	CaptureSlot(SlotName, DisplayName);
-	WriteSlot(SlotName, *ActiveData, [WeakThis, SlotName, Request, Selection = SlotSelection](const FESaveSlotWrite& Write)
+	WriteSlot(SlotName, *ActiveData, [WeakThis, SlotName, Request, Before, Selection = SlotSelection](const FESaveSlotWrite& Write)
 	{
 #if !UE_BUILD_SHIPPING
 		EFGameplayTrace::FScope WriteScope(Request.Trace);
@@ -226,6 +238,10 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 		{
 			Request.Complete(Result);
 			return;
+		}
+		if (!Write.bWritten && This->ActiveData && This->ActiveData->Info.Revision == Write.Revision)
+		{
+			This->UndoSlotCapture(*Before);
 		}
 		// A later SaveNow or delete already owns this slot. Never send an obsolete copy to the cloud.
 		if (This->bDeinitialized || !Write.bWritten || This->GetListedRevision(SlotName) != Write.Revision)
@@ -311,10 +327,6 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	{
 		return FEFResult::Success(ESavePrivate::Source);  // the game is closing, and nothing has changed since
 	}
-	if (DoFilesExist(SlotName) && !SlotIndex->NewestCopy.Contains(SlotName))
-	{
-		LearnSlot(SlotName, ReadCopiesNow(SlotName));
-	}
 	// Slot events can enqueue work, including a delete or another save. Keep it behind this capture.
 	const bool bOwnsQueue = !bOperationRunning;
 	bOperationRunning = true;
@@ -340,10 +352,23 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 		}
 	}
 	FEFResult Result = FEFResult::Success(ESavePrivate::Source);
-	if (CanSaveSlot(SlotName, Result))
+	if (SlotIndex->BeingWritten.Contains(SlotName) && !FinishWrites())
 	{
+		Result = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, TEXT("the earlier slot write did not finish"));
+	}
+	else if (DoFilesExist(SlotName))
+	{
+		RefreshSlotForWrite(SlotName, ReadCopiesNow(SlotName));
+	}
+	if (Result.IsSuccess() && CanSaveSlot(SlotName, Result))
+	{
+		FESaveSlotInfo Before = ActiveData->Info;
 		CaptureSlot(SlotName, Label);
 		Result = WriteSlotNow(SlotName, *ActiveData).GetResult();
+		if (!Result.IsSuccess())
+		{
+			UndoSlotCapture(Before);
+		}
 	}
 	TArray<TFunction<void(const FEFResult&)>> Answers;
 	if (Result.IsSuccess())

@@ -284,6 +284,8 @@ public:
 	 * Includes an object that implements IESaveable (and is not an actor with a UESaveableComponent)
 	 * in saves of the slot, or in the profile. If its state is saved there, it is restored at once.
 	 * Each id must be unique across both targets. Registering the same object again is safe.
+	 * Replacing the profile resets registered profile properties to their defaults before restoration.
+	 * OnAfterLoad also runs for a profile object whose record was removed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void RegisterSaveable(UObject* Object, EESaveTarget Target = EESaveTarget::Slot);
@@ -487,6 +489,8 @@ private:
 	bool CanSaveSlot(const FString& SlotName, FEFResult& OutProblem) const;
 	/** Takes the state of the game into the active save, as it goes into that slot. */
 	void CaptureSlot(const FString& SlotName, const FString& DisplayName);
+	/** Roll back provisional slot metadata without dropping game edits made while writing. */
+	void UndoSlotCapture(FESaveSlotInfo& Before);
 	/** Tells everyone but the caller how a save went. */
 	void ReportSaved(const FString& SlotName, const FEFResult& Result, bool bSameGame = true);
 	void DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
@@ -532,7 +536,9 @@ private:
 
 	bool DoFilesExist(const FString& SlotName) const;
 	/** Native SaveGame files share Unreal's slot directory with the plugin. Leave foreign files alone. */
-	bool CanReplaceLocalFile(const FString& SlotName, int32 Copy, bool bTrustListing = true) const;
+	bool CanReplaceLocalFile(const FString& SlotName, int32 Copy) const;
+	/** An explicit delete can remove a later version of this slot, but never a different file. */
+	bool OwnsLocalFiles(const FString& SlotName) const;
 	/** Deletes the slot's files, the newer one last: when the game crashes in between, the slot still has its last save. */
 	bool DeleteFiles(const FString& SlotName) const;
 	/** Deletes the slot's files and takes it off the list. */
@@ -540,7 +546,7 @@ private:
 	/** The copy the next save writes over: the older one with backups, otherwise always the first. */
 	int32 GetCopyToWrite(const FString& SlotName) const;
 	/** Reads the slot's files off the game thread. Copies holds the readable ones, newest first; bLostCopy: one could not be read. */
-	void ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone);
+	void ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone, bool bReportDamage = true);
 	/** The same, and the game waits for it. */
 	TArray<FESaveCopy> ReadCopiesNow(const FString& SlotName) const;
 	/** Gives Data its place among the saves, packs it, and lists it as the slot's newest copy. */
@@ -551,8 +557,10 @@ private:
 	void WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone);
 	/** The same, and the game waits for it. */
 	FESaveSlotWrite WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
-	/** Runs Then once the list knows which save the slot holds, and in which of its files. Reads the files only when it does not. */
-	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then);
+	/** Check the disk before rotating a slot. A prior write can have succeeded without updating the list. */
+	void RefreshSlotForWrite(const FString& SlotName, const TArray<FESaveCopy>& Copies);
+	/** For a save, check both copies even when the slot is listed. */
+	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then, bool bForWrite = false);
 	/** Lists the newest of the copies that were read. Returns false when none can be used. */
 	bool LearnSlot(const FString& SlotName, const TArray<FESaveCopy>& Copies);
 
@@ -562,10 +570,10 @@ private:
 	void SelectUser(const FString& SteamUserId);
 	/** Reads the list of UserPrefix into SlotIndex, or puts it together from the slot files. */
 	void LoadIndex();
-	/** The newer of the list's two files, or null. bOutLost: there was one, but it could not be read. */
-	UESaveIndex* ReadIndex(const FString& Prefix, bool& bOutLost);
+	/** The newer of the list's two files, or null. */
+	UESaveIndex* ReadIndex(const FString& Prefix);
 	/** Fills an empty list from the slot files, where the platform can name them. */
-	void RebuildIndex(bool bLost);
+	void RebuildIndex();
 	/** Copies the slots that belong to nobody to the current Steam user, unless they have one of that name. */
 	void AdoptSlots(const UESaveIndex& Shared);
 	/** Writes the list off the game thread. Writes asked for while one runs become one more write after it. */
@@ -640,8 +648,8 @@ private:
 
 	/** Reads the current user's profile and gives it to the objects that use it. */
 	void LoadProfile();
-	/** Goes on with another profile. bOfOther: of another player, so that nothing may stay of the last one. */
-	void SetProfileData(UESaveGameData& Data, bool bOfOther);
+	/** Replaces the whole profile, including the values of objects that have no record in it. */
+	void SetProfileData(UESaveGameData& Data);
 	/** Writes the state of the profile's objects into it. Returns whether the profile has something that its file has not. */
 	bool CaptureProfile();
 	void DoSaveProfile(const FESaveWriteRequest& Request);

@@ -326,6 +326,11 @@ void UESaveSubsystem::AddObjects(const EESaveTarget Target, const bool bResetAll
 		{
 			Restore.Add(*Object, *Record, /*bWhole*/ false);
 		}
+		else if (Object && bResetAll)
+		{
+			// Let the object rebuild any runtime state that would otherwise survive the reset.
+			Restore.AddFresh(*Object);
+		}
 	}
 }
 

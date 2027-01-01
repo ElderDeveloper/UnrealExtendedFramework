@@ -50,8 +50,14 @@ int64 FESaveValueText::BeginField(const int32 ValueStart)
 
 FString FESaveValueText::GetText(const int32 ValueStart, const FString& Type, const bool bQuote)
 {
-	const FESaveValueLimit Limit(Memory, BeginField(ValueStart));
-	return ReadValue(FESaveValueType::Parse(Type), bQuote);
+	const int64 End = BeginField(ValueStart);
+	const FESaveValueLimit Limit(Memory, End);
+	const FString Result = ReadValue(FESaveValueType::Parse(Type), bQuote);
+	if (Ar.Tell() != End)
+	{
+		Ar.SetError();
+	}
+	return Result;
 }
 
 TArray<FString> FESaveValueText::GetParts(const int32 ValueStart, const FString& Type)

@@ -125,6 +125,39 @@ struct FESaveTestMigrationFields
 	uint64 Identifier = 0;
 };
 
+USTRUCT()
+struct FESaveTestCollectionFields
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TMap<int32, FString> Inventory;
+
+	UPROPERTY()
+	TArray<FString> Names;
+
+	UPROPERTY()
+	TSet<int32> Unlocks;
+
+	UPROPERTY()
+	int32 Score = 0;
+};
+
+USTRUCT()
+struct FESaveTestNarrowFields
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TMap<uint8, FString> Inventory;
+
+	UPROPERTY()
+	TSet<uint8> Unlocks;
+
+	UPROPERTY()
+	int32 Score = 0;
+};
+
 /** Something in a bag, without an actor of its own. */
 UCLASS(NotBlueprintable, HideDropdown)
 class UESaveTestItem : public UObject

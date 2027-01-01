@@ -52,7 +52,6 @@ namespace ESaveProfilePrivate
 void UESaveSubsystem::LoadProfile()
 {
 	const FString SlotName = UESaveSettings::Get()->ProfileSlotName;
-	const bool bOfOther = ProfileData->Info.Revision.IsValid() || ProfileData->Records.Num() > 0;
 	UESaveGameData* Loaded = nullptr;
 	bProfileLocked = false;
 	bProfileChanged = false;
@@ -118,17 +117,19 @@ void UESaveSubsystem::LoadProfile()
 			SlotIndex->RemoveSlot(SlotName);
 		}
 	}
-	SetProfileData(*Loaded, bOfOther);
+	SetProfileData(*Loaded);
 }
 
-void UESaveSubsystem::SetProfileData(UESaveGameData& Data, const bool bOfOther)
+void UESaveSubsystem::SetProfileData(UESaveGameData& Data)
 {
 	const TGuardValue<bool> RestoreGuard(bRestoringProfile, true);
 	ProfileData = &Data;
 	{
 		const TGuardValue<bool> CaptureGuard(bInsideProfileSave, true);
 		FESaveRestore Restore(*this, Data);
-		AddObjects(EESaveTarget::Profile, bOfOther, Restore);
+		// A replacement can be an empty profile after a reset on another machine. Keeping
+		// registered values here would put the removed records back into the next save.
+		AddObjects(EESaveTarget::Profile, /*bResetAll*/ true, Restore);
 		Restore.ReadValues();
 		Restore.ReadMissing();
 		Restore.Notify();
@@ -143,7 +144,7 @@ void UESaveSubsystem::ResetProfile()
 		UESaveGameData* Empty = NewObject<UESaveGameData>(this);
 		Empty->Info = ProfileData->Info;
 		bProfileChanged = true;
-		SetProfileData(*Empty, /*bOfOther*/ true);
+		SetProfileData(*Empty);
 	}
 }
 
@@ -410,7 +411,10 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	{
 		MergeProfile(*Cloud, bCloudIsNewer);
 		UE_LOG(LogExtendedSave, Log, TEXT("The profile changed both here and in the cloud; the two were merged."));
-		OnProfileLoaded.Broadcast();
+		{
+			const TGuardValue<bool> RestoreGuard(bRestoringProfile, true);
+			OnProfileLoaded.Broadcast();
+		}
 		WriteAndUploadProfile(Sync, EESaveSyncAction::Merge);
 		return;
 	}
@@ -427,7 +431,7 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 
 	// Preserve migrations and edits made while the downloaded profile is being written.
 	bProfileChanged = Sync->CloudInfo.IsSet() && Sync->CloudInfo->SchemaVersion != Cloud->Info.SchemaVersion;
-	SetProfileData(*Cloud, /*bOfOther*/ false);
+	SetProfileData(*Cloud);
 	if (!IsCloudOwnerCurrent(*Sync) || GetListedRevision(SlotName) != Local.Revision || ProfileData.Get() != Cloud)
 	{
 		Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);

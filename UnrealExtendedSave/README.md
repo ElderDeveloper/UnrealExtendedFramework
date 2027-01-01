@@ -77,6 +77,9 @@ In Blueprint: **Get Profile Object** and **Request Profile Save**.
 - It is written when you ask for it, after each slot that is saved, and when the game closes. When nothing in it
   changed, nothing is written.
 - **Reset Profile** gives everything in it its defaults, for "delete my progress" in an options menu.
+- When a profile is replaced, registered objects get their default SaveGame fields before the incoming records
+  are applied. **On After Load** also runs for objects missing from that profile. This includes a profile reset
+  on another device. Starting a new game leaves the profile alone.
 
 When the player used two machines and both have something new, the profile is merged. Implement **On Merge** on the
 object and take over what must not be lost:
@@ -171,7 +174,8 @@ Use a distinct name for each system that writes to Unreal's save directory. The 
 before replacing a slot or profile and checks both copies before deleting a slot. Native Unreal saves such as
 settings files and Extended SQL platform saves block replacement with `Blocked`. Asynchronous saves read an
 existing destination through the platform's asynchronous storage API. A blocking save or shutdown can finish an
-outstanding check on the game thread.
+outstanding check on the game thread. If a slot write fails, the active slot keeps its previous metadata and
+a pending thumbnail remains available for the next successful write.
 
 The slot list also checks each destination, including the mirror. An unrelated file leaves just one usable
 index copy until the name conflict is resolved. An unreadable preferred destination stops the index write.
@@ -204,9 +208,14 @@ last good save is never touched while a new one is written. Every file ends with
 save that was cut short or damaged is recognized, and loading falls back to the other copy. The load
 callback and the **Extended.Save.Loaded** message then report **Restored From Backup**.
 
-The list of slots is written twice as well. If both files are lost, it is put together again from the
-slots themselves, where the platform can list its files. A crash in the middle of a delete leaves the
-whole slot or none of it.
+A slot can reach disk before its list entry. Before rotating the files, Save checks the local copies and
+uses the latest valid revision as the parent of the next save. An existing slot therefore requires extra
+reads before capture. A newer revision appearing during capture blocks the write. Before accepting a cloud
+replacement or deletion, Save also checks the listed progress against the files on disk.
+
+The list of slots is written twice as well. If both files are lost, Save scans candidate files on platforms
+that support enumeration. This also recovers slots with just one copy. A file whose embedded name belongs to
+a different slot is skipped. A crash in the middle of a delete leaves the whole slot or none of it.
 
 ## Versions and migrations
 
@@ -246,6 +255,10 @@ The current game stays active. A profile that fails migration stays locked to pr
 Check the return value from `WriteSavedVariables`. An unsupported live object reference leaves the record unchanged
 and returns false. Numeric values can pass through text in scientific notation. Unsigned 64-bit integers retain
 their full range when the destination is also a 64-bit unsigned field.
+
+Check the result of `ReadSavedVariables` during migration. An inconsistent element count, a map key collision
+or a numeric conversion that collapses distinct set elements leaves that collection unchanged and returns
+false. Other readable fields in the same record can still be restored.
 
 ### Saves of older versions of this plugin
 
@@ -435,6 +448,8 @@ place of Steam, and cover:
 - native settings files sharing the save directory and pending destination checks at shutdown
 - a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks
 - malformed lengths, oversized collections, invalid build data and interrupted slot list updates
+- a stale list during local rotation or cloud deletion, changes during capture and remote profile resets
+- collection collisions during migration and callbacks during streamed level restoration
 - registration during callbacks, references across level changes and migration of a renamed property
 - the [reader policy for formatted `FText`](#formatted-text-across-build-targets) in old and new records;
 - saves of a newer version, which are neither loaded nor replaced, here or on Steam;
