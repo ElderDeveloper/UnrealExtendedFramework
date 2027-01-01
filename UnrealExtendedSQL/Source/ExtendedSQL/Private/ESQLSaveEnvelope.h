@@ -8,6 +8,9 @@
 
 namespace ESQL::PlatformSave
 {
+	// Version 1 through the generation GUID. Used only to recognize our own torn first write.
+	constexpr int32 GenerationPrefixBytes = 3 * 4 + 8 + 16;
+
 	struct FEnvelope
 	{
 		int64 Sequence = 0;

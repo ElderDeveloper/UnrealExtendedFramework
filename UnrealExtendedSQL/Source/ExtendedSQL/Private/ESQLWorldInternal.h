@@ -26,10 +26,11 @@ namespace ESQL::World
 		int32 PortableVersion = 0);
 #if ESQL_WITH_PLATFORM_SAVES
 	/** Empty Source starts a new world. After validation, rebuild from the trusted release schema.
-	 * Source metadata describes the stored generation before migration or newcomer seeds. */
+	 * Source metadata describes the stored generation before migration or newcomer seeds.
+	 * Pass Live only on its writer queue to preflight a capture against the already attached catalog. */
 	FESQLResult BuildMemory(const FESQLWorldPlan& Plan, TArray<uint8>& Source, FESQLUpgradeReport& Out,
 		TUniquePtr<FPrivateWorld>& Prepared, FESQLUpgradeReport* SourceMeta = nullptr, FString* SourceCatalogHash = nullptr,
-		int32 MaxValueBytes = FESQLLimits().MaxValueBytes);
+		int32 MaxValueBytes = FESQLLimits().MaxValueBytes, const FConnection* Live = nullptr);
 #endif
 
 	FString Fingerprint(const void* Bytes, int32 Count);

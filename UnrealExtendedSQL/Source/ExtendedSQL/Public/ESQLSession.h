@@ -350,7 +350,7 @@ private:
 	// Only a privately validated and rebuilt memory world may bypass the native managed profile gate.
 	static FESQLResult OpenInternal(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out, ESQL::FConnection* Prepared);
 	using FPlatformCapture = TFunction<void(FESQLResult, TArray<uint8>, TArray<uint8>)>;
-	void CapturePlatform(int32 MaxBytes, int32 MaxDatabaseBytes, USaveGame* Game, FPlatformCapture Callback);
+	void CapturePlatform(int32 MaxBytes, const FESQLWorldPlan& Plan, USaveGame* Game, FPlatformCapture Callback);
 #endif
 	/** Loading barrier for an idle candidate that nobody plays yet. */
 	bool CheckForeignKeys();

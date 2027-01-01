@@ -22,7 +22,11 @@ public:
 			Status.State = bReady ? EEFServiceState::Ready : EEFServiceState::Unavailable;
 			Status.Summary = bReady ? TEXT("SQLite file layer ready") : TEXT("SQLite file layer unavailable on this target");
 			if (bReady && !ESQL::FileLayer::IsSupported())
+#if ESQL_WITH_PLATFORM_SAVES
+				Status.Summary = TEXT("SQLite memory sessions, read-only catalogs and provider-based saves. Native files unavailable.");
+#else
 				Status.Summary = TEXT("SQLite memory sessions and read-only catalogs only. Native saves unavailable.");
+#endif
 			return Status;
 		});
 	}

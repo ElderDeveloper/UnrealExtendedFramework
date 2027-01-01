@@ -43,7 +43,7 @@ struct FCampaign : TSharedFromThis<FCampaign>
     TSharedPtr<FESQLPlatformSave> Store;
     TSharedPtr<FESQLSession> Session;
     FESQLResult LastResult;
-    FGuid Confirmed;
+    FGuid Confirmed, Attempted;
     int64 SavedRevision = -1;
 
     // Assign a valid Store from MakeCampaign first. Only create on explicit player intent.
@@ -57,6 +57,7 @@ struct FCampaign : TSharedFromThis<FCampaign>
             if (!R.Result.IsSuccess()) return;
             Self->Session = MoveTemp(R.Session);
             Self->Confirmed = R.Generation;
+            Self->Attempted.Invalidate();
             // A fresh or upgraded world still needs a save.
             Self->SavedRevision = -1;
         });
@@ -74,7 +75,9 @@ struct FCampaign : TSharedFromThis<FCampaign>
             auto Self = Weak.Pin();
             if (!Self) return;
             Self->LastResult = R.Result;
+            if (R.Result.Status == EESQLStatus::OutcomeUnknown) Self->Attempted = R.Generation;
             if (!R.Result.IsSuccess()) return;
+            Self->Attempted.Invalidate();
             Self->Confirmed = R.Generation;
             Self->SavedRevision = R.Result.Revision;
         });
@@ -84,17 +87,17 @@ struct FCampaign : TSharedFromThis<FCampaign>
 ```
 
 - Tick the returned session even while waiting for a save. This handle does not register it with `UESQLSubsystem`. The session's normal reads, writes, resident tables and collectors are available. File-based checkpoint scheduling and slot switching still require native storage.
-- Call `Open(false, Done)` to load an existing world. `Open(true, Done)` can also start a new world when the slot is missing or deleted. Creation and upgrades stay private until `Save` succeeds. A recreated world gets a new world ID and retains the deletion marker as its on-disk parent until saved.
+- Call `Open(false, Done)` to load an existing world. `Open(true, Done)` can also start a new world when the slot is missing or deleted. Creation and upgrades stay private until `Save` succeeds. A recreated world gets a new world ID and retains the deletion marker as its on-disk parent until saved. Verify the first save before relying on a new configuration. A world can open in memory and already exceed the storage budget.
 - Save after milestones while the game can still tick. SQL collection and capture occupy one writer queue entry. The saved revision includes successful earlier writes and collection. Later writes may already have advanced the session by completion. Keep those changes dirty. A failed or cancelled save can still have committed its collection to memory.
-- Show errors to the player and handle `OutcomeUnknown` as described below. Wait for confirmation before reporting a successful save or exiting. On sign-out invalidate the login predicate, cancel any operation, close the session and release both objects. Use fresh objects for the next login.
+- Show errors to the player and handle `OutcomeUnknown` as described below. Wait for confirmation before reporting a successful save or exiting. On sign-out invalidate the login predicate, cancel any operation, close the session and release both objects. Use fresh objects for the next login. Suspend cancels captures still in the SQL queue, including those awaiting delivery. An operation already using the save service can continue. Drain provider callbacks before unloading the game or plugin modules.
 
 ## Paired game data and upgrades
 
-Set `Slot.bPaired = true` before creating the handle. Drain frame writes and pending work. Pass a valid `USaveGame*` as the second argument to `Save(Done, Game)`. The plugin serializes it on the game thread before SQL collection. Freeze changes to corresponding game state during collection. A paired slot requires paired data on every save.
+Set `Slot.bPaired = true` before creating the handle. Drain frame writes and pending work. Paired saves return `Busy` during SQL delivery because later callbacks may still need to update game objects. Retry from `OnUpdated` or on a later tick. Pass a valid `USaveGame*` as the second argument to `Save(Done, Game)`. The plugin serializes it on the game thread before SQL collection. Freeze changes to corresponding game state during collection. A paired slot requires paired data on every save.
 
 On a successful load, check `bHasPairedData` and validate the returned `PairedData` against the project's trust policy before deserializing it with `UGameplayStatics::LoadGameFromMemory`. Verify the expected class and game version before applying it. A new, unsaved world has no paired bytes. The plugin never applies objects to the level.
 
-The [loader](Source/ExtendedSQL/Private/ESQLWorld.cpp) checks the stored schema and release history, rebuilds from project SQL, verifies integrity and foreign keys, and checks the world identity against the envelope. Resuming the same release skips the world seed so deleted rows stay deleted. New players in `Plan.Players` can still be seeded. Changes to the catalog require a new release. SQL-only worlds can upgrade in memory. Paired loads refuse a release or revision change because actor data needs a matching migration. Retain the original save until the game can reconcile both.
+The [loader](Source/ExtendedSQL/Private/ESQLWorld.cpp) checks the stored schema and release history, rebuilds from project SQL, verifies integrity and foreign keys, and checks the world identity against the envelope. The writer tests the captured bytes through this loader before publication, using the live session’s pinned catalog. A failed project check or a reload that changes the revision leaves storage alone. A same-release rebuild keeps accessible hidden SQLite row IDs and skips the world seed so deleted rows stay deleted. New players in `Plan.Players` can still be seeded. Changes to the catalog require a new release. SQL-only worlds can upgrade in memory. Paired loads refuse a release or revision change because actor data needs a matching migration. Retain the original save until the game can reconcile both.
 
 ## Recovery and limits
 
@@ -104,16 +107,17 @@ The [save handler](Source/ExtendedSQL/Private/ESQLPlatformSave.cpp) derives two 
 
 | Situation | Game response |
 | --- | --- |
-| Known slot | Call `Inspect(Done)` for metadata. Keep a project list of logical slot IDs. Inspection verifies the envelope only. |
+| Known slot | Call `Inspect(Done)` for metadata. Keep a project list of logical slot IDs. Inspection verifies the envelope only. A deleted slot reports `NotFound` with `bDeleted` and the marker's generation ID. |
 | One damaged copy | Check `bDamagedCopy`. The remaining intact record can load. Two damaged records or damage with no intact sibling stop creation. An invalid SQL world in a valid envelope stops loading. |
+| Interrupted first save | Only the original live writer can retry into an absent second copy, and only if the damaged record still has the matching header through its generation ID. The first copy remains untouched during that retry. |
 | Access or read failure, newer data, conflicting histories | Stop and resolve the cause. A missing key must be distinguishable from unavailable storage. A stale session cannot replace another generation. |
 | Cancel or timeout | `Cancel()` ends the operation for the caller. A 30-second core ticker also bounds the wait while ticking. An outstanding provider write keeps the slot busy until its completion. Synchronous work cannot be preempted by the ticker. |
-| `OutcomeUnknown` | Keep the attempted `Generation` and inspect once the slot is available. A matching generation identifies the submission. A different head needs investigation before retrying. Never repeat gameplay grants based on a missing acknowledgement. |
+| `OutcomeUnknown` | Keep the attempted `Generation` and call `Inspect` once the slot is available. Compare its ID with `Attempted` in the example. Unconfirmed replies omit the prior user's world metadata. A matching generation identifies the submission. A different head needs investigation before retrying. Never repeat gameplay grants based on a missing acknowledgement. |
 | Delete | Pass the last observed ID to `Delete(Generation, Done)`. Success requires two verified deletion markers. After an interrupted delete, inspect the current ID and repeat deletion to finish both copies. Close the old session. Markers consume storage and do not guarantee secure erasure. |
 
 Use a private `IESQLSaveProvider` implementation if the platform requires a different login, name mapping, mount, commit or conflict workflow. Deliver each completion exactly once on the game thread. Return `NotFound` only for confirmed absence and `Damaged` only for confirmed corruption. Preserve the other key through failed writes and enforce one publisher across devices. The plugin lock covers one process. A store that maps inaccessible data to absence needs a readiness gate or a more precise adapter.
 
-`MaxBytes` defaults to 16 MiB per generation including the header and accepts 4 KiB through 256 MiB. `Plan.MaxImageMB` independently bounds SQL images. Paired data is capped at 64 MiB. Budget for two complete generations, provider staging and temporary in-memory copies. Unreal can allocate a loaded record before the plugin receives its size. SQL capture runs on the writer queue. Encoding, validation and world reconstruction can cost game-thread time. Measure on the lowest-memory target.
+`MaxBytes` defaults to 16 MiB per generation including the header and accepts 4 KiB through 256 MiB. `Plan.MaxImageMB` independently bounds SQL images. Paired data is capped at 64 MiB. Budget for two complete generations, provider staging and temporary in-memory copies. Unreal can allocate a loaded record before the plugin receives its size. SQL capture and a private test reload run on the writer queue and can delay subsequent SQL. The live catalog bytes are shared. The new and prior SQL worlds can coexist during verification. Encoding, validation and world reconstruction can cost game-thread time. Measure on the lowest-memory target.
 
 ## Device tests
 

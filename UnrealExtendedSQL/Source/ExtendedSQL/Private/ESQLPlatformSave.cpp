@@ -52,7 +52,17 @@ struct FESQLPlatformState
 	TWeakPtr<FESQLSession> Bound;
 	FGuid Expected;
 	FGuid Unconfirmed;
+	FGuid FirstAttempt;
+	TArray<uint8> FirstPrefix;
 	FString CatalogHash;
+
+	void BindGeneration(const FGuid& Id)
+	{
+		Expected = Id;
+		Unconfirmed.Invalidate();
+		FirstAttempt.Invalidate();
+		FirstPrefix.Empty();
+	}
 };
 
 struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
@@ -75,6 +85,7 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 	bool bSubmitted = false;
 	bool bWriting = false;
 	bool bMirroring = false;
+	bool bTornFirst = false;
 
 	void Unlock()
 	{
@@ -108,7 +119,14 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 	void Fail(EESQLStatus Status, const TCHAR* Message)
 	{
 		if (bSubmitted)
+		{
+			// Cancel and timeout can run before the next login check. Disclose only
+			// the attempted ID needed to reconcile an uncertain write.
+			const FGuid Attempt = Reply.Generation;
+			Reply = {};
+			Reply.Generation = Attempt;
 			Finish(FESQLResult::Error(EESQLStatus::OutcomeUnknown, TEXT("Platform write unconfirmed. Inspect the generation before retrying.")));
+		}
 		else
 			Finish(FESQLResult::Error(Status, Message));
 	}
@@ -118,10 +136,7 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 		check(IsInGameThread());
 		if (!bFinished && !State->Provider->IsCurrent())
 		{
-			// Keep the ID of an uncertain submission, never expose the prior user's world.
-			const FGuid Attempt = Reply.Generation;
-			Reply = {};
-			if (bSubmitted) Reply.Generation = Attempt;
+			if (!bSubmitted) Reply = {};
 			Fail(EESQLStatus::AccessDenied, TEXT("The platform user changed."));
 		}
 		return !bFinished;
@@ -162,7 +177,7 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 		Candidate.Epoch = Session->GetWorldEpoch();
 		Candidate.Version = Slot.Plan.Releases.Num();
 		Candidate.CatalogHash = State->CatalogHash;
-		Session->CapturePlatform(Slot.MaxBytes, Slot.Plan.MaxImageMB * 1024 * 1024, Game,
+		Session->CapturePlatform(Slot.MaxBytes, Slot.Plan, Game,
 			[Self = AsShared()](FESQLResult Result, TArray<uint8> Image, TArray<uint8> Paired)
 		{
 			if (!Self->Current()) return;
@@ -191,6 +206,9 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 			{
 				const bool bMetadataOnly = Self->Action != EAction::Open && Self->Action != EAction::CreateOrOpen;
 				Status = ESQL::PlatformSave::Decode(Self->State->Key, Bytes, Self->State->Slot.MaxBytes, Save, bMetadataOnly).Status;
+				const auto& Prefix = Self->State->FirstPrefix;
+				if (Status == EESQLStatus::Damaged && Index == 0 && !Prefix.IsEmpty() && Bytes.Num() >= Prefix.Num())
+					Self->bTornFirst = !FMemory::Memcmp(Prefix.GetData(), Bytes.GetData(), Prefix.Num());
 			}
 			Bytes.Empty();
 			if (Status == EESQLStatus::Damaged) Self->Reply.bDamagedCopy = true;
@@ -209,7 +227,7 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 			else if (Status != EESQLStatus::NotFound)
 				return Self->Fail(Status, TEXT("Cannot safely read both platform save copies."));
 			if (!Index) Self->ReadCopy(1);
-			else Self->Select();
+			else Self->Select(Status == EESQLStatus::NotFound);
 		});
 	}
 
@@ -224,20 +242,33 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 		Reply.Result.Revision = Save.Revision;
 	}
 
-	void Select()
+	void Select(bool bSecondAbsent)
 	{
 		if (!Head.Sequence && Reply.bDamagedCopy)
+		{
+			// Only the still-bound writer can recognize its own interrupted first
+			// generation. Preserve A and retry into a confirmed empty B. Neither
+			// guessed absence nor an unreadable or unrelated header permits repair.
+			if (Action == EAction::Save && bTornFirst && bSecondAbsent &&
+				!State->Expected.IsValid() && State->FirstAttempt.IsValid())
+			{
+				Head.Sequence = 1;
+				Head.Generation = State->FirstAttempt;
+				return Publish();
+			}
 			return Fail(EESQLStatus::Damaged, TEXT("No intact SQL save generation."));
+		}
 		Describe(Head);
 		if (Action != EAction::Inspect && Head.Version > State->Slot.Plan.Releases.Num())
 			return Fail(EESQLStatus::TooNew, TEXT("This save belongs to a newer world release."));
 		const bool bMissing = !Head.Sequence || Head.bDeleted;
-		// Only the exact child we submitted can advance the bound session after a lost acknowledgement.
-		if (!bMissing && Head.Generation == State->Unconfirmed && Head.Parent == State->Expected)
-		{
-			State->Expected = Head.Generation;
-			State->Unconfirmed.Invalidate();
-		}
+		// A first write that initially looked damaged can become readable after
+		// a failed retry into B. Accept only the exact IDs this writer submitted.
+		const bool bFirstReturned = !State->Expected.IsValid() && bSecondAbsent && Head.Sequence == 1 &&
+			Head.Generation == State->FirstAttempt;
+		const bool bRepair = !State->Expected.IsValid() && Head.Sequence == 2 && Head.Parent == State->FirstAttempt;
+		if (!bMissing && (bFirstReturned || (Head.Generation == State->Unconfirmed && (Head.Parent == State->Expected || bRepair))))
+			State->BindGeneration(Head.Generation);
 		if (Action == EAction::Delete)
 		{
 			if (DeleteGeneration != Head.Generation)
@@ -298,8 +329,7 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 		Result = FESQLSession::OpenInternal(Profile, Reply.Session, &Prepared->Connection);
 		if (!Result.IsSuccess()) return Finish(MoveTemp(Result));
 		State->Bound = Reply.Session;
-		State->Expected = Head.Generation;
-		State->Unconfirmed.Invalidate();
+		State->BindGeneration(Head.Generation);
 		State->CatalogHash = Catalog;
 		Reply.PairedData = MoveTemp(Head.Paired);
 		Reply.bDeleted = false;
@@ -328,7 +358,16 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 		// The engine accepts a mutable shared buffer. Verify against its contents before submission.
 		const int32 Size = Bytes->Num();
 		const auto Digest = FBlake3::HashBuffer(Bytes->GetData(), Size);
-		if (Action == EAction::Save) State->Unconfirmed = Candidate.Generation;
+		if (Action == EAction::Save)
+		{
+			State->Unconfirmed = Candidate.Generation;
+			if (Candidate.Sequence == 1)
+			{
+				State->FirstAttempt = Candidate.Generation;
+				State->FirstPrefix.Reset();
+				State->FirstPrefix.Append(Bytes->GetData(), ESQL::PlatformSave::GenerationPrefixBytes);
+			}
+		}
 		bSubmitted = bWriting = true;
 		State->Provider->Write(Name, Bytes, [Self = AsShared(), Size, Digest, Name](EESQLStatus Status)
 		{
@@ -364,8 +403,7 @@ struct FESQLPlatformOperation final : TSharedFromThis<FESQLPlatformOperation>
 				return Publish();
 			}
 		}
-		State->Expected = Reply.Generation;
-		State->Unconfirmed.Invalidate();
+		State->BindGeneration(Reply.Generation);
 		Finish();
 	}
 };

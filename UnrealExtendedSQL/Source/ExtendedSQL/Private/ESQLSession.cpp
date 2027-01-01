@@ -19,6 +19,9 @@
 #include "ESQLHistoryInternal.h"
 #include "ESQLFileLayer.h"
 #include "ESQLFunctionsInternal.h"
+#if ESQL_WITH_PLATFORM_SAVES
+#include "ESQLWorldInternal.h"
+#endif
 #include "IncludeSQLite.h"
 #include "Misc/CoreDelegates.h"
 #include "ESQLResident.h"
@@ -58,6 +61,7 @@ namespace
 		TUniquePtr<FESQLSlot> SnapshotSlot;
 #if ESQL_WITH_PLATFORM_SAVES
 		TSharedPtr<TArray<uint8>> PlatformImage;
+		TUniquePtr<FESQLWorldPlan> PlatformPlan;
 		int32 PlatformBudget = 0;
 #endif
 		TOptional<FESQLActorSnapshot> Actors;
@@ -203,6 +207,9 @@ struct FESQLSession::FImpl
 	bool bReplica;
 	bool bOpen = false;
 	bool bUpdating = false;
+#if ESQL_WITH_PLATFORM_SAVES
+	bool bDelivering = false;
+#endif
 	bool bCloseAfterUpdate = false;
 	bool bClosing = false;
 	bool bFlushingFrames = false;
@@ -543,7 +550,7 @@ struct FESQLSession::FImpl
 #if ESQL_WITH_PLATFORM_SAVES
 					else if (Job->PlatformImage)
 					{
-						Job->Result = Connection.CaptureMemory(Job->PlatformBudget, *Job->PlatformImage);
+						Job->Result = CaptureChecked(*Job);
 						Job->Bytes += Job->PlatformImage->Num();
 					}
 #endif
@@ -565,6 +572,31 @@ struct FESQLSession::FImpl
 			for (int32 I = Batch.Num() - 1; I >= 0; --I) Batch[I]->Ready.Store(true);
 		}
 	}
+
+#if ESQL_WITH_PLATFORM_SAVES
+	// An integrity check alone can pass while a release check or a catalog reference
+	// makes the world unplayable. Exercise the same loader before rotating either copy.
+	FESQLResult CaptureChecked(FRequest& Job)
+	{
+		auto Result = Connection.CaptureMemory(Job.PlatformBudget, *Job.PlatformImage);
+		if (!Result.IsSuccess()) return Result;
+		if (Job.Cancelled.Load())
+			return FESQLResult::Error(EESQLStatus::Cancelled, TEXT("Platform capture cancelled."));
+
+		const auto& Plan = *Job.PlatformPlan;
+		FESQLUpgradeReport Source, Loaded;
+		FString SourceCatalog;
+		TUniquePtr<ESQL::World::FPrivateWorld> Prepared;
+		Result = ESQL::World::BuildMemory(Plan, *Job.PlatformImage, Loaded, Prepared,
+			&Source, &SourceCatalog, Limits.MaxValueBytes, &Connection);
+		if (!Result.IsSuccess()) return Result;
+		if (!Source.WorldId.Equals(WorldId) || Source.Epoch != WorldEpoch || Source.Revision != WorkerRevision ||
+			Source.Version != Plan.Releases.Num() || !SourceCatalog.Equals(Prepared->Connection.CatalogFingerprint()) ||
+			Loaded.Revision != Source.Revision || Loaded.Epoch != Source.Epoch || Loaded.ClockUs != Source.ClockUs)
+			return FESQLResult::Error(EESQLStatus::Refused, TEXT("This snapshot cannot reload at the captured revision."));
+		return {};
+	}
+#endif
 
 	void PublishReplica(ESQL::Resident::FReplicaImage& Image, ESQL::FHistory* Prepared = nullptr)
 	{
@@ -648,6 +680,11 @@ struct FESQLSession::FImpl
 		Delivering.Reserve(Count);
 		for (int32 Index = 0; Index < Count; ++Index) Delivering.Add(MoveTemp(Pending[Index]));
 		Pending.PopFront(Count);
+#if ESQL_WITH_PLATFORM_SAVES
+		// Pending can already be empty while watchers or later callbacks in this
+		// batch still need to bring game objects up to the published SQL revision.
+		TGuardValue<bool> DeliveryGuard(bDelivering, true);
+#endif
 		if (PriorRevision != Revision || Changes.Num()) Queries.Invalidate(Changes);
 		const double PublishStart = bProfile ? FPlatformTime::Seconds() : 0;
 		{
@@ -662,6 +699,12 @@ struct FESQLSession::FImpl
 		}
 		for (const FJob& Job : Delivering)
 		{
+#if ESQL_WITH_PLATFORM_SAVES
+			// Suspend can cancel a finished capture that is still waiting for
+			// delivery. Unlike a native copy, it has not reached storage yet.
+			if (Job->PlatformImage && Job->Cancelled.Load() && Job->Result.IsSuccess())
+				Job->Result = FESQLResult::Error(EESQLStatus::Cancelled, TEXT("Platform save cancelled before publication."));
+#endif
 			if (Job->Kind == EKind::Read && Job->Cancelled.Load())
 				Job->Result = FESQLResult::Error(EESQLStatus::Cancelled, TEXT("Read cancelled."));
 			if (Job->Kind == EKind::Read || Job->Kind == EKind::ProjectedWrite) ++Diagnostics.Reads;
@@ -1600,7 +1643,7 @@ int64 FESQLSession::SaveGameSlot(FESQLSlot Slot, USaveGame* Game, FSnapshotCallb
 }
 
 #if ESQL_WITH_PLATFORM_SAVES
-void FESQLSession::CapturePlatform(int32 MaxBytes, int32 MaxDatabaseBytes, USaveGame* Game, FPlatformCapture Callback)
+void FESQLSession::CapturePlatform(int32 MaxBytes, const FESQLWorldPlan& Plan, USaveGame* Game, FPlatformCapture Callback)
 {
 	check(IsInGameThread());
 	const auto KeepAlive = AsShared();
@@ -1610,6 +1653,8 @@ void FESQLSession::CapturePlatform(int32 MaxBytes, int32 MaxDatabaseBytes, USave
 	};
 	if (!IsManagedAuthority() || Impl->bDurable)
 		return Reject(EESQLStatus::Closed, TEXT("Expected an open managed memory world."));
+	if (Game && Impl->bDelivering)
+		return Reject(EESQLStatus::Busy, TEXT("Finish delivering SQL results before capturing paired game data."));
 	if (Impl->bCollecting || Impl->bClosing || Impl->bSuspending || Impl->bCloseAfterUpdate)
 		return Reject(EESQLStatus::Busy, TEXT("A session barrier is already active."));
 	if (!FlushFrameWrites())
@@ -1630,7 +1675,8 @@ void FESQLSession::CapturePlatform(int32 MaxBytes, int32 MaxDatabaseBytes, USave
 	// Use the existing snapshot barrier so collectors and capture share one writer queue entry.
 	FJob Job = MakeShared<FRequest>(EKind::Snapshot);
 	Job->PlatformImage = MakeShared<TArray<uint8>>();
-	Job->PlatformBudget = FMath::Min(MaxDatabaseBytes, MaxBytes - Paired.Num());
+	Job->PlatformPlan = MakeUnique<FESQLWorldPlan>(Plan);
+	Job->PlatformBudget = FMath::Min(Plan.MaxImageMB * 1024 * 1024, MaxBytes - Paired.Num());
 	Impl->Submit(Job, [Image = Job->PlatformImage, Data = MoveTemp(Paired), Reply = MoveTemp(Callback)](FESQLResult Result) mutable
 	{
 		Reply(MoveTemp(Result), MoveTemp(*Image), MoveTemp(Data));

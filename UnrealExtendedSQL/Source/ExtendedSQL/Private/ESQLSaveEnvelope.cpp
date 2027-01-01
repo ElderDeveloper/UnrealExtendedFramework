@@ -80,6 +80,7 @@ FESQLResult ESQL::PlatformSave::Encode(const FString& Key, const FEnvelope& Save
 	Put((Save.bDeleted ? Deleted : 0) | (Save.CatalogHash.IsEmpty() ? 0 : HasCatalog));
 	Put(Save.Sequence, 8);
 	PutGuid(Save.Generation);
+	check(Data.Num() == GenerationPrefixBytes);
 	PutGuid(Save.Parent);
 	Put(Save.Epoch, 8);
 	Put(Save.Revision, 8);

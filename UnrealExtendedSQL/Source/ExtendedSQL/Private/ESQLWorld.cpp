@@ -402,6 +402,41 @@ namespace ESQL::World
 		return true;
 	}
 
+#if ESQL_WITH_PLATFORM_SAVES
+	// A same-release resume must not renumber a surviving row after a deletion.
+	// The trusted and saved schemas have already been matched by CheckSaveSchema.
+	static bool CopyHiddenRowId(FRun& Run, const FString& Table, int32 NumKeys,
+		TArray<FString>& Targets, TArray<FString>& Values)
+	{
+		if (NumKeys == 1)
+		{
+			// An INTEGER PRIMARY KEY alias has no separate primary index. The
+			// named column already copies it. INTEGER PRIMARY KEY DESC does have one.
+			bool bPrimaryIndex = false;
+			if (!Run.Query(TEXT("PRAGMA main.index_list(") + Quote(Table) + TEXT(")"), [&](sqlite3_stmt* Row)
+			{
+				if (Field(Row, 3) == TEXT("pk")) bPrimaryIndex = true;
+				return true;
+			})) return false;
+			if (!bPrimaryIndex) return true;
+		}
+		// Even generated columns can shadow a rowid spelling. If all three
+		// spellings are shadowed, SQL cannot refer to the hidden key.
+		TArray<FString> Aliases = {TEXT("_rowid_"), TEXT("rowid"), TEXT("oid")};
+		if (!Run.Query(TEXT("PRAGMA main.table_xinfo(") + Quote(Table) + TEXT(")"), [&](sqlite3_stmt* Row)
+		{
+			Aliases.Remove(Field(Row, 1));
+			return true;
+		})) return false;
+		if (!Aliases.IsEmpty())
+		{
+			Targets.Add(Quote(Aliases[0]));
+			Values.Add(TEXT("old_row.") + Quote(Aliases[0]));
+		}
+		return true;
+	}
+#endif
+
 	bool CopyTables(FRun& Run, const FESQLRelease& Release, FESQLUpgradeReport& Out, bool bAdvance)
 	{
 		TArray<FString> Old, Current;
@@ -431,6 +466,15 @@ namespace ESQL::World
 		}
 		const bool bSequence = Old.Remove(TEXT("sqlite_sequence")) && Current.Contains(TEXT("sqlite_sequence"));
 		TMap<FString, int64> Expected;
+#if ESQL_WITH_PLATFORM_SAVES
+		// Use direct pragmas so project objects named pragma_* cannot shadow them.
+		TSet<FString> WithoutRowId;
+		if (!bAdvance && !Run.Query(TEXT("PRAGMA main.table_list"), [&](sqlite3_stmt* Row)
+		{
+			if (sqlite3_column_int(Row, 4)) WithoutRowId.Add(Field(Row, 1));
+			return true;
+		})) return false;
+#endif
 		for (const FString& Source : Old)
 		{
 			const auto* Rule = Rules.FindRef(Source);
@@ -473,6 +517,10 @@ namespace ESQL::World
 				else continue;
 				Targets.Add(Quote(Column));
 			}
+#if ESQL_WITH_PLATFORM_SAVES
+			if (!bAdvance && !WithoutRowId.Contains(Table) &&
+				!CopyHiddenRowId(Run, Table, Keys.Num(), Targets, Values)) return false;
+#endif
 			for (const FString& Name : Before)
 				if (!Used.Contains(Name)) Out.RemovedColumns.Add(Source + TEXT(".") + Name);
 
@@ -1134,7 +1182,8 @@ namespace ESQL::World
 	}
 
 	FESQLResult BuildMemory(const FESQLWorldPlan& Plan, TArray<uint8>& Source, FESQLUpgradeReport& Out,
-		TUniquePtr<FPrivateWorld>& Prepared, FESQLUpgradeReport* SourceMeta, FString* SourceCatalogHash, int32 MaxValueBytes)
+		TUniquePtr<FPrivateWorld>& Prepared, FESQLUpgradeReport* SourceMeta, FString* SourceCatalogHash, int32 MaxValueBytes,
+		const FConnection* Live)
 	{
 		Prepared.Reset();
 		Out = {};
@@ -1150,7 +1199,9 @@ namespace ESQL::World
 			Plan.MaxImageMB < 1 || Plan.MaxImageMB > 1024 || (!Plan.CatalogPath.IsEmpty() &&
 				(FPaths::IsRelative(Plan.CatalogPath) || Plan.CatalogPath.Len() != FCString::Strlen(*Plan.CatalogPath))))
 			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid platform save world plan."));
-		if (!FileLayer::RegisterRuntime())
+		if (Live && (Source.IsEmpty() || !Live->Get()))
+			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected a captured image from a live world."));
+		if (!(Live ? FileLayer::IsRuntimeReady() : FileLayer::RegisterRuntime()))
 			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite memory backend unavailable."));
 		auto Result = ValidateWorldReleases(Plan);
 		if (!Result.IsSuccess()) return Result;
@@ -1166,6 +1217,8 @@ namespace ESQL::World
 			if (Run.Number(TEXT("PRAGMA main.application_id")) != Application)
 				return Failed(TEXT("Unmanaged platform save."));
 			if (Version > Latest) return FESQLResult::Error(EESQLStatus::TooNew, TEXT("World needs a newer release."));
+			if (Live && Version != Latest)
+				return FESQLResult::Error(EESQLStatus::SchemaMismatch, TEXT("Captured world does not match its live release."));
 			if (Version < Plan.OldestSupportedVersion)
 				return FESQLResult::Error(EESQLStatus::TooOld, TEXT("World precedes the oldest supported release."));
 			Result = CheckSaveSchema(Run.Db, Plan.Releases[static_cast<int32>(Version) - 1]);
@@ -1192,7 +1245,13 @@ namespace ESQL::World
 			if (!AddRenames(Release.Renames, Maps)) return Failed(TEXT("Invalid rename graph."));
 			if (Release.Version < First) continue;
 			auto Next = MakeUnique<FPrivateWorld>();
-			if (Release.Version == Latest) Profile.CatalogPath = Plan.CatalogPath;
+			if (Release.Version == Latest)
+			{
+				Profile.CatalogPath = Plan.CatalogPath;
+				const bool bExpectCatalog = !Profile.CatalogPath.IsEmpty();
+				if (Live && Next->Connection.ShareCatalogFrom(*Live) != bExpectCatalog)
+					return FESQLResult::Error(EESQLStatus::SchemaMismatch, TEXT("Captured world has a different catalog configuration."));
+			}
 			Result = Next->Connection.Open(Profile);
 			if (!Result.IsSuccess()) return Result;
 			FRun Run(Next->Connection.Get());

@@ -311,6 +311,10 @@ namespace ESQL
 
 	FESQLResult FConnection::AttachImage(const FString& Path, int32 MaxMB, bool bMain)
 	{
+#if ESQL_WITH_PLATFORM_SAVES
+		// A verifier uses the exact read-only catalog pinned by its writer. Do not reopen UFS.
+		if (!bMain && Image) return InstallImage(Db, Image, false);
+#endif
 		// A publication can replace the file while earlier sessions still own their immutable bytes.
 		TSharedPtr<TArray<uint8>> Candidate;
 		const auto Result = LoadImage(Path, MaxMB, Candidate);

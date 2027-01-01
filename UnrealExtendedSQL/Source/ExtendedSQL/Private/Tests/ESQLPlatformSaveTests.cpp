@@ -6,6 +6,7 @@
 
 #include "ESQLSaveEnvelope.h"
 #include "ESQLWorldInternal.h"
+#include "GameFramework/SaveGame.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
@@ -175,8 +176,12 @@ bool FESQLPlatformSaveTest::RunTest(const FString&)
 	Store.Save(Done);
 	if (!TestTrue(TEXT("Delay the acknowledgement"), Drain(World) && bool(Provider->Held))) return false;
 	const int32 BeforeCancel = Calls;
+	Provider->bCurrent = false;
 	Store.Cancel();
 	TestTrue(TEXT("Cancellation after submission"), Calls == BeforeCancel + 1 && Last.Result.Status == EESQLStatus::OutcomeUnknown);
+	TestTrue(TEXT("A late sign-out exposes only the attempted ID"), Last.Generation.IsValid() && Last.WorldId.IsEmpty() &&
+		Last.Sequence == 0 && Last.Version == 0 && !Last.bHasPairedData && !Last.bDamagedCopy);
+	Provider->bCurrent = true;
 	const FGuid Attempt = Last.Generation;
 	Other.Inspect(Done);
 	TestTrue(TEXT("No overtaking an unresolved write"), Last.Result.Status == EESQLStatus::Busy);
@@ -260,7 +265,105 @@ bool FESQLPlatformSaveRefusalTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("New paired world"), !!World)) return false;
 	Paired.Save(Done);
 	TestTrue(TEXT("Refuse unpaired capture"), Last.Result.Status == EESQLStatus::InvalidArgument);
+	// The ready prefix has left Pending, but the rest of this callback batch may still
+	// be updating game objects. Refuse before even attempting to serialize the CDO.
+	FESQLStatement Read;
+	Read.Sql = TEXT("SELECT 1");
+	World->Read(Read, [Paired, Done](FESQLResult) mutable
+	{
+		Paired.Save(Done, GetMutableDefault<USaveGame>());
+	});
+	TestTrue(TEXT("No paired capture inside a delivery callback"), Drain(World) && Last.Result.Status == EESQLStatus::Busy);
 	TestEqual(TEXT("No failed capture touched the provider"), Provider->Writes, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLPlatformSaveRecoveryTest, "UnrealExtendedSQL.Portable.PlatformSaveRecovery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ServerContext |
+	EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLPlatformSaveRecoveryTest::RunTest(const FString&)
+{
+	using namespace ESQL::PlatformSaveTests;
+	const auto Provider = MakeShared<FMemoryProvider>();
+	auto Slot = MakeSlot();
+	auto& Release = Slot.Plan.Releases[0];
+	Release.Schema += TEXT("CREATE TABLE quest(name TEXT PRIMARY KEY) STRICT;");
+	Release.WorldSeed += TEXT("INSERT INTO quest VALUES('first'),('second'),('third');");
+	Release.CheckSql = TEXT("SELECT id FROM inventory WHERE amount < 0");
+	FESQLPlatformSave Store(Provider, Slot), Rival(Provider, Slot);
+	FESQLPlatformResult Last;
+	const auto Done = [&](FESQLPlatformResult R) { Last = MoveTemp(R); };
+	Store.Open(true, Done);
+	auto World = Last.Session;
+	if (!TestTrue(TEXT("Create checked world. ") + Last.Result.Message, !!World)) return false;
+	Rival.Open(true, Done);
+	auto Other = Last.Session;
+	ON_SCOPE_EXIT { if (World) World->Close(); if (Other) Other->Close(); };
+	if (!TestTrue(TEXT("Independent writer starts before first publication"), !!Other)) return false;
+
+	FESQLCommand Remove;
+	Remove.Statements.AddDefaulted_GetRef().Sql = TEXT("DELETE FROM quest WHERE name='first'");
+	World->Write(MoveTemp(Remove), {});
+	Provider->bDamage = true;
+	Store.Save(Done);
+	if (!TestTrue(TEXT("Torn first generation"), Drain(World) && Last.Result.Status == EESQLStatus::OutcomeUnknown &&
+		Last.Generation.IsValid() && Provider->Writes == 1)) return false;
+	const FGuid First = Last.Generation;
+	const FString KeyA = Provider->LastKey;
+	const auto Torn = Provider->Copies.FindChecked(KeyA);
+	Provider->bDamage = false;
+	Rival.Save(Done);
+	TestTrue(TEXT("A different pending writer cannot repair"), Drain(Other) && Last.Result.Status == EESQLStatus::Damaged);
+	Other->Close();
+	// Damage to the ID itself must still block a retry even by the original writer.
+	Provider->Copies.FindChecked(KeyA)[ESQL::PlatformSave::GenerationPrefixBytes - 1] ^= 1;
+	Store.Save(Done);
+	if (!TestTrue(TEXT("Never replace unrelated damage"), Drain(World) && Last.Result.Status == EESQLStatus::Damaged &&
+		Provider->Writes == 1)) return false;
+	Provider->Copies.FindChecked(KeyA) = Torn;
+	Store.Save(Done);
+	if (!TestTrue(TEXT("Publish the retry into the absent sibling"), Drain(World) && Last.Result.IsSuccess() &&
+		Last.bDamagedCopy && Last.Sequence == 2 && Provider->Writes == 2 && Provider->LastKey != KeyA &&
+		Provider->Copies.FindChecked(KeyA) == Torn)) return false;
+	ESQL::PlatformSave::FEnvelope Second;
+	TestTrue(TEXT("Link to the exact interrupted parent"), ESQL::PlatformSave::Decode(KeyA.LeftChop(2),
+		Provider->Copies.FindChecked(Provider->LastKey), Slot.MaxBytes, Second).IsSuccess() && Second.Parent == First);
+	const FGuid Confirmed = Last.Generation;
+
+	// Integrity and foreign keys can pass while a project loading rule fails.
+	FESQLCommand Bad;
+	Bad.Statements.AddDefaulted_GetRef().Sql = TEXT("UPDATE inventory SET amount=-1 WHERE id=1");
+	World->Write(MoveTemp(Bad), {});
+	for (int32 Attempt = 0; Attempt < 2; ++Attempt)
+	{
+		Store.Save(Done);
+		TestTrue(TEXT("A world that cannot reload never rotates storage"), Drain(World) &&
+			Last.Result.Status == EESQLStatus::UpgradeFailed && Provider->Writes == 2);
+	}
+	World->Close();
+	Store.Open(false, Done);
+	World = Last.Session;
+	if (!TestTrue(TEXT("Recover last playable revision"), World && Last.Generation == Confirmed)) return false;
+	FESQLStatement Query;
+	Query.Sql = TEXT("SELECT rowid FROM quest WHERE name='second'");
+	auto RowId = MakeShared<int64>(-1);
+	World->Read(Query, [RowId](FESQLResult R)
+	{
+		if (R.IsSuccess() && R.Rows.Num() == 1 && R.Rows[0].Num() == 1) *RowId = R.Rows[0][0].IntegerValue;
+	});
+	TestTrue(TEXT("Deleting the first row never renumbers the second on resume"), Drain(World) && *RowId == 2);
+
+	// Wait for a later worker job without delivering either job. Suspend must
+	// still cancel the completed capture before it can call the provider.
+	const auto Ready = MakeShared<TAtomic<bool>>(false);
+	Store.Save(Done);
+	World->ReadProjected(Query, [Ready](const FESQLResult&) { Ready->Store(true); }, {});
+	const double End = FPlatformTime::Seconds() + 10;
+	while (!Ready->Load() && FPlatformTime::Seconds() < End) FPlatformProcess::SleepNoStats(0.001f);
+	if (!TestTrue(TEXT("Wait for queued capture to finish"), Ready->Load())) return false;
+	TestTrue(TEXT("Suspend prevents publication even after the worker finished"), World->Suspend().IsSuccess() &&
+		Last.Result.Status == EESQLStatus::Cancelled && Provider->Writes == 2);
 	return true;
 }
 
