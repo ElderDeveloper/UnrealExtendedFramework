@@ -9,6 +9,7 @@
 #include "Analytics/EPFAnalyticsSinkSubsystem.h"
 #include "Analytics/EPFAnalyticsSubsystem.h"
 #include "Dom/JsonObject.h"
+#include "EFFoundationVersion.h"
 #include "Http/EFHttpMock.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -81,6 +82,7 @@ bool FEPFAnalyticsSinkNamesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("attributes become the properties"), Renamed.Properties.FindRef(TEXT("enemy")), FString(TEXT("Orc")));
 	TestEqual(TEXT("the session id is sent"), Renamed.PayloadFields.FindRef(TEXT("session_id")), FString(TEXT("session-1")));
 	TestEqual(TEXT("the sequence number is sent"), Renamed.PayloadFields.FindRef(TEXT("sequence")), FString(TEXT("7")));
+	TestEqual(TEXT("identity belongs to the original event"), Renamed.OriginalId, FString(TEXT("session-1.7")));
 	TestTrue(TEXT("the event's own time is kept"), Renamed.TimestampUtc == FDateTime(2026, 10, 31, 12, 0, 0));
 
 	const FEPFTelemetryEventData Kept = FEPFAnalyticsSink::ToTelemetryEvent(MakeEvent(TEXT("level_started"), 1));
@@ -260,5 +262,99 @@ bool FEPFAnalyticsSinkDeliveryTest::RunTest(const FString& Parameters)
 
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFAnalyticsSinkAccountRetryTest, "UnrealExtendedPlayFab.AnalyticsSink.AccountRetry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEPFAnalyticsSinkAccountRetryTest::RunTest(const FString&)
+{
+	struct FState
+	{
+		UEFAnalyticsSettings* Settings = GetMutableDefault<UEFAnalyticsSettings>();
+		TGuardValue<bool> Enabled{ Settings->bEnabled, true };
+		TGuardValue<bool> Consent{ Settings->bRequireConsent, false };
+		TGuardValue<bool> Remember{ Settings->bRememberConsent, false };
+		TGuardValue<bool> SessionEvents{ Settings->bRecordSessionEvents, false };
+		TGuardValue<bool> Log{ Settings->bLogSink, false };
+		TGuardValue<bool> File{ Settings->bFileSink, false };
+		TGuardValue<FString> Endpoint{ Settings->HttpEndpoint, FString() };
+		TGuardValue<int32> BatchSize{ Settings->MaxBatchSize, 20 };
+		TGuardValue<TArray<FName>> Disabled{ Settings->DisabledSinks, TArray<FName>() };
+		TGuardValue<TArray<FGameplayTag>> Channels{ Settings->ForwardedMessageChannels, TArray<FGameplayTag>() };
+		FEPFSharedAuthTestScope Title;
+		FEFScopedHttpMock Mock;
+		TSharedPtr<EFTest::FScopedGameInstance> Game;
+		TSharedPtr<FEPFAnalyticsSink> Sink;
+		FString OriginalId;
+	};
+	const auto State = MakeShared<FState>();
+	State->Title.ConfigureTitle(TEXT("EPFTEST"), TEXT("https://epf.test"));
+	GetMutableDefault<UEPFSettings>()->bSendAnalyticsEvents = true;
+	State->Game = MakeShared<EFTest::FScopedGameInstance>();
+	auto* Stream = State->Game->GetSubsystem<UEFAnalyticsSubsystem>();
+	auto* Adapter = State->Game->GetSubsystem<UEPFAnalyticsSinkSubsystem>();
+	if (!Stream || !Adapter || !Adapter->GetSink()) return false;
+	State->Sink = Adapter->GetSink();
+	for (const auto& Other : Stream->GetSinks())
+	{
+		if (Other->GetSinkName() != State->Sink->GetSinkName()) Stream->RemoveSink(Other->GetSinkName());
+	}
+	State->Mock->AddResponse(EEFHttpVerb::Post, TEXT("/Event/WriteTelemetryEvents"), 429,
+		TEXT(R"({"code":429,"error":"Throttled"})"), {}, true);
+	State->Mock->AddResponse(EEFHttpVerb::Post, TEXT("/Event/WriteTelemetryEvents"), 200,
+		TEXT(R"({"code":200,"data":{"AssignedEventIds":["evt-1"]}})"));
+
+	State->Title.SignIn(*State->Game, TEXT("ticket-A"), TEXT("A"), TEXT("token-A"), TEXT("entity-A"));
+	Stream->RecordEvent(TEXT("old_account"), {});
+	State->Title.SignIn(*State->Game, TEXT("ticket-B"), TEXT("B"), TEXT("token-B"), TEXT("entity-B"));
+	Stream->RecordEvent(TEXT("new_account"), {});
+	State->OriginalId = Stream->GetSessionId() + TEXT(".") + LexToString(Stream->GetLastSequence());
+	Stream->Flush();
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("one held retry"), [State]()
+	{
+		return State->Sink->GetHeldEventCount() == 1;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State]() { State->Sink->Flush(false); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("accepted retry"), [State]()
+	{
+		return State->Sink->GetSentEventCount() == 1;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestEqual(TEXT("One logical event and one retry"), State->Mock->CountRequests(TEXT("/Event/WriteTelemetryEvents")), 2);
+		for (const auto& Request : State->Mock->GetRequests())
+		{
+			if (!Request.Url.Contains(TEXT("/Event/WriteTelemetryEvents"))) continue;
+			const auto Event = EPFAnalyticsSinkTest::FirstWrittenEvent(Request.Body);
+			TestTrue(TEXT("Both writes preserve the original Foundation identity"),
+				Event.IsValid() && Event->GetStringField(TEXT("OriginalId")) == State->OriginalId);
+			TestFalse(TEXT("No old event delivered to the new player"), Request.Body.Contains(TEXT("old_account")));
+		}
+		TestEqual(TEXT("Only the stale row dropped"), State->Sink->GetDroppedEventCount(), int64(1));
+		State->Mock->Reset();
+		State->Mock->AddResponse(EEFHttpVerb::Post, TEXT("/Event/WriteTelemetryEvents"), 429,
+			TEXT(R"({"code":429,"error":"Throttled"})"));
+		auto* Analytics = State->Game->GetSubsystem<UEFAnalyticsSubsystem>();
+		Analytics->RecordEvent(TEXT("before_revoke"), {});
+		Analytics->Flush();
+		// The mock replies on the next tick. Revoking and granting now must still stop that retry.
+		Analytics->SetConsent(EEFAnalyticsConsent::Denied);
+		Analytics->SetConsent(EEFAnalyticsConsent::Granted);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("discarded late retry"), [State]()
+	{
+		return State->Sink->GetDroppedEventCount() == 2;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		State->Sink->Flush(false);
+		TestEqual(TEXT("No retry after re-grant"), State->Mock->CountRequests(TEXT("/Event/WriteTelemetryEvents")), 1);
+		TestEqual(TEXT("No stale event held"), State->Sink->GetHeldEventCount(), 0);
+	}));
+	return true;
+}
+#endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -4,6 +4,9 @@
 
 #include "ExtendedFoundationModule.h"
 #include "Messages/EFGameplayAction.h"
+#include "Messages/EFMessageCatalog.h"
+#include "Messages/EFPlayerNoticeComponent.h"
+#include "GameFramework/Actor.h"
 #include "Messages/EFGameplayTraceInternal.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -16,11 +19,13 @@ namespace EFMessagesPrivate
 	constexpr int32 MaxBroadcastDepth = 16;
 	constexpr int32 MaxRecentMessages = 64;
 
+#if !UE_BUILD_SHIPPING
 	int32 LogMessages = 0;
 	FAutoConsoleVariableRef CVarLogMessages(
 		TEXT("Extended.Messages.Log"),
 		LogMessages,
 		TEXT("1 logs every message sent through the Extended message bus (channel, payload type, listener count)."));
+#endif
 }
 
 void FEFMessageListenerHandle::Unregister()
@@ -41,6 +46,7 @@ UEFMessageSubsystem* UEFMessageSubsystem::Get(const UObject* WorldContextObject)
 
 void UEFMessageSubsystem::Deinitialize()
 {
+	bClosed = true;
 	ListenersByChannel.Reset();
 	RecentMessages.Reset();
 	OnAnyMessage.Clear();
@@ -73,35 +79,101 @@ void UEFMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const FInstance
 	BroadcastInternal(Channel, Payload, nullptr);
 }
 
-void UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source)
+EEFMessageResult UEFMessageSubsystem::PublishFrom(const UObject* Source, FGameplayTag Channel, const FInstancedStruct& Payload)
 {
+	return BroadcastInternal(Channel, Payload, Source);
+}
+
+EEFMessageResult UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source, bool bNotice)
+{
+	if (!IsInGameThread() || bClosed) return EEFMessageResult::Unavailable;
+
+	const UScriptStruct* PayloadStruct = Payload.GetScriptStruct();
+	const FEFMessageContract* Contract = EFMessages::Find(Channel.GetTagName());
+	const FName OwnerName = Contract ? Contract->Owner : NAME_None;
+	const auto Reject = [&](EEFMessageResult Result, const TCHAR* Reason)
+	{
+#if !UE_BUILD_SHIPPING
+		if (EFGameplayTrace::IsEnabled())
+		{
+			EFGameplayTrace::FDispatch Rejected(this, nullptr, IsValid(Source) ? Source : nullptr, Channel,
+				PayloadStruct, OwnerName, 0, Current ? Current->PublicationId : 0);
+			EFGameplayTrace::Record(this, Rejected.Id, TEXT("Bus"), EEFTraceOutcome::Rejected, Reason);
+		}
+#endif
+		return Result;
+	};
+
+	if (!Channel.IsValid())
+	{
+		UE_LOG(LogExtendedFoundation, Warning, TEXT("BroadcastMessage: the channel is empty; the message was not sent."));
+		return Reject(EEFMessageResult::InvalidChannel, TEXT("InvalidChannel"));
+	}
+	if (BroadcastDepth >= EFMessagesPrivate::MaxBroadcastDepth)
+	{
+		UE_LOG(LogExtendedFoundation, Error, TEXT("BroadcastMessage: %s was sent from listeners nested %d deep; it was dropped to stop a loop."),
+			*Channel.ToString(), BroadcastDepth);
+		return Reject(EEFMessageResult::DepthLimit, TEXT("BroadcastDepthLimit"));
+	}
+	if (!Contract)
+	{
+		if (bRequireRegisteredChannels)
+			return Reject(EEFMessageResult::Unregistered, TEXT("Unregistered"));
+		UE_LOG(LogExtendedFoundation, Verbose, TEXT("Unregistered project message: %s"), *Channel.ToString());
+	}
+	else if (!Contract->Accepts(PayloadStruct))
+	{
+		return Reject(EEFMessageResult::WrongPayload, TEXT("WrongPayload"));
+	}
+
+	if (Source && !IsValid(Source)) return Reject(EEFMessageResult::Unavailable, TEXT("InvalidSource"));
+	const UWorld* SourceWorld = Source ? Source->GetWorld() : nullptr;
+	if (Source)
+	{
+		const UGameInstance* SourceGame = EF::GetGameInstance(Source);
+		if ((SourceGame && SourceGame != GetGameInstance()) ||
+			(SourceWorld && SourceWorld != GetWorld()))
+			return Reject(EEFMessageResult::WrongWorld, TEXT("WrongWorld"));
+	}
+
+	if (!bNotice && PayloadStruct && PayloadStruct->IsChildOf(FEFPlayerNotice::StaticStruct()))
+		return Reject(EEFMessageResult::Unauthorized, TEXT("NoticeRequiresOwnerRoute"));
+	const FEFGameplayAction* Action = nullptr;
+	if (Channel == EFGameplayActions::Channel)
+	{
+		// The generic API must enforce exactly the same trust boundary as PublishGameplayAction.
+		Action = Payload.GetPtr<FEFGameplayAction>();
+		const UWorld* World = GetWorld();
+		if (!Action || !Action->IsValidForWorld(World) || World->GetGameInstance() != GetGameInstance())
+			return Reject(EEFMessageResult::InvalidAction, TEXT("InvalidAction"));
+	}
+	else if (Contract && Contract->bAuthorityOnly)
+	{
+		const AActor* Actor = Cast<AActor>(Source);
+		if (!SourceWorld || SourceWorld->GetNetMode() == NM_Client ||
+			SourceWorld->GetGameInstance() != GetGameInstance() || (Actor && !Actor->HasAuthority()))
+			return Reject(EEFMessageResult::Unauthorized, TEXT("AuthorityRequired"));
+	}
+
+	FEFMessageRecord Record;
+	Record.Channel = Channel;
+	Record.PayloadType = PayloadStruct ? PayloadStruct->GetFName() : NAME_None;
+	Record.OwnerModule = OwnerName;
+	Record.SourceClass = Source ? Source->GetClass()->GetFName() : NAME_None;
+	Record.PublicationId = ++NextPublication;
+	Record.ParentPublicationId = Current ? Current->PublicationId : 0;
+	Record.TimeSeconds = FPlatformTime::Seconds();
+	TGuardValue<const FEFMessageRecord*> Guard(Current, &Record);
+	++BroadcastDepth;
+	ON_SCOPE_EXIT { --BroadcastDepth; };
+
 #if !UE_BUILD_SHIPPING
 	TOptional<EFGameplayTrace::FDispatch> Dispatch;
 	if (EFGameplayTrace::IsEnabled())
 	{
-		Dispatch.Emplace(this, Channel == EFGameplayActions::Channel ? Payload.GetPtr<FEFGameplayAction>() : nullptr, Source);
+		Dispatch.Emplace(this, Action, Source, Channel, PayloadStruct, OwnerName, Record.PublicationId, Record.ParentPublicationId);
 	}
 #endif
-	if (!Channel.IsValid())
-	{
-		UE_LOG(LogExtendedFoundation, Warning, TEXT("BroadcastMessage: the channel is empty; the message was not sent."));
-		return;
-	}
-	if (BroadcastDepth >= EFMessagesPrivate::MaxBroadcastDepth)
-	{
-#if !UE_BUILD_SHIPPING
-		if (Dispatch.IsSet() && Dispatch->Id)
-			EFGameplayTrace::Record(this, Dispatch->Id, TEXT("Bus"), EEFTraceOutcome::Rejected, TEXT("BroadcastDepthLimit"));
-#endif
-		UE_LOG(LogExtendedFoundation, Error, TEXT("BroadcastMessage: %s was sent from listeners nested %d deep; it was dropped to stop a loop."),
-			*Channel.ToString(), BroadcastDepth);
-		return;
-	}
-
-	++BroadcastDepth;
-	ON_SCOPE_EXIT { --BroadcastDepth; };
-
-	const UScriptStruct* PayloadStruct = Payload.GetScriptStruct();
 
 	// Collect first, call after: listeners may add or remove listeners while they run.
 	struct FMatch
@@ -159,23 +231,28 @@ void UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, const FInstanc
 #if !UE_BUILD_SHIPPING
 	if (Dispatch.IsSet() && Dispatch->Id)
 	{
+		Dispatch->SetDelivered(Delivered);
 		EFGameplayTrace::Record(this, Dispatch->Id, TEXT("Bus"), Delivered ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Skipped,
 			Delivered ? FString::Printf(TEXT("Delivered to %d listener(s)"), Delivered) : FString(TEXT("NoListeners")));
 	}
 #endif
-	RecordMessage(Channel, PayloadStruct, Delivered);
+	if (bClosed) return EEFMessageResult::Unavailable;
+	Record.ListenerCount = Delivered;
+	RecordMessage(Record);
 	OnAnyMessage.Broadcast(Channel, Payload);
 
 	if (bFoundDeadOwner)
 	{
 		PruneDeadListeners();
 	}
+	return EEFMessageResult::Sent;
 }
 
 FEFMessageListenerHandle UEFMessageSubsystem::RegisterListener(FGameplayTag Channel, FListener Callback, EEFMessageMatch Match,
 	const UScriptStruct* PayloadType, const UObject* Owner)
 {
 	FEFMessageListenerHandle Handle;
+	if (!IsInGameThread() || bClosed) return Handle;
 	if (!Channel.IsValid() || !Callback)
 	{
 		UE_LOG(LogExtendedFoundation, Warning, TEXT("RegisterListener: %s; no listener was added."),
@@ -257,22 +334,18 @@ int32 UEFMessageSubsystem::CountListeners(FGameplayTag Channel) const
 	return Count;
 }
 
-void UEFMessageSubsystem::RecordMessage(FGameplayTag Channel, const UScriptStruct* PayloadStruct, int32 ListenerCount)
+void UEFMessageSubsystem::RecordMessage(const FEFMessageRecord& Record)
 {
 	if (RecentMessages.Num() >= EFMessagesPrivate::MaxRecentMessages)
 	{
-		RecentMessages.RemoveAt(0, RecentMessages.Num() - EFMessagesPrivate::MaxRecentMessages + 1);
+		RecentMessages.RemoveAt(0, RecentMessages.Num() - EFMessagesPrivate::MaxRecentMessages + 1, EAllowShrinking::No);
 	}
-
-	FEFMessageRecord& Record = RecentMessages.AddDefaulted_GetRef();
-	Record.Channel = Channel;
-	Record.PayloadType = PayloadStruct ? PayloadStruct->GetFName() : NAME_None;
-	Record.ListenerCount = ListenerCount;
-	Record.TimeSeconds = FPlatformTime::Seconds();
-
+	RecentMessages.Add(Record);
+#if !UE_BUILD_SHIPPING
 	if (EFMessagesPrivate::LogMessages != 0)
 	{
 		UE_LOG(LogExtendedFoundation, Display, TEXT("Message %s (%s) -> %d listener(s)"),
-			*Channel.ToString(), PayloadStruct ? *PayloadStruct->GetName() : TEXT("no payload"), ListenerCount);
+			*Record.Channel.ToString(), *Record.PayloadType.ToString(), Record.ListenerCount);
 	}
+#endif
 }

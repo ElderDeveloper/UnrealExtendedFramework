@@ -26,9 +26,18 @@ GROUPS = (
     "UnrealExtendedSQL.Stress.Assets",
     "UnrealExtendedSQL.Editor.CookPackages",
     "PlanTrial.Chest.SingleReward",
+    "PlanTrial.Chest.EventCompatibility",
+    "ExtendedFoundation.Messages",
+    "ExtendedFoundation.Analytics",
+    "UnrealExtendedFramework.LoadingScreen.Messages",
+    "UnrealExtendedSQL.Stress.Events.Messages",
+    "UnrealExtendedSQLGameplay.Rules.AlarmMessages",
+    "UnrealExtendedSQLGameplay.Rules.CommitMessages",
     "UnrealExtendedSave",
     "UnrealExtendedFramework.ModularSettings",
     "UnrealExtendedFirebase.Blueprints.ListenersAndLibrary",
+    "UnrealExtendedFirebase.Client.RealtimeRemoteConfig",
+    "UnrealExtendedFirebase.Blueprints.RemoteConfigUpdates",
     "UnrealExtendedSQLGameplay.Rules.Inspector",
     "UnrealExtendedSQLGameplay.Rules.NamedProjectSQL",
     "UnrealExtendedSQLGameplay.Items.ClearVariant",
@@ -60,8 +69,16 @@ GROUPS = (
 )
 # Match the standalone Save runner so a stale editor cannot silently miss a regression.
 SAVE_TESTS = tuple(sorted(expected_save_tests(ROOT / "UnrealExtendedSave")))
-# A single legacy test must not satisfy the Foundation 1.14 asset suite.
-REQUIRED = GROUPS + SAVE_TESTS + tuple(sorted(test for test in validate.EXPECTED if test.startswith("ExtendedFoundation.Assets."))) + (
+# Require individual tests even when the Automation filter selects a whole suite.
+FOUNDATION_CASES = tuple(sorted(test for test in validate.EXPECTED if test.startswith(
+    ("ExtendedFoundation.Assets.", "ExtendedFoundation.Messages.", "ExtendedFoundation.Analytics."))))
+REQUIRED = GROUPS + SAVE_TESTS + FOUNDATION_CASES + (
+    "ExtendedFoundation.Platform.AlsoSendTo",
+    "ExtendedFoundation.Platform.Lobbies.CreateFindJoin",
+    "ExtendedFoundation.Platform.Lobbies.Invites",
+    "QuestPlugin.Actions.Routing",
+    "ExtendedFoundation.GameplayTrace.Messages",
+    "UnrealExtendedFramework.ModularSettings.CommitMessages",
     "UnrealExtendedGameplay.Assets.MontageCancellation",
     "UnrealExtendedGameplay.Assets.ChessContentGroups",
     "UnrealExtendedSQL.Assets.FoundationLease",
@@ -87,6 +104,7 @@ REQUIRED = GROUPS + SAVE_TESTS + tuple(sorted(test for test in validate.EXPECTED
     "UnrealExtendedEOS.Lobbies.Lifecycle.ConfirmCreationPermission",
 )
 PIE = "PlanTrial.Placement.PIE"
+NETWORK = "PlanTrial.Messages.NetworkPIE"
 
 
 def prepare(directory):
@@ -120,7 +138,7 @@ def verify(report, required):
     if any(report.get(field, 0) for field in ("failed", "notRun", "inProcess", "skipped")) or (
             report["succeeded"] + report["succeededWithWarnings"] != len(seen)):
         raise ValueError("Automation summary disagrees with successful tests")
-    missing = [key for key in required if not any(n == key or n.startswith(key + ".") for n in seen)]
+    missing = [key for key in required if key not in seen and (key in validate.EXPECTED or not any(n.startswith(key + ".") for n in seen))]
     if missing:
         raise ValueError(f"Missing integration tests {missing}")
     return len(seen)
@@ -135,6 +153,7 @@ def main():
     check.add_argument("index", type=Path)
     check.add_argument("trace", type=Path, help="ChestTrial.json from the same run")
     actions.add_parser("check-pie").add_argument("index", type=Path)
+    actions.add_parser("check-network").add_argument("index", type=Path)
     args = parser.parse_args()
     try:
         if args.action == "prepare":
@@ -143,7 +162,8 @@ def main():
             print("+".join(GROUPS))
         else:
             report = json.loads(args.index.read_text(encoding="utf-8-sig"))
-            count = verify(report, (PIE,) if args.action == "check-pie" else REQUIRED)
+            required = {"check-pie": (PIE,), "check-network": (NETWORK,)}.get(args.action, REQUIRED)
+            count = verify(report, required)
             if args.action == "check":
                 validate.check_chest_trace(args.trace)
             print(f"{count} tests passed, {report['succeededWithWarnings']} with warnings")

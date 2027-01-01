@@ -5,6 +5,17 @@
 #include "CoreMinimal.h"
 #include "EDiscordTypes.generated.h"
 
+/** A local ACTIVITY_JOIN notice. Only OnJoin and TakePendingJoin can supply the secret. */
+USTRUCT(BlueprintType)
+struct EXTENDEDDISCORD_API FEDiscordJoinRequestedMessage
+{
+	GENERATED_BODY()
+
+	/** True when the invite was held for the game to consume. This is not a lobby entry. */
+	UPROPERTY(BlueprintReadOnly, Category = "Extended Discord|Invites")
+	bool bPending = false;
+};
+
 /** Where the connection to the player's Discord app stands. */
 UENUM(BlueprintType)
 enum class EEDiscordState : uint8

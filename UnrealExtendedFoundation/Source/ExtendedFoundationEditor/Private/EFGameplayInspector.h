@@ -13,6 +13,11 @@ namespace EFGameplayInspector
 
 	using FRow = TSharedPtr<const FEFGameplayTraceEntry>;
 
+	inline uint64 ChainKey(const FEFGameplayTraceEntry& Entry)
+	{
+		return Entry.Origin.ChainId ? Entry.Origin.ChainId : Entry.Id;
+	}
+
 	struct FChain
 	{
 		TArray<FRow> Steps;
@@ -30,6 +35,7 @@ namespace EFGameplayInspector
 		void Append(const FEFGameplayTraceEntry& Entry);
 		void Reset(int32 PreviousDrops = 0);
 		TArray<FEFGameplayTraceEntry> Snapshot() const;
+		TArray<FString> Channels() const;
 		TArray<FItem> Filter(const FString& Query, const FString& Mode, const FString& Outcome, const FString& Stage = FString()) const;
 		int32 Num() const { return Entries.Num(); }
 		int32 Dropped() const { return Discarded; }

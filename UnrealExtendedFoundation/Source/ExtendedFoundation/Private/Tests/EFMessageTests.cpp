@@ -31,6 +31,7 @@ bool FEFMessageRoutingTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	Messages->bRequireRegisteredChannels = false;
 	int32 ExactHits = 0;
 	int32 PartialHits = 0;
 	int32 TypedHits = 0;
@@ -114,6 +115,7 @@ bool FEFMessageReentrancyTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	Messages->bRequireRegisteredChannels = false;
 	// A listener that removes itself and a later listener while the message is being delivered.
 	FEFMessageListenerHandle First;
 	FEFMessageListenerHandle Second;

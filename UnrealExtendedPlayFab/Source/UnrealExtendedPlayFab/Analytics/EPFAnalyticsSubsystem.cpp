@@ -2,6 +2,11 @@
 
 #include "EPFAnalyticsSubsystem.h"
 #include "UnrealExtendedPlayFab.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Analytics/EFAnalyticsSubsystem.h"
+#include "Engine/GameInstance.h"
+#endif
 #include "Auth/EPFAuthSubsystem.h"
 #include "Shared/EPFSettings.h"
 #include "Dom/JsonObject.h"
@@ -37,12 +42,14 @@ namespace
 		const FString& TargetId,
 		const FString& ClientTimestamp,
 		bool bWasQueuedOffline,
-		const TMap<FString, FString>& ExtraPayloadFields)
+		const TMap<FString, FString>& ExtraPayloadFields,
+		const FString& OriginalId = FString())
 	{
 		TSharedRef<FJsonObject> EventObj = MakeShared<FJsonObject>();
 		EventObj->SetStringField(TEXT("EventNamespace"), TelemetryNamespace);
 		EventObj->SetStringField(TEXT("Name"), EventName);
 		EventObj->SetStringField(TEXT("OriginalTimestamp"), ClientTimestamp);
+		if (!OriginalId.IsEmpty()) EventObj->SetStringField(TEXT("OriginalId"), OriginalId);
 
 		TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
 		// Extra fields go in first, so the envelope's own fields win a name clash.
@@ -91,6 +98,14 @@ void UEPFAnalyticsSubsystem::ResetAccountCache()
 	// instance. A signed-out interval after logout must not feed the next user.
 	TArray<FEPFQueuedEvent> Startup;
 	if (bBeforeFirstLogin) Startup = MoveTemp(OfflineQueue);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Foundation can still be holding a batch for consent or an unavailable sink.
+	// Cut off only PlayFab delivery. Other destinations retain their own policies.
+	else if (const auto* Stream = UEFAnalyticsSubsystem::Get(this))
+	{
+		FoundationCutoff = Stream->GetLastSequence();
+	}
+#endif
 	bBeforeFirstLogin = false;
 	OfflineQueue.Reset();
 	if (GetPlayFabId().IsEmpty()) return;
@@ -766,7 +781,7 @@ void UEPFAnalyticsSubsystem::WriteEvents(const TArray<FEPFTelemetryEventData>& E
 
 		const FDateTime Timestamp = Event.TimestampUtc.GetTicks() > 0 ? Event.TimestampUtc : FDateTime::UtcNow();
 		EventValues.Add(MakeShared<FJsonValueObject>(MakeTelemetryEventJson(
-			Event.EventName, Event.Properties, EventSource, TelemetryScopePlayer, FString(), Timestamp.ToIso8601(), false, Event.PayloadFields)));
+			Event.EventName, Event.Properties, EventSource, TelemetryScopePlayer, FString(), Timestamp.ToIso8601(), false, Event.PayloadFields, Event.OriginalId)));
 	}
 
 	TSharedRef<FJsonObject> RequestBody = MakeShared<FJsonObject>();

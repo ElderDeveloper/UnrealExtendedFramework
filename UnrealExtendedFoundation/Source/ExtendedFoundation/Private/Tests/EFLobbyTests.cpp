@@ -9,6 +9,8 @@
 #include "HAL/FileManager.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "Platform/EFPlatformMessages.h"
 #include "Platform/EFLobbyData.h"
 #include "Platform/EFLobbySubsystem.h"
 #include "Platform/EFLocalPlatformProvider.h"
@@ -58,6 +60,7 @@ namespace EFLobbyTestPrivate
 			IFileManager::Get().DeleteDirectory(*Root, /*RequireExists*/ false, /*Tree*/ true);
 		}
 
+		TGuardValue<bool> Broadcast{ GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true };
 		FString Root;
 		FString Version;
 		bool bEnableLocal = true;
@@ -335,6 +338,23 @@ bool FEFLobbyFlowTest::RunTest(const FString& Parameters)
 	}
 	const TSharedRef<FSession> Session = Started.ToSharedRef();
 
+	// A single membership delta reaches the exact tag, its parent and the observer in order.
+	const auto Deliveries = MakeShared<FString>();
+	auto* Bus = Session->Ada().Game->GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Ada's bus"), Bus)) return false;
+	const auto Joined = EFPlatformMessages::LobbyMemberJoined.GetTag();
+	Bus->RegisterListener<FEFLobbyMemberMessage>(Joined,
+		[Deliveries](FGameplayTag, const FEFLobbyMemberMessage&) { *Deliveries += TEXT("exact "); });
+	Bus->RegisterListener<FEFLobbyMemberMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.Platform.Lobby")),
+		[Deliveries, Joined](FGameplayTag Channel, const FEFLobbyMemberMessage&)
+		{
+			if (Channel == Joined) *Deliveries += TEXT("parent ");
+		}, EEFMessageMatch::PartialMatch);
+	Bus->OnAnyMessage.AddLambda([Deliveries, Joined](FGameplayTag Channel, const FInstancedStruct& Payload)
+	{
+		if (Channel == Joined && Payload.GetPtr<FEFLobbyMemberMessage>()) *Deliveries += TEXT("any");
+	});
+
 	FSession::Then(Session, TEXT("creating"), [this](FSession& S)
 	{
 		TestNotEqual(TEXT("each player of the process is a different user"), S.Ada().UserId(), S.Ben().UserId());
@@ -384,11 +404,13 @@ bool FEFLobbyFlowTest::RunTest(const FString& Parameters)
 		S.Ben().Lobbies->JoinLobby(Found.Id, S.OnLobby(TEXT("join")));
 		S.Cem().Lobbies->QueryLobby(Found.Id, S.OnLobby(TEXT("query")));
 	});
-	FSession::Then(Session, TEXT("changing attributes"), [this](FSession& S)
+	FSession::Then(Session, TEXT("changing attributes"), [this, Deliveries](FSession& S)
 	{
 		TestTrue(TEXT("joining succeeds"), S[TEXT("join")].Succeeded() && S[TEXT("join")].Lobby.Members.Num() == 2);
 		TestTrue(TEXT("a lobby can be read without joining"), S[TEXT("query")].Succeeded() && S[TEXT("query")].Lobby.GetAttribute(TEXT("LEVEL")) == TEXT("12") && !S.Cem().Lobbies->IsInLobby());
 		TestTrue(TEXT("Ben is a member, not the owner"), S.Ben().Lobbies->IsInLobby() && !S.Ben().Lobbies->IsLobbyOwner());
+		TestEqual(TEXT("One membership event in dispatch order"), *Deliveries, TEXT("exact parent any"));
+		S.Ada().Local->NotifyLobbyChanged(S.Ada().Lobbies->GetCurrentLobby().Id.Id);
 		TestEqual(TEXT("Ada hears about Ben"), S.Ada().Events(), TEXT("+Ben"));
 		TestEqual(TEXT("Ben hears only that he entered"), S.Ben().Events(), TEXT("entered"));
 
@@ -398,8 +420,9 @@ bool FEFLobbyFlowTest::RunTest(const FString& Parameters)
 		S.Ada().Lobbies->SetLobbyAttributes(Changes, S.OnResult(TEXT("map")));
 		S.Ben().Lobbies->SetLobbyAttributes(EFLobbyTestPrivate::One(TEXT("map"), TEXT("Mine")), S.OnResult(TEXT("not his")));
 	});
-	FSession::Then(Session, TEXT("leaving"), [this](FSession& S)
+	FSession::Then(Session, TEXT("leaving"), [this, Deliveries](FSession& S)
 	{
+		TestEqual(TEXT("Refreshing the same membership cannot announce another join"), *Deliveries, TEXT("exact parent any"));
 		TestTrue(TEXT("writes succeed"), S[TEXT("ready")].Succeeded() && S[TEXT("map")].Succeeded());
 		TestTrue(TEXT("only the owner changes the lobby"), S[TEXT("not his")].FailedWith(EFPlatformResultCodes::NotLobbyOwner));
 		const FEFLobbyInfo& AdaSees = S.Ada().Lobbies->GetCurrentLobby();
@@ -793,6 +816,27 @@ bool FEFLobbyInviteTest::RunTest(const FString& Parameters)
 	}
 	const TSharedRef<FSession> Session = Started.ToSharedRef();
 
+	const auto Events = MakeShared<FString>();
+	auto* Bus = Session->Ben().Game->GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Ben's bus"), Bus)) return false;
+	Bus->RegisterListener<FEFLobbyInviteMessage>(EFPlatformMessages::LobbyInviteAccepted,
+		[Events](FGameplayTag, const FEFLobbyInviteMessage&) { *Events += TEXT("accepted "); });
+	Bus->RegisterListener<FEFLobbyEnteredMessage>(EFPlatformMessages::LobbyEntered,
+		[Events](FGameplayTag, const FEFLobbyEnteredMessage&) { *Events += TEXT("entered"); });
+
+	FSession::Then(Session, TEXT("accepting an expired invitation"), [](FSession& S)
+	{
+		S.Ben().Local->NotifyLobbyInviteAccepted(TEXT("gone"), S.Ada().UserId(), TEXT("Ada"));
+		S.Ben().Lobbies->JoinAcceptedInvite(S.OnLobby(TEXT("expired")));
+	});
+	FSession::Then(Session, TEXT("failed entry"), [this, Events](FSession& S)
+	{
+		TestFalse(TEXT("Expired lobby cannot be joined"), S[TEXT("expired")].Succeeded());
+		TestEqual(TEXT("Accepted, with no entry"), *Events, TEXT("accepted "));
+		Events->Reset();
+		S.Ben().Events();
+	});
+
 	FSession::Then(Session, TEXT("creating"), [](FSession& S)
 	{
 		S.Ada().Lobbies->CreateLobby(EFLobbyTestPrivate::MakeSettings(EEFLobbyVisibility::Private), S.OnLobby(TEXT("create")));
@@ -805,7 +849,7 @@ bool FEFLobbyInviteTest::RunTest(const FString& Parameters)
 		S.Ben().Lobbies->InviteUser(S.Cem().UserId(), S.OnResult(TEXT("invite without a lobby")));
 		S.Ben().Lobbies->JoinAcceptedInvite(S.OnLobby(TEXT("no invite")));
 	});
-	FSession::Then(Session, TEXT("accepting in the store"), [this](FSession& S)
+	FSession::Then(Session, TEXT("accepting in the store"), [this, Events](FSession& S)
 	{
 		TestTrue(TEXT("inviting succeeds"), S[TEXT("invite")].Succeeded());
 		TestTrue(TEXT("a player who is not there cannot be invited"), S[TEXT("invite nobody")].FailedWith(EFPlatformResultCodes::NotFound));
@@ -814,13 +858,17 @@ bool FEFLobbyInviteTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("nothing was accepted yet"), S[TEXT("no invite")].FailedWith(EFPlatformResultCodes::NotFound));
 		TestEqual(TEXT("Ben hears of the invite"), S.Ben().Events(), TEXT("invite from Ada"));
 
+		TestTrue(TEXT("Receipt alone does not signal acceptance"), Events->IsEmpty());
 		S.Ben().Local->NotifyLobbyInviteAccepted(S[TEXT("create")].Lobby.Id.Id, S.Ada().UserId(), TEXT("Ada"));
+		TestEqual(TEXT("One acceptance before joining"), *Events, TEXT("accepted "));
 		TestEqual(TEXT("and that he accepted it"), S.Ben().Events(), TEXT("accepted"));
 		TestTrue(TEXT("the invite waits for the game"), S.Ben().Lobbies->GetAcceptedInvite().LobbyId == S[TEXT("create")].Lobby.Id && !S.Ben().Lobbies->IsEntering());
 		S.Ben().Lobbies->JoinAcceptedInvite(S.OnLobby(TEXT("join")));
 	});
-	FSession::Then(Session, TEXT("a game that joins by itself"), [this](FSession& S)
+	FSession::Then(Session, TEXT("a game that joins by itself"), [this, Events](FSession& S)
 	{
+		S.Ben().Local->NotifyLobbyInviteAccepted(S[TEXT("create")].Lobby.Id.Id, S.Ada().UserId(), TEXT("Ada"));
+		TestEqual(TEXT("Entry and an ignored invite to the current lobby"), *Events, TEXT("accepted entered"));
 		TestTrue(TEXT("the invite opens the private lobby"), S[TEXT("join")].Succeeded());
 		TestFalse(TEXT("and is used up"), S.Ben().Lobbies->GetAcceptedInvite().IsValid());
 

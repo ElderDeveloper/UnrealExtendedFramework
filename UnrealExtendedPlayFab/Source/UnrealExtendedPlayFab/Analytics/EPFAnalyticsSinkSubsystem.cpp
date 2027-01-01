@@ -5,6 +5,7 @@
 #include "Shared/EPFSettings.h"
 
 #include "Analytics/EFAnalyticsSubsystem.h"
+#include "EFFoundationVersion.h"
 #include "Async/EFCallContext.h"
 #include "HAL/PlatformTime.h"
 
@@ -56,8 +57,22 @@ void FEPFAnalyticsSink::SendEvents(const TArray<FEFAnalyticsEvent>& Events)
 
 	CheckOutboxOwner();
 	Outbox.Reserve(Outbox.Num() + Events.Num());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const auto* Analytics = PlayFabAnalytics.Get();
+	const auto* Stream = Analytics ? UEFAnalyticsSubsystem::Get(Analytics) : nullptr;
+	const FString Session = Stream ? Stream->GetSessionId() : FString();
+#endif
 	for (const FEFAnalyticsEvent& Event : Events)
 	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		if (Stream && Event.SessionId == Session &&
+			(Event.Sequence <= Analytics->GetFoundationCutoff() ||
+			(!Event.UserId.IsEmpty() && !Stream->MatchesUserId(Event.UserId))))
+		{
+			++DroppedCount;
+			continue;
+		}
+#endif
 		Outbox.Add(ToTelemetryEvent(Event));
 	}
 	TrimOutbox();
@@ -86,6 +101,8 @@ void FEPFAnalyticsSink::Flush(bool bShuttingDown)
 
 void FEPFAnalyticsSink::DiscardPending()
 {
+	++OutboxRevision;
+	DroppedCount += Outbox.Num();
 	Outbox.Reset();
 	CancelRetry();
 	RetryDelaySeconds = 0.0f;
@@ -132,7 +149,6 @@ void FEPFAnalyticsSink::CheckOutboxOwner()
 	const uint64 Current = Analytics ? Analytics->GetSessionGeneration() : 0;
 	if (Current != OutboxGeneration)
 	{
-		DroppedCount += Outbox.Num();
 		DiscardPending();
 		OutboxGeneration = Current;
 	}
@@ -161,33 +177,33 @@ void FEPFAnalyticsSink::SendWaiting(bool bIgnoreRetryDelay)
 	// EFCallContext) and a node waiting for its own event never finishes on a batch's result.
 	EFCallContext::FScope SinkWrites(EFCallContext::New());
 
-	const uint64 BatchGeneration = OutboxGeneration;
+	const uint64 BatchRevision = OutboxRevision;
 	const int32 MaxPerWrite = UEPFAnalyticsSubsystem::MaxEventsPerWrite;
 	const TWeakPtr<FEPFAnalyticsSink> WeakSink(AsShared());
 	for (int32 First = 0; First < ToSend.Num(); First += MaxPerWrite)
 	{
-		if (Analytics->GetSessionGeneration() != BatchGeneration)
+		if (OutboxRevision != BatchRevision || Analytics->GetSessionGeneration() != OutboxGeneration)
 		{
 			DroppedCount += ToSend.Num() - First;
 			break;
 		}
 		const TArray<FEPFTelemetryEventData> Batch(ToSend.GetData() + First, FMath::Min(MaxPerWrite, ToSend.Num() - First));
 		++BatchesInFlight;
-		Analytics->WriteEvents(Batch, SinkEventSource, [WeakSink, Batch, BatchGeneration](const FEFResult& Result)
+		Analytics->WriteEvents(Batch, SinkEventSource, [WeakSink, Batch, BatchRevision](const FEFResult& Result)
 		{
 			if (const TSharedPtr<FEPFAnalyticsSink> PinnedSink = WeakSink.Pin())
 			{
-				PinnedSink->HandleBatchResult(Result, Batch, BatchGeneration);
+				PinnedSink->HandleBatchResult(Result, Batch, BatchRevision);
 			}
 		});
 	}
 }
 
-void FEPFAnalyticsSink::HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch, uint64 BatchGeneration)
+void FEPFAnalyticsSink::HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch, uint64 BatchRevision)
 {
 	BatchesInFlight = FMath::Max(BatchesInFlight - 1, 0);
 	CheckOutboxOwner();
-	if (BatchGeneration != OutboxGeneration)
+	if (BatchRevision != OutboxRevision)
 	{
 		DroppedCount += Batch.Num();
 		return;
@@ -310,6 +326,7 @@ FEPFTelemetryEventData FEPFAnalyticsSink::ToTelemetryEvent(const FEFAnalyticsEve
 	if (!Event.SessionId.IsEmpty())
 	{
 		Data.PayloadFields.Add(TEXT("session_id"), Event.SessionId);
+		Data.OriginalId = Event.SessionId + TEXT(".") + LexToString(Event.Sequence);
 	}
 	Data.PayloadFields.Add(TEXT("sequence"), LexToString(Event.Sequence));
 	if (!Event.UserId.IsEmpty())
@@ -341,6 +358,13 @@ void UEPFAnalyticsSinkSubsystem::Initialize(FSubsystemCollectionBase& Collection
 		Sink = MakeShared<FEPFAnalyticsSink>(PlayFabAnalytics);
 		Analytics->AddSink(Sink.ToSharedRef());
 		RegisteredWith = Analytics;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		Analytics->OnCaptureInvalidated.AddWeakLambda(this, [this]()
+		{
+			// Changes to the local account/permission invalidate only this sink's retries.
+			if (Sink) Sink->DiscardPending();
+		});
+#endif
 	}
 }
 
@@ -348,6 +372,9 @@ void UEPFAnalyticsSinkSubsystem::Deinitialize()
 {
 	if (UEFAnalyticsSubsystem* Analytics = RegisteredWith.Get())
 	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		Analytics->OnCaptureInvalidated.RemoveAll(this);
+#endif
 		Analytics->RemoveSink(FEPFAnalyticsSink::StaticSinkName());
 	}
 	if (Sink.IsValid())

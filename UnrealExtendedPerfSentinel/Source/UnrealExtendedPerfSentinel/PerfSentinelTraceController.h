@@ -51,7 +51,11 @@ private:
 	static bool ExecTraceCommand(const FString& Command);
 	static bool WaitForTraceFile(const FString& TracePath);
 
-	void WriteMetadataSidecar() const;
+	bool WriteMetadataSidecar() const;
+	static void RecordCapture(bool bStart, bool bSucceeded);
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FPerfSentinelProcessEventsTest;
+#endif
 	/** Switches t.IdleWhenNotForeground off for the capture and restores the value it had. */
 	void SetKeepFullSpeedWhenUnfocused(bool bEnable);
 

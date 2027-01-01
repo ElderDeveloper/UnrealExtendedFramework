@@ -14,6 +14,10 @@
 #include "Http/EFHttpMock.h"
 #include "Listeners/EFBListenerActions.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageCatalog.h"
+#endif
 
 namespace
 {
@@ -138,6 +142,14 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	auto* App = Env.Get<UEFBAppSubsystem>();
 	auto* Bus = Env.Get<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Config"), Config) || !TestNotNull(TEXT("App"), App) || !TestNotNull(TEXT("Messages"), Bus)) return false;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const auto* UpdateContract = EFMessages::Find(EFBTags::RemoteConfigUpdated.GetTag().GetTagName());
+	TestTrue(TEXT("Updated keys stay local"), UpdateContract && UpdateContract->AnalyticsFields.IsEmpty() &&
+		UpdateContract->Accepts(FEFBRemoteConfigUpdatedMessage::StaticStruct()));
+	const auto* PushContract = EFMessages::Find(EFBTags::MessagingMessageReceived.GetTag().GetTagName());
+	TestTrue(TEXT("Push contents stay local"), PushContract && PushContract->AnalyticsFields.IsEmpty() &&
+		PushContract->Accepts(FEFBMessagingReceivedMessage::StaticStruct()));
+#endif
 	const int32 Baseline = App->GetActiveListenerCount();
 	auto Stream = MakeShared<FTestRemoteConfigStream>();
 	Config->SetBackend(Stream);

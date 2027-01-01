@@ -1,6 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Systems/UI/EFPlayerPresentationSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EFFrameworkMessages.h"
+#endif
 
 #include "Blueprint/UserWidget.h"
 #include "Engine/GameInstance.h"
@@ -386,7 +391,21 @@ bool UEFPlayerPresentationSubsystem::Deliver(float)
 			if (Delivered.Num() >= 64) Delivered.RemoveAt(0);
 			Delivered.Add(FDelivered{Next.Key, Next.TransitionId});
 		}
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		FEFNoticeDeliveredMessage Notice;
+		if (const UGameInstance* Game = GetLocalPlayer()->GetGameInstance())
+			Notice.LocalPlayerIndex = Game->GetLocalPlayers().IndexOfByKey(GetLocalPlayer());
+		Notice.TransitionId = Next.TransitionId;
+		Notice.Key = Next.Key;
+#endif
 		OnPlayerNotice.Broadcast(Next.Key, Next.Message, Next.TransitionId);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		if (!bClosing && Notice.LocalPlayerIndex != INDEX_NONE)
+		{
+			if (auto* Bus = UEFMessageSubsystem::Get(GetLocalPlayer()))
+				Bus->PublishFrom(this, EFFrameworkMessages::NoticeDelivered, Notice);
+		}
+#endif
 	}
 	if (!OnPlayerNotice.IsBound()) Pending.Reset();
 	if (!bClosing && (PendingRetry || !Pending.IsEmpty())) return true;

@@ -32,6 +32,26 @@ namespace EFGameplayInspector
 		return Result;
 	}
 
+	TArray<FString> FHistory::Channels() const
+	{
+		// Include intermediate tags without registering anything in the project's tag dictionary.
+		TSet<FString> Names;
+		for (const auto& Entry : Entries)
+		{
+			FString Path = Entry->Origin.Channel;
+			int32 Dot;
+			while (!Path.IsEmpty() && !Names.Contains(Path))
+			{
+				Names.Add(Path);
+				if (!Path.FindLastChar(TEXT('.'), Dot)) break;
+				Path.LeftInline(Dot);
+			}
+		}
+		auto Paths = Names.Array();
+		Paths.Sort();
+		return Paths;
+	}
+
 	static int32 Priority(EEFTraceOutcome Outcome)
 	{
 		switch (Outcome)
@@ -47,11 +67,27 @@ namespace EFGameplayInspector
 
 	static bool Contains(const FEFGameplayTraceEntry& E, const FString& Term)
 	{
+		const auto& Meta = E.Origin;
+		if (Term.StartsWith(TEXT("channel:")))
+		{
+			const FString Tag = Term.Mid(8);
+			return !Tag.IsEmpty() && (Meta.Channel == Tag || Meta.Channel.StartsWith(Tag + TEXT(".")));
+		}
+		if (Term.StartsWith(TEXT("owner:"))) return !Meta.OwnerModule.IsEmpty() && Meta.OwnerModule == Term.Mid(6);
+		if (Term.StartsWith(TEXT("publisher:"))) return !Meta.PublisherClass.IsEmpty() && Meta.PublisherClass == Term.Mid(10);
+		if (Term.StartsWith(TEXT("type:"))) return !Meta.PayloadType.IsEmpty() && Meta.PayloadType == Term.Mid(5);
+		if (Term.StartsWith(TEXT("scope:"))) return Meta.Scope == Term.Mid(6);
+		if (Term.StartsWith(TEXT("world:"))) return !E.World.IsEmpty() && E.World == Term.Mid(6);
+		if (Term.StartsWith(TEXT("instance:"))) return !Meta.Instance.IsEmpty() && Meta.Instance == Term.Mid(9);
+		if (Term.StartsWith(TEXT("player:"))) return !Meta.Player.IsEmpty() && Meta.Player == Term.Mid(7);
+		if (Term.StartsWith(TEXT("chain:"))) return Term.Mid(6) == LexToString(ChainKey(E));
+		if (Term.StartsWith(TEXT("publication:"))) return Meta.PublicationId && Term.Mid(12) == LexToString(Meta.PublicationId);
 		if (Term.StartsWith(TEXT("playtest:"))) return !E.Playtest.IsEmpty() && E.Playtest.Equals(Term.Mid(9), ESearchCase::CaseSensitive);
 		if (Term.StartsWith(TEXT("op:"))) return E.Operation && Term.Mid(3) == LexToString(E.Operation);
 		if (Term.StartsWith(TEXT("step:")))
 			return !E.Playtest.IsEmpty() && Term.Mid(5) == FString::Printf(TEXT("%d.%d"), E.Attempt, E.Step);
-		return E.Stage.Contains(Term) || E.Detail.Contains(Term) || E.Context.Contains(Term) ||
+		return Meta.Channel.Contains(Term) || Meta.OwnerModule.Contains(Term) || Meta.PayloadType.Contains(Term) ||
+			Meta.PublisherClass.Contains(Term) || E.Stage.Contains(Term) || E.Detail.Contains(Term) || E.Context.Contains(Term) ||
 			E.World.Contains(Term) || E.NetMode.Contains(Term) || E.Playtest.Contains(Term) ||
 			E.Asset.Contains(Term) || E.Blueprint.Contains(Term) || E.NativeClass.Contains(Term) ||
 			FString(EFGameplayTrace::Label(E.Outcome)).Contains(Term) || LexToString(E.Id) == Term;
@@ -64,7 +100,7 @@ namespace EFGameplayInspector
 		for (int32 Index = 0; Index < Entries.Num(); ++Index)
 		{
 			const FRow& Row = At(Index);
-			FItem& Chain = ById.FindOrAdd(Row->Id);
+			FItem& Chain = ById.FindOrAdd(ChainKey(*Row));
 			if (!Chain)
 			{
 				Chain = MakeShared<FChain>();

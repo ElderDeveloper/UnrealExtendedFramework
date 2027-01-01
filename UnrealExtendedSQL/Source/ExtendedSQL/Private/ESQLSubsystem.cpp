@@ -2,6 +2,7 @@
 
 #include "ESQLSubsystem.h"
 #include "ESQLPIE.h"
+#include "EFFoundationVersion.h"
 #include "ESQLFormat.h"
 #include "Json/EFJsonLibrary.h"
 #include "Misc/FileHelper.h"
@@ -21,6 +22,20 @@ UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESQLClosed, "Extended.SQL.Closed");
 
 namespace ESQL::Bundles
 {
+	static void Announce(UESQLSubsystem* Source, FGameplayTag Channel, const FString& ProfileId)
+	{
+		if (auto* Bus = Source->GetGameInstance()->GetSubsystem<UEFMessageSubsystem>())
+		{
+			FESQLSessionEvent Event;
+			Event.ProfileId = ProfileId;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			Bus->PublishFrom(Source, Channel, Event);
+#else
+			Bus->BroadcastMessage(Channel, Event);
+#endif
+		}
+	}
+
 	static FString SlotPath(const FString& Root, const FString& ProfileId, const FString& SlotId)
 	{
 		return FPaths::ConvertRelativePathToFull(Root / (TEXT("profile_") + ProfileId) / (TEXT("slot_") + SlotId + TEXT(".db")));
@@ -404,10 +419,7 @@ FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedP
 		Sessions.Remove(Profile.Id);
 		const auto Closed = Previous->Close();
 		if (!Closed.IsSuccess()) Result.Message = TEXT("Switched save. Prior session cleanup failed. ") + Closed.Message;
-		FESQLSessionEvent ClosedEvent;
-		ClosedEvent.ProfileId = Profile.Id;
-		if (auto* Bus = GetGameInstance()->GetSubsystem<UEFMessageSubsystem>())
-			Bus->BroadcastMessage(TAG_ESQLClosed, ClosedEvent);
+		ESQL::Bundles::Announce(this, TAG_ESQLClosed, Profile.Id);
 		if (bClosing)
 		{
 			Out->Close();
@@ -415,15 +427,14 @@ FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedP
 			return FESQLResult::Error(EESQLStatus::Closed, TEXT("Game instance closed during slot switch."));
 		}
 	}
+	Out->MessageContext = this;
 	Sessions.Add(Profile.Id, Out);
 #if WITH_EDITOR
 	const FWorldContext* Context = GetGameInstance()->GetWorldContext();
 	if (Context && Context->WorldType == EWorldType::PIE && Context->PIEInstance != INDEX_NONE)
 		FESQLPIE::Register(*Out, Local, Context->PIEInstance);
 #endif
-	FESQLSessionEvent Event;
-	Event.ProfileId = Profile.Id;
-	if (auto* Bus = GetGameInstance()->GetSubsystem<UEFMessageSubsystem>()) Bus->BroadcastMessage(TAG_ESQLReady, Event);
+	ESQL::Bundles::Announce(this, TAG_ESQLReady, Profile.Id);
 	return Result;
 }
 
@@ -505,8 +516,6 @@ void UESQLSubsystem::AnnounceClosed()
 		const auto Last = Found ? Found->Pin() : nullptr;
 		if (!Found || (Last && !Last->HasEnded())) continue;
 		Closing.Remove(Id);
-		FESQLSessionEvent Event;
-		Event.ProfileId = Id;
-		if (auto* Bus = GetGameInstance()->GetSubsystem<UEFMessageSubsystem>()) Bus->BroadcastMessage(TAG_ESQLClosed, Event);
+		ESQL::Bundles::Announce(this, TAG_ESQLClosed, Id);
 	}
 }

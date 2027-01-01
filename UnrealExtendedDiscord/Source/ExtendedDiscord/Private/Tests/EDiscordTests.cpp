@@ -11,6 +11,11 @@
 #include "EDiscordSettings.h"
 #include "EDiscordSubsystem.h"
 #include "EDiscordTestListener.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "Platform/EFPlatformMessages.h"
+#endif
 #include "HAL/CriticalSection.h"
 #include "Json/EFJsonTypes.h"
 #include "Misc/ScopeLock.h"
@@ -696,17 +701,32 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 	const TSharedRef<FTestGame> Test = MakeShared<FTestGame>(/*bDiscordRunning*/ true);
 	UEDiscordSubsystem* Discord = Test->Get();
 	const TSharedRef<FString> JoinSecret = MakeShared<FString>();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const auto Notices = MakeShared<TArray<bool>>();
+	const auto Entries = MakeShared<int32>(0);
+	auto* Bus = Test->Game->GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Discord message bus"), Bus)) return false;
+	Bus->RegisterListener<FEDiscordJoinRequestedMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.Discord.JoinRequested")),
+		[Notices](FGameplayTag, const FEDiscordJoinRequestedMessage& Notice) { Notices->Add(Notice.bPending); });
+	Bus->RegisterListener<FEFLobbyEnteredMessage>(EFPlatformMessages::LobbyEntered,
+		[Entries](FGameplayTag, const FEFLobbyEnteredMessage&) { ++*Entries; });
+#endif
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Discord"), [Test, Discord]() { return Test->Shows(TEXT("logo")) && Discord->IsConnected(); }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([Test]()
 	{
-		// Nobody listens for the first invite.
+		// Nobody listens for the first invite. The separate request is a queue barrier:
+		// do not consume the pending secret until both copies have been processed.
 		Test->Listener->TakeEvents();
-		Test->Discord->Send(TEXT("{\"cmd\":\"DISPATCH\",\"evt\":\"ACTIVITY_JOIN\",\"data\":{\"secret\":\"lobby 7\"}}"));
+		for (int32 Copy = 0; Copy < 2; ++Copy)
+			Test->Discord->Send(TEXT("{\"cmd\":\"DISPATCH\",\"evt\":\"ACTIVITY_JOIN\",\"data\":{\"secret\":\"lobby 7\"}}"));
+		Test->Discord->Send(TEXT("{\"cmd\":\"DISPATCH\",\"evt\":\"ACTIVITY_JOIN_REQUEST\",\"data\":{\"user\":{\"id\":\"17\",\"username\":\"Ada\"}}}"));
 	}));
-	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the invite"), [Discord, JoinSecret]() { return Discord->TakePendingJoin(*JoinSecret); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("pending invite"), [Test]() { return !Test->Listener->Events.IsEmpty(); }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test, Discord, JoinSecret]()
 	{
+		TestEqual(TEXT("A join request is distinct from invite acceptance"), Test->Listener->TakeEvents(), TEXT("Ada (17) asks to join"));
+		TestTrue(TEXT("One invite waits"), Discord->TakePendingJoin(*JoinSecret));
 		TestEqual(TEXT("it has waited"), *JoinSecret, TEXT("lobby 7"));
 		TestFalse(TEXT("but not twice"), Discord->TakePendingJoin(*JoinSecret));
 		Discord->OnJoin.AddDynamic(Test->Listener.Get(), &UEDiscordTestListener::HandleJoin);
@@ -724,6 +744,14 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 		Test->Other.Reset();
 		Discord->AnswerJoinRequest(Bob, true);
 	}));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Notices, Entries]()
+	{
+		TestTrue(TEXT("Pending and direct delivery each announced once"),
+			Notices->Num() == 2 && (*Notices)[0] && !(*Notices)[1]);
+		TestEqual(TEXT("Neither invite enters a lobby"), *Entries, 0);
+	}));
+#endif
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answer"), [Test]() { return Test->Shows(TEXT("")) && Test->Other.Num() == 1; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test]()
 	{

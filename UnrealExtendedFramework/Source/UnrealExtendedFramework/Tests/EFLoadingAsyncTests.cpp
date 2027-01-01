@@ -13,6 +13,49 @@
 #include "Systems/Loading/Widget/SEFLoadingScreenWidget.h"
 #include "Testing/EFTestHelpers.h"
 #include "Tests/EFLoadingTestListener.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EFFrameworkMessages.h"
+#endif
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLoadingMessageTest, "UnrealExtendedFramework.LoadingScreen.Messages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFLoadingMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	auto* Screen = Game.GetSubsystem<UEFLoadingScreenSubsystem>();
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Screen || !Bus) return false;
+	int64 Second = 0;
+	TArray<FEFLoadingMessage> Phases, Finished;
+	auto PhaseHandle = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingPhaseChanged,
+		[&](FGameplayTag, const FEFLoadingMessage& Message) { Phases.Add(Message); });
+	auto FinishHandle = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingFinished,
+		[&](FGameplayTag, const FEFLoadingMessage& Message)
+		{
+			Finished.Add(Message);
+			if (Finished.Num() == 1) Second = Screen->BeginLoadingTransition(TEXT("L_Second"));
+		});
+	const int64 First = Screen->BeginLoadingTransition(TEXT("L_First"));
+	TestTrue(TEXT("First transition cancelled"), First && Screen->CancelLoadingTransition(First));
+	PhaseHandle.Unregister();
+	FinishHandle.Unregister();
+	TestTrue(TEXT("One cancellation despite both compatibility delegates"), Finished.Num() == 1 &&
+		Finished[0].TransitionId == First && Finished[0].bCancelled && Finished[0].Phase == EEFLoadingPhase::Finished);
+	TestTrue(TEXT("Second transition remains active"), Second > First && Screen->GetActiveLoadingTransition().TransitionId == Second);
+	int32 FirstTerminals = 0;
+	for (const auto& Phase : Phases)
+		if (Phase.TransitionId == First && Phase.Phase == EEFLoadingPhase::Finished) ++FirstTerminals;
+	TestEqual(TEXT("Terminal phase once"), FirstTerminals, 1);
+	TestTrue(TEXT("Preparing was first"), Phases.Num() > 0 && Phases[0].TransitionId == First &&
+		Phases[0].Phase == EEFLoadingPhase::Preparing);
+	Screen->CancelLoadingTransition(Second);
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLoadingProfileTest, "UnrealExtendedFramework.LoadingScreen.Profile",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

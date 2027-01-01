@@ -6,6 +6,10 @@
 
 #include "Analytics/EPFAnalyticsSubsystem.h"
 #include "Auth/EPFAuthSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "Leaderboards/EPFLeaderboardSubsystem.h"
 #include "Tests/EPFTestAsyncListener.h"
 #include "Http/EFHttpMock.h"
@@ -120,6 +124,34 @@ bool FEPFSessionOwnershipTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("old timeout cannot invalidate the replacement"), Auth->PlayFabSession->LoginAttempt, ReplacementAttempt);
 	Auth->Logout();
 	Auth->ClearCredentialProvider();
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const auto Sessions = MakeShared<TArray<FEPFSessionChangedMessage>>();
+	auto* Messages = First.GetSubsystem<UEFMessageSubsystem>();
+	if (!Messages) return false;
+	Messages->RegisterListener<FEPFSessionChangedMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.PlayFab.SessionChanged")),
+		[Sessions](FGameplayTag, const FEPFSessionChangedMessage& Change) { Sessions->Add(Change); });
+	const auto Login = [Auth](const TCHAR* Player, const TCHAR* Ticket)
+	{
+		auto Response = MakeShared<FJsonObject>();
+		Response->SetStringField(TEXT("SessionTicket"), Ticket);
+		Response->SetStringField(TEXT("PlayFabId"), Player);
+		Response->SetBoolField(TEXT("NewlyCreated"), false);
+		const uint64 Attempt = Auth->BeginLogin();
+		Auth->HandleLoginResponse(FEPFResult::Success(), Response, FEPFLoginCredentials{}, Attempt);
+	};
+	Login(TEXT("A"), TEXT("first"));
+	Login(TEXT("A"), TEXT("rotated"));
+	Login(TEXT("B"), TEXT("replacement"));
+	Auth->Logout();
+	Auth->Logout();
+	if (TestEqual(TEXT("Login, replacement, logout without token refresh or duplicate logout"), Sessions->Num(), 3))
+	{
+		TestTrue(TEXT("One initial login"), (*Sessions)[0].bAuthenticated && !(*Sessions)[0].bReplacedAccount);
+		TestTrue(TEXT("Direct switch"), (*Sessions)[1].bAuthenticated && (*Sessions)[1].bReplacedAccount);
+		TestFalse(TEXT("Signed out"), (*Sessions)[2].bAuthenticated);
+	}
+#endif
 	return true;
 }
 

@@ -7,7 +7,7 @@ public class ExtendedAnimation : ModuleRules
 	public ExtendedAnimation(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "ExtendedFoundation" });
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "GameplayTags", "ExtendedFoundation" });
 		PrivateDependencyModuleNames.AddRange(new[] { "PhysicsCore" });
 		if (Target.Type != TargetType.Server)
 		{

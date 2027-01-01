@@ -86,6 +86,31 @@ bool FEFGameplayInspectorHistoryTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Latest step comes last"), Snapshot.Last().Id, E.Id);
 	History.Reset();
 	TestTrue(TEXT("Clear resets drops"), History.Dropped() == 0 && History.Num() == 0);
+	FEFGameplayTraceEntry Message;
+	Message.Id = 23;
+	Message.Stage = TEXT("Bus");
+	Message.World = TEXT("Harbor");
+	Message.Origin.Scope = TEXT("Game");
+	Message.Origin.ChainId = 22;
+	Message.Origin.PublicationId = 2;
+	Message.Origin.ParentPublicationId = 1;
+	Message.Origin.Channel = TEXT("Game.Items.Collected");
+	Message.Origin.OwnerModule = TEXT("Items");
+	Message.Origin.PublisherClass = TEXT("Pickup");
+	Message.Origin.PayloadType = TEXT("ItemEvent");
+	Message.Origin.Player = TEXT("Local.1");
+	Message.Origin.Instance = TEXT("4");
+	History.Append(Message);
+	Message.Id = 22;
+	Message.Origin.PublicationId = 1;
+	Message.Origin.ParentPublicationId = 0;
+	Message.Origin.Channel = TEXT("Game.Inventory");
+	History.Append(Message);
+	auto Filtered = History.Filter(TEXT("channel:Game.Items owner:Items publisher:Pickup type:ItemEvent world:Harbor instance:4 player:Local.1 chain:22 publication:2 scope:Game"), {}, {});
+	TestTrue(TEXT("Child delivery closes first but stays with the root"), Filtered.Num() == 1 && Filtered[0]->Steps.Num() == 2);
+	TestTrue(TEXT("Channel tree uses full segments"), History.Channels().Num() == 4 &&
+		History.Filter(TEXT("channel:Game.Item"), {}, {}).IsEmpty() && History.Filter(TEXT("scope:Process"), {}, {}).IsEmpty());
+
 	return true;
 }
 

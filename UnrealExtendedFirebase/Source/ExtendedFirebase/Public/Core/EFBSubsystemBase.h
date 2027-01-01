@@ -8,6 +8,7 @@
 #include "EFBSettings.h"
 #include "EFBTypes.h"
 #include "Engine/GameInstance.h"
+#include "EFFoundationVersion.h"
 #include "GameplayTagContainer.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Subsystems/GameInstanceSubsystem.h"
@@ -58,7 +59,11 @@ protected:
 		{
 			if (UEFMessageSubsystem* Messages = GI->GetSubsystem<UEFMessageSubsystem>())
 			{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+				Messages->PublishFrom(this, Channel, Payload);
+#else
 				Messages->BroadcastMessage(Channel, Payload);
+#endif
 			}
 		}
 	}

@@ -90,6 +90,8 @@ void FEDbgRun::StopTrace()
 void FEDbgRun::ObserveGameplay(const UGameInstance* Source, const FEFGameplayTraceEntry& Entry)
 {
 	if (!Source || Source != TraceOwner.Get() || Entry.Playtest != Context.RunId) return;
+	// Keep late results on their original step. A zero step is valid for run-level markers.
+	if (Entry.Attempt < 0 || Entry.Attempt > Plan.Repeats || Entry.Step < 0 || Entry.Step > Plan.Steps.Num()) return;
 	if (Gameplay.Num() < GameplayCapacity) Gameplay.Add(Entry);
 	else Gameplay[GameplayDropped++ % GameplayCapacity] = Entry;
 }
@@ -538,7 +540,7 @@ void FEDbgPlaytest::Finish(EEDbgOutcome Outcome)
 	if (EFGameplayTrace::IsEnabled())
 	{
 		EFGameplayTrace::Record(Run->TraceOwner.Get(), EFGameplayTrace::NewId(), TEXT("Playtest.Finish"), EDbgRun::TraceOutcome(Outcome),
-			FString(EDbgRun::OutcomeName(Outcome)) + (Result.FirstMismatch.IsEmpty() ? FString() : TEXT("  ") + Result.FirstMismatch));
+			EDbgRun::OutcomeName(Outcome));
 	}
 	Run->StopTrace();
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(TravelHandle);

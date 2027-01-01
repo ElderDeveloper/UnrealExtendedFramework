@@ -11,6 +11,7 @@
 #include "Misc/ScopeExit.h"
 #include "EFTestAsyncAction.h"
 #include "Messages/EFGameplayTrace.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "Status/EFServiceStatus.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -68,6 +69,34 @@ struct FEFAssetLoadTestAccess
 		return Item;
 	}
 };
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetMessageTest, "ExtendedFoundation.Messages.AssetResult",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetMessageTest::RunTest(const FString&)
+{
+	TArray<FEFAssetCompletedMessage> Results;
+	FEFAssetLoadTestAccess F;
+	auto* Bus = F.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!F.Loader || !Bus) return false;
+	auto Handle = Bus->RegisterListener<FEFAssetCompletedMessage>(EFAssetMessages::Completed,
+		[&](FGameplayTag, const FEFAssetCompletedMessage& Event) { Results.Add(Event); });
+	int32 Completions = 0;
+	auto Done = [&Completions](const FEFAssetBatchResult&) { ++Completions; };
+	const auto Ticket = F.Loader->RequestAssets(F.Game.Get(), {}, {}, Done);
+	F.Tick();
+	TestTrue(TEXT("A single summary identifies the ticket"), Results.Num() == 1 && Results[0].bSuccess &&
+		Results[0].Session == Ticket.Session && Results[0].RequestId == Ticket.Id);
+	const auto Pending = F.Loader->RequestAssets(F.Game.Get(), {F.PendingObject()}, {}, Done);
+	if (!TestTrue(TEXT("Cancellation accepted"), F.Loader->CancelRequest(Pending))) return false;
+	F.Tick();
+	for (auto& Reply : F.Replies) Reply(false);
+	F.Tick();
+	TestTrue(TEXT("Late transport cannot duplicate cancellation"), Results.Num() == 2 && Completions == 2 &&
+		!Results.Last().bSuccess && Results.Last().RequestId == Pending.Id);
+	Handle.Unregister();
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetBatchTest, "ExtendedFoundation.Assets.Batch",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

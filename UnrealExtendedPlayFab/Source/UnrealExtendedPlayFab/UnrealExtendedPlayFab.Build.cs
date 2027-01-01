@@ -36,6 +36,7 @@ public class UnrealExtendedPlayFab : ModuleRules
 			new string[]
 			{
 				"CoreUObject",
+				"GameplayTags",
 				"ApplicationCore"   // IPlatformInputDeviceMapper (input device connection tracking)
 			}
 			);

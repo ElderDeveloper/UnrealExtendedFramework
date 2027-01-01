@@ -12,6 +12,11 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Testing/EFTestHelpers.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "Misc/ScopeExit.h"
+#endif
 
 // Event readers and counters under a full queue, a suspend, heavy pages, restarts and random histories with rollbacks.
 // Pass -ESQLSeed= and -ESQLScale= for other or longer histories.
@@ -112,6 +117,57 @@ namespace ESQL::StressEvents
 			TEXT("INSERT INTO events(kind,n) SELECT 'kill',1 FROM i"), Count);
 	}
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLReaderMessageTest, "UnrealExtendedSQL.Stress.Events.Messages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLReaderMessageTest::RunTest(const FString&)
+{
+	using namespace ESQL::StressEvents;
+	FRig Rig(TEXT("events_messages"));
+	Rig.Profile.InitialSchema += Append(4) + TEXT(";");
+	auto* Bus = Rig.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	const auto Ready = FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL.Ready"));
+	const auto Closed = FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL.Closed"));
+	TArray<FGameplayTag> Sessions;
+	auto Observer = Bus->RegisterListener<FESQLSessionEvent>(FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL")),
+		[&](FGameplayTag Channel, const FESQLSessionEvent& Event)
+		{
+			if (Event.ProfileId == Rig.Profile.Id) Sessions.Add(Channel);
+		}, EEFMessageMatch::PartialMatch);
+	ON_SCOPE_EXIT { Observer.Unregister(); };
+	if (!TestTrue(TEXT("Open"), Rig.Open())) return false;
+	FESQLEventOptions Options;
+	Options.Table = TEXT("events");
+	Options.Reader = TEXT("messages");
+	Options.PageSize = 2;
+	Options.bManualConfirmation = true;
+	TArray<int64> Pages;
+	const auto Subscribe = [&]()
+	{
+		return FESQLEventConsumer::Subscribe(Rig.Session.ToSharedRef(), Options,
+			[&](int64 Last, const TArray<FESQLRecord>&) { Pages.Add(Last); },
+			[this](FESQLResult Error) { AddError(Error.Message); });
+	};
+	auto Reader = Subscribe();
+	if (!Reader || !Rig.Drain() || Pages != TArray<int64>{2}) return false;
+	if (!TestTrue(TEXT("Only explicit confirmation releases page two"), Reader->Confirm(2) && Rig.Drain() &&
+		Pages == TArray<int64>{2,4})) return false;
+	FString Image;
+	if (!Rig.Copy(Image)) return false;
+	Reader->Stop();
+	if (!Rig.Reopen(Image)) return false;
+	Reader = Subscribe();
+	if (!TestTrue(TEXT("Ready and Closed neither replay confirmed work nor confirm the pending page"),
+		Reader && Rig.Drain() && Pages == TArray<int64>{2,4,4})) return false;
+	TestTrue(TEXT("Only one pair of lifecycle publications on reopen"), Sessions == TArray<FGameplayTag>{Ready, Closed, Ready});
+	TestTrue(TEXT("The pending page can still be confirmed"), Reader->Confirm(4) && Rig.Drain());
+	Reader->Stop();
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressEventsFull, "UnrealExtendedSQL.Stress.Events.FullQueue",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

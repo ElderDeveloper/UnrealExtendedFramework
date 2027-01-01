@@ -12,6 +12,7 @@ IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMetaTesting)
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Messages/EFGameplayTrace.h"
+#include "Messages/EFMessageSubsystem.h"
 
 namespace EMetaTest
 {
@@ -202,7 +203,15 @@ bool FEMetaConsentTest::RunTest(const FString&)
     TestTrue(TEXT("Unknown initially"),Source->GetConsent() == EEFAnalyticsConsent::Unknown);
     FEMetaReply PrivateData;
     PrivateData.Data.Add(TEXT("Token"), TEXT("synthetic-notice"));
+    auto* Messages = Game.GetSubsystem<UEFMessageSubsystem>();
+    if (!Messages) return false;
+    const auto States = MakeShared<TArray<FName>>();
+    Messages->RegisterListener<FEMetaStateChange>(FGameplayTag::RequestGameplayTag(TEXT("Extended.Meta.State")),
+        [States](FGameplayTag, const FEMetaStateChange& State) { States->Add(State.Kind); });
     Fake->Notify(TEXT("Quest.Join"), PrivateData);
+    Fake->Notify(TEXT("unknown-notification"), PrivateData);
+    TestTrue(TEXT("Only the recognized state was published, once"),
+        States->Num() == 1 && (*States)[0] == TEXT("Quest.Join"));
     const auto& Recent = Source->GetRecentEvents();
     if (!TestTrue(TEXT("Parent forwarding reached Analytics"), !Recent.IsEmpty() && Recent.Last().Name == TEXT("Extended.Meta.State")))
         return false;

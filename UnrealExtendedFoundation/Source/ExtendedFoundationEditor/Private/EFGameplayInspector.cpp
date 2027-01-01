@@ -57,11 +57,27 @@ namespace EFGameplayInspector
 
 	static FString Location(const FEFGameplayTraceEntry& E)
 	{
-		FString Text = E.NetMode + TEXT("  ·  ") + E.World;
+		const auto& Origin = E.Origin;
+		FString Text = Origin.Scope;
+		if (!Origin.Instance.IsEmpty()) Text += TEXT(" #") + Origin.Instance;
+		if (!E.NetMode.IsEmpty()) Text += TEXT("  ·  ") + E.NetMode;
+		if (!E.World.IsEmpty()) Text += TEXT("  ·  ") + E.World;
+		if (!Origin.Player.IsEmpty()) Text += TEXT("  ·  ") + Origin.Player;
 		if (!E.Playtest.IsEmpty())
 			Text += FString::Printf(TEXT("  ·  %s  /  %d.%d"), *E.Playtest, E.Attempt, E.Step);
 		if (E.Operation)
 			Text += FString::Printf(TEXT("  ·  op:%s  +%.2f ms"), *LexToString(E.Operation), E.ElapsedMs);
+		return Text;
+	}
+
+	static FString Publication(const FEFGameplayTraceEntry& E)
+	{
+		const auto& Origin = E.Origin;
+		FString Text = TEXT("Chain #") + LexToString(ChainKey(E));
+		if (Origin.PublicationId) Text += TEXT("  ·  Publication #") + LexToString(Origin.PublicationId);
+		if (Origin.ParentPublicationId) Text += TEXT("  ·  Parent #") + LexToString(Origin.ParentPublicationId);
+		for (const FString* Part : { &Origin.Channel, &Origin.OwnerModule, &Origin.PublisherClass, &Origin.PayloadType })
+			if (!Part->IsEmpty()) Text += TEXT("  ·  ") + *Part;
 		return Text;
 	}
 
@@ -124,9 +140,11 @@ namespace EFGameplayInspector
 					+ SHorizontalBox::Slot().FillWidth(1)
 					[
 						SAssignNew(Search, SSearchBox)
-						.HintText(LOCTEXT("Search", "Tag, actor, run, reason, op:42 or step:1.3…"))
+						.HintText(LOCTEXT("Search", "Channel, owner, chain or outcome…"))
+						.ToolTipText(LOCTEXT("Terms", "Combine filters such as channel:Extended.Platform owner:ExtendedFoundation publisher:MyClass type:MyPayload world:Map instance:4 player:Local.0 scope:Game chain:18 publication:5 playtest:Depot step:1.3 op:42. Scope also accepts Editor and Process."))
 						.OnTextChanged_Lambda([this](const FText& Text){ Query = Text.ToString(); Refresh(); })
 					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(5, 0)[ ChannelButton() ]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(5, 0)[ StageButton() ]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(5, 0)[ FilterButton(true) ]
 					+ SHorizontalBox::Slot().AutoWidth()[ FilterButton(false) ]
@@ -229,14 +247,14 @@ namespace EFGameplayInspector
 			{
 				for (const FItem& Item : Chains)
 				{
-					if (Item->Steps[0]->Id == Previous) { Active = Item; break; }
+					if (ChainKey(*Item->Steps[0]) == Previous) { Active = Item; break; }
 				}
 			}
 			if (!Active && !Chains.IsEmpty()) Active = Chains.Last();
 			if (Active)
 			{
 				Feed->SetSelection(Active, ESelectInfo::Direct);
-				if (bFollow || Previous != Active->Steps[0]->Id) Feed->RequestScrollIntoView(Active);
+				if (bFollow || Previous != ChainKey(*Active->Steps[0])) Feed->RequestScrollIntoView(Active);
 			}
 			else
 			{
@@ -249,7 +267,7 @@ namespace EFGameplayInspector
 		{
 			if (How != ESelectInfo::Direct && Item) bFollow = false;
 			const uint64 Previous = Selected;
-			Selected = Item ? Item->Steps[0]->Id : 0;
+			Selected = Item ? ChainKey(*Item->Steps[0]) : 0;
 			if (Item) Steps = Item->Steps;
 			else Steps.Reset();
 			Timeline->RequestListRefresh();
@@ -299,13 +317,42 @@ namespace EFGameplayInspector
 			return LOCTEXT("Footer", "Filters match any step. The event badge highlights one observation. Check each host in the timeline. Client receipts are separate events.");
 		}
 
+		TSharedRef<SWidget> ChannelButton()
+		{
+			return SNew(SComboButton)
+				.OnGetMenuContent_Lambda([this]()
+				{
+					FMenuBuilder Menu(true, nullptr);
+					auto Add = [this, &Menu](const FString& Path)
+					{
+						int32 Depth = 0;
+						for (const TCHAR Ch : Path) if (Ch == TEXT('.')) ++Depth;
+						const FText Label = Path.IsEmpty() ? LOCTEXT("AllChannels", "All channels") :
+							FText::FromString(FString::ChrN(Depth * 2, TEXT(' ')) + Path);
+						Menu.AddMenuEntry(Label, LOCTEXT("Subtree", "Include descendant channels"), FSlateIcon(),
+							FUIAction(FExecuteAction::CreateSPLambda(this, [this, Path]
+							{
+								TArray<FString> Terms;
+								Query.ParseIntoArrayWS(Terms);
+								Terms.RemoveAll([](const FString& Word){ return Word.StartsWith(TEXT("channel:")); });
+								if (!Path.IsEmpty()) Terms.Add(TEXT("channel:") + Path);
+								Search->SetText(FText::FromString(FString::Join(Terms, TEXT(" "))));
+							})));
+					};
+					Add(FString());
+					for (const auto& Channel : History().Channels()) Add(Channel);
+					return Menu.MakeWidget();
+				})
+				.ButtonContent()[ SNew(STextBlock).Text(LOCTEXT("Channels", "Channels")) ];
+		}
+
 		TSharedRef<SWidget> StageButton()
 		{
 			return SNew(SComboButton)
 				.OnGetMenuContent_Lambda([this]()
 				{
 					FMenuBuilder Menu(true, nullptr);
-					for (const TCHAR* Prefix : {TEXT(""), TEXT("Quest."), TEXT("SQL."), TEXT("SQL.Reward"),
+					for (const TCHAR* Prefix : {TEXT(""), TEXT("Bus"), TEXT("Action"), TEXT("Atlassian."), TEXT("PerfSentinel."), TEXT("Quest."), TEXT("SQL."), TEXT("SQL.Reward"),
 						TEXT("SQL.Inventory"), TEXT("Save."), TEXT("Cloud."), TEXT("Playtest.")})
 					{
 						const FString Value(Prefix);
@@ -371,12 +418,14 @@ namespace EFGameplayInspector
 
 		TSharedRef<ITableRow> EventRow(FItem Chain, const TSharedRef<STableViewBase>& Table)
 		{
-			const FEFGameplayTraceEntry& E = *Chain->Steps[0];
+			// A child bus delivery can finish before its parent. Prefer the root for the headline.
+			const auto* Root = Chain->Steps.FindByPredicate([](const auto& Step) { return Step->Id == ChainKey(*Step); });
+			const FEFGameplayTraceEntry& E = Root ? **Root : *Chain->Steps[0];
 			const EEFTraceOutcome Badge = Chain->bDownstreamFailure ? EEFTraceOutcome::Rejected :
 				Chain->bAwaitingResult ? EEFTraceOutcome::Skipped : Chain->Highlight->Outcome;
 			const FText BadgeText = Chain->bDownstreamFailure ? LOCTEXT("DeliveryFailed", "Downstream rejection") :
 				Chain->bAwaitingResult ? LOCTEXT("NoResult", "Awaiting result") : FText::FromString(EFGameplayTrace::Label(Badge));
-			FString Headline = E.Stage + TEXT("    ") + E.Detail;
+			FString Headline = E.Stage + TEXT("    ") + (E.Origin.Channel.IsEmpty() ? E.Detail : E.Origin.Channel);
 			if (E.Stage == TEXT("Action"))
 			{
 				const int32 End = E.Detail.Find(TEXT("  "));
@@ -390,7 +439,7 @@ namespace EFGameplayInspector
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().FillWidth(1)
-						[ SNew(STextBlock).Text(FText::FromString(E.Time + TEXT("    #") + LexToString(E.Id))).ColorAndOpacity(FSlateColor::UseSubduedForeground()) ]
+						[ SNew(STextBlock).Text(FText::FromString(E.Time + TEXT("    #") + LexToString(ChainKey(E)))).ColorAndOpacity(FSlateColor::UseSubduedForeground()) ]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[ SNew(STextBlock).Text(BadgeText).ColorAndOpacity(Tint(Badge)) ]
 					]
@@ -431,6 +480,8 @@ namespace EFGameplayInspector
 						[ SNew(STextBlock).Text(FText::FromString(EFGameplayTrace::Label(Row->Outcome))).ColorAndOpacity(Tint(Row->Outcome)) ]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					[ SNew(STextBlock).Text(FText::FromString(Publication(*Row))).AutoWrapText(true) ]
+					+ SVerticalBox::Slot().AutoHeight()
 					[ SNew(STextBlock).Text(FText::FromString(Row->Detail)).AutoWrapText(true) ]
 					+ SVerticalBox::Slot().AutoHeight()
 					[ SNew(STextBlock).Text(FText::FromString(Location(*Row) + TEXT("    ") + Row->Context)).ColorAndOpacity(FSlateColor::UseSubduedForeground()).AutoWrapText(true) ]
@@ -557,10 +608,11 @@ namespace EFGameplayInspector
 			}
 			if (bSave)
 			{
-				const FString Json = EFGameplayTrace::ToJson(History().Snapshot(), History().Dropped());
+				int32 Drops = History().Dropped();
+				const FString Json = EFGameplayTrace::ToBoundedJson(History().Snapshot(), Drops);
 				const bool bSaved = FTCHARToUTF8(*Json).Length() <= EFGameplayTrace::MaxFileBytes &&
 					FFileHelper::SaveStringToFile(Json, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
-				Notice = bSaved ? LOCTEXT("Saved", "Exported local trace.") : LOCTEXT("WriteError", "Cannot write this trace. Check permissions and the 16 MiB limit.");
+				Notice = bSaved ? FText::Format(LOCTEXT("Saved", "Exported local trace. {0} dropped steps."), FText::AsNumber(Drops)) : LOCTEXT("WriteError", "Cannot write this trace. Check permissions and the 16 MiB limit.");
 			}
 			else
 			{

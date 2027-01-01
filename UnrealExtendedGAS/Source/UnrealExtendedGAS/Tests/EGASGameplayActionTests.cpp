@@ -5,7 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EGASAbilitySystemComponent.h"
-#include "EGASGameplayAbility.h"
+#include "EGASTaggedActionTestAbility.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Messages/EFGameplayAction.h"
@@ -61,8 +61,15 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 	ASC->RemoveGameplayEventTagContainerDelegate(EventTags, EventHandle);
 	TestEqual(TEXT("Raw gameplay events produce no action"), Actions.Num(), 0);
 
-	// Exercise GAS's commit delegate with a tagless ability, without triggering a project ability.
-	UGameplayAbility* Ability = GetMutableDefault<UEGASGameplayAbility>();
+	// A predicted commit on a proxy is not authoritative even with valid asset tags.
+	UGameplayAbility* Ability = GetMutableDefault<UEGASTaggedActionTestAbility>();
+	TestEqual(TEXT("Two independent source tags"), Ability->GetAssetTags().Num(), 2);
+	Owner->SetRole(ROLE_AutonomousProxy);
+	Avatar->SetRole(ROLE_AutonomousProxy);
+	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
+	TestEqual(TEXT("Client prediction does not publish"), Actions.Num(), 0);
+	Owner->SetRole(ROLE_Authority);
+	Avatar->SetRole(ROLE_Authority);
 	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
 	if (TestEqual(TEXT("Reinitializing actor info cannot duplicate a commit"), Actions.Num(), 1))
 	{
@@ -71,6 +78,9 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Class identifies the ability"), Actions[0].ContextName, Ability->GetClass()->GetFName());
 		TestTrue(TEXT("Asset tags are preserved"), Actions[0].SourceTags == Ability->GetAssetTags());
 	}
+
+	ASC->AbilityEndedCallbacks.Broadcast(Ability);
+	TestEqual(TEXT("Per-tag end delegates cannot duplicate the action"), Actions.Num(), 1);
 
 	ASC->InitAbilityActorInfo(Owner, nullptr);
 	ASC->AbilityCommittedCallbacks.Broadcast(Ability);

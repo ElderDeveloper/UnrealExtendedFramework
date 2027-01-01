@@ -8,6 +8,11 @@
 #include "ModularSettings/Settings/InputBinding/EFInputTriggerBindingChord.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
 #include "NativeGameplayTags.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "EFFrameworkMessages.h"
+#endif
 
 namespace EFSettingsSavingTest
 {
@@ -23,6 +28,37 @@ namespace EFSettingsSavingTest
 		return Setting;
 	}
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingMessageTest, "UnrealExtendedFramework.ModularSettings.CommitMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingMessageTest::RunTest(const FString&)
+{
+	FEFSettingsFixture Fixture;
+	auto* Bus = Fixture.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	auto* Row = EFSettingsSavingTest::MakeChoice(Fixture, {TEXT("A"), TEXT("B")});
+	Fixture.Subsystem->RegisterSetting(Row);
+	FEFSettingsTestAccess::LoadAndApply(*Fixture.Subsystem);
+	TArray<FString> Seen;
+	auto Listener = Bus->RegisterListener<FEFSettingCommittedMessage>(EFFrameworkMessages::SettingCommitted,
+		[&](FGameplayTag, const FEFSettingCommittedMessage& Message)
+		{
+			if (Message.SettingTag == Row->SettingTag) Seen.Add(Row->GetSavedValueAsString());
+		});
+	TestTrue(TEXT("Draft"), Row->RequestChange(TEXT("B")));
+	Fixture.Subsystem->RevertPendingChanges();
+	TestTrue(TEXT("No draft or cancellation message"), Seen.IsEmpty());
+	TestTrue(TEXT("New draft"), Row->RequestChange(TEXT("B")));
+	Fixture.Subsystem->ApplyAllChanges();
+	Fixture.Subsystem->RevertToPreviousSettings();
+	Fixture.Subsystem->ApplyAllChanges();
+	Listener.Unregister();
+	TestTrue(TEXT("One confirmed change and one undo, no message on no-op"), Seen == TArray<FString>{TEXT("B"), TEXT("A")});
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsWithoutDefaultTest, "UnrealExtendedFramework.ModularSettings.WithoutDefault",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

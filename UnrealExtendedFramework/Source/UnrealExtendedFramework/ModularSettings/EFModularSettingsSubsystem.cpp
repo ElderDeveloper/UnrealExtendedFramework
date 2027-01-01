@@ -1,6 +1,10 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFModularSettingsSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "ModularSettings/EFSettingCommits.h"
+#endif
 #include "Assets/EFAssetLoading.h"
 #include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFModularSettingsLibrary.h"
@@ -1167,6 +1171,10 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 		CanonicalValue = FString::SanitizeFloat(ParsedValue);
 	}
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	FEFSettingCommits Commits;
+	Commits.Track(Setting);
+#endif
 	if (!Setting->RequestChange(CanonicalValue))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s rejected value '%s' for '%s'"), CommandLabel, *TrimmedValue, *Tag.ToString());
@@ -1179,6 +1187,9 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 	OnSettingsChanged.Broadcast(Setting);
 	SaveLocalSettings(/*bConfirmedOnly*/ true);
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Commits.Publish(this);
+#endif
 	UE_LOG(LogTemp, Log, TEXT("%s set %s to %s"), CommandLabel, *Tag.ToString(), *Setting->GetValueAsString());
 	return true;
 }
@@ -1255,6 +1266,9 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 
 void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool bRemovedHeldValue)
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	FEFSettingCommits Commits;
+#endif
 	const auto Ordered = GetSettingsInApplyOrder();
 	// Resetting just the preset stages its child rows as well. Custom has no preset levels.
 	const bool bPreset = Category.IsValid() && Ordered.ContainsByPredicate([Category](const UEFModularSettingsBase* Row)
@@ -1270,6 +1284,9 @@ void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool 
 		if (Setting->IsDirty() && (!Category.IsValid() || Setting->SettingTag.MatchesTag(Category) ||
 			(bPreset && UEFOverallQualitySetting::GetGraphicsSettingTags().Contains(Setting->SettingTag))))
 		{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			Commits.Track(Setting);
+#endif
 			Snapshot.Add(Setting->SettingTag, Setting->GetSavedValueAsString());
 		}
 	}
@@ -1297,6 +1314,9 @@ void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool 
 	if (!Snapshot.IsEmpty() || bRemovedHeldValue)
 	{
 		SaveLocalSettings(/*bConfirmedOnly*/ true);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		Commits.Publish(this);
+#endif
 		UE_LOG(LogTemp, Log, TEXT("Applied and saved changed settings. Snapshot created."));
 	}
 }
@@ -1340,6 +1360,9 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 	const TMap<FGameplayTag, FString> Snapshot = MoveTemp(PreviousSettingsSnapshot);
 	PreviousSettingsSnapshot.Reset();
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	FEFSettingCommits Commits;
+#endif
 	// In apply order, so Overall Quality's preset never lands on top of the quality settings.
 	bool bOverallRestored = false;
 	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
@@ -1360,6 +1383,9 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 				Overall->SetSubSettingSyncSuppressed(true);
 				bOverallRestored = true;
 			}
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			Commits.Track(Setting);
+#endif
 			Setting->SetValueFromString(*SnapshotValue);
 			// ApplyAlone also releases the preset's suppression.
 			CommitAndApply(*Setting);
@@ -1374,6 +1400,9 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 	}
 	
 	SaveLocalSettings(/*bConfirmedOnly*/ true);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Commits.Publish(this);
+#endif
 	UE_LOG(LogTemp, Log, TEXT("Reverted to previous settings snapshot and saved."));
 }
 

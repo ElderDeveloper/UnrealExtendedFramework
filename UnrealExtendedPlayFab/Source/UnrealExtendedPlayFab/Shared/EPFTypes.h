@@ -7,6 +7,20 @@
 #include "EPFTypes.generated.h"
 
 
+/** A completed authentication transition. No account identifiers or credentials. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDPLAYFAB_API FEPFSessionChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "PlayFab|Auth")
+	bool bAuthenticated = false;
+
+	/** An authenticated player replaced another session without an intervening logout. */
+	UPROPERTY(BlueprintReadOnly, Category = "PlayFab|Auth")
+	bool bReplacedAccount = false;
+};
+
 // ── Normalized Error ───────────────────────────────────────────────────────
 
 USTRUCT(BlueprintType)

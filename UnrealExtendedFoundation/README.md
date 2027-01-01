@@ -12,6 +12,7 @@ PlayFab implement. Game code calls the contract once; the plugin for each store 
 | Module | What it holds |
 |:--|:--|
 | `ExtendedFoundation` | HTTP, JSON, results, async nodes, tracked asset loading, settings base, credentials, status, message bus, analytics, platform layer, test helpers |
+| `ExtendedFoundationNodes` | Checked Blueprint publication node on uncooked targets |
 | `ExtendedFoundationEditor` | Shared [Extended Framework menu](../ARCHITECTURE.md#level-editor-menus) for editor modules, [Gameplay Event Inspector](Docs/GameplayEventInspector.md) and [Asset Inspector](Docs/AssetManagement.md) |
 | `UnrealExtendedFrameworkLog` | `EF_LOG` category log files, the Extended Log settings and viewer feed |
 
@@ -53,7 +54,13 @@ UEFPlatformSubsystem::Get(this)->SubmitScore(TEXT("HighScore"), Score, [](const 
 
 ## Message bus
 
-The [unified event system plan](Docs/UnifiedEventSystem.md) tracks the proposed migration of all 19 plugins, with acceptance tests for each plugin.
+[Foundation 1.16 migration guide](Docs/MessageMigration.md) · [Implementation and acceptance checks](Docs/UnifiedEventSystem.md)
+
+Each channel can declare a payload, authority rule and analytics fields. Use `EFMessages::Register<T>`
+at module startup and `Bus->PublishFrom(this, Tag, Value)` on the game thread. A result of
+`Sent` includes successful publication without listeners. Use **Get Message Channels** to inspect
+the catalog, **Publish Checked Message** to see the result and **Listen For Any Message** to
+observe the whole game instance. Read **Get Current Message** during the callback.
 
 `UEFMessageSubsystem` (one per game instance) sends any USTRUCT on a gameplay-tag channel.
 
@@ -105,7 +112,8 @@ uses these native APIs to keep its opt-in recorder separate from Foundation's ot
 - A sink that isn't ready yet (not signed in) keeps its events until it is.
 
 **Message bus forwarding:** channels listed in `ForwardedMessageChannels` become events
-automatically. The payload's fields become attributes.
+automatically. Overlapping roots share one subscription. Registered messages export only the
+contract's allowed fields. Unregistered project channels retain legacy conversion when selected.
 
 ## Platform layer
 
@@ -201,7 +209,8 @@ also overrides `WriteCloudFileNow`: the last save of a game that ends goes there
 | `Assets/EFAssetLoading.h` | Preload soft references, resolve loaded assets and report synchronous fallback. |
 | `Assets/EFAssetLoadSubsystem.h` | Track groups per game instance, check types, cancel pending work and release leases. [Usage and packaging audit (Turkish)](Docs/AssetManagement.md) · [Preview measurements](Docs/AssetManagement.md#yerleşim-pilotu) · [Unified asset plan](Docs/UnifiedAssetSystem.md) · [Consumers](Docs/AssetCallers.md) |
 | `Status/EFServiceStatus.h` | Reporting to the `Extended.Status` console command |
-| `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` | Message bus, Broadcast Message, Listen For Message |
+| `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` | Message bus, Broadcast Message, Listen For Message and Listen For Any Message |
+| `Messages/EFMessageCatalog.h`, `Messages/EFPlayerNoticeComponent.h` | Channel declarations and optional owner-only cosmetic notices |
 | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` | Analytics events, consent, `IEFAnalyticsSink` |
 | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` | Store-neutral platform calls; base class for providers |
 | `Platform/EFPlatformAsyncActions.h`, `Platform/EFPlatformCatalog.h` | Platform Blueprint nodes; id mapping |

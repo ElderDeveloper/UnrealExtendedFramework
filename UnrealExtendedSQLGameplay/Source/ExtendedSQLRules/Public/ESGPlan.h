@@ -36,6 +36,9 @@ struct EXTENDEDSQLRULES_API FESGRequest
 	/** Optional owner for local inspection outside a gameplay action. Never part of the SQL input or receipt. */
 	TWeakObjectPtr<const UObject> TraceContext;
 #endif
+	/** Optional game-thread source for a standalone session. An owning SQL subsystem always wins.
+	 * No context means no game message. Never used in the input, authorization or receipt. */
+	TWeakObjectPtr<const UObject> MessageContext;
 };
 
 struct EXTENDEDSQLRULES_API FESGCost

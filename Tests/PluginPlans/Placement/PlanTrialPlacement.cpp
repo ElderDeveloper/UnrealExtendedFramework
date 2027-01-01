@@ -6,16 +6,24 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Editor.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/TriggerBox.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "ImageUtils.h"
+#include "Messages/EFGameplayAction.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "Messages/EFPlayerNoticeComponent.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
+#include "NativeGameplayTags.h"
 #include "PlayInEditorDataTypes.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Testing/EFTestHelpers.h"
@@ -285,6 +293,235 @@ bool FPlanTrialPlacement::RunTest(const FString& Parameters)
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Placement teardown"), [] { return !GEditor->PlayWorld; }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlanTrialNetworkMessages, "PlanTrial.Messages.NetworkPIE",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+namespace PlanTrialNetwork
+{
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(SplitJoined, "Game.PlanTrial.SplitJoined");
+
+	struct FSession
+	{
+		TWeakObjectPtr<UWorld> Host;
+		TWeakObjectPtr<UWorld> Clients[2];
+		TWeakObjectPtr<ULocalPlayer> Split;
+		TWeakObjectPtr<APlayerController> FormerPeer;
+		int32 Rejoined = INDEX_NONE;
+		TArray<FEFMessageListenerHandle> Handles;
+		TArray<TWeakObjectPtr<UEFPlayerNoticeComponent>> Receivers;
+		TMap<int32, int32> Notices;
+		int32 HostActions = 0;
+		int32 ClientActions = 0;
+	};
+
+	static APlayerController* ServerPeer(UWorld* Server, APlayerController* Local)
+	{
+		auto* State = Local ? Local->GetPlayerState<APlayerState>() : nullptr;
+		if (!State || !Local->IsLocalController()) return nullptr;
+		for (auto It = Server->GetPlayerControllerIterator(); It; ++It)
+		{
+			auto* Player = It->Get();
+			auto* PeerState = Player ? Player->GetPlayerState<APlayerState>() : nullptr;
+			if (PeerState && PeerState->GetPlayerId() == State->GetPlayerId() &&
+				!Player->IsLocalController() && Player->GetNetConnection()) return Player;
+		}
+		return nullptr;
+	}
+
+	static UEFPlayerNoticeComponent* EnableRoute(APlayerController* Player, FGameplayTag Channel)
+	{
+		// Match a named controller subobject on both ends, without changing the trial's game mode.
+		auto* Route = NewObject<UEFPlayerNoticeComponent>(Player, TEXT("PlanTrialOwnerNotice"));
+		Route->SetNetAddressable();
+		Route->bEnablePlayerNotices = true;
+		Route->AllowedChannels.Add(Channel);
+		Route->SetIsReplicated(true);
+		Route->RegisterComponent();
+		return Route;
+	}
+}
+
+bool FPlanTrialNetworkMessages::RunTest(const FString&)
+{
+	using namespace PlanTrialNetwork;
+	if (!TestTrue(TEXT("Idle PlanTrial editor"), GEditor && !GEditor->PlayWorld && !IsRunningCommandlet()
+		&& FString(FApp::GetProjectName()) == TEXT("PlanTrial"))) return false;
+	const auto Trial = MakeShared<FSession>();
+	const FGameplayTag Channel = FGameplayTag::RequestGameplayTag(TEXT("Extended.Message.PlayerNotice"));
+	FRequestPlaySessionParams Play;
+	auto* Settings = NewObject<ULevelEditorPlaySettings>();
+	Settings->SetPlayNetMode(PIE_ListenServer);
+	Settings->SetRunUnderOneProcess(true);
+	Settings->SetPlayNumberOfClients(3); // The first viewport is the listen host.
+	Settings->bLaunchSeparateServer = false;
+	Play.EditorPlaySettings = Settings;
+	Play.bAllowOnlineSubsystem = false;
+	Play.StartLocation = FVector(0, 0, 100);
+	GEditor->RequestPlaySession(Play);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Listen server and two connected clients"), [this, Trial, Channel]()
+	{
+		UWorld* Host = nullptr;
+		TArray<UWorld*> Clients;
+		for (const auto& Context : GEngine->GetWorldContexts())
+		{
+			UWorld* World = Context.World();
+			if (Context.WorldType != EWorldType::PIE || !World || !World->HasBegunPlay() || !World->GetGameInstance() ||
+				!World->GetGameInstance()->GetFirstLocalPlayerController()) continue;
+			if (World->GetNetMode() == NM_ListenServer) Host = World;
+			if (World->GetNetMode() == NM_Client) Clients.Add(World);
+		}
+		if (!Host || Clients.Num() != 2 || !Host->GetGameInstance()->GetFirstLocalPlayerController()->GetPlayerState<APlayerState>()) return false;
+		auto* First = ServerPeer(Host, Clients[0]->GetGameInstance()->GetFirstLocalPlayerController());
+		auto* Second = ServerPeer(Host, Clients[1]->GetGameInstance()->GetFirstLocalPlayerController());
+		if (!First || !Second || First == Second) return false;
+
+		for (UWorld* World : { Host, Clients[0], Clients[1] })
+		{
+			auto* Bus = UEFMessageSubsystem::Get(World);
+			if (!TestNotNull(TEXT("Per-instance subsystem"), Bus)) return true;
+			Trial->Handles.Add(Bus->RegisterListener<FEFGameplayAction>(EFGameplayActions::Channel,
+				[Trial, bHost = World == Host](FGameplayTag, const FEFGameplayAction&)
+				{
+					if (bHost) ++Trial->HostActions;
+					else ++Trial->ClientActions;
+				}));
+			Trial->Handles.Add(Bus->RegisterListener<FEFPlayerNotice>(Channel,
+				[this, Trial, World](FGameplayTag, const FEFPlayerNotice& Notice)
+				{
+					auto* Player = Notice.Recipient.Get();
+					auto* State = IsValid(Player) ? Player->GetPlayerState<APlayerState>() : nullptr;
+					if (TestTrue(TEXT("Only the local owner receives its own value"), State && Player->IsLocalController()
+						&& Player->GetWorld() == World && State->GetPlayerId() == Notice.Value && Notice.Sequence == 1))
+						++Trial->Notices.FindOrAdd(Notice.Value);
+				}));
+		}
+		// A real split join travels through the client's owning connection. Wait for server
+		// acceptance and the replicated controller before publishing an authoritative outcome.
+		FString Error;
+		Trial->Split = Clients[0]->GetGameInstance()->CreateLocalPlayer(-1, Error, true);
+		if (!TestNotNull(TEXT("Request split-screen player"), Trial->Split.Get())) { AddError(Error); return true; }
+		Trial->Host = Host;
+		Trial->Clients[0] = Clients[0];
+		Trial->Clients[1] = Clients[1];
+		return true;
+	}, 75.f));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Validated split join and authority"), [this, Trial, Channel]()
+	{
+		if (!TestTrue(TEXT("Listen host remains active"), Trial->Host.IsValid())) return true;
+		UWorld* Host = Trial->Host.Get();
+		if (!Trial->Split.IsValid() || !Trial->Clients[0].IsValid() || !Trial->Clients[1].IsValid()) return false;
+		auto* Split = Trial->Split->GetPlayerController(Trial->Clients[0].Get());
+		auto* Primary = Trial->Clients[0]->GetGameInstance()->GetFirstLocalPlayerController();
+		auto* Other = Trial->Clients[1]->GetGameInstance()->GetFirstLocalPlayerController();
+		auto* Accepted = ServerPeer(Host, Split);
+		auto* First = ServerPeer(Host, Primary);
+		auto* Second = ServerPeer(Host, Other);
+		if (!Accepted || !First || !Second || Accepted == First || Accepted == Second || First == Second) return false;
+		auto* Local = Host->GetGameInstance()->GetFirstLocalPlayerController();
+		auto* HostBus = UEFMessageSubsystem::Get(Host);
+		auto* ClientBus = UEFMessageSubsystem::Get(Split);
+		if (!TestTrue(TEXT("Separate instances, shared bus only for split players"), Local && Local->IsLocalController() &&
+			HostBus && ClientBus && HostBus != ClientBus && UEFMessageSubsystem::Get(Primary) == ClientBus &&
+			UEFMessageSubsystem::Get(Other) != ClientBus && UEFMessageSubsystem::Get(Other) != HostBus)) return true;
+
+		FEFGameplayAction Action;
+		Action.ActionTag = SplitJoined;
+		Action.Instigator = Split;
+		TestFalse(TEXT("Predicted completion"), Action.Publish());
+		TestTrue(TEXT("Generic API also rejects the client"), ClientBus->PublishFrom(Split, EFGameplayActions::Channel, Action)
+			== EEFMessageResult::InvalidAction);
+		Action.Instigator = nullptr;
+		TestFalse(TEXT("Missing instigator"), Action.Publish());
+		Action.Instigator = Accepted;
+		Action.Target = Other;
+		TestFalse(TEXT("Cross-world target"), Action.Publish());
+		Action.Target = First;
+		TestTrue(TEXT("Cross-world producer"), HostBus->PublishFrom(Split, EFGameplayActions::Channel, Action)
+			== EEFMessageResult::WrongWorld);
+		TestEqual(TEXT("Rejected requests made no progress"), Trial->HostActions, 0);
+		TestTrue(TEXT("Server confirms the new player"), Action.PublishFrom(Accepted));
+
+		auto* Disabled = NewObject<UEFPlayerNoticeComponent>(Local);
+		Disabled->RegisterComponent();
+		TestFalse(TEXT("Disabled by default"), Disabled->GetIsReplicated() || Disabled->SendPlayerNotice(Channel, 1, 0));
+		TestTrue(TEXT("Generic API cannot forge a notice"), HostBus->PublishFrom(Local, Channel, FEFPlayerNotice())
+			== EEFMessageResult::Unauthorized);
+		// Use the same sequence on four independent owner routes, including both split players.
+		for (APlayerController* Player : { Local, Primary, Split, Other })
+		{
+			if (!TestNotNull(TEXT("Owner has a player ID"), Player->GetPlayerState<APlayerState>())) return true;
+			auto* Recipient = EnableRoute(Player, Channel);
+			Trial->Receivers.Add(Recipient);
+			auto* Sender = Recipient;
+			if (Player != Local)
+			{
+				TestFalse(TEXT("Client cannot echo"), Recipient->SendPlayerNotice(Channel, 1, 0));
+				Sender = EnableRoute(ServerPeer(Host, Player), Channel);
+			}
+			TestFalse(TEXT("Unlisted route"), Sender->SendPlayerNotice(EFGameplayActions::Channel, 1, 0));
+			TestTrue(TEXT("One owner notification"), Sender->SendPlayerNotice(Channel, 1, Player->GetPlayerState<APlayerState>()->GetPlayerId()));
+			TestFalse(TEXT("No duplicate send"), Sender->SendPlayerNotice(Channel, 1, 0));
+		}
+		return true;
+	}, 45.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Owner RPCs including split screen"), [this, Trial, Channel]()
+	{
+		if (!TestEqual(TEXT("All four routes created"), Trial->Receivers.Num(), 4)) return true;
+		if (Trial->Notices.Num() != 4) return false;
+		for (const auto& Receiver : Trial->Receivers)
+			TestTrue(TEXT("OnRep after the same RPC is coalesced"), Receiver.IsValid() && !Receiver->ReceiveReplicatedNotice(Channel, 1, 0));
+		for (const auto& Entry : Trial->Notices) TestEqual(TEXT("Exactly once per owner"), Entry.Value, 1);
+		TestEqual(TEXT("One authority action"), Trial->HostActions, 1);
+		TestEqual(TEXT("Action never mirrored to clients"), Trial->ClientActions, 0);
+		// Disconnect the split player's child connection while the primary stays online.
+		if (!Trial->Host.IsValid() || !Trial->Split.IsValid() || !Trial->Clients[0].IsValid()) return true;
+		auto* Client = Trial->Clients[0].Get();
+		Trial->FormerPeer = ServerPeer(Trial->Host.Get(), Trial->Split->GetPlayerController(Client));
+		TestTrue(TEXT("Remove split player"), Client->GetGameInstance()->RemoveLocalPlayer(Trial->Split.Get()));
+		Trial->Split.Reset();
+		Trial->Notices.Reset();
+		return true;
+	}, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Old child connection closed"), [this, Trial]()
+	{
+		if (!Trial->Clients[0].IsValid() || !Trial->Host.IsValid()) return true;
+		auto* Game = Trial->Clients[0]->GetGameInstance();
+		if (Trial->FormerPeer.IsValid() || Game->GetLocalPlayers().Num() != 1) return false;
+		FString Error;
+		Trial->Split = Game->CreateLocalPlayer(-1, Error, true);
+		if (!TestNotNull(TEXT("Rejoin split player"), Trial->Split.Get())) AddError(Error);
+		return true;
+	}, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Fresh notice sequence after reconnect"), [this, Trial, Channel]()
+	{
+		if (!Trial->Split.IsValid() || !Trial->Clients[0].IsValid() || !Trial->Host.IsValid()) return false;
+		auto* Player = Trial->Split->GetPlayerController(Trial->Clients[0].Get());
+		auto* Peer = ServerPeer(Trial->Host.Get(), Player);
+		if (!Peer) return false;
+		if (Trial->Rejoined == INDEX_NONE)
+		{
+			TestTrue(TEXT("Late connection has no replay"), Trial->Notices.IsEmpty());
+			Trial->Rejoined = Player->GetPlayerState<APlayerState>()->GetPlayerId();
+			EnableRoute(Player, Channel);
+			auto* Sender = EnableRoute(Peer, Channel);
+			TestTrue(TEXT("Sequence restarts with controller"), Sender->SendPlayerNotice(Channel, 1, Trial->Rejoined));
+		}
+		if (Trial->Notices.IsEmpty()) return false;
+		TestTrue(TEXT("Only rejoined owner receives new notice"),
+			Trial->Notices.Num() == 1 && Trial->Notices.FindRef(Trial->Rejoined) == 1);
+		return true;
+	}, 45.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([Trial]()
+	{
+		for (auto& Handle : Trial->Handles) Handle.Unregister();
+		if (GEditor->PlayWorld) GEditor->RequestEndPlayMap();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Network teardown"), [] { return !GEditor->PlayWorld; }));
 	return true;
 }
 

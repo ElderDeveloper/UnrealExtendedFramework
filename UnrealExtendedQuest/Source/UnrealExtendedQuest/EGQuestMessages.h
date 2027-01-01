@@ -1,0 +1,28 @@
+// Copyright Csaba Molnar, Daniel Butum. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "EFFoundationVersion.h"
+#include "NativeGameplayTags.h"
+#include "EGQuestTypes.h"
+#include "EGQuestMessages.generated.h"
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+namespace EGQuestMessages
+{
+	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunChanged);
+}
+#endif
+
+/** Authoritative run identity and revision. Consult the audience-specific projection for objectives. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDQUEST_API FEGQuestRunChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") FGuid RunId;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") int32 Revision = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") EEGQuestLifecycleState LifecycleState = EEGQuestLifecycleState::Inactive;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") bool bPrivate = false;
+};

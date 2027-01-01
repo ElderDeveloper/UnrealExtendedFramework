@@ -6,6 +6,8 @@ The review covered 77 non-merge commits dated 30 December in the local time zone
 
 An earlier `Stonehollow.` run discovered all 160 game tests but disabled audio. The combined run used `-AudioMixer` and recorded all nine measurements from `Stonehollow.Voice.Acoustics.Playback`. The four new checks for item pictures, notice ordering and night door seals passed. The log also contains two Wintab version query errors and two unnamed failed-condition messages before the test queue started. None are attributed to a case in the exported report.
 
+The historical results below predate Foundation 1.16. Use the [message verification matrix](../UnrealExtendedFoundation/Docs/MessageVerification.md) for the current filters, including the separate network PIE test.
+
 ## Where to find the results
 
 | Area | Evidence and remaining checks |

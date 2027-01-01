@@ -32,7 +32,7 @@
 
 ---
 
-The **19 plugins** in this repository declare **71 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 18 plugins. Only Gameplay requires the core Framework.
+The **19 plugins** in this repository declare **72 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 18 plugins. Only Gameplay requires the core Framework.
 
 | I want to… | Start here |
 |:--|:--|
@@ -62,7 +62,7 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.15.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.16.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.3.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -84,7 +84,7 @@ The **19 plugins** in this repository declare **71 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. Use Foundation 1.14 for the unified asset reports and PerfSentinel 2.0 integration. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. Use Foundation 1.16 for the [shared event catalog and message migration](UnrealExtendedFoundation/Docs/MessageMigration.md) and Foundation 1.14 for the unified asset reports and PerfSentinel 2.0 integration. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -144,7 +144,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 
 | Plugin | Guides |
 |:--|:--|
-| [Foundation](UnrealExtendedFoundation/README.md) | [Asset loading, packaging and trace analysis](UnrealExtendedFoundation/Docs/AssetManagement.md), [asset system plan](UnrealExtendedFoundation/Docs/UnifiedAssetSystem.md), [unified event system plan](UnrealExtendedFoundation/Docs/UnifiedEventSystem.md) and [Google Play, Apple and Xbox implementation plan](UnrealExtendedFoundation/Docs/PlatformProviderPlan.md) |
+| [Foundation](UnrealExtendedFoundation/README.md) | [Asset loading, packaging and trace analysis](UnrealExtendedFoundation/Docs/AssetManagement.md), [asset system plan](UnrealExtendedFoundation/Docs/UnifiedAssetSystem.md), [event migration and verification](UnrealExtendedFoundation/Docs/UnifiedEventSystem.md) and [Google Play, Apple and Xbox implementation plan](UnrealExtendedFoundation/Docs/PlatformProviderPlan.md) |
 | Framework | [Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md), [input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md) |
 | [Debug](UnrealExtendedDebug/README.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md) |
 | [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [migration to Foundation asset reports](UnrealExtendedPerfSentinel/Docs/AssetMigration.md) |
@@ -169,7 +169,7 @@ The small shared base every plugin builds on. It uses only engine modules that e
 - **Settings**: `UEFDeveloperSettings` puts every plugin under **Project Settings → Extended Framework** and warns when a property marked `EFSecret` would ship in a `Default*.ini`.
 - **Credentials**: `FEFCredentialStore` keeps developer tokens and passwords per user, encrypted with DPAPI on Windows and in the Keychain on macOS.
 - **Status**: the `Extended.Status` console command reports every registered service: EOS login, PlayFab session, Steam client and game server, and HTTP requests in flight (`Extended.Status brief` for one line each). `Extended.Status.Overlay 1` draws the same on screen in development builds.
-- **Message bus**: `UEFMessageSubsystem` sends any USTRUCT on gameplay-tag channels, with exact or parent-channel listening and payload-type filters. Blueprint has **Broadcast Message** and **Listen For Message**. One "enemy killed" message can feed quests, achievements, the HUD and analytics without any of them referencing the others.
+- **Message bus**. Each game instance uses `UEFMessageSubsystem` for exact, parent and all-channel listeners. [Foundation 1.16](UnrealExtendedFoundation/Docs/MessageMigration.md) validates registered types and authority for both native and Blueprint calls. **Publish Checked Message** reports rejection and **Listen For Any Message** observes each publication once.
 - **Analytics**: `UEFAnalyticsSubsystem` batches events to every sink: log, JSON-lines file, an HTTP endpoint with offline persistence, PlayFab. It handles opt-in consent, session ids, sequence numbers and build attributes, and can forward message bus channels as events automatically.
 - **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS, PlayFab and Firebase, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, one write can reach several stores (**Also Send To**), and every call has a matching async Blueprint node. Discord shows the presence next to the store's own.
 - **Lobbies**: `UEFLobbySubsystem` creates, finds and joins lobbies on Steam and EOS with one API, and in Play In Editor without a store: search filters, join codes, invites, member attributes, kicking, changing the owner, and sending everyone to the game server. [Guide](UnrealExtendedFoundation/Docs/Lobbies.md).
@@ -665,13 +665,14 @@ Configure only one provider at a time, verify its authentication flow in a devel
 
 ## 🧑‍💻 C++ Module Reference
 
-The 19 descriptors list 71 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
+The 19 descriptors list 72 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
 
 | Capability | Module name |
 |:--|:--|
 | Foundation: HTTP, JSON, results, async, settings, credentials, status, messages, analytics, platform layer, test helpers | `ExtendedFoundation` |
 | Foundation: `EF_LOG` logging | `UnrealExtendedFrameworkLog` |
 | Shared Level Editor menu | `ExtendedFoundationEditor` |
+| Checked message Blueprint node (uncooked targets) | `ExtendedFoundationNodes` |
 | Gameplay analytics helpers and opt-in desktop recording | `ExtendedAnalytics` |
 | Analytics Studio, session playback, SQLite library and reports | `ExtendedAnalyticsEditor` |
 | Core runtime | `UnrealExtendedFramework` |

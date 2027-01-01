@@ -3,6 +3,12 @@
 #include "ExtendedFoundationModule.h"
 
 #include "Assets/EFAssetLoading.h"
+#include "Assets/EFAssetLoadTypes.h"
+#include "Messages/EFGameplayAction.h"
+#include "Messages/EFMessageCatalog.h"
+#include "Messages/EFPlayerNoticeComponent.h"
+#include "Platform/EFPlatformMessages.h"
+#include "UObject/UObjectGlobals.h"
 #include "Assets/EFAssetDiagnosticsInternal.h"
 #include "Http/EFHttpClient.h"
 #include "Modules/ModuleManager.h"
@@ -13,6 +19,31 @@ DEFINE_LOG_CATEGORY(LogExtendedFoundation);
 
 void FExtendedFoundationModule::StartupModule()
 {
+	// PostConfigInit can run before native tags or UObjects are ready. Resolve types lazily.
+	const FName Module(TEXT("ExtendedFoundation"));
+	EFMessages::Register<FEFPlayerNotice>(TEXT("Extended.Message.PlayerNotice"), Module);
+	EFMessages::Register<FEFGameplayAction>(TEXT("Extended.Message.GameplayAction"), Module, true,
+		{TEXT("ActionTag"), TEXT("Magnitude")});
+	EFMessages::Register<FEFAssetCompletedMessage>(TEXT("Extended.Assets.Completed"), Module, false,
+		{TEXT("bSuccess"), TEXT("OptionalFailures")});
+	EFMessages::Register<FEFAchievementUnlockedMessage>(TEXT("Extended.Platform.AchievementUnlocked"), Module, false, {TEXT("Provider")});
+	EFMessages::Register<FEFScoreSubmittedMessage>(TEXT("Extended.Platform.ScoreSubmitted"), Module, false, {TEXT("Provider"), TEXT("Score")});
+	EFMessages::Register<FEFLobbyEnteredMessage>(TEXT("Extended.Platform.Lobby.Entered"), Module);
+	EFMessages::Register<FEFLobbyLeftMessage>(TEXT("Extended.Platform.Lobby.Left"), Module);
+	EFMessages::Register<FEFLobbyMemberMessage>(TEXT("Extended.Platform.Lobby.MemberJoined"), Module);
+	EFMessages::Register<FEFLobbyMemberMessage>(TEXT("Extended.Platform.Lobby.MemberLeft"), Module);
+	EFMessages::Register<FEFLobbyServerMessage>(TEXT("Extended.Platform.Lobby.ServerAnnounced"), Module);
+	EFMessages::Register<FEFLobbyInviteMessage>(TEXT("Extended.Platform.Lobby.InviteAccepted"), Module);
+
+	// Existing Save binaries own their tags. No module dependency, class load or slot disclosure.
+	FEFMessageContract Save;
+	Save.Owner = TEXT("ExtendedSave");
+	Save.Resolve = []() { return FindObject<UScriptStruct>(nullptr, TEXT("/Script/ExtendedSave.ESaveMessage")); };
+	Save.AnalyticsFields = {TEXT("bSuccess"), TEXT("bRestoredFromBackup")};
+	for (const TCHAR* Tag : { TEXT("Extended.Save.Saving"), TEXT("Extended.Save.Saved"),
+		TEXT("Extended.Save.Loaded"), TEXT("Extended.Save.SlotsChanged") })
+		EFMessages::RegisterContract(Tag, Save);
+
 #if !UE_BUILD_SHIPPING
 	EFAssetMetricsPrivate::Start();
 	AssetStatusHandle = FEFServiceStatusRegistry::Register(TEXT("Assets.Process"), []
@@ -43,6 +74,8 @@ void FExtendedFoundationModule::StartupModule()
 
 void FExtendedFoundationModule::ShutdownModule()
 {
+	EFMessages::UnregisterOwner(TEXT("ExtendedSave"));
+	EFMessages::UnregisterOwner(TEXT("ExtendedFoundation"));
 	EFStatusOverlay::Shutdown();
 #if !UE_BUILD_SHIPPING
 	EFAssetMetricsPrivate::Stop();

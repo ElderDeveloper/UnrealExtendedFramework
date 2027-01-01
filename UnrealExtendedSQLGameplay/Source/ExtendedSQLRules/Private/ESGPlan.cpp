@@ -1,5 +1,11 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGPlan.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "ESGCommitEvents.h"
+#include "ESGMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "ESGInspection.h"
 #include "ESGStorage.h"
 #include "ESGOccurrences.h"
@@ -14,6 +20,56 @@
 
 namespace ESG
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Older SQL runtimes only support the explicit standalone context.
+	template<typename TSession>
+	static TWeakObjectPtr<const UObject> MessageSource(const TSession& Session, const FESGRequest& Request)
+	{
+		if constexpr (requires { Session.GetMessageContext(); })
+		{
+			const auto Owner = Session.GetMessageContext();
+			if (!Owner.IsExplicitlyNull()) return Owner;
+		}
+		return Request.MessageContext;
+	}
+
+	static void NotifyCommit(const TWeakPtr<FESQLSession>& Database, const FESGRequest& Request, const FESGResult& Result)
+	{
+		check(IsInGameThread());
+		if (!Result.bAccepted || !Result.bTerminal || Request.bPreview || Request.bReceiptOnly ||
+			Result.bReplay || Result.bIdle || Result.Events.IsEmpty() || Result.Reason == TEXT("private")) return;
+
+		const auto Session = Database.Pin();
+		if (!Session || !Session->IsOpen()) return;
+		const auto Source = MessageSource(*Session, Request);
+		if (!Source.IsValid()) return;
+
+		const FCommitEvents Events(Result);
+		bool bReward = false, bInventory = false;
+		for (const auto& Summary : Events.Summaries)
+		{
+			if (!Summary.Count) continue;
+			if (Summary.bReward) bReward = true;
+			else bInventory = true;
+		}
+		if (!bReward && !bInventory) return;
+
+		FESGCommitMessage Message;
+		Message.ProfileId = Session->GetId();
+		Message.Scope = Request.Scope;
+		Message.Revision = Result.Revision;
+		const auto Publish = [&](FGameplayTag Channel)
+		{
+			// The first notification can close the session or tear down its world.
+			if (!Session->IsOpen() || !Source.IsValid()) return;
+			if (auto* Bus = UEFMessageSubsystem::Get(Source.Get()))
+				Bus->PublishFrom(Source.Get(), Channel, Message);
+		};
+		if (bReward) Publish(ESGMessages::RewardCommitted);
+		if (bInventory) Publish(ESGMessages::InventoryChanged);
+	}
+#endif
+
 	// One revision guards all modules in a scope, including absent rows. Keep receipts
 	// separately so an old operation never has to re-run its resolver after a restart.
 	FString Storage::RecordSchema()
@@ -626,6 +682,9 @@ namespace ESG
 			// must never look like awarded items. A save started in the callback inherits this chain.
 			EFGameplayTrace::FScope Scope(Inspection);
 			if (Inspection.Id && EFGameplayTrace::IsEnabled()) InspectionResult(Inspection, R, Result);
+#endif
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			NotifyCommit(Database, R, Result);
 #endif
 			Reply(MoveTemp(Result));
 		}

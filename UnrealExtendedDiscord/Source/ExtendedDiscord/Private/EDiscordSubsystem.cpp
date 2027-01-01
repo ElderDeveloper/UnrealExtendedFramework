@@ -8,6 +8,11 @@
 #include "EDiscordProtocol.h"
 #include "EDiscordSettings.h"
 #include "Engine/GameInstance.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+#endif
 #include "ExtendedDiscordModule.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -18,6 +23,9 @@
 
 namespace EDiscordSubsystemPrivate
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(JoinRequested, "Extended.Discord.JoinRequested");
+#endif
 	const FName Source(TEXT("Discord"));
 
 	/** How often the game looks for news from the connection. */
@@ -42,6 +50,9 @@ UEDiscordSubsystem* UEDiscordSubsystem::Get(const UObject* WorldContextObject)
 void UEDiscordSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Collection.InitializeDependency<UEFMessageSubsystem>();
+#endif
 	StartedUtc = FDateTime::UtcNow();
 
 	TWeakObjectPtr<UEDiscordSubsystem> WeakThis(this);
@@ -262,17 +273,25 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 		break;
 
 	case FEDiscordNews::EKind::Join:
-		// Only that it happened: the secret would let anyone in who reads the log.
+	{
+		// A repeated notification for the pending invite cannot also be delivered directly.
+		if (Item.Text.IsEmpty() || PendingJoin.Equals(Item.Text, ESearchCase::CaseSensitive)) break;
 		UE_LOG(LogExtendedDiscord, Log, TEXT("The player has accepted an invite on Discord."));
-		if (OnJoin.IsBound())
+		const bool bPending = !OnJoin.IsBound();
+		if (bPending) PendingJoin = Item.Text;
+		else OnJoin.Broadcast(Item.Text);
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		// Announce the intent once, at receipt. Consuming the secret must not publish again.
+		if (auto* Messages = UEFMessageSubsystem::Get(this))
 		{
-			OnJoin.Broadcast(Item.Text);
+			FEDiscordJoinRequestedMessage Notice;
+			Notice.bPending = bPending;
+			Messages->PublishFrom(this, EDiscordSubsystemPrivate::JoinRequested, Notice);
 		}
-		else
-		{
-			PendingJoin = Item.Text;
-		}
+#endif
 		break;
+	}
 
 	case FEDiscordNews::EKind::JoinRequest:
 		UE_LOG(LogExtendedDiscord, Log, TEXT("A player asks to join through Discord."));

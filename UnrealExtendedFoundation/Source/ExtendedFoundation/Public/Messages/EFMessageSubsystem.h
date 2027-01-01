@@ -10,6 +10,21 @@
 
 class UEFMessageSubsystem;
 
+/** Sent includes the valid case where nobody was listening. It never acknowledges a game decision. */
+UENUM(BlueprintType)
+enum class EEFMessageResult : uint8
+{
+	Sent,
+	InvalidChannel,
+	Unregistered,
+	WrongPayload,
+	WrongWorld,
+	Unauthorized,
+	InvalidAction,
+	DepthLimit,
+	Unavailable
+};
+
 /** Which channels a listener hears. */
 UENUM(BlueprintType)
 enum class EEFMessageMatch : uint8
@@ -32,6 +47,19 @@ struct EXTENDEDFOUNDATION_API FEFMessageRecord
 	/** The payload's struct name, or None for a message without payload. */
 	UPROPERTY(BlueprintReadOnly, Category = "Messages")
 	FName PayloadType;
+
+	/** Per game instance. These are transient, not transaction or network IDs. */
+	UPROPERTY(BlueprintReadOnly, Category = "Messages")
+	int64 PublicationId = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Messages")
+	int64 ParentPublicationId = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Messages")
+	FName OwnerModule;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Messages")
+	FName SourceClass;
 
 	/** Listeners that received it. */
 	UPROPERTY(BlueprintReadOnly, Category = "Messages")
@@ -84,7 +112,7 @@ private:
  * - Messages are local to this game instance. They are not replicated; send an RPC first if other
  *   machines need to know.
  */
-UCLASS()
+UCLASS(Config=Game)
 class EXTENDEDFOUNDATION_API UEFMessageSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
@@ -100,13 +128,29 @@ public:
 
 	virtual void Deinitialize() override;
 
+	/** Compatibility mode accepts existing project tags. Registered channels are always checked. */
+	UPROPERTY(Config)
+	bool bRequireRegisteredChannels = false;
+
+	/** Valid only while a synchronous callback runs. A nested publication restores its parent. */
+	const FEFMessageRecord* GetCurrentMessage() const { return Current; }
+
+	EEFMessageResult PublishFrom(const UObject* Source, FGameplayTag Channel, const FInstancedStruct& Payload);
+
+	template <typename TPayload>
+	EEFMessageResult PublishFrom(const UObject* Source, FGameplayTag Channel, const TPayload& Payload)
+	{
+		if (!IsInGameThread()) return EEFMessageResult::Unavailable;
+		return PublishFrom(Source, Channel, FInstancedStruct::Make(Payload));
+	}
+
 	/** Sends Payload to every listener that hears Channel. Payload may be empty. */
 	void BroadcastMessage(FGameplayTag Channel, const FInstancedStruct& Payload);
 
 	template <typename TPayload>
 	void BroadcastMessage(FGameplayTag Channel, const TPayload& Payload)
 	{
-		BroadcastMessage(Channel, FInstancedStruct::Make(Payload));
+		PublishFrom(nullptr, Channel, Payload);
 	}
 
 	/**
@@ -158,8 +202,11 @@ public:
 	FOnAnyMessage OnAnyMessage;
 
 private:
-	friend struct FEFGameplayAction;
-	void BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source);
+	friend class UEFPlayerNoticeComponent;
+	EEFMessageResult BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source, bool bNotice = false);
+	const FEFMessageRecord* Current = nullptr;
+	int64 NextPublication = 0;
+	bool bClosed = false;
 
 	struct FListenerEntry
 	{
@@ -177,7 +224,7 @@ private:
 
 	void RemoveListener(FGameplayTag Channel, int64 Id);
 	void PruneDeadListeners();
-	void RecordMessage(FGameplayTag Channel, const UScriptStruct* PayloadStruct, int32 ListenerCount);
+	void RecordMessage(const FEFMessageRecord& Record);
 
 	TMap<FGameplayTag, TArray<FListenerEntry>> ListenersByChannel;
 	TArray<FEFMessageRecord> RecentMessages;

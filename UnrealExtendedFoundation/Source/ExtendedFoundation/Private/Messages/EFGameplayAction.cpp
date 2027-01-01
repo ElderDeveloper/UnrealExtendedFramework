@@ -59,6 +59,5 @@ bool FEFGameplayAction::PublishFrom(const UObject* Source) const
 #endif
 		return false;
 	}
-	Messages->BroadcastInternal(EFGameplayActions::Channel, FInstancedStruct::Make(*this), Source);
-	return true;
+	return Messages->PublishFrom(Source, EFGameplayActions::Channel, *this) == EEFMessageResult::Sent;
 }

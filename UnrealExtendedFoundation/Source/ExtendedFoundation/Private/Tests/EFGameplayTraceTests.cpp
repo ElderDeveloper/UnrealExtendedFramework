@@ -7,6 +7,14 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "Messages/EFGameplayAction.h"
+#include "EFTestMessageTypes.h"
+#include "NativeGameplayTags.h"
+
+namespace EFTraceTestTags
+{
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(First, "Game.Test.GameplayTrace.First");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(Second, "Game.Test.GameplayTrace.Second");
+}
 #include "Messages/EFGameplayTrace.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/ScopeExit.h"
@@ -49,6 +57,8 @@ bool FEFGameplayTraceDispatchTest::RunTest(const FString& Parameters)
 	if (!TestEqual(TEXT("Rejection precedes delivery"), Rows.Num(), 1)) return false;
 	TestTrue(TEXT("Concrete rejection reason"), Rows[0].Outcome == EEFTraceOutcome::Rejected &&
 		Rows[0].Detail.Contains(TEXT("InvalidMagnitude")));
+	TestTrue(TEXT("Preflight rejection has a channel but no delivery"), Rows[0].Origin.Channel ==
+		EFGameplayActions::Channel.GetTag().ToString() && Rows[0].Origin.PublicationId == 0 && Rows[0].Origin.Delivered == INDEX_NONE);
 	TestEqual(TEXT("No bus delivery after rejection"), Bus->GetRecentMessages().Num(), PriorMessages);
 
 	Rows.Reset();
@@ -61,9 +71,10 @@ bool FEFGameplayTraceDispatchTest::RunTest(const FString& Parameters)
 
 	Rows.Reset();
 	uint64 OuterId = 0, InnerId = 0, RestoredId = 0;
-	bool bUnrelatedHasNoId = false;
+	uint64 GenericId = 0;
+	TGuardValue<bool> AllowProjectTags(Bus->bRequireRegisteredChannels, false);
 	FEFMessageListenerHandle Other = Bus->RegisterListener(EFGameplayActions::EnemyKilled,
-		[&](FGameplayTag, const FInstancedStruct&) { bUnrelatedHasNoId = EFGameplayTrace::CurrentId() == 0; });
+		[&](FGameplayTag, const FInstancedStruct&) { GenericId = EFGameplayTrace::CurrentId(); });
 	FEFMessageListenerHandle Listener = Bus->RegisterListener<FEFGameplayAction>(EFGameplayActions::Channel,
 		[&](FGameplayTag, const FEFGameplayAction& Received)
 		{
@@ -84,14 +95,99 @@ bool FEFGameplayTraceDispatchTest::RunTest(const FString& Parameters)
 	Other.Unregister();
 	TestTrue(TEXT("Valid action still succeeds"), bPublished);
 	TestTrue(TEXT("Each nested action gets a distinct ID"), OuterId && InnerId && OuterId != InnerId);
-	TestTrue(TEXT("Unrelated nested message is isolated"), bUnrelatedHasNoId);
+	TestTrue(TEXT("Nested generic messages cannot impersonate the action"), GenericId && GenericId != OuterId && GenericId != InnerId);
 	TestEqual(TEXT("Parent ID restored inside listener"), RestoredId, OuterId);
 	TestTrue(TEXT("No ID escapes the broadcast"), EFGameplayTrace::CurrentId() == 0);
 	TestTrue(TEXT("Recording cannot recursively trace itself"), bSuppressedDuringNotification);
-	if (!TestEqual(TEXT("Only gameplay actions generate rows"), Rows.Num(), 4)) return false;
-	TestTrue(TEXT("Delivery rows close in reverse dispatch order"), Rows[0].Id == OuterId && Rows[1].Id == InnerId &&
-		Rows[2].Id == InnerId && Rows[3].Id == OuterId && Rows[3].Outcome == EEFTraceOutcome::Accepted);
+	if (!TestEqual(TEXT("Two actions and one generic delivery"), Rows.Num(), 5)) return false;
+	TestTrue(TEXT("Delivery rows close in reverse dispatch order"), Rows[0].Id == OuterId && Rows[1].Id == GenericId &&
+		Rows[2].Id == InnerId && Rows[3].Id == InnerId && Rows[4].Id == OuterId && Rows[4].Outcome == EEFTraceOutcome::Accepted);
+	TestTrue(TEXT("One chain, distinct deliveries"), Rows[4].Origin.ChainId == OuterId && Rows[1].Origin.ChainId == OuterId &&
+		Rows[2].Origin.ChainId == OuterId && Rows[0].Origin.PublicationId == Rows[4].Origin.PublicationId &&
+		Rows[1].Origin.ParentPublicationId == Rows[0].Origin.PublicationId &&
+		Rows[2].Origin.ParentPublicationId == Rows[0].Origin.PublicationId && Rows[4].Origin.Delivered == 1);
 	TestEqual(TEXT("Explicit producer supplies the native source"), Rows[0].NativeClass, Bus->GetClass()->GetPathName());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFGameplayTraceMessagesTest, "ExtendedFoundation.GameplayTrace.Messages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFGameplayTraceMessagesTest::RunTest(const FString&)
+{
+	using namespace EFGameplayTrace;
+	EFTest::FScopedGameInstance Game, Other;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	auto* OtherBus = Other.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus || !OtherBus || !Game.GetWorld() || !Other.GetWorld()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	Other.GetWorld()->SetGameInstance(Other.Get());
+	TGuardValue<bool> FirstTags(Bus->bRequireRegisteredChannels, false);
+	TGuardValue<bool> SecondTags(OtherBus->bRequireRegisteredChannels, false);
+	TArray<FEFGameplayTraceEntry> Rows;
+	const auto Observer = OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Entry)
+	{
+		if (!Owner || Owner == Game.Get() || Owner == Other.Get()) Rows.Add(Entry);
+	});
+	ON_SCOPE_EXIT { OnRecord().Remove(Observer); ClearPlaytest(Game.Get()); ClearPlaytest(Other.Get()); };
+	SetPlaytest(Game.Get(), TEXT("WindowA"), 1, 3);
+	SetPlaytest(Other.Get(), TEXT("WindowB"), 2, 4);
+	FContinuation First, Second;
+	FEFTestMessage Payload;
+	Payload.Label = TEXT("private-auth-token");
+	auto Receiver = Bus->RegisterListener(EFTraceTestTags::First, [&](FGameplayTag, const FInstancedStruct&)
+	{
+		First = Capture();
+		Bus->BroadcastMessage(EFTraceTestTags::Second, Payload);
+		OtherBus->BroadcastMessage(EFTraceTestTags::First, Payload);
+	});
+	auto Peer = OtherBus->RegisterListener(EFTraceTestTags::First, [&](FGameplayTag, const FInstancedStruct&)
+	{
+		Second = Capture();
+	});
+	Bus->PublishFrom(Bus, EFTraceTestTags::First, Payload);
+	Receiver.Unregister();
+	Peer.Unregister();
+	if (!TestEqual(TEXT("One delivery record per message"), Rows.Num(), 3)) return false;
+	const auto Parent = Rows[2].Origin;
+	TestTrue(TEXT("Outer publication known before child finishes"), Parent.PublicationId &&
+		Parent.PublicationId == Rows[0].Origin.ParentPublicationId && Rows[0].Origin.Delivered == 0 &&
+		Parent.Delivered == 1 && Parent.Channel == TEXT("Game.Test.GameplayTrace.First") &&
+		Parent.PublisherClass == Bus->GetClass()->GetName() && Parent.PayloadType == FEFTestMessage::StaticStruct()->GetName());
+	TestTrue(TEXT("No cross-PIE parent"), !Rows[1].Origin.ParentPublicationId &&
+		Rows[1].Origin.ChainId != Parent.ChainId && Rows[1].Origin.Instance != Parent.Instance);
+	SetPlaytest(Game.Get(), TEXT("LaterRun"), 1, 5);
+	SetPlaytest(Other.Get(), TEXT("LaterPeer"), 1, 5);
+	// Simulate a captured split-screen player after its original controller was replaced.
+	First.Origin.Player = TEXT("Local.1");
+	Second.Emit(TEXT("External"), EEFTraceOutcome::Changed, Payload.Label);
+	First.Emit(TEXT("External"), EEFTraceOutcome::Changed, Payload.Label);
+	{
+		FScope Reply(First);
+		Bus->BroadcastMessage(EFTraceTestTags::Second, Payload);
+		RecordLocal(ELocalScope::Editor, TEXT("TestEditor"), TEXT("Editor.Result"), EEFTraceOutcome::Accepted);
+	}
+	Bus->BroadcastMessage(EFGameplayActions::Channel, Payload);
+	if (!TestEqual(TEXT("Two callbacks, a child, an editor event and a refusal"), Rows.Num(), 8)) return false;
+	TestTrue(TEXT("Reverse completions keep each originating world and step"),
+		Rows[3].Playtest == TEXT("WindowB") && Rows[3].Step == 4 && Rows[3].World == Rows[1].World &&
+		Rows[4].Playtest == TEXT("WindowA") && Rows[4].Step == 3 && Rows[4].World == Rows[2].World &&
+		Rows[5].Playtest == TEXT("WindowA") && Rows[5].Origin.ParentPublicationId == Parent.PublicationId);
+	TestTrue(TEXT("Only a related reply inherits the selected player"), Rows[3].Origin.Player.IsEmpty() &&
+		Rows[4].Origin.Player == TEXT("Local.1") && Rows[5].Origin.Player == TEXT("Local.1") && Rows[6].Origin.Player.IsEmpty());
+	TestTrue(TEXT("No editor attribution to the active game"), Rows[6].Origin.Scope == TEXT("Editor") &&
+		Rows[6].Playtest.IsEmpty() && Rows[6].Origin.Channel.IsEmpty() && Rows[6].Origin.Instance.IsEmpty());
+	TestTrue(TEXT("Rejection is not a zero-listener delivery"), Rows[7].Outcome == EEFTraceOutcome::Rejected &&
+		Rows[7].Origin.Delivered == INDEX_NONE && !Rows[7].Origin.PublicationId);
+	const FString Json = ToJson(Rows, 0);
+	TestFalse(TEXT("No payload or private diagnostic content"), Json.Contains(Payload.Label));
+	TArray<FEFGameplayTraceEntry> Copy;
+	int32 Dropped = 0;
+	TestTrue(TEXT("Round trip without another observation"), FromJson(Json, Copy, Dropped) && Rows.Num() == 8 &&
+		ToJson(Copy, Dropped) == Json);
+	const FString Invalid = Json.Replace(TEXT("\"originVersion\":1"), TEXT("\"originVersion\":2"));
+	TestTrue(TEXT("Unsupported metadata keeps the current view"), !FromJson(Invalid, Copy, Dropped) &&
+		ToJson(Copy, Dropped) == Json);
 	return true;
 }
 
@@ -232,6 +328,16 @@ bool FEFGameplayTraceJsonTest::RunTest(const FString& Parameters)
 	TArray<FEFGameplayTraceEntry> TooMany;
 	TooMany.Init(Example, EFGameplayTrace::MaxRows + 1);
 	Reject(EFGameplayTrace::ToJson(TooMany, 9));
+	// UTF-8 bytes, not just TCHAR count, determine the disk budget.
+	Example.Detail = FString::ChrN(2048, TCHAR(0x754C));
+	TooMany.Init(Example, EFGameplayTrace::MaxRows);
+	TooMany.Last().Id = 44;
+	int32 Lost = 7;
+	const FString Limited = EFGameplayTrace::ToBoundedJson(MoveTemp(TooMany), Lost);
+	TestTrue(TEXT("Oversized exports count dropped rows and preserve newest"),
+		Lost > 7 && FTCHARToUTF8(*Limited).Length() <= EFGameplayTrace::MaxFileBytes &&
+		EFGameplayTrace::FromJson(Limited, Loaded, Dropped) && Dropped == Lost &&
+		Loaded.Num() + Lost == EFGameplayTrace::MaxRows + 7 && Loaded.Last().Id == 44);
 	return true;
 }
 

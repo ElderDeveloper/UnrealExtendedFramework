@@ -44,6 +44,16 @@ class IntegrationReport(unittest.TestCase):
                 integration.verify({"tests": cases, "succeeded": len(cases), "succeededWithWarnings": 0},
                                    integration.REQUIRED)
 
+    def test_old_or_skipped_message_tests_cannot_satisfy_suite(self):
+        for name in ("ExtendedFoundation.Messages.Contracts", "ExtendedFoundation.Messages.Reentrancy",
+                     "ExtendedFoundation.Messages.Routing", "ExtendedFoundation.GameplayTrace.Messages"):
+            self.assertIn(name, integration.REQUIRED)
+            for change in ({"fullTestPath": name + ".Other"}, {"state": "Skipped"}, {"errors": 1}):
+                case = dict(self.report["tests"][0], fullTestPath=name)
+                case.update(change)
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    integration.verify(dict(self.report, tests=[case]), (name,))
+
     def test_reject_partial_duplicate_and_error(self):
         for update in ({"notRun": 1}, {"succeeded": 2}, {"tests": self.report["tests"] * 2, "succeeded": 2}):
             with self.assertRaises(ValueError):

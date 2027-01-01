@@ -9,7 +9,7 @@ public class PlanTrial : ModuleRules
 	public PlanTrial(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+		PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "ExtendedFoundation", "GameplayTags" });
 
 		bool bDevelopment = Target.Configuration == UnrealTargetConfiguration.Development
 			|| Target.Configuration == UnrealTargetConfiguration.DebugGame
@@ -21,7 +21,7 @@ public class PlanTrial : ModuleRules
 		PrivateIncludePaths.Add(Path.Combine(Plugins, "UnrealExtendedDebug", "Tests", "Integration"));
 		PrivateDependencyModuleNames.AddRange(new[]
 		{
-			"ExtendedFoundation", "ExtendedDebug", "UnrealExtendedFramework", "Slate", "SlateCore"
+			"ExtendedDebug", "UnrealExtendedFramework", "Slate", "SlateCore"
 		});
 
 		bool bSentinel = File.Exists(Path.Combine(Plugins, "UnrealExtendedPerfSentinel", "UnrealExtendedPerfSentinel.uplugin"))

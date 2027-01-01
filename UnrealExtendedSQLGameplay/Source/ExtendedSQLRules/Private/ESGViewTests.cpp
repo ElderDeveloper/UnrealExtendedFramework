@@ -16,6 +16,11 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "Testing/EFTestHelpers.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "ESGMessages.h"
+#include "ESGSQLFixture.h"
+#endif
 #include "TimerManager.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGViewChangesTest, "UnrealExtendedSQLGameplay.Rules.ViewChanges",
@@ -509,6 +514,104 @@ bool FESGTicketTest::RunTest(const FString&)
 	TestEqual(TEXT("The second one was paid"),Gold(),int64(3));
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGCommitMessageTest, "UnrealExtendedSQLGameplay.Rules.CommitMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGCommitMessageTest::RunTest(const FString&)
+{
+	if (ESG::OwnerOf(TEXT("item_give")).IsEmpty() || ESG::OwnerOf(TEXT("loot_roll")).IsEmpty())
+	{
+		AddInfo(TEXT("Requires Items and Loot."));
+		return true;
+	}
+	EFTest::FScopedGameInstance Game, Other;
+	auto* Owner = Game.GetSubsystem<UESQLSubsystem>();
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Owner || !Bus || !Game.GetWorld()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	ESG::Tests::FSQLFixture Fixture(*this);
+	FESQLProfile Memory = Fixture.Profile;
+	Memory.Storage = EESQLStorage::Memory;
+	Memory.Path.Reset();
+	if (!Owner->OpenSession(Memory, Fixture.Db).IsSuccess()) return false;
+	TArray<FGameplayTag> Seen;
+	auto Listener = Bus->RegisterListener<FESGCommitMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.SQLGameplay")),
+		[&](FGameplayTag Channel, const FESGCommitMessage& Message)
+		{
+			Seen.Add(Channel);
+			TestTrue(TEXT("Committed scope, profile and revision only"), Message.ProfileId == Fixture.Profile.Id &&
+				Message.Scope == TEXT("test_world") && Message.Revision == 1);
+		}, EEFMessageMatch::PartialMatch);
+	ON_SCOPE_EXIT
+	{
+		Listener.Unregister();
+		Owner->CloseSession(Fixture.Profile.Id);
+		Fixture.Db.Reset();
+	};
+	FESGRequest Request;
+	Request.Scope = TEXT("test_world");
+	Request.Issuer = TEXT("host");
+	Request.Request = TEXT("grant");
+	Request.MessageContext = Other.Get(); // A managed session cannot be redirected by a caller.
+	Request.Input = TEXT(R"({"do":[
+		{"do":"item_define","item":"gem","max_stack":5},
+		{"do":"item_container_add","container":"bag","owner":"host","slots":4},
+		{"do":"loot_roll","roll":"gift","seed":42,"entries":[{"id":"gem","chance":1,
+		"actions":[{"do":"item_give","item":"gem","to":"bag","stack":"prize","count":1}]}]}]})");
+	Request.bPreview = true;
+	Request.bExplain = true;
+	TestTrue(TEXT("An explained preview does not publish"), Fixture.Run(Request).bAccepted && Seen.IsEmpty());
+	Request.bPreview = Request.bExplain = false;
+	const auto First = Fixture.Run(Request);
+	TestTrue(TEXT("One grant per category without an inspector"), First.bAccepted && !First.bReplay &&
+		Seen == TArray<FGameplayTag>{ESGMessages::RewardCommitted, ESGMessages::InventoryChanged});
+	TestTrue(TEXT("Replay does not publish"), Fixture.Run(Request).bReplay && Seen.Num() == 2);
+	Request.bReceiptOnly = true;
+	TestTrue(TEXT("A lookup does not publish"), Fixture.Run(Request).bReplay && Seen.Num() == 2);
+	Request.bReceiptOnly = false;
+	Request.Request = TEXT("refused");
+	Request.ExpectedRevision = 0;
+	TestTrue(TEXT("A stale revision does not publish"), !Fixture.Run(Request).bAccepted && Seen.Num() == 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGAlarmMessageTest, "UnrealExtendedSQLGameplay.Rules.AlarmMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGAlarmMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	auto* Alarms = Game.GetSubsystem<UESGAlarmSubsystem>();
+	auto* Owner = Game.GetSubsystem<UESQLSubsystem>();
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Alarms || !Owner || !Bus || !Game.GetWorld()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	const auto Open = [&](const FString& ProfileId)
+	{
+		FESQLProfile Profile;
+		Profile.Id = ProfileId;
+		Profile.InitialSchema = ESG::Schema();
+		Profile.Tracked = {TEXT("rule_scope")};
+		TSharedPtr<FESQLSession> Session;
+		return Alarms->WatchGameplayScope(ProfileId, TEXT("camp")) && Owner->OpenSession(Profile, Session).IsSuccess();
+	};
+	if (!Open(TEXT("alarm_a")) || !Open(TEXT("alarm_b"))) return false;
+	const auto A = Alarms->Alarms.FindRef(TEXT("alarm_a/camp"));
+	const auto B = Alarms->Alarms.FindRef(TEXT("alarm_b/camp"));
+	if (!TestTrue(TEXT("One alarm per profile in the same scope"), A && B && A != B)) return false;
+	FESQLSessionEvent Ready;
+	Ready.ProfileId = TEXT("alarm_a");
+	Bus->PublishFrom(Owner, FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL.Ready")), Ready);
+	TestTrue(TEXT("Repeated ready reuses the existing alarm"), Alarms->Alarms.FindRef(TEXT("alarm_a/camp")) == A);
+	TestTrue(TEXT("Close A"), Owner->CloseSession(Ready.ProfileId).IsSuccess());
+	TestTrue(TEXT("A removed and stopped while B remains active"), !Alarms->Alarms.Contains(TEXT("alarm_a/camp")) &&
+		A->IsStopped() && Alarms->Alarms.FindRef(TEXT("alarm_b/camp")) == B && !B->IsStopped());
+	Owner->CloseSession(TEXT("alarm_b"));
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGHostNodesTest, "UnrealExtendedSQLGameplay.Rules.HostNodes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

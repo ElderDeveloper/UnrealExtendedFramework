@@ -6,13 +6,16 @@
 
 #if !UE_BUILD_SHIPPING
 struct FEFGameplayAction;
+struct FGameplayTag;
 
 namespace EFGameplayTrace
 {
 	/** Hide a parent action during nested delivery and restore it even on an early exit. */
 	struct FDispatch
 	{
-		FDispatch(const UObject* Context, const FEFGameplayAction* Action, const UObject* Source);
+		FDispatch(const UObject* Context, const FEFGameplayAction* Action, const UObject* Source,
+			const FGameplayTag& Channel, const UScriptStruct* Payload, FName Module, int64 Publication, int64 ParentPublication);
+		void SetDelivered(int32 Count);
 		~FDispatch();
 		uint64 Id = 0;
 	private:

@@ -32,6 +32,15 @@
 #include "Logging/EGQuestLogger.h"
 #include "EGQuestHelper.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageCatalog.h"
+#include "EGQuestMessages.h"
+
+namespace EGQuestMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RunChanged, "Extended.Quest.RunChanged", "An authority committed a new quest run revision.");
+}
+#endif
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedQuest");
 
@@ -43,6 +52,9 @@ DEFINE_LOG_CATEGORY(LogEGQuestPlugin)
 
 void FEGQuestPluginModule::StartupModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEGQuestRunChangedMessage>(TEXT("Extended.Quest.RunChanged"), TEXT("UnrealExtendedQuest"), true);
+#endif
 	FEGQuestLogger::OnStart();
 
 	// This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin file per-module
@@ -98,6 +110,9 @@ void FEGQuestPluginModule::StartupModule()
 
 void FEGQuestPluginModule::ShutdownModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::UnregisterOwner(TEXT("UnrealExtendedQuest"));
+#endif
 	// Unregister the console commands in case the user forgot to clear them
 	UnregisterConsoleCommands();
 

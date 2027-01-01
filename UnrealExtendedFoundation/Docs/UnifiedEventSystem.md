@@ -1,6 +1,8 @@
 # Foundation içinde merkezi olay sistemi
 
-**Durum** · Uygulama planı. Her kutu, ilgili değişiklik ve kabul testi tamamlandığında işaretlenecek.
+**Durum** · Foundation 1.16 için ortak dağıtıcı ve eklenti geçişleri uygulandı. İşaretli kutuların yanında çalıştırılan kontrol yer alıyor. Unreal Engine, SDK, cihaz ve paket doğrulaması bekleyen kutular açık.
+
+[Geçiş kılavuzu](MessageMigration.md) · [Doğrulama kaydı ve eklenti testleri](MessageVerification.md) · [Kanal envanteri](../../Tests/PluginPlans/events.txt)
 
 **Başlangıç noktası** · [`main` · `240ab40a`](https://github.com/ElderDeveloper/UnrealExtendedFramework/tree/240ab40a8d4eb28fabfa00330b18cd393a6c0602) · Foundation 1.15.0 · 19 eklenti · UE 5.6, 5.8 ve 5.9
 
@@ -30,9 +32,9 @@ flowchart LR
 
 **Kabul örneği** · Bir tamamlanan etkileşim, bir görev ilerlemesi, bir ödül. İptal edilen etkileşimde üçü de sıfır. Aynı makbuz tekrar sunulursa ödül sayısı bir kalır. Inspector kapalıyken de aynı oyun sonucu alınır.
 
-## 2. Mevcut yapı ve değişiklik sınırı
+## 2. Başlangıç yapısı ve değişiklik sınırı
 
-| Bugünkü davranış | Planlanan genişletme |
+| 1.15 davranışı | 1.16 kapsamı |
 |---|---|
 | [Mesaj sistemi](../Source/ExtendedFoundation/Public/Messages/EFMessageSubsystem.h) her `GameInstance` için bir örnek oluşturur. `FGameplayTag` kanalı belirler, `FInstancedStruct` olay verisini taşır. | Aynı sınıf ve aynı dağıtım yolu üzerinde kanal kataloğu, yayın doğrulaması ve kaynak bilgisi eklenecek. |
 | [Dağıtım](../Source/ExtendedFoundation/Private/Messages/EFMessageSubsystem.cpp) oyun iş parçacığında eşzamanlıdır. Tam kanal önce, üst kanallar sonra işlenir. `OnAnyMessage` dinleyicilerden sonra çağrılır. | C++ ve Blueprint, aynı yayını aynı sırayla görecek. İç içe yayınlarda üst olay bağı korunacak. |
@@ -56,7 +58,7 @@ Bu ayrım **tek yayın noktası** ilkesini korur. Her ortak sonuç için tek bir
 
 [Modül sınırları](../../ARCHITECTURE.md#layers) korunur. Foundation ortak tipleri ve kayıt API'sini sağlar. Bir eklentiye özgü veri tipi o eklentide kalır. Foundation hiçbir tüketici eklentisinin modülünü yüklemek zorunda kalmaz. Projeler kendi `Game.*` kanallarını aynı API ile ekleyebilir.
 
-Her kayıt için aşağıdaki bilgiler aranır. Örnek, mevcut bir kanalın önerilen katalog kaydıdır.
+Her kayıt için aşağıdaki bilgiler aranır. Örnek, mevcut bir kanalın katalog kaydıdır.
 
 | Alan | Örnek ve kural |
 |---|---|
@@ -76,33 +78,33 @@ Yeni kanal adları için `Extended.<Alan>.<Olay>`, proje içeriği için `Game.<
 
 ## 4. Uygulama planı
 
-İlk çalışan örnek P1.6’daki lobiye katılım mesajıdır. Önce bu akışı C++, Blueprint ve Inspector üzerinden doğrula. Diğer eklentilerde aynı yolu kullan. Her kutunun yanına geçen testin adını ve doğrulama kaydının bağlantısını ekle. Çalıştırılamayan motor veya cihaz testlerinin kutusu açık kalır.
+İlk çalışan örnek P1.6’daki lobiye katılım mesajıdır. Önce bu akışı C++, Blueprint ve Inspector üzerinden doğrula. Diğer eklentilerde aynı yolu kullan. Her kutunun yanına geçen testin adını ve doğrulama kaydının bağlantısını ekle. Geçici C++ kontrolleri yalnız motor bağımlılıklarından ayrılabilen davranışları doğrular. Çalıştırılamayan motor veya cihaz testlerinin kutusu açık kalır.
 
 ### P0 · Envanter ve başlangıç ölçümleri
 
-- [ ] **P0.1** Tüm `.uplugin` dosyalarını ve bunların tanımladığı modülleri tara. Her ortak yayın, delegate, SDK bildirimi ve dinleyici için kaynak dosyayı, sorumlu modülü, veri tipini, dinleyicileri, iş parçacığını ve kapsamı kaydet. Yerel kalacak her yolun gerekçesini ekle.
+- [x] **P0.1** Tüm `.uplugin` dosyalarını ve bunların tanımladığı modülleri tara. Her ortak yayın, delegate, SDK bildirimi ve dinleyici için kaynak dosyayı, sorumlu modülü, veri tipini, dinleyicileri, iş parçacığını ve kapsamı kaydet. Yerel kalacak her yolun gerekçesini ekle. [event_inventory.py](MessageVerification.md#offline)
 - [ ] **P0.2** [Mesaj testlerini](../Source/ExtendedFoundation/Private/Tests/EFMessageTests.cpp) ve [iz testlerini](../Source/ExtendedFoundation/Private/Tests/EFGameplayTraceTests.cpp) geçiş öncesi çalıştır. Sandık, lobi, yükleme ve hesap değişimi için yayın sırasını, gerçek durum değişimlerini ve tekrar sayılarını örnek kayda al.
-- [ ] **P0.3** Aynı donanım ve derlemede iz kapalı/açık, boş/küçük/büyük veri ve 0/1/32 dinleyiciyle süre, tahsis, tepe bellek ve kayıp sayılarını ölç. Sonuçla birlikte kabul edilecek gerileme sınırlarını kaydet.
+- [x] **P0.3** Aynı donanım ve derlemede iz kapalı/açık, boş/küçük/büyük veri ve 0/1/32 dinleyiciyle süre, tahsis, tepe bellek ve kayıp sayılarını ölç. Sonuçla birlikte kabul edilecek gerileme sınırlarını kaydet. [Taşınabilir C++ ölçümü](MessageVerification.md#bench)
 
 ### P1 · Foundation çekirdeği
 
-- [ ] **P1.1** Kataloğu `ExtendedFoundation` içinde tanımla. Native etiketleri ve proje kayıtlarını yüklenme sırasından bağımsız doğrula. Aynı tanımın tekrar kaydı güvenli olsun. Çelişen sahip, tip veya sürüm ilk tanımı değiştirmesin. Modül kapanışında kayıtları ve tip referanslarını bırak.
-- [ ] **P1.2** Eski `BroadcastMessage`, yeni sonuç döndüren yayın API'si ve `PublishFrom` çağrılarını tek bir doğrulama ve teslim yolunda birleştir. Geçersiz etiket, eksik veri, yanlış tip, yanlış dünya ve yetkisiz çağrı hiçbir dinleyiciye ulaşmasın. Dinleyicisiz geçerli yayın ile reddedilen yayın ayırt edilsin.
-- [ ] **P1.3** Mevcut proje kanallarını uyumluluk kipinde çalıştır. Kayıtsız proje kanallarını geliştirme sırasında raporla ve proje bazında sıkı denetim sun. Kayıtlı ve korumalı kanallar genel C++ veya Blueprint yayınıyla denetimi atlayamasın.
-- [ ] **P1.4** Tam kanal ve üst kanal sırasını, aynı kanaldaki kayıt sırasını, tip filtresini ve 16 seviyelik iç içe çağrı sınırını koru. Geri çağrıda eklenen dinleyici sonraki yayında çalışsın. Silinen veya sahibi yok olan dinleyici tekrar çağrılmasın.
+- [x] **P1.1** Kataloğu `ExtendedFoundation` içinde tanımla. Native etiketleri ve proje kayıtlarını yüklenme sırasından bağımsız doğrula. Aynı tanımın tekrar kaydı güvenli olsun. Çelişen sahip, tip veya sürüm ilk tanımı değiştirmesin. Modül kapanışında kayıtları ve tip referanslarını bırak. [C++20 sözleşme ve kaldırma](MessageVerification.md#offline)
+- [x] **P1.2** Eski `BroadcastMessage`, yeni sonuç döndüren yayın API'si ve `PublishFrom` çağrılarını tek bir doğrulama ve teslim yolunda birleştir. Geçersiz etiket, eksik veri, yanlış tip, yanlış dünya ve yetkisiz çağrı hiçbir dinleyiciye ulaşmasın. Dinleyicisiz geçerli yayın ile reddedilen yayın ayırt edilsin. [C++20 yayın doğrulaması](MessageVerification.md#offline)
+- [x] **P1.3** Mevcut proje kanallarını uyumluluk kipinde çalıştır. Kayıtsız proje kanallarını geliştirme sırasında raporla ve proje bazında sıkı denetim sun. Kayıtlı ve korumalı kanallar genel C++ veya Blueprint yayınıyla denetimi atlayamasın. [C++20 sıkı denetim ve yetki](MessageVerification.md#offline)
+- [x] **P1.4** Tam kanal ve üst kanal sırasını, aynı kanaldaki kayıt sırasını, tip filtresini ve 16 seviyelik iç içe çağrı sınırını koru. Geri çağrıda eklenen dinleyici sonraki yayında çalışsın. Silinen veya sahibi yok olan dinleyici tekrar çağrılmasın. [C++20 sıra ve yeniden giriş](MessageVerification.md#offline)
 - [ ] **P1.5** Arka planda çalışan eklenti, sonuç verisini kopyalayıp oyun iş parçacığına aktarsın. Kapanmış oturum, değişen kullanıcı, iptal edilmiş istek veya geçersiz dünya için bekleyen işi düşür. İki PIE örneğinin birbirini duymadığını göster.
 - [ ] **P1.6** İlk geçişi `Extended.Platform.Lobby.MemberJoined` ile dene. Bir üyelik değişiminde tam kanal, üst kanal ve tüm mesaj gözlemcisi birer çağrı alsın. Aynı üye listesi yenilendiğinde yeni katılım üretilmesin.
 
 ### P2 · C++ ve Blueprint kullanımı
 
-- [ ] **P2.1** Dinleyiciye gerçek kanal, veri tipi ve kaynak bağlamını birlikte sun. Var olan `RegisterListener<T>`, `FEFMessageListenerHandle::Unregister` ve `OnAnyMessage` imzalarını koru. Aynı yayın sırasında dinleyici kendini iki kez kaldırdığında güvenli biçimde devam et.
+- [x] **P2.1** Dinleyiciye gerçek kanal, veri tipi ve kaynak bağlamını birlikte sun. Var olan `RegisterListener<T>`, `FEFMessageListenerHandle::Unregister` ve `OnAnyMessage` imzalarını koru. Aynı yayın sırasında dinleyici kendini iki kez kaldırdığında güvenli biçimde devam et. [C++20 bağlam ve abonelik](MessageVerification.md#offline)
 - [ ] **P2.2** [Mesaj kütüphanesine](../Source/ExtendedFoundation/Public/Messages/EFMessageLibrary.h) **Listen For Any Message** düğümünü ekle. Yalnızca bağlı oyun örneğinden, dinleyici sayısından bağımsız olarak her yayın için bir bildirim alsın. Düğümü iptal etme, dünya kapanışı ve sahip nesnenin silinmesi aboneliği sonlandırsın.
 - [ ] **P2.3** Blueprint editöründe kanal seçildiğinde beklenen yapıyı, yayın yetkisini ve boş veri iznini göster. Sabit tip uyuşmazlığını derlemede, dinamik uyuşmazlığı çalışma anında raporla. Eski düğümlerle hazırlanmış örnek Blueprint'i pin kaybı olmadan derle.
 - [ ] **P2.4** Bir proje örneğinde `Game.Combat.EnemyKilled` mesajını C++ ve Blueprint'ten ayrı ayrı gönder. Tam kanal, `Game.Combat` üst kanalı ve tüm mesaj dinleyicisini göster. Aynı öldürme için Quest'in standart eylem yolunu da kullanan projelerde tek yayın sözleşmesi seç.
 
 ### P3 · Tek gözlem akışı, geçmiş ve Analytics
 
-- [ ] **P3.1** [İz bağlamını](../Source/ExtendedFoundation/Private/Messages/EFGameplayTrace.cpp) genel mesajlara genişlet. Mesaj girişinde yayın kimliğini ayır, teslim sonunda dinleyici sayısını tamamla. İç içe yayında önce tamamlanan alt olay doğru üst olaya bağlansın. `FEFGameplayAction` iki zincir açmasın.
+- [x] **P3.1** [İz bağlamını](../Source/ExtendedFoundation/Private/Messages/EFGameplayTrace.cpp) genel mesajlara genişlet. Mesaj girişinde yayın kimliğini ayır, teslim sonunda dinleyici sayısını tamamla. İç içe yayında önce tamamlanan alt olay doğru üst olaya bağlansın. `FEFGameplayAction` iki zincir açmasın. [C++20 iç içe yayın](MessageVerification.md#offline)
 - [ ] **P3.2** `Capture`, `FContinuation` ve `FScope` ile oyun örneği, dünya, koşu, deneme ve adımı asenkron sınırlarda koru. Aynı anda iki PIE penceresinde başlayan işler ters sırada bittiğinde bağlamlar karışmasın. İz kapalıyken kimlik üretimine bağlı oyun kararı olmasın.
 - [ ] **P3.3** [Gameplay Event Inspector](GameplayEventInspector.md) içine kanal ağacı, kaynak eklenti, yayıncı sınıfı, veri tipi, dünya, oyuncu kapsamı, sonuç ve zincir filtreleri ekle. Reddedilen yayın, teslim edilen mesaj ve durum değişimi ayrı görünsün. Editör/süreç kayıtları açıkça ayrıştırılsın.
 - [ ] **P3.4** Son 64 mesaj özetini ve mevcut Blueprint okumasını koru. Inspector’da 4.096, Debug oyun denemesinde 1.024 satır ve JSON dosyasında 16 MiB sınırlarını aşan örneklerle kayıp sayacını test et. Eski v1 JSON açılabilsin. Yeni alanlar için sürümlü okuma/yazma ve bozuk dosyada önceki görünümü koruyan test ekle. Geçmiş açmak hiçbir olayı tekrar yayımlamasın.
@@ -158,8 +160,8 @@ Ortak platform sonuçlarını [Platform](../Source/ExtendedFoundation/Private/Pl
 
 ### P6 · Otomasyon, uyumluluk ve yayın
 
-- [ ] **P6.1** [PlanTrial](../../Tests/PluginPlans/validate.py) ve [bütünleştirme](../../Tests/PluginPlans/integration.py) listelerine `ExtendedFoundation.Messages.Routing`, `ExtendedFoundation.Messages.Reentrancy` ve yeni sözleşme testlerini ekle. Eksik, atlanmış, yinelenmiş veya hatalı sonuç içeren raporlarda doğrulama başarısız olsun.
-- [ ] **P6.2** [Çevrimdışı CI](../../.github/workflows/extended-checks.yml) içinde katalog ve çağrı envanterini denetle. Sahipsiz kanal, uyuşmayan veri tipi, aynı sonuç için ikinci yayıncı, ikinci genel dağıtıcı veya envanterde eksik eklenti bulunduğunda CI başarısız olsun. Dinamik davranışı motor testleriyle ayrıca kanıtla.
+- [x] **P6.1** [PlanTrial](../../Tests/PluginPlans/validate.py) ve [bütünleştirme](../../Tests/PluginPlans/integration.py) listelerine `ExtendedFoundation.Messages.Routing`, `ExtendedFoundation.Messages.Reentrancy` ve yeni sözleşme testlerini ekle. Eksik, atlanmış, yinelenmiş veya hatalı sonuç içeren raporlarda doğrulama başarısız olsun. [test_integration ve test_validate](MessageVerification.md#offline)
+- [x] **P6.2** [Çevrimdışı CI](../../.github/workflows/extended-checks.yml) içinde katalog ve çağrı envanterini denetle. Sahipsiz kanal, uyuşmayan veri tipi, aynı sonuç için ikinci yayıncı, ikinci genel dağıtıcı veya envanterde eksik eklenti bulunduğunda CI başarısız olsun. Dinamik davranışı motor testleriyle ayrıca kanıtla. [test_event_inventory](MessageVerification.md#offline)
 - [ ] **P6.3** [Sandık denemesinde](../../Tests/PluginPlans/Chest/PlanTrialChest.cpp) iki rakip talep, bir kazanan ve yinelenen makbuz kullan. `ChestTrial.json` içinde eylemden ödüle kadar doğru zinciri, tek ödülü ve doğru oyuncuyu doğrula. İzin kapatılması, geç sonuç ve eksik iz için ayrı olumsuz testler ekle.
 - [ ] **P6.4** UE 5.6, 5.8 ve 5.9'da Foundation'ı tek başına, ardından PlanTrial ve genişletilmiş eklenti kümelerini derle. [Bütünleştirme projesi](../../Tests/IntegratedVerification.md) dışındaki eklentileri kendi test projelerinde kapsa. Sahte sağlayıcı, gerçek SDK ve cihaz sonuçlarını ayrı kaydet.
 - [ ] **P6.5** Her hedef motor sürümünde Editor, paketli Development ve Shipping çalıştır. Shipping'de oyun mesajları çalışsın. Ayrıntılı iz, geliştirici kayıtları ve editör bağımlılıkları bulunmasın. [Shipping denetimine](../../Tests/PluginPlans/check_shipping.py) bu kontrolleri ekle.
@@ -168,7 +170,7 @@ Ortak platform sonuçlarını [Platform](../Source/ExtendedFoundation/Private/Pl
 
 ## 5. Doğrulama ve geri dönüş
 
-**Başlangıç komutları** · Aşağıdakiler mevcut test altyapısını kullanır. Planlanan yeni testler P6.1 ile listelere eklenecek. Çevrimdışı testler Unreal derlemesini doğrulamaz.
+**Başlangıç komutları** · Aşağıdakiler mevcut test altyapısını kullanır. Yeni testler P6.1 ile listelere eklendi. Çevrimdışı testler Unreal derlemesini doğrulamaz.
 
 Depo kökünden sürücü testlerini çalıştır.
 

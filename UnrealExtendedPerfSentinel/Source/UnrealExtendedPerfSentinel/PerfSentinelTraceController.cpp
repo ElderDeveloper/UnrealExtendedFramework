@@ -6,6 +6,9 @@
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelTelemetry.h"
 #include "EFFoundationVersion.h"
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFGameplayTrace.h"
+#endif
 #if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 #include "Assets/EFAssetDiagnostics.h"
 #endif
@@ -128,6 +131,15 @@ TArray<FString> GetEnabledTraceChannels()
 }
 
 
+void FPerfSentinelTraceController::RecordCapture(bool bStart, bool bSucceeded)
+{
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFGameplayTrace::RecordLocal(EFGameplayTrace::ELocalScope::Process, TEXT("UnrealExtendedPerfSentinel"),
+		bStart ? TEXT("PerfSentinel.CaptureStart") : TEXT("PerfSentinel.CaptureStop"),
+		bSucceeded ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Rejected);
+#endif
+}
+
 FPerfSentinelTraceController::FPerfSentinelTraceController()
 {
 	RuntimeMonitor = MakeUnique<FPerfSentinelRuntimeMonitor>();
@@ -248,6 +260,7 @@ bool FPerfSentinelTraceController::StartCapture(const FString& ScenarioName)
 
 	if (!StartTraceFile(TracePath, CurrentSession.Channels))
 	{
+		RecordCapture(true, false);
 		UE_LOG(LogPerfSentinel, Error, TEXT("StartCapture: Trace writer failed to start for: %s"), *TracePath);
 		CurrentSession = FPerfSentinelTraceSession();
 		return false;
@@ -282,6 +295,7 @@ bool FPerfSentinelTraceController::StartCapture(const FString& ScenarioName)
 	{
 		SetKeepFullSpeedWhenUnfocused(true);
 	}
+	RecordCapture(true, true);
 	CaptureActiveChanged.Broadcast(true);
 
 	UE_LOG(LogPerfSentinel, Log, TEXT("StartCapture: Trace capture started."));
@@ -317,6 +331,7 @@ bool FPerfSentinelTraceController::StopCapture()
 	{
 		UE_LOG(LogPerfSentinel, Error, TEXT("StopCapture: Trace writer did not report an active output to stop."));
 		CaptureState = EPerfSentinelCaptureState::Capturing;
+		RecordCapture(false, false);
 		return false;
 	}
 
@@ -338,6 +353,7 @@ bool FPerfSentinelTraceController::StopCapture()
 		UE_LOG(LogPerfSentinel, Error, TEXT("StopCapture: Expected trace file was not written: %s"), *CurrentSession.TracePath);
 		CaptureState = EPerfSentinelCaptureState::Idle;
 		FPerfSentinelTelemetry::Get().ClearCaptureContext();
+		RecordCapture(false, false);
 		return false;
 	}
 
@@ -384,10 +400,13 @@ bool FPerfSentinelTraceController::StopCapture()
 		}
 	}
 
-	WriteMetadataSidecar();
-	LastCompletedSession = CurrentSession;
+	// The capture-active delegate only restores UI state. A usable capture needs both artifacts.
+	const bool bSaved = WriteMetadataSidecar();
+	if (bSaved) LastCompletedSession = CurrentSession;
 	FPerfSentinelTelemetry::Get().ClearCaptureContext();
 	CaptureState = EPerfSentinelCaptureState::Idle;
+	RecordCapture(false, bSaved);
+	if (!bSaved) return false;
 
 	UE_LOG(LogPerfSentinel, Log, TEXT("StopCapture: Trace capture stopped."));
 	UE_LOG(LogPerfSentinel, Log, TEXT("  Trace:    %s"), *LastCompletedSession.TracePath);
@@ -649,16 +668,16 @@ bool FPerfSentinelTraceController::WaitForTraceFile(const FString& TracePath)
 {
 	// The file writer opens its destination before capture starts. Do not block the game thread
 	// on a missing file during StopCapture; report the failed capture explicitly.
-	return FPlatformFileManager::Get().GetPlatformFile().FileExists(*TracePath);
+	return FPlatformFileManager::Get().GetPlatformFile().FileSize(*TracePath) > 0;
 }
 
-void FPerfSentinelTraceController::WriteMetadataSidecar() const
+bool FPerfSentinelTraceController::WriteMetadataSidecar() const
 {
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
 	if (!Settings)
 	{
 		UE_LOG(LogPerfSentinel, Warning, TEXT("WriteMetadataSidecar: PerfSentinel settings are unavailable."));
-		return;
+		return false;
 	}
 
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
@@ -865,7 +884,7 @@ void FPerfSentinelTraceController::WriteMetadataSidecar() const
 	FString OutputString;
 	TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer =
 		TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&OutputString);
-	FJsonSerializer::Serialize(Root, Writer);
+	if (!FJsonSerializer::Serialize(Root, Writer)) return false;
 
 	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
 	PlatformFile.CreateDirectoryTree(*FPaths::GetPath(CurrentSession.MetadataPath));
@@ -873,9 +892,8 @@ void FPerfSentinelTraceController::WriteMetadataSidecar() const
 	if (FFileHelper::SaveStringToFile(OutputString, *CurrentSession.MetadataPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 	{
 		UE_LOG(LogPerfSentinel, Log, TEXT("WriteMetadataSidecar: Written -> %s"), *CurrentSession.MetadataPath);
+		return true;
 	}
-	else
-	{
-		UE_LOG(LogPerfSentinel, Error, TEXT("WriteMetadataSidecar: Failed to write -> %s"), *CurrentSession.MetadataPath);
-	}
+	UE_LOG(LogPerfSentinel, Error, TEXT("WriteMetadataSidecar: Failed to write -> %s"), *CurrentSession.MetadataPath);
+	return false;
 }

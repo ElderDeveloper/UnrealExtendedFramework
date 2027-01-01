@@ -1,6 +1,16 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGAlarm.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageCatalog.h"
+#include "ESGMessages.h"
+
+namespace ESGMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RewardCommitted, "Extended.SQLGameplay.RewardCommitted", "A committed transaction granted a reward.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InventoryChanged, "Extended.SQLGameplay.InventoryChanged", "A committed transaction changed inventory.");
+}
+#endif
 #include "ESGContent.h"
 #include "ESGContext.h"
 #include "ESGRetention.h"
@@ -32,6 +42,10 @@ class FExtendedSQLRulesModule final : public IModuleInterface
 public:
 	void StartupModule() override
 	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.RewardCommitted"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.InventoryChanged"), TEXT("ExtendedSQLRules"), true);
+#endif
 		ESG::Storage::StartCleaner();
 		RegisterESGRules();
 		RegisterESGNamedRules();
@@ -64,6 +78,9 @@ public:
 
 	void ShutdownModule() override
 	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		EFMessages::UnregisterOwner(TEXT("ExtendedSQLRules"));
+#endif
 		ESG::Content::Unregister(TEXT("rules"));
 		ESG::UnregisterAlarm(TEXT("rules"));
 		ESG::UnregisterPortable(TEXT("rules"));
