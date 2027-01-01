@@ -59,10 +59,6 @@ bool UEFMessageSubsystem::Hears(const FListenerEntry& Entry, bool bExactLevel, c
 	{
 		return false;
 	}
-	if (Entry.bHasOwner && !Entry.Owner.IsValid())
-	{
-		return false;
-	}
 	if (Entry.bHasPayloadType)
 	{
 		const UScriptStruct* Wanted = Entry.PayloadType.Get();
@@ -192,12 +188,12 @@ EEFMessageResult UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, co
 		{
 			for (const FListenerEntry& Entry : *Entries)
 			{
-				if (Entry.bHasOwner && !Entry.Owner.IsValid())
+				if (Entry.IsExpired())
 				{
 					bFoundDeadOwner = true;
 					continue;
 				}
-				if (Hears(Entry, bExactLevel, PayloadStruct))
+				if ((!Entry.bHasSource || Entry.Source.Get() == Source) && Hears(Entry, bExactLevel, PayloadStruct))
 				{
 					Matches.Add({ Level, Entry.Id });
 				}
@@ -216,10 +212,10 @@ EEFMessageResult UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, co
 		{
 			continue;  // removed by an earlier listener of this message
 		}
-		if (Entry->bHasOwner && !Entry->Owner.IsValid())
+		if (Entry->IsExpired())
 		{
 			bFoundDeadOwner = true;
-			continue;  // its owner was destroyed by an earlier listener of this message
+			continue;  // an earlier listener destroyed the owner or source
 		}
 
 		// Copy: the callback may remove its own listener, which would free the entry it lives in.
@@ -251,6 +247,19 @@ EEFMessageResult UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, co
 FEFMessageListenerHandle UEFMessageSubsystem::RegisterListener(FGameplayTag Channel, FListener Callback, EEFMessageMatch Match,
 	const UScriptStruct* PayloadType, const UObject* Owner)
 {
+	return AddListener(Channel, MoveTemp(Callback), Match, PayloadType, Owner, nullptr);
+}
+
+FEFMessageListenerHandle UEFMessageSubsystem::RegisterListenerFrom(const UObject* Source, FGameplayTag Channel,
+	FListener Callback, const UObject* Owner, EEFMessageMatch Match, const UScriptStruct* PayloadType)
+{
+	if (!IsInGameThread() || bClosed || !IsValid(Source) || EF::GetGameInstance(Source) != GetGameInstance()) return {};
+	return AddListener(Channel, MoveTemp(Callback), Match, PayloadType, Owner, Source);
+}
+
+FEFMessageListenerHandle UEFMessageSubsystem::AddListener(FGameplayTag Channel, FListener Callback, EEFMessageMatch Match,
+	const UScriptStruct* PayloadType, const UObject* Owner, const UObject* Source)
+{
 	FEFMessageListenerHandle Handle;
 	if (!IsInGameThread() || bClosed) return Handle;
 	if (!Channel.IsValid() || !Callback)
@@ -267,6 +276,8 @@ FEFMessageListenerHandle UEFMessageSubsystem::RegisterListener(FGameplayTag Chan
 	Entry.bHasPayloadType = PayloadType != nullptr;
 	Entry.Owner = Owner;
 	Entry.bHasOwner = Owner != nullptr;
+	Entry.Source = Source;
+	Entry.bHasSource = Source != nullptr;
 	Entry.Callback = MoveTemp(Callback);
 
 	Handle.Subsystem = this;
@@ -302,7 +313,7 @@ void UEFMessageSubsystem::PruneDeadListeners()
 {
 	for (auto It = ListenersByChannel.CreateIterator(); It; ++It)
 	{
-		It.Value().RemoveAll([](const FListenerEntry& Entry) { return Entry.bHasOwner && !Entry.Owner.IsValid(); });
+		It.Value().RemoveAll([](const FListenerEntry& Entry) { return Entry.IsExpired(); });
 		if (It.Value().Num() == 0)
 		{
 			It.RemoveCurrent();
@@ -321,8 +332,8 @@ int32 UEFMessageSubsystem::CountListeners(FGameplayTag Channel) const
 		{
 			for (const FListenerEntry& Entry : *Entries)
 			{
-				// Payload filters are not known without a payload, so count every listener on the channel.
-				if ((bExactLevel || Entry.Match == EEFMessageMatch::PartialMatch) && (!Entry.bHasOwner || Entry.Owner.IsValid()))
+				// Source and payload are unknown until publication.
+				if ((bExactLevel || Entry.Match == EEFMessageMatch::PartialMatch) && !Entry.IsExpired())
 				{
 					++Count;
 				}

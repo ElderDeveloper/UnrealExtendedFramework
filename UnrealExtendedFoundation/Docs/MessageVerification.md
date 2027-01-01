@@ -2,6 +2,20 @@
 
 [Geçiş kılavuzu](MessageMigration.md) · [Kabul listesi](UnifiedEventSystem.md) · [Ölçüm tablosu](MessageBenchmark.csv)
 
+## Foundation 1.18
+
+Save dışındaki 18 eklentinin yayın ve abonelik yolları yeniden incelendi. [Envanter](../../Tests/PluginPlans/events.txt) 19 eklenti, 72 modül, 94 kanal ve 260 kaynak kaydı içeriyor. Mevcut dört Save sözleşmesi değişmedi. On eski dinleyici bağlantısı uyumluluk için envanterde `compat:` ile işaretli.
+
+| Kontrol | Sonuç |
+|---|---|
+| `python -B -m unittest discover -s Tests/PluginPlans` | 65 test geçti. Eksik, yinelenen ve atlanan olay testleri rapor kabulünü durduruyor. |
+| `python -B Tests/PluginPlans/validate.py --asset-checks` | 29 Foundation, 36 PerfSentinel ve 13 Debug testi geçti. |
+| `event_inventory.py` ve `integration.py prepare` | Kaynak taraması onaylı listeyle eşleşti. Üretilen projenin 94 kanal kaydı dosyayla bire bir aynı. |
+| Bağımsız C++20 denemeleri | Üretim kodundan alınan metotlar ve motor yerine kullanılan test nesneleriyle kaynak, ömür, iç içe yayın, iptal ve iki oyuncu sınandı. Foundation denemesinde ASan ve UBSan açıkken 128 bin çağrı tamamlandı. Quest, Gameplay, GAS, Firebase, sağlayıcılar ve SQL Gameplay için ayrı denemeler çalıştırıldı. |
+| Ek SQL kontrolleri | `UnrealExtendedSQL/Tests/test_policy_parity.py` içindeki iki test dışarıdan sağlanan `Documents/UnrealExtendedSQLEditor.html` bulunamadığı için tamamlanamadı. |
+
+Bu kontroller UHT, Unreal Editor veya canlı SDK çalıştırmaz. Motor kurulumunda `ExtendedFoundation.Messages.SourceRouting`, `UnrealExtendedFramework.AudioDevices.Options`, `UnrealExtendedFramework.AudioDevices.VoiceRoute`, `UnrealExtendedFramework.ModularSettings.ScopedCommits`, `QuestPlugin.Actions.DirectiveMessages`, `UnrealExtendedFirebase.Client.MessageRouting`, `UnrealExtendedPlayFab.Messages.Routing`, Gameplay, GAS ve SQL testlerini [birleşik filtre](../../Tests/PluginPlans/integration.py) ile çalıştır. `PlanTrial.Messages.NetworkPIE` ayrı bir çalıştırmada ikinci yerel oyuncunun cihaz değişimini ve yanlış kaynaktan gelen olayın reddini de sınar.
+
 ## Foundation 1.17
 
 Ana daldaki `51cec171` üzerine uygulanan geçişte 19 eklenti ve 72 modül tarandı.

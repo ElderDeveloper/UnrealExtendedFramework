@@ -14,6 +14,7 @@ class AActor;
 namespace EGASMessages
 {
 	UNREALEXTENDEDGAS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityGranted);
+	UNREALEXTENDEDGAS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityEnded);
 }
 #endif
 
@@ -26,5 +27,16 @@ struct UNREALEXTENDEDGAS_API FEGASAbilityGrantedMessage
 	UPROPERTY(BlueprintReadOnly, Category = "Abilities") TObjectPtr<AActor> Owner = nullptr;
 	UPROPERTY(BlueprintReadOnly, Category = "Abilities") FGameplayAbilitySpecHandle Handle;
 	UPROPERTY(BlueprintReadOnly, Category = "Abilities") int32 Level = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Abilities") FGameplayTagContainer AssetTags;
+};
+
+/** A single authority-side ability end, including cancellation. It does not imply a commit. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDGAS_API FEGASAbilityEndedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Abilities") TObjectPtr<AActor> Owner = nullptr;
+	UPROPERTY(BlueprintReadOnly, Category = "Abilities") FName AbilityClass = NAME_None;
 	UPROPERTY(BlueprintReadOnly, Category = "Abilities") FGameplayTagContainer AssetTags;
 };

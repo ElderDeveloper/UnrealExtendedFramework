@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "Net/Serialization/FastArraySerializer.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "EGQuestRole.h"
@@ -35,6 +36,7 @@ class UNREALEXTENDEDQUEST_API UEGQuestDirectiveSubsystem : public UWorldSubsyste
 {
 	GENERATED_BODY()
 public:
+	void Deinitialize() override;
 	FDelegateHandle Subscribe(const FGameplayTagQuery& Query, FEGQuestDirectiveNative::FDelegate&& Callback);
 	void Unsubscribe(FDelegateHandle Handle);
 	void Dispatch(FGuid QuestInstanceGuid, const FEGQuestDirective& Directive, EEGQuestDirectivePhase Phase);
@@ -45,8 +47,16 @@ private:
 		FDelegateHandle Handle;
 		FGameplayTagQuery Query;
 		FEGQuestDirectiveNative::FDelegate Callback;
+		FEFMessageListenerHandle Listener;
+
+		void Deliver(FGuid RunId, const FEGQuestDirective& Directive, EEGQuestDirectivePhase Phase) const;
 	};
+	UEFMessageSubsystem* ResolveBus();
+	void BindSubscription(UEFMessageSubsystem& Bus, FSubscription& Subscription);
+	TWeakObjectPtr<UEFMessageSubsystem> BoundBus;
+	FEFMessageListenerHandle BlueprintListener;
 	TArray<FSubscription> Subscriptions;
+	bool bClosing = false;
 };
 
 UENUM(BlueprintType)

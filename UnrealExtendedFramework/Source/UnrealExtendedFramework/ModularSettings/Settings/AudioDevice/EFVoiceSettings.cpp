@@ -1,6 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFVoiceSettings.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "NativeGameplayTags.h"
 
 #define LOCTEXT_NAMESPACE "EFVoiceSettings"
@@ -42,13 +47,25 @@ void UEFVoiceDeviceSetting::OnRegistered()
 		VoiceRouteOwner = Devices;
 		Devices->RefreshVoiceRoute(Provider);
 		if (VoiceRouteOwner.Get() != Devices) return; // Refresh can notify listeners synchronously.
-		Devices->OnVoiceRouteChanged.AddUniqueDynamic(this, &ThisClass::HandleRouteChanged);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		if (auto* Bus = UEFMessageSubsystem::Get(Devices))
+		{
+			VoiceListener = Bus->RegisterListenerFrom<FEFVoiceRouteChangedMessage>(Devices, EFFrameworkMessages::VoiceRouteChanged,
+				[this](FGameplayTag, const FEFVoiceRouteChangedMessage& Message)
+				{
+					if (Message.Provider == Provider && VoiceRouteOwner.IsValid())
+						HandleRouteChanged(VoiceRouteOwner->GetVoiceRouteStatus(Provider));
+				}, this);
+		}
+#endif
+		if (!VoiceListener.IsValid()) Devices->OnVoiceRouteChanged.AddUniqueDynamic(this, &ThisClass::HandleRouteChanged);
 	}
 	RefreshValues();
 }
 
 void UEFVoiceDeviceSetting::UnbindVoiceRoute()
 {
+	VoiceListener.Unregister();
 	if (auto* Devices = VoiceRouteOwner.Get())
 		Devices->OnVoiceRouteChanged.RemoveDynamic(this, &ThisClass::HandleRouteChanged);
 	VoiceRouteOwner.Reset();

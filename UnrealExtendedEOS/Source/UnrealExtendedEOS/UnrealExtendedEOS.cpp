@@ -6,6 +6,7 @@
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
 #include "Auth/EEOSAuthSubsystem.h"
+#include "CustomInvites/EEOSCustomInvitesSubsystem.h"
 #endif
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 10)
 #include "Features/IModularFeatures.h"
@@ -22,6 +23,7 @@ EF_REQUIRE_FOUNDATION_VERSION(1, 12, "UnrealExtendedEOS");
 void FUnrealExtendedEOSModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEEOSPendingInvitesMessage>(TEXT("Extended.EOS.PendingInvitesChanged"), TEXT("UnrealExtendedEOS"));
 	EFMessages::Register<FEEOSSessionChangedMessage>(TEXT("Extended.EOS.SessionChanged"), TEXT("UnrealExtendedEOS"));
 #endif
 	// Re-apply the configured log verbosity here, not only from UEEOSSettings::PostInitProperties:

@@ -10,6 +10,7 @@
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
 
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESteamMicroTxnAuthorization, "Extended.Steam.MicroTxnAuthorization");
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESteamConnectionChanged, "Extended.Steam.ConnectionChanged");
 #endif
 
@@ -261,10 +262,9 @@ private:
 	{
 		if (UESteamUserSubsystem* Subsystem = Owner.Get())
 		{
-			Subsystem->OnMicroTxnAuthorizationResponse.Broadcast(
-				static_cast<int32>(Data->m_unAppID),
-				FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(Data->m_ulOrderID)),
-				Data->m_bAuthorized != 0);
+			auto* Utils = SteamUtils();
+			Subsystem->HandleAuthorization(Data->m_unAppID, Utils ? Utils->GetAppID() : 0,
+				Data->m_ulOrderID, Data->m_bAuthorized != 0);
 		}
 	}
 
@@ -314,8 +314,34 @@ void UESteamUserSubsystem::HandleSteamClientInitialized()
 void UESteamUserSubsystem::HandleSteamClientShutdown()
 {
 	++ConnectionRevision;
+	RecentAuthorizations.Reset();
 	Callbacks.Reset();
 	if (ServerConnection.Get(false)) PublishConnection(false);
+}
+
+void UESteamUserSubsystem::HandleAuthorization(uint32 AppId, uint32 RunningAppId, uint64 OrderId, bool bAuthorized)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Reserve the order before invoking user code. Steam's client callback is not a receipt.
+	const bool bNew = !bStopping && IsInGameThread() && AppId && AppId == RunningAppId &&
+		OrderId && !RecentAuthorizations.Contains(OrderId);
+	if (bNew)
+	{
+		if (RecentAuthorizations.Num() >= 128) RecentAuthorizations.RemoveAt(0);
+		RecentAuthorizations.Add(OrderId);
+	}
+#endif
+	OnMicroTxnAuthorizationResponse.Broadcast(static_cast<int32>(AppId),
+		FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(OrderId)), bAuthorized);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (!bNew || bStopping || !RecentAuthorizations.Contains(OrderId)) return;
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+	{
+		FESteamMicroTxnAuthorizationMessage Notice;
+		Notice.bAuthorized = bAuthorized;
+		Bus->PublishFrom(this, TAG_ESteamMicroTxnAuthorization, Notice);
+	}
+#endif
 }
 
 void UESteamUserSubsystem::HandleServerConnection(EConnectionEvent Event, int32 Code, bool bRetrying)

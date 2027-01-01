@@ -3,6 +3,11 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "Audio/EFVoiceRouteProvider.h"
 #include "Engine/World.h"
 #include "Features/IModularFeatures.h"
@@ -63,6 +68,17 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	EFVoiceRouteTests::FProvider Adapter;
 	Adapter.Owner = Game.Get();
 	const FName Provider = Adapter.ProviderName();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	const auto Changes = MakeShared<int32>(0);
+	auto Listener = Bus->RegisterListenerFrom<FEFVoiceRouteChangedMessage>(Devices, EFFrameworkMessages::VoiceRouteChanged,
+		[Changes, Provider](FGameplayTag, const FEFVoiceRouteChangedMessage& Message)
+		{
+			if (Message.Provider == Provider) ++*Changes;
+		});
+	const int32 Baseline = Bus->CountListeners(EFFrameworkMessages::VoiceRouteChanged);
+#endif
 	const FName Feature = IEFVoiceRouteProvider::FeatureName();
 	const FString Output = Devices->GetChosenDeviceID(EDirection::Output);
 	const FString Input = Devices->GetChosenDeviceID(EDirection::Input);
@@ -70,6 +86,11 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	Row->ModularSettingsSubsystem = Settings;
 	Row->Provider = Provider;
 	Row->OnRegistered();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	TestEqual(TEXT("One route row on the bus"), Bus->CountListeners(EFFrameworkMessages::VoiceRouteChanged), Baseline + 1);
+	Devices->RefreshVoiceRoute(Provider);
+	TestEqual(TEXT("First snapshot once, no duplicate refresh"), *Changes, 1);
+#endif
 	FEFModularSettingDeviceRule Hidden;
 	Hidden.HiddenOptions.Add(TEXT("mic-b"));
 	TArray<FString> Warnings;
@@ -181,6 +202,10 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	Row->OnRegistered();
 	TestTrue(TEXT("Registering again picks up the current session"), Row->Values.Contains(TEXT("added-later")));
 	Row->OnUnregistered();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	TestEqual(TEXT("Route observation released"), Bus->CountListeners(EFFrameworkMessages::VoiceRouteChanged), Baseline);
+	Listener.Unregister();
+#endif
 	TestFalse(TEXT("No automatic microphone loopback"), Devices->IsMicrophoneMonitorActive());
 	return !HasAnyErrors();
 }

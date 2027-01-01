@@ -77,6 +77,9 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("One authoritative grant with spec metadata"), Grants.Num() == 1 && Grants[0].Owner == Owner &&
 		Grants[0].Level == 3 && Grants[0].AssetTags.Num() == 2 && Grants[0].Handle == Granted);
 	TestEqual(TEXT("Granting or revoking does not commit"), Actions.Num(), 0);
+	TArray<FEGASAbilityEndedMessage> Endings;
+	auto EndListener = Messages->RegisterListener<FEGASAbilityEndedMessage>(EGASMessages::AbilityEnded,
+		[&](FGameplayTag, const FEGASAbilityEndedMessage& Message) { Endings.Add(Message); });
 #endif
 
 	// A predicted commit on a proxy is not authoritative even with valid asset tags.
@@ -86,6 +89,10 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 	Avatar->SetRole(ROLE_AutonomousProxy);
 	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
 	TestEqual(TEXT("Client prediction does not publish"), Actions.Num(), 0);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	ASC->AbilityEndedCallbacks.Broadcast(Ability);
+	TestEqual(TEXT("Predicted ability end stays local"), Endings.Num(), 0);
+#endif
 	Owner->SetRole(ROLE_Authority);
 	Avatar->SetRole(ROLE_Authority);
 	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
@@ -99,6 +106,10 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 
 	ASC->AbilityEndedCallbacks.Broadcast(Ability);
 	TestEqual(TEXT("Per-tag end delegates cannot duplicate the action"), Actions.Num(), 1);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	TestTrue(TEXT("Two tags yield one authoritative end"), Endings.Num() == 1 && Endings[0].Owner == Owner &&
+		Endings[0].AbilityClass == Ability->GetClass()->GetFName() && Endings[0].AssetTags == Ability->GetAssetTags());
+#endif
 
 	ASC->InitAbilityActorInfo(Owner, nullptr);
 	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
@@ -109,6 +120,11 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 	ASC->EndPlay(EEndPlayReason::RemovedFromWorld);
 	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
 	TestEqual(TEXT("EndPlay stops publishing"), Actions.Num(), 2);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	ASC->AbilityEndedCallbacks.Broadcast(Ability);
+	EndListener.Unregister();
+	TestEqual(TEXT("EndPlay unbound the end callback"), Endings.Num(), 1);
+#endif
 	Listener.Unregister();
 	return true;
 }

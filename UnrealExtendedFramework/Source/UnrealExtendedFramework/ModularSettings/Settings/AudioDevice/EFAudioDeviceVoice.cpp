@@ -1,6 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFAudioDeviceSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "Audio/EFVoiceRouteProvider.h"
 #include "Features/IModularFeatures.h"
 #include "Status/EFServiceStatus.h"
@@ -160,6 +165,15 @@ FEFVoiceRouteStatus UEFAudioDeviceSubsystem::UpdateVoiceRoute(FEFVoiceRouteStatu
 	if (!Previous || !(*Previous == Route))
 	{
 		VoiceRoutes.Add(Route.Provider, Route);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
+		{
+			Bus->PublishFrom(this, EFFrameworkMessages::VoiceRouteChanged, FEFVoiceRouteChangedMessage{ Route.Provider });
+			// A listener may switch routes or close the subsystem during delivery.
+			const auto* Current = VoiceRoutes.Find(Route.Provider);
+			if (!bIsInitialized || !Current || !(*Current == Route)) return Route;
+		}
+#endif
 		// The event carries a copy. Listeners can request another provider without invalidating the map entry.
 		OnVoiceRouteChanged.Broadcast(Route);
 	}

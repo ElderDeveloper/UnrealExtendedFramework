@@ -105,6 +105,7 @@ protected:
 
 private:
 	friend class FEGMeleeValidationTest;
+	friend class FEGAnimationAndMeleeMessageTest;
 
 	struct FActiveShape
 	{

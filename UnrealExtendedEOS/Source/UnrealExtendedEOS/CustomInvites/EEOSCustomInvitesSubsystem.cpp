@@ -7,6 +7,14 @@
 #include "OnlineSubsystem.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "eos_connect.h"
+#include "EFFoundationVersion.h"
+#include "Misc/ScopeExit.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSPendingInvitesChanged, "Extended.EOS.PendingInvitesChanged");
+#endif
 
 #if WITH_EOS_SDK
 #include "IEOSSDKManager.h"
@@ -357,6 +365,7 @@ void UEEOSCustomInvitesSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 		if (NotificationPlatform != GetOwningEOSPlatform() || NotificationLocalUser != GetLocalProductUserId() || !IsEOSContextCurrent(NotificationContext))
 		{
 			UnregisterNotificationCallbacks(); PendingInvites.Empty(); PendingJoinRequests.Empty(); RegisterNotificationCallbacks();
+			PublishPendingIfChanged();
 		}
 		return true;
 	}), 1.0f);
@@ -379,6 +388,25 @@ void UEEOSCustomInvitesSubsystem::Deinitialize()
 }
 
 // ── Receive Handlers (game thread, called from the SDK notification thunks) ─
+
+void UEEOSCustomInvitesSubsystem::PublishPendingIfChanged()
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Read final counts after any synchronous response on a legacy delegate. A local dismissal
+	// can change the badge even if its SDK submission fails. It does not announce a lobby join.
+	if (bShuttingDown || !IsInGameThread() ||
+		(LastPending.InviteCount == PendingInvites.Num() && LastPending.JoinRequestCount == PendingJoinRequests.Num())) return;
+#if WITH_EOS_SDK
+	if (NotificationPlatform.IsValid() && !CanReceiveNativeCallbacks()) return;
+#endif
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+	{
+		LastPending.InviteCount = PendingInvites.Num();
+		LastPending.JoinRequestCount = PendingJoinRequests.Num();
+		Bus->PublishFrom(this, TAG_EEOSPendingInvitesChanged, LastPending);
+	}
+#endif
+}
 
 void UEEOSCustomInvitesSubsystem::HandleCustomInviteReceived(const FString& SenderId, const FString& CustomInviteId, const FString& Payload)
 {
@@ -405,11 +433,21 @@ void UEEOSCustomInvitesSubsystem::HandleCustomInviteReceived(const FString& Send
 	Pending.CustomInviteId = CustomInviteId;
 
 	OnCustomInviteReceived.Broadcast(SenderId, Payload);
+	PublishPendingIfChanged();
 }
 
 void UEEOSCustomInvitesSubsystem::HandleCustomInviteAcceptedOverlay(const FString& SenderId, const FString& CustomInviteId, const FString& Payload)
 {
 	if (bShuttingDown) return;
+	// A delayed acceptance can belong to the invite we already finalized as superseded.
+	// Keep the replacement pending and preserve the original SDK callback for direct callers.
+	const auto* Current = PendingInvites.Find(SenderId);
+	if (Current && !CustomInviteId.IsEmpty() && !Current->CustomInviteId.IsEmpty() &&
+		!Current->CustomInviteId.Equals(CustomInviteId, ESearchCase::CaseSensitive))
+	{
+		OnCustomInviteAccepted.Broadcast(SenderId, Payload);
+		return;
+	}
 #if WITH_EOS_SDK
 	// Overlay accepts still require FinalizeInvite (eos_custominvites.h:68-69). Prefer the
 	// invite id carried by the notification; fall back to the recorded pending entry.
@@ -436,6 +474,7 @@ void UEEOSCustomInvitesSubsystem::HandleCustomInviteAcceptedOverlay(const FStrin
 	PendingInvites.Remove(SenderId);
 
 	OnCustomInviteAccepted.Broadcast(SenderId, Payload);
+	PublishPendingIfChanged();
 }
 
 void UEEOSCustomInvitesSubsystem::HandleCustomInviteRejectedOverlay(const FString& SenderId)
@@ -446,6 +485,7 @@ void UEEOSCustomInvitesSubsystem::HandleCustomInviteRejectedOverlay(const FStrin
 	PendingInvites.Remove(SenderId);
 
 	OnCustomInviteRejected.Broadcast(SenderId);
+	PublishPendingIfChanged();
 }
 
 void UEEOSCustomInvitesSubsystem::HandleRequestToJoinReceived(const FString& FromUserId)
@@ -453,6 +493,7 @@ void UEEOSCustomInvitesSubsystem::HandleRequestToJoinReceived(const FString& Fro
 	if (bShuttingDown) return;
 	PendingJoinRequests.AddUnique(FromUserId);
 	OnRequestToJoinReceived.Broadcast(FromUserId);
+	PublishPendingIfChanged();
 }
 
 // ── Invite Management ────────────────────────────────────────────────────────
@@ -566,6 +607,7 @@ bool UEEOSCustomInvitesSubsystem::AcceptCustomInvite(const FString& SenderId)
 
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSCustomInvites: Accepted invite from %s"), *FEEOSNativeOperationLease::SafeField(SenderKey));
 	OnCustomInviteAccepted.Broadcast(SenderKey, Invite.Payload);
+	PublishPendingIfChanged();
 	return true;
 }
 
@@ -595,6 +637,7 @@ bool UEEOSCustomInvitesSubsystem::RejectCustomInvite(const FString& SenderId)
 	const FString& BroadcastId = !SenderKey.IsEmpty() ? SenderKey : SenderId;
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSCustomInvites: Rejected invite from %s"), *FEEOSNativeOperationLease::SafeField(BroadcastId));
 	OnCustomInviteRejected.Broadcast(BroadcastId);
+	PublishPendingIfChanged();
 	return bHadPendingInvite && (bFinalized || Invite.CustomInviteId.IsEmpty());
 }
 
@@ -648,6 +691,7 @@ bool UEEOSCustomInvitesSubsystem::AcceptRequestToJoin(const FString& FromUserId)
 		return false;
 	}
 	PendingJoinRequests.Remove(FromKey);
+	ON_SCOPE_EXIT { PublishPendingIfChanged(); };
 
 #if WITH_EOS_SDK
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();
@@ -688,6 +732,7 @@ bool UEEOSCustomInvitesSubsystem::RejectRequestToJoin(const FString& FromUserId)
 		return false;
 	}
 	PendingJoinRequests.Remove(FromKey);
+	ON_SCOPE_EXIT { PublishPendingIfChanged(); };
 
 #if WITH_EOS_SDK
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();

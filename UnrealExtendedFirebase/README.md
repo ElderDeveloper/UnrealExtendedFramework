@@ -149,6 +149,12 @@ When **Broadcast Messages** is enabled, `Extended.Firebase.Messaging.Registered`
 the registration state (`FEFBMessagingRegisteredMessage.bRegistered`). Repeated installation
 callbacks with the same state produce no additional messages.
 
+With Foundation 1.18, `AddMessageListener` and `ListenForUpdates` deliver mobile push and real-time
+Remote Config updates through the owning subsystem's Foundation publication. Blueprint listeners
+use the same path. Publishing a tag manually cannot trigger these provider callbacks. Turning
+**Broadcast Messages** off keeps private listeners active and suppresses shared delivery.
+Cancellation and SDK errors stay on the original callbacks.
+
 Use `SetRegistrationOnInitEnabled` to control future registration, and `SubscribeToTopic` or `UnsubscribeFromTopic` for topic changes. On opt-out, disable automatic registration, unregister and remove the server association. Test direct delivery, notification taps, data-only messages and denied permission on devices.
 
 ### Crash reports

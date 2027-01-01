@@ -21,7 +21,7 @@ finally:
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.Messages": "Routing Reentrancy Contracts Observation AssetResult PlayerNotice Benchmark BlueprintNode",
+    "ExtendedFoundation.Messages": "Routing Reentrancy Contracts SourceRouting Observation AssetResult PlayerNotice Benchmark BlueprintNode",
     "ExtendedFoundation.Analytics": "ConsentAndBatching ForwardedMessages",
     "ExtendedFoundation.Assets": (
         "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint "
@@ -42,7 +42,7 @@ SUITES = {
     "UnrealExtendedFramework.ModularSettings": (
         "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row LocalBeforeWorld "
         "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm PlayerProfile FieldOfView UIScale Language "
-        "MonitorModes LocalPersistence LocalEdits Listeners CommitMessages "
+        "MonitorModes LocalPersistence LocalEdits Listeners CommitMessages ScopedCommits "
         "WorldConfirm RowSources WriteQueue Session EditorValidation Inspector"
     ),
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",

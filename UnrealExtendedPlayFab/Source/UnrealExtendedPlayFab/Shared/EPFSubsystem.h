@@ -114,6 +114,7 @@ private:
 
 #if WITH_DEV_AUTOMATION_TESTS
 	friend class FEPFSessionOwnershipTest;
+	friend class FEPFMessageRoutingTest;
 	friend class FEPFAccountCacheTest;
 #endif
 

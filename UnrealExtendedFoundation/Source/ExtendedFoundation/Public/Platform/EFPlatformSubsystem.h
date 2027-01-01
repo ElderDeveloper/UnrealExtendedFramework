@@ -71,6 +71,9 @@ public:
 	/** Providers report their own local overlay. Repeated state callbacks are coalesced per game. */
 	void NotifyOverlayChanged(FName Provider, bool bActive);
 
+	/** Call once per confirmed match, after the provider has stored its result. No lobby admission implied. */
+	void NotifyMatchFound(FName Provider);
+
 	/** Registered providers in the order features are offered to them. */
 	TArray<UEFPlatformProviderSubsystem*> GetProviders() const;
 

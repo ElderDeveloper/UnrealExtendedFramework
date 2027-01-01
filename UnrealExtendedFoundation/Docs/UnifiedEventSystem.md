@@ -1,6 +1,6 @@
 # Foundation içinde merkezi olay sistemi
 
-**Durum** · Foundation 1.17 ile 19 eklenti incelendi. 65 tipli mesaj ve veri taşımayan iki sinyal ortak katalogda kayıtlı. İşaretli kutuların yanında çalıştırılan kontrol yer alıyor. Unreal Engine, SDK, cihaz ve paket doğrulaması bekleyen kutular açık.
+**Durum** · Foundation 1.18 ile Save dışındaki 18 eklentiyi yeniden inceledik. Ortak katalog, mevcut dört Save kanalını da içeren 91 tipli mesaj ve üç sinyalden oluşuyor. İşaretli kutuların yanında çalıştırılan kontrol yer alıyor. Unreal Engine, SDK, cihaz ve paket doğrulaması bekleyen kutular açık.
 
 [Geçiş kılavuzu](MessageMigration.md) · [Doğrulama kaydı ve eklenti testleri](MessageVerification.md) · [Kanal envanteri](../../Tests/PluginPlans/events.txt)
 
@@ -115,7 +115,14 @@ Yeni kanal adları için `Extended.<Alan>.<Olay>`, proje içeriği için `Game.<
 
 ### P4 · 19 eklentinin geçişi
 
-**1.17 uygulaması** · [22 yeni kanal](MessageMigration.md#upgrading-an-existing-project) ile birlikte oyuncu sunumu, yetkili görev izleyicileri ve PlayFab oturum analizi ortak olaylara bağlandı. Steam ve EOS arayüz bildirimleri Foundation üzerinden tek kanala gider. SQL Gameplay profil kapanışı sırasında açılan yeni oturumu korur. PerfSentinel ve Atlassian süreç kayıtlarını ortak izde tutar. Save mevcut dört kanalını kullanır.
+**1.18 uygulaması** · [27 yeni kanal](MessageMigration.md#upgrading-an-existing-project) eklendi. `RegisterListenerFrom` bir oyun örneğinde aynı sınıftan birden çok yayıncıyı ayırt eder. Görev direktifleri ve izleyicileri, cihaz profilleri ve simgeler, ses cihazı ve sesli sohbet ayarları, yükleme sunumu, PlayFab oturum analizi ve Firebase dinleyicileri kendi kaynaklarına bağlanır. Eski sürümlere yönelik yerel abonelikler yalnızca merkezi yol kullanılamadığında devreye girer. Firebase'de ortak yayın kapalıyken özel geri çağrılar sürer.
+
+- [x] Kaynak ve dinleyici ömrünü, iç içe yayını ve ayrık oyuncu iletimini bağımsız C++ denemesinde doğrula. [Doğrulama kaydı](MessageVerification.md#foundation-118)
+- [x] Kalan uyumluluk aboneliklerini envantere ekle ve bağımsız etiket dağıtıcılarının yeniden eklenmesini denetle. `test_event_inventory.py` geçti.
+- [x] 19 eklentili denemeyi hazırla ve 94 sözleşmeyi beklenen kanallarla karşılaştır. `integration.py prepare` geçti.
+- [ ] Editörde canlı kataloğu, ağ üzerinden bölünmüş ekranı, sağlayıcıları ve paketlenmiş oyunu doğrula.
+
+**1.17 uygulaması** · [22 yeni kanal](MessageMigration.md#foundation-117) ile birlikte oyuncu sunumu, yetkili görev izleyicileri ve PlayFab oturum analizi ortak olaylara bağlandı. Steam ve EOS arayüz bildirimleri Foundation üzerinden tek kanala gider. SQL Gameplay profil kapanışı sırasında açılan yeni oturumu korur. PerfSentinel ve Atlassian süreç kayıtlarını ortak izde tutar. Save mevcut dört kanalını kullanır.
 
 [PlanTrial katalog testi](../../Tests/PluginPlans/PlanTrialCatalog.cpp) tüm eklentileri aynı editörde denetler. Projeyi hazırlama adımı geçti. Aşağıdaki kabul kutuları için ilgili Unreal testinin veya cihaz kontrolünün sonucu gerekir.
 

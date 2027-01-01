@@ -10,6 +10,19 @@
 #endif
 #include "EEOSCustomInvitesSubsystem.generated.h"
 
+/** Badge counts for EOS custom invitations and requests to join. No sender, invite ID or payload. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDEOS_API FEEOSPendingInvitesMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|CustomInvites")
+	int32 InviteCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|CustomInvites")
+	int32 JoinRequestCount = 0;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSCustomInviteSent, bool, bSuccess, const FString&, TargetUserId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSCustomInviteReceived, const FString&, SenderId, const FString&, Payload);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSCustomInviteAccepted, const FString&, SenderId, const FString&, Payload);
@@ -156,6 +169,8 @@ public:
 #endif
 
 private:
+	void PublishPendingIfChanged();
+	FEEOSPendingInvitesMessage LastPending;
 	bool bShuttingDown = false;
 	uint64 NativeCallbackGeneration = 0;
 	FEEOSRequestContext NotificationContext;

@@ -13,6 +13,10 @@
 #include "OnlineSessionSettings.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+#include "Platform/EFPlatformSubsystem.h"
+#endif
 
 /** Owner tag this subsystem uses with the shared UEEOSSearchCoordinator. */
 static const FName MatchmakingSearchOwner(TEXT("EEOSMatchmakingSubsystem"));
@@ -350,6 +354,8 @@ void UEEOSMatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 		for (int32 Index = 0; Index < CachedSearchSettings->SearchResults.Num(); ++Index)
 		{
 			if (CachedSearchSettings->SearchResults[Index].IsValid() && CachedSearchSettings->SearchResults[Index].Session.SessionInfo.IsValid()
+				&& CachedSearchSettings->SearchResults[Index].Session.SessionInfo->IsValid()
+				&& !CachedSearchSettings->SearchResults[Index].Session.GetSessionIdStr().IsEmpty()
 				&& !RejectedSessionIds.Contains(CachedSearchSettings->SearchResults[Index].Session.GetSessionIdStr()))
 			{
 				FoundIndex = Index;
@@ -369,16 +375,33 @@ void UEEOSMatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 		TagOperationContext(TEXT("MatchOffer"), FString(), 0, CurrentSearchAttempt, CycleRequestId);
 		const auto Offer = CompleteOperation(TEXT("MatchOffer"), true, EEOSOperationCode::Succeeded, TEXT("Retained match offered; join requires explicit acceptance."), FString(), TEXT("SearchResult"), EEOSResultSource::NativeCallback);
 		FEEOSOutcomeDispatchScope Dispatch(this, Offer);
+		const int64 Offered = OfferRequestId;
 		OnOperationCompleted.Broadcast(Offer);
-		if (!bIsMatchmaking || CycleRequestId != CompletingCycle || SelectedResultIndex != FoundIndex) return;
+		if (!bIsMatchmaking || CycleRequestId != CompletingCycle || OfferRequestId != Offered || SelectedResultIndex != FoundIndex) return;
 		OnMatchmakingStatusChanged.Broadcast(TEXT("Match found!"));
-		if (!bIsMatchmaking || CycleRequestId != CompletingCycle || SelectedResultIndex != FoundIndex) return;
+		if (!bIsMatchmaking || CycleRequestId != CompletingCycle || OfferRequestId != Offered || SelectedResultIndex != FoundIndex) return;
 		OnMatchFound.Broadcast(SessionId);
+		NotifyMatchIfCurrent(CompletingCycle, Offered);
 		return;
 	}
 
 	// No acceptable match this attempt (search failed, empty, or every result was rejected).
 	RetryOrEndCycle(bSearchSucceeded ? TEXT("no acceptable sessions") : TEXT("search failed"));
+}
+
+void UEEOSMatchmakingSubsystem::NotifyMatchIfCurrent(int64 Cycle, int64 Offer)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	// A callback may reject this offer, start a different cycle or change identity.
+	if (bShuttingDown || !bIsMatchmaking || !Offer || LastNotifiedOffer == Offer ||
+		CycleRequestId != Cycle || OfferRequestId != Offer || SelectedResultIndex == INDEX_NONE ||
+		!IsEOSContextCurrent(CycleContext)) return;
+	if (auto* Platform = UEFPlatformSubsystem::Get(this))
+	{
+		LastNotifiedOffer = Offer;
+		Platform->NotifyMatchFound(TEXT("EOS"));
+	}
+#endif
 }
 
 bool UEEOSMatchmakingSubsystem::CancelMatchmaking()

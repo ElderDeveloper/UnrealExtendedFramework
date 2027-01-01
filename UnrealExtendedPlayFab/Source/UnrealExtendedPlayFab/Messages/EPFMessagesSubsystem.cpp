@@ -7,6 +7,13 @@
 #include "TimerManager.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EPFNewMessagesAvailable, "Extended.PlayFab.NewMessagesAvailable");
+#endif
 
 const FString UEPFMessagesSubsystem::MessageKeyPrefix = TEXT("msg_");
 
@@ -33,10 +40,16 @@ void UEPFMessagesSubsystem::FetchMessages()
 		TEXT("/Client/GetUserReadOnlyData"),
 		Body,
 		EEPFAuthMode::SessionTicket,
-		FOnPlayFabResponseDetailed::CreateLambda([this](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
+		FOnPlayFabResponseDetailed::CreateLambda([this, Fetch = ++NextFetch](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
 		{
-			if (Result.bSuccess && Response.IsValid())
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			const uint64 Account = GetSessionGeneration();
+			int32 AnnounceUnread = 0;
+#endif
+			// An older overlapping poll cannot lower the baseline and cause a repeated alert.
+			if (Result.bSuccess && Response.IsValid() && Fetch > LastAppliedFetch)
 			{
+				LastAppliedFetch = Fetch;
 				TMap<FString, FString> RawData;
 				const TSharedPtr<FJsonObject>* DataObj = nullptr;
 				if (Response->TryGetObjectField(TEXT("Data"), DataObj) && DataObj)
@@ -62,12 +75,27 @@ void UEPFMessagesSubsystem::FetchMessages()
 				PreviousUnreadCount = CurrentUnread;
 				if (bNewMessages)
 				{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+					AnnounceUnread = CurrentUnread;
+#endif
 					OnNewMessagesAvailable.Broadcast(CurrentUnread);
 				}
 
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFMessages — Fetched %d messages (%d unread)"), CachedMessages.Num(), CurrentUnread);
 			}
 			OnMessagesReceived.Broadcast(Result, AccountPayload(Result, CachedMessages));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			// Complete the request first. A listener may switch the account or update the inbox.
+			if (AnnounceUnread && GetSessionGeneration() == Account && LastAppliedFetch == Fetch && AnnounceUnread == GetUnreadCount())
+			{
+				if (auto* Bus = UEFMessageSubsystem::Get(this))
+				{
+					FEPFNewMessagesAvailableMessage Notice;
+					Notice.UnreadCount = AnnounceUnread;
+					Bus->PublishFrom(this, TAG_EPFNewMessagesAvailable, Notice);
+				}
+			}
+#endif
 		})
 	);
 }

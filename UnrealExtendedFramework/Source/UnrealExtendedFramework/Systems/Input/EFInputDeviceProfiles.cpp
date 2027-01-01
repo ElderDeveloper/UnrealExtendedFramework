@@ -1,6 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Systems/Input/EFInputDeviceProfiles.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Engine/GameInstance.h"
+#endif
 #include "Curves/CurveFloat.h"
 #include "Engine/LocalPlayer.h"
 #include "Kismet/GameplayStatics.h"
@@ -99,7 +104,24 @@ void UEFInputDeviceProfiles::DeviceChanged(FName Device)
 		if (Device == LastAppliedDevice || Tried.Contains(Device) || Tried.Num() >= 8) return;
 		Tried.Add(Device);
 		const bool bApplied = ApplyFromMemory(Device);
+		if (!Devices.IsValid()) return;
+		// Applying input preferences can switch accounts through a synchronous callback.
+		if (GetLocalPlayer()->GetPlatformUserId() != Id)
+		{
+			SetAutomaticDeviceProfiles(false);
+			return;
+		}
 		LastAppliedDevice = bApplied ? Device : NAME_None;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
+		{
+			FEFInputProfileResultMessage Result;
+			Result.LocalPlayerIndex = Bus->GetGameInstance()->GetLocalPlayers().IndexOfByKey(GetLocalPlayer());
+			Result.bApplied = bApplied;
+			Bus->PublishFrom(this, EFFrameworkMessages::InputProfileResult, Result);
+		}
+		if (!Devices.IsValid() || GetLocalPlayer()->GetPlatformUserId() != Id) return;
+#endif
 		OnDeviceProfileResult.Broadcast(Device, bApplied);
 		if (!Devices.IsValid()) return;
 		Device = Devices->GetDeviceProfileKey();
@@ -109,6 +131,7 @@ void UEFInputDeviceProfiles::DeviceChanged(FName Device)
 bool UEFInputDeviceProfiles::SetAutomaticDeviceProfiles(bool bEnabled)
 {
 	if (bApplying || (bEnabled && bNotifying)) return false;
+	DeviceListener.Unregister();
 	if (Devices.IsValid()) Devices->OnDeviceChanged.RemoveAll(this);
 	Devices.Reset();
 	AutomaticOwnerId = INDEX_NONE;
@@ -118,13 +141,15 @@ bool UEFInputDeviceProfiles::SetAutomaticDeviceProfiles(bool bEnabled)
 	Devices = GetLocalPlayer()->GetSubsystem<UEFInputDeviceSubsystem>();
 	if (!Devices.IsValid()) return false;
 	AutomaticOwnerId = OwnerId;
-	Devices->OnDeviceChanged.AddUObject(this, &UEFInputDeviceProfiles::DeviceChanged);
+	DeviceListener = Devices->ListenForDeviceChanges(this, [this](FName Key) { DeviceChanged(Key); });
+	if (!DeviceListener.IsValid()) Devices->OnDeviceChanged.AddUObject(this, &UEFInputDeviceProfiles::DeviceChanged);
 	DeviceChanged(Devices->GetDeviceProfileKey());
 	return true;
 }
 
 void UEFInputDeviceProfiles::Deinitialize()
 {
+	DeviceListener.Unregister();
 	if (Devices.IsValid()) Devices->OnDeviceChanged.RemoveAll(this);
 	Devices.Reset();
 	OnDeviceProfileResult.Clear();

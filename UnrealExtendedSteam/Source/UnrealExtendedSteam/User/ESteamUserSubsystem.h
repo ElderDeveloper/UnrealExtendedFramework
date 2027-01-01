@@ -17,6 +17,16 @@ struct UNREALEXTENDEDSTEAM_API FESteamConnectionChangedMessage
 	bool bConnected = false;
 };
 
+/** Approval or refusal in Steam. Does not confirm payment, delivery or entitlement. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDSTEAM_API FESteamMicroTxnAuthorizationMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Steam|User|MicroTxn")
+	bool bAuthorized = false;
+};
+
 /** Result of starting a server-side auth session (mirrors Steamworks EBeginAuthSessionResult + unavailable). */
 UENUM(BlueprintType)
 enum class EESteamBeginAuthResult : uint8
@@ -296,6 +306,8 @@ private:
 	enum class EConnectionEvent : uint8 { Connected, Disconnected, Failure };
 	void HandleServerConnection(EConnectionEvent Event, int32 Code = 0, bool bRetrying = false);
 	void PublishConnection(bool bConnected);
+	void HandleAuthorization(uint32 AppId, uint32 RunningAppId, uint64 OrderId, bool bAuthorized);
+	TArray<uint64> RecentAuthorizations;
 	TOptional<bool> ServerConnection;
 	uint64 ConnectionRevision = 0;
 	bool bStopping = false;

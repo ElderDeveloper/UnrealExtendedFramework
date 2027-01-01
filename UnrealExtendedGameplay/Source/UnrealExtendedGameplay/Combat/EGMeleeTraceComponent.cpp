@@ -1,6 +1,11 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGMeleeTraceComponent.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "UnrealExtendedGameplay/EGGameplayMessages.h"
+#endif
 
 #include "CollisionQueryParams.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -543,6 +548,11 @@ void UEGMeleeTraceComponent::DeliverHits(const TArray<FEGMeleeHit>& Hits)
 			continue;
 		}
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		// SweepWindow has already deduplicated the target across all shapes in this window.
+		const bool bShareContact = Hit.bAuthoritative && Owner->HasAuthority() && Hit.Target->GetWorld() == GetWorld();
+		const TWeakObjectPtr<AActor> Victim(Hit.Target.Get());
+#endif
 		if (Hit.bAuthoritative && DamagePolicy)
 		{
 			DamagePolicy->ApplyHit(Owner, Hit);
@@ -573,6 +583,20 @@ void UEGMeleeTraceComponent::DeliverHits(const TArray<FEGMeleeHit>& Hits)
 		}
 
 		OnHit.Broadcast(Hit);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		if (bShareContact && !bEndingPlay && IsValid(Owner) && Owner == GetOwner() && Owner->HasAuthority())
+		{
+			if (auto* Bus = UEFMessageSubsystem::Get(this))
+			{
+				FEGMeleeHitMessage Message;
+				Message.Attacker = Owner;
+				Message.Target = Victim;
+				Message.WindowTag = Hit.WindowTag;
+				Message.WindowId = Hit.WindowId;
+				Bus->PublishFrom(this, EGGameplayMessages::MeleeHit, Message);
+			}
+		}
+#endif
 	}
 }
 

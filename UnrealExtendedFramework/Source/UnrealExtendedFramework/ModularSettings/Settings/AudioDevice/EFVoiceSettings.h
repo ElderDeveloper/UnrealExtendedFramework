@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "EFAudioDeviceSubsystem.h"
 #include "ModularSettings/Settings/EFModularSettingsBase.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "EFVoiceSettings.generated.h"
 
 /** Optional device-scoped rows for a provider's voice session. Use the standard multi-select widget. */
@@ -32,6 +33,7 @@ protected:
 	EEFAudioDeviceType Direction = EEFAudioDeviceType::Input;
 
 private:
+	FEFMessageListenerHandle VoiceListener;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> VoiceRouteOwner;
 	void UnbindVoiceRoute();
 

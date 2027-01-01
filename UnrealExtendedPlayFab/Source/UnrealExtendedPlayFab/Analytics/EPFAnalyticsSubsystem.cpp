@@ -215,26 +215,33 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 	if (auto* Messages = UEFMessageSubsystem::Get(this))
 	{
 		const auto Channel = FGameplayTag::RequestGameplayTag(TEXT("Extended.PlayFab.SessionChanged"));
-		auto Listener = Messages->RegisterListener<FEPFSessionChangedMessage>(Channel,
-			[this](FGameplayTag Tag, const FEPFSessionChangedMessage& Change)
-			{
-				if (!Change.bAuthenticated || !bAutoAnalyticsEnabled || !IsAuthenticated() ||
-					LastAutoLoginGeneration == GetSessionGeneration()) return;
-				const auto* Bus = UEFMessageSubsystem::Get(this);
-				const auto* Record = Bus ? Bus->GetCurrentMessage() : nullptr;
-				if (!Record || Record->SourceClass != UEPFAuthSubsystem::StaticClass()->GetFName()) return;
-				LastAutoLoginGeneration = GetSessionGeneration();
-				const auto* Config = GetSettings();
-				if (!Config || !Config->AutoAnalyticsConfig.bTrackLogin) return;
-				// If this destination already receives the session message, let Foundation own
-				// consent and batching. An unrelated sink must not disable automatic login tracking.
-				const auto* Stream = UEFAnalyticsSubsystem::Get(this);
-				const auto* Adapter = GetGameInstance()->GetSubsystem<UEPFAnalyticsSinkSubsystem>();
-				if (Stream && Stream->IsMessageForwarded(Tag) && Adapter && Adapter->GetSink() &&
-					Stream->HasSink(FEPFAnalyticsSink::StaticSinkName(), Adapter->GetSink().Get())) return;
-				EFCallContext::FScope AutoLoginWrite(EFCallContext::New());
-				DispatchOrQueue(TEXT("player_login"), {});
-			}, EEFMessageMatch::ExactMatch, this);
+		// Enabling while signed in must not reinterpret a replay as a new login.
+		if (IsAuthenticated()) LastAutoLoginGeneration = GetSessionGeneration();
+		auto OnSession = [this](FGameplayTag Tag, const FEPFSessionChangedMessage& Change)
+		{
+			if (!Change.bAuthenticated || !bAutoAnalyticsEnabled || !IsAuthenticated() ||
+				LastAutoLoginGeneration == GetSessionGeneration()) return;
+			const auto* Bus = UEFMessageSubsystem::Get(this);
+			const auto* Record = Bus ? Bus->GetCurrentMessage() : nullptr;
+			if (!Record || Record->SourceClass != UEPFAuthSubsystem::StaticClass()->GetFName()) return;
+			LastAutoLoginGeneration = GetSessionGeneration();
+			const auto* Config = GetSettings();
+			if (!Config || !Config->AutoAnalyticsConfig.bTrackLogin) return;
+			// If this destination already receives the session message, let Foundation own
+			// consent and batching. An unrelated sink must not disable automatic login tracking.
+			const auto* Stream = UEFAnalyticsSubsystem::Get(this);
+			const auto* Adapter = GetGameInstance()->GetSubsystem<UEPFAnalyticsSinkSubsystem>();
+			if (Stream && Stream->IsMessageForwarded(Tag) && Adapter && Adapter->GetSink() &&
+				Stream->HasSink(FEPFAnalyticsSink::StaticSinkName(), Adapter->GetSink().Get())) return;
+			EFCallContext::FScope AutoLoginWrite(EFCallContext::New());
+			DispatchOrQueue(TEXT("player_login"), {});
+		};
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		auto Listener = Messages->RegisterListenerFrom<FEPFSessionChangedMessage>(
+			GetGameInstance()->GetSubsystem<UEPFAuthSubsystem>(), Channel, MoveTemp(OnSession), this);
+#else
+		auto Listener = Messages->RegisterListener<FEPFSessionChangedMessage>(Channel, MoveTemp(OnSession), EEFMessageMatch::ExactMatch, this);
+#endif
 		RemoveSessionListener = [Listener]() mutable { Listener.Unregister(); };
 	}
 #endif

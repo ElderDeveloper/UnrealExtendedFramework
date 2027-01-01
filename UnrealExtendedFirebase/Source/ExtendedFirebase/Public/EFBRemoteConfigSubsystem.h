@@ -149,6 +149,8 @@ private:
 	void StopUpdateStream(const FEFBError& Error);
 	void CancelUpdateStream();
 
+	// Only the keys go on the bus. The original status stays with the SDK callback.
+	const FEFBError* ActiveUpdateStatus = nullptr;
 	TMap<uint64, TSharedPtr<FUpdateListener>> UpdateListeners;
 	uint64 NextListenerId = 0;
 	uint64 StreamGeneration = 0;

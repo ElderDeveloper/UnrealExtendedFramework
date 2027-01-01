@@ -11,6 +11,13 @@
 #include "Engine/World.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
+#include "Messages/EFMessageCatalog.h"
+#include "Messages/EPFMessagesSubsystem.h"
+#include "Matchmaking/EPFMatchmakingSubsystem.h"
+#endif
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+#include "Platform/EFPlatformMessages.h"
+#include "Platform/EFPlatformSettings.h"
 #endif
 #include "Leaderboards/EPFLeaderboardSubsystem.h"
 #include "Tests/EPFTestAsyncListener.h"
@@ -21,6 +28,84 @@
 #include "Testing/EFTestHelpers.h"
 #include "Tests/EPFSharedAuthTestScope.h"
 #include "TimerManager.h"
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFMessageRoutingTest,
+	"UnrealExtendedPlayFab.Messages.Routing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEPFMessageRoutingTest::RunTest(const FString&)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	TGuardValue<bool> Enabled(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true);
+#endif
+	FEPFSharedAuthTestScope Title;
+	Title.ConfigureTitle(TEXT("EPFTEST"), TEXT("https://epf.test"));
+	FEFScopedHttpMock Mock;
+	EFTest::FScopedGameInstance Game;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	auto* Inbox = Game.GetSubsystem<UEPFMessagesSubsystem>();
+	auto* Matches = Game.GetSubsystem<UEPFMatchmakingSubsystem>();
+	if (!Bus || !Inbox || !Matches) return false;
+	Title.SignIn(Game, TEXT("ticket-A"), TEXT("A"), TEXT("token-A"), TEXT("entity-A"));
+	// Hold provider requests locally to deliver duplicate and out-of-order responses deterministically.
+	Inbox->RequestsThisSecond = Matches->RequestsThisSecond = UEPFSubsystem::MaxRequestsPerSecond;
+	const auto Channel = FGameplayTag::RequestGameplayTag(TEXT("Extended.PlayFab.NewMessagesAvailable"));
+	const auto* Contract = EFMessages::Find(Channel.GetTagName());
+	TestTrue(TEXT("No inbox fields forwarded to analytics"), Contract && Contract->AnalyticsFields.IsEmpty());
+	TArray<int32> Alerts;
+	auto Listener = Bus->RegisterListener<FEPFNewMessagesAvailableMessage>(Channel,
+		[&Alerts](FGameplayTag, const FEPFNewMessagesAvailableMessage& Notice) { Alerts.Add(Notice.UnreadCount); });
+	FEFHttpResponse Response;
+	Response.Result = EEFHttpResult::Success;
+	Response.StatusCode = 200;
+	const FString Unread = TEXT(R"({"code":200,"data":{"Data":{"msg_1":{"Value":"{\"subject\":\"private\",\"body\":\"content\",\"sender\":\"hidden\",\"timestamp\":\"1\",\"read\":false}"}}}})");
+	Inbox->FetchMessages();
+	Inbox->FetchMessages();
+	if (!TestEqual(TEXT("Two simultaneous polls"), Inbox->PendingRequestQueue.Num(), 2)) return false;
+	Response.Body = Unread;
+	Inbox->HandleHttpResponse(Response, Inbox->PendingRequestQueue.Pop(), 0);
+	Response.Body = TEXT(R"({"code":200,"data":{"Data":{}}})");
+	Inbox->HandleHttpResponse(Response, Inbox->PendingRequestQueue.Pop(), 0);
+	TestEqual(TEXT("Stale poll cannot clear the latest inbox"), Inbox->GetUnreadCount(), 1);
+	Response.Body = Unread;
+	Inbox->FetchMessages();
+	if (Inbox->PendingRequestQueue.IsEmpty()) return false;
+	Inbox->HandleHttpResponse(Response, Inbox->PendingRequestQueue.Pop(), 0);
+	TestTrue(TEXT("One alert for repeated identical polls"), Alerts == TArray<int32>({1}));
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	int32 Found = 0;
+	auto MatchListener = Bus->RegisterListener<FEFPlatformMatchFoundMessage>(EFPlatformMessages::MatchFound,
+		[&Found](FGameplayTag, const FEFPlatformMatchFoundMessage& Notice)
+		{
+			if (Notice.Provider == TEXT("PlayFab")) ++Found;
+		});
+	const auto Reply = [Matches, &Response](const TCHAR* Ticket)
+	{
+		Matches->GetTicketStatus(TEXT("queue"), Ticket);
+		if (Matches->PendingRequestQueue.IsEmpty()) return false;
+		Response.Body = TEXT(R"({"code":200,"data":{"TicketId":"t1","Status":"Matched","MatchId":"private-match"}})");
+		Matches->HandleHttpResponse(Response, Matches->PendingRequestQueue.Pop(), 0);
+		return true;
+	};
+	if (!Reply(TEXT("wrong")) || !Reply(TEXT("t1")) || !Reply(TEXT("t1"))) return false;
+	TestEqual(TEXT("Only one valid ticket produces an offer"), Found, 1);
+#endif
+	Title.SignIn(Game, TEXT("ticket-B"), TEXT("B"), TEXT("token-B"), TEXT("entity-B"));
+	Response.Body = Unread;
+	Inbox->FetchMessages();
+	if (Inbox->PendingRequestQueue.IsEmpty()) return false;
+	Inbox->HandleHttpResponse(Response, Inbox->PendingRequestQueue.Pop(), 0);
+	Listener.Unregister();
+	TestTrue(TEXT("Another account starts a new baseline"), Alerts == TArray<int32>({1, 1}));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	if (!Reply(TEXT("t1"))) return false;
+	MatchListener.Unregister();
+	TestEqual(TEXT("Match suppression is account-local"), Found, 2);
+#endif
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFSessionOwnershipTest,
 	"UnrealExtendedPlayFab.Session.Ownership", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

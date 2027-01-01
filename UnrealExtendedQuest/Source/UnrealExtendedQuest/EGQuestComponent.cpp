@@ -1040,6 +1040,19 @@ void UEGQuestComponent::BindContextDelegates(FGuid QuestInstanceGuid, UEGQuestCo
 			QueuePostCommit([this, QuestInstanceGuid, NotifyTag, Magnitude]()
 			{
 				OnQuestGameplayNotify.Broadcast(QuestInstanceGuid, NotifyTag, Magnitude);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+				if (IsValid(this) && HasQuestAuthority() && NotifyTag.IsValid() && FMath::IsFinite(Magnitude))
+				{
+					if (auto* Bus = UEFMessageSubsystem::Get(this))
+					{
+						FEGQuestGameplayNotifyMessage Message;
+						Message.RunId = QuestInstanceGuid;
+						Message.NotifyTag = NotifyTag;
+						Message.Magnitude = Magnitude;
+						Bus->PublishFrom(this, EGQuestMessages::GameplayNotify, Message);
+					}
+				}
+#endif
 			});
 		});
 }

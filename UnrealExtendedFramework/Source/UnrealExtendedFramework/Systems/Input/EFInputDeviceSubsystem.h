@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "EFInputDeviceSubsystem.generated.h"
 
@@ -55,6 +56,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Extended Input|Devices")
 	FEFOnLocalInputDeviceChanged OnInputDeviceChanged;
 
+	/** Bind to this detector alone. A missing handle lets older hosts use OnDeviceChanged. */
+	FEFMessageListenerHandle ListenForDeviceChanges(UObject* Owner, TFunction<void(FName)> Callback);
+
 	FEFOnDeviceProfileChanged OnDeviceChanged;
 	static EEFInputDeviceType ClassifyKey(const FKey& Key);
 
@@ -65,6 +69,8 @@ private:
 	void ObserveAxis(const FKey& Axis, float Value, int32 DeviceId);
 	void ObserveKey(const FKey& Key, int32 DeviceId);
 
+	int64 DeviceRevision = 0;
+	bool bClosing = false;
 	TSharedPtr<IInputProcessor> Detector;
 	TMap<EEFInputDeviceType, FName> ProfileKeys;
 	EEFInputDeviceType CurrentDevice = EEFInputDeviceType::KeyboardMouse;

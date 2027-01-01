@@ -142,8 +142,11 @@ private:
 	{
 		StopPolling();
 		LastResult = FEPFMatchmakingResult();
+		AnnouncedTickets.Reset();
 	}
 
+	// Multiple outstanding polls and explicit reads can all report the same terminal ticket.
+	TArray<FString> AnnouncedTickets;
 	FEPFMatchmakingResult LastResult;
 	FTimerHandle PollTimerHandle;
 	FString PollingQueueName;

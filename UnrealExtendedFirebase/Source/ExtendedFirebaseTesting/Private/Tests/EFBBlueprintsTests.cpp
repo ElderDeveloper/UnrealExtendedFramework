@@ -11,6 +11,7 @@
 #include "EFBBlueprintTestHelper.h"
 #include "EFBMessagingSubsystem.h"
 #include "EFBMessages.h"
+#include "EFFoundationVersion.h"
 #include "EFBTags.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "EFBSettings.h"
@@ -147,6 +148,69 @@ bool FEFBBlueprintsAsyncActionsTest::RunTest(const FString&)
 	GetMutableDefault<UEFBSettings>()->bPersistRestSession = bOrigPersist;
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFBMessageRouteTest, "UnrealExtendedFirebase.Client.MessageRouting",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFBMessageRouteTest::RunTest(const FString&)
+{
+	FEFScopedHttpMock Mock;
+	auto* Settings = GetMutableDefault<UEFBSettings>();
+	TGuardValue<bool> Enabled(Settings->bBroadcastMessages, true);
+	TGuardValue<bool> NoPersistence(Settings->bPersistRestSession, false);
+	FEFBTestGameInstance Env;
+	auto* Messaging = Env.Get<UEFBMessagingSubsystem>();
+	auto* Bus = Env.Get<UEFMessageSubsystem>();
+	if (!Messaging || !Bus) return false;
+	const auto Channel = EFBTags::MessagingMessageReceived.GetTag();
+	int32 BusCalls = 0, ConsumerCalls = 0;
+	bool bReplay = false;
+	auto Observer = Bus->RegisterListener(Channel, [&](FGameplayTag, const FInstancedStruct& Payload)
+	{
+		++BusCalls;
+		if (bReplay)
+		{
+			bReplay = false;
+			Bus->PublishFrom(Messaging, Channel, Payload); // Same source and exact same storage.
+		}
+	});
+	auto Listener = Messaging->AddMessageListener(nullptr, [&](const FEFBRemoteMessage& Message)
+	{
+		++ConsumerCalls;
+		const auto* Current = Bus->GetCurrentMessage();
+		TestTrue(TEXT("Only the native delivery reaches a provider consumer"), Message.MessageId == TEXT("native"));
+		TestTrue(TEXT("Only opt-out bypasses Foundation"), Settings->bBroadcastMessages ?
+			(Current && Current->Channel == Channel && !Current->ParentPublicationId) : !Current);
+	});
+	FEFBMessagingReceivedMessage Fake;
+	Fake.Message.MessageId = TEXT("fabricated");
+	Bus->BroadcastMessage(Channel, Fake);
+	Bus->PublishFrom(Messaging, Channel, Fake);
+	TestEqual(TEXT("A public message cannot impersonate a provider callback"), ConsumerCalls, 0);
+	BusCalls = 0;
+	FEFBRemoteMessage Native;
+	Native.MessageId = TEXT("native");
+	Messaging->DispatchIncomingMessage(Native);
+	TestEqual(TEXT("One Foundation message for the native delivery"), BusCalls, 1);
+	TestEqual(TEXT("One compatibility callback"), ConsumerCalls, 1);
+	bReplay = true;
+	Messaging->DispatchIncomingMessage(Native);
+	TestEqual(TEXT("Nested replay ignored by provider consumer"), ConsumerCalls, 2);
+	TestEqual(TEXT("Replay was actually sent"), BusCalls, 3);
+	Settings->bBroadcastMessages = false;
+	Messaging->DispatchIncomingMessage(Native);
+	TestEqual(TEXT("Private fallback"), ConsumerCalls, 3);
+	TestEqual(TEXT("Opt-out prevents broadcast"), BusCalls, 3);
+	Settings->bBroadcastMessages = true;
+	Messaging->DispatchIncomingMessage(Native);
+	TestEqual(TEXT("Re-enabled existing subscription"), ConsumerCalls, 4);
+	Observer.Unregister();
+	Env.Shutdown();
+	TestFalse(TEXT("Shutdown detaches provider listener"), Listener.IsValid());
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FEFBBlueprintsListenersAndLibraryTest,

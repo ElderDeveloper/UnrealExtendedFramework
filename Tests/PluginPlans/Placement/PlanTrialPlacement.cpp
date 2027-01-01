@@ -28,6 +28,8 @@
 #include "NativeGameplayTags.h"
 #include "PlayInEditorDataTypes.h"
 #include "Settings/LevelEditorPlaySettings.h"
+#include "Systems/Input/EFInputDeviceSubsystem.h"
+#include "EFFrameworkMessages.h"
 #include "Testing/EFTestHelpers.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UnrealClient.h"
@@ -436,6 +438,29 @@ bool FPlanTrialNetworkMessages::RunTest(const FString&)
 		// edit the same scope independently. Keep this probe entirely off disk.
 		auto* SharedSettings = Primary->GetGameInstance()->GetSubsystem<UEFModularSettingsSubsystem>();
 		if (!TestTrue(TEXT("Both client controllers have local players"), Primary->GetLocalPlayer() && Other->GetLocalPlayer())) return true;
+		auto* PrimaryDevice = Primary->GetLocalPlayer()->GetSubsystem<UEFInputDeviceSubsystem>();
+		auto* SplitDevice = Trial->Split->GetSubsystem<UEFInputDeviceSubsystem>();
+		if (!TestTrue(TEXT("Both players have independent detectors"), PrimaryDevice && SplitDevice && PrimaryDevice != SplitDevice)) return true;
+		const auto Changes = MakeShared<TArray<FName>>();
+		const auto Foreign = MakeShared<int32>(0);
+		auto PrimaryHandle = PrimaryDevice->ListenForDeviceChanges(Primary, [Foreign](FName) { ++*Foreign; });
+		auto SplitHandle = SplitDevice->ListenForDeviceChanges(Split, [Changes](FName Key) { Changes->Add(Key); });
+		TestTrue(TEXT("Both detectors use Foundation"), PrimaryHandle.IsValid() && SplitHandle.IsValid());
+		const auto Previous = SplitDevice->GetCurrentInputDevice();
+		const auto Next = Previous == EEFInputDeviceType::Touch ? EEFInputDeviceType::KeyboardMouse : EEFInputDeviceType::Touch;
+		SplitDevice->ReportInputDevice(Next);
+		SplitDevice->ReportInputDevice(Next);
+		// A replay with a different source must not update either player's glyphs or bindings.
+		FEFInputDeviceChangedMessage Replay;
+		Replay.Device = Next;
+		ClientBus->BroadcastMessage(EFFrameworkMessages::InputDeviceChanged, Replay);
+		TestTrue(TEXT("One transition, only for the split player"),
+			*Foreign == 0 && Changes->Num() == 1 && Changes->Last() == SplitDevice->GetDeviceProfileKey());
+		PrimaryHandle.Unregister();
+		SplitHandle.Unregister();
+		SplitDevice->ReportInputDevice(Previous);
+		TestEqual(TEXT("Removed observer stays silent"), Changes->Num(), 1);
+
 		auto* FirstMenu = Primary->GetLocalPlayer()->GetSubsystem<UEFSettingsSession>();
 		auto* SplitMenu = Trial->Split->GetSubsystem<UEFSettingsSession>();
 		auto* OtherMenu = Other->GetLocalPlayer()->GetSubsystem<UEFSettingsSession>();

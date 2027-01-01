@@ -13,6 +13,8 @@
 namespace EGQuestMessages
 {
 	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(FactChanged);
+	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Directive);
+	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayNotify);
 	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunChanged);
 }
 #endif
@@ -39,4 +41,26 @@ struct UNREALEXTENDEDQUEST_API FEGQuestFactChangedMessage
 	UPROPERTY(BlueprintReadOnly, Category = "Quest") FGameplayTag Tag;
 	UPROPERTY(BlueprintReadOnly, Category = "Quest") EEGQuestFactScope Scope = EEGQuestFactScope::World;
 	UPROPERTY(BlueprintReadOnly, Category = "Quest") TObjectPtr<APlayerState> Player = nullptr;
+};
+
+/** Committed stage directive. Roles are authored slot names, with no bound actors or player identifiers. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDQUEST_API FEGQuestDirectiveMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") FGuid RunId;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") FEGQuestDirective Directive;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") EEGQuestDirectivePhase Phase = EEGQuestDirectivePhase::Activate;
+};
+
+/** A graph event emitted after projection. The tag is data and never selects the channel. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDQUEST_API FEGQuestGameplayNotifyMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") FGuid RunId;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") FGameplayTag NotifyTag;
+	UPROPERTY(BlueprintReadOnly, Category = "Quest") float Magnitude = 0.f;
 };

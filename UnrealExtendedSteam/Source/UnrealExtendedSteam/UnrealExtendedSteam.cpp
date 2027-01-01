@@ -14,6 +14,8 @@ EF_REQUIRE_FOUNDATION_VERSION(1, 13, "UnrealExtendedSteam");
 void FUnrealExtendedSteamModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::RegisterSignal(TEXT("Extended.Steam.RichPresenceJoinRequested"), TEXT("UnrealExtendedSteam"));
+	EFMessages::Register<FESteamMicroTxnAuthorizationMessage>(TEXT("Extended.Steam.MicroTxnAuthorization"), TEXT("UnrealExtendedSteam"));
 	EFMessages::Register<FESteamConnectionChangedMessage>(TEXT("Extended.Steam.ConnectionChanged"), TEXT("UnrealExtendedSteam"));
 #endif
 	UE_LOG(LogExtendedSteam, Verbose, TEXT("UnrealExtendedSteam module started"));

@@ -7,6 +7,10 @@
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+#include "Platform/EFPlatformSubsystem.h"
+#endif
 
 void UEPFMatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -98,18 +102,33 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 		TEXT("/Match/GetMatchmakingTicket"),
 		Body,
 		EEPFAuthMode::EntityToken,
-		FOnPlayFabResponseDetailed::CreateLambda([this](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
+		FOnPlayFabResponseDetailed::CreateLambda([this, QueueName, TicketId](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
 		{
 			FEPFMatchmakingResult MatchResult;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+			const uint64 Account = GetSessionGeneration();
+			bool bNew = false;
+#endif
 			if (Result.bSuccess && Response.IsValid())
 			{
-				MatchResult.TicketId = Response->GetStringField(TEXT("TicketId"));
+				if (!Response->TryGetStringField(TEXT("TicketId"), MatchResult.TicketId) ||
+					!MatchResult.TicketId.Equals(TicketId, ESearchCase::CaseSensitive))
+				{
+					OnTicketStatusReceived.Broadcast(FEPFResult::Failure(TEXT("Mismatched matchmaking ticket")), FEPFMatchmakingResult());
+					return;
+				}
+				const bool bOwnPoll = PollingQueueName.Equals(QueueName, ESearchCase::CaseSensitive) &&
+					PollingTicketId.Equals(TicketId, ESearchCase::CaseSensitive);
 				FString StatusStr = Response->GetStringField(TEXT("Status"));
 
 				if (StatusStr == TEXT("Matched"))
 				{
 					MatchResult.Status = EEPFMatchmakingStatus::Matched;
-					MatchResult.MatchId = Response->GetStringField(TEXT("MatchId"));
+					if (!Response->TryGetStringField(TEXT("MatchId"), MatchResult.MatchId) || MatchResult.MatchId.IsEmpty())
+					{
+						OnTicketStatusReceived.Broadcast(FEPFResult::Failure(TEXT("Missing match ID")), FEPFMatchmakingResult());
+						return;
+					}
 
 					// Parse connected players
 					const TArray<TSharedPtr<FJsonValue>>* Members = nullptr;
@@ -129,12 +148,12 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 						}
 					}
 
-					StopPolling();
+					if (bOwnPoll) StopPolling();
 				}
 				else if (StatusStr == TEXT("Canceled"))
 				{
 					MatchResult.Status = EEPFMatchmakingStatus::Canceled;
-					StopPolling();
+					if (bOwnPoll) StopPolling();
 				}
 				else if (StatusStr == TEXT("WaitingForMatch") || StatusStr == TEXT("WaitingForPlayers") || StatusStr == TEXT("WaitingForServer"))
 				{
@@ -143,16 +162,35 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 				else
 				{
 					MatchResult.Status = EEPFMatchmakingStatus::Failed;
-					StopPolling();
+					if (bOwnPoll) StopPolling();
 				}
 
 				LastResult = MatchResult;
 				if (MatchResult.Status == EEPFMatchmakingStatus::Matched)
 				{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+					bNew = !AnnouncedTickets.ContainsByPredicate([&TicketId](const FString& Seen)
+					{
+						return Seen.Equals(TicketId, ESearchCase::CaseSensitive);
+					});
+					if (bNew)
+					{
+						if (AnnouncedTickets.Num() >= 64) AnnouncedTickets.RemoveAt(0);
+						AnnouncedTickets.Add(TicketId);
+					}
+#endif
+					// Legacy callbacks still receive each successful response and the private details.
 					OnMatchFound.Broadcast(MatchResult);
 				}
 			}
 			OnTicketStatusReceived.Broadcast(Result, Result.bSuccess ? LastResult : FEPFMatchmakingResult());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+			if (bNew && Account == GetSessionGeneration() &&
+				LastResult.TicketId.Equals(TicketId, ESearchCase::CaseSensitive) && LastResult.Status == EEPFMatchmakingStatus::Matched)
+			{
+				if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyMatchFound(TEXT("PlayFab"));
+			}
+#endif
 		})
 
 	);

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "ModularSettings/Settings/AudioDevice/EFAudioDeviceSubsystem.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/SCompoundWidget.h"
 #include "SEFAudioInspector.generated.h"
@@ -32,6 +33,8 @@ private:
 	UFUNCTION() void VoiceChanged(const FEFVoiceRouteStatus& Status);
 	UFUNCTION() void ActiveChanged(EEFAudioDeviceType Type, const FEFAudioDeviceInfo& Device);
 
+	FEFMessageListenerHandle VoiceListener;
+	FEFMessageListenerHandle ActiveListener;
 	TArray<FString> Entries;
 };
 

@@ -19,6 +19,7 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "UnrealExtendedQuest/EGQuestMessages.h"
+#include "UnrealExtendedQuest/Events/EGQuestGraphEvents.h"
 #include "UnrealExtendedQuest/EGQuestPredicate.h"
 #endif
 #include "UnrealExtendedQuest/EGQuestEdge.h"
@@ -83,6 +84,102 @@ namespace
 }
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestDirectiveMessageTest, "QuestPlugin.Actions.DirectiveMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGQuestDirectiveMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	UWorld* World = Game.GetWorld();
+	if (!Bus || !World) return false;
+	World->SetGameInstance(Game.Get());
+	auto* Router = World->GetSubsystem<UEGQuestDirectiveSubsystem>();
+	auto* State = World->SpawnActor<AGameStateBase>();
+	if (!Router || !State) return false;
+	auto* Component = NewObject<UEGQuestComponent>(State);
+	auto* Graph = MakeActionTestGraph();
+	auto* Stage = CastChecked<UEGQuestNode_Stage>(Graph->GetNodes()[0]);
+	FEGQuestDirective Open;
+	Open.DirectiveTag = TAG_EGQuestActionOre;
+	Open.RoleNames = {TEXT("Door")};
+	Open.Magnitude = 2.f;
+	Stage->SetActivateDirectives({Open});
+	auto* Enter = NewObject<UEGQuestEvent_GameplayNotify>(Stage);
+	Enter->SetNotifyTag(TAG_EGQuestActionStep);
+	Enter->SetNotifyMagnitude(3.f);
+	Stage->SetNodeEnterEvents({Enter});
+
+	auto* Compatibility = NewObject<UEGQuestTestPlatformSink>();
+	Router->OnDirective.AddDynamic(Compatibility, &UEGQuestTestPlatformSink::HandleDirective);
+	auto* NotifySink = NewObject<UEGQuestTestGameplayNotifySink>();
+	Component->OnQuestGameplayNotify.AddDynamic(NotifySink, &UEGQuestTestGameplayNotifySink::HandleNotify);
+	const int32 Before = Bus->CountListeners(EGQuestMessages::Directive);
+	int32 Filtered = 0, All = 0;
+	FDelegateHandle Once;
+	Once = Router->Subscribe(FGameplayTagQuery::MakeQuery_MatchTag(TAG_EGQuestActionOre),
+		FEGQuestDirectiveNative::FDelegate::CreateLambda([&](FGuid, const FEGQuestDirective& Item, EEGQuestDirectivePhase)
+		{
+			++Filtered;
+			TestTrue(TEXT("Filtered wrapper retains role names"), Item.RoleNames == Open.RoleNames);
+			Router->Unsubscribe(Once);
+		}));
+	const auto Every = Router->Subscribe(FGameplayTagQuery(),
+		FEGQuestDirectiveNative::FDelegate::CreateLambda([&](FGuid, const FEGQuestDirective&, EEGQuestDirectivePhase)
+		{
+			++All;
+			TestEqual(TEXT("Blueprint multicast precedes native subscriptions"), Compatibility->Directives.Num(), All);
+		}));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	TestEqual(TEXT("One Blueprint bridge and two native subscriptions"), Bus->CountListeners(EGQuestMessages::Directive), Before + 3);
+	FEGQuestDirectiveMessage Foreign;
+	Foreign.RunId = FGuid::NewGuid();
+	Foreign.Directive = Open;
+	Bus->PublishFrom(State, EGQuestMessages::Directive, Foreign);
+	TestTrue(TEXT("A foreign authority cannot invoke either compatibility path"),
+		All == 0 && Filtered == 0 && Compatibility->Directives.IsEmpty());
+#endif
+	TArray<FEGQuestDirectiveMessage> Directives;
+	TArray<FEGQuestGameplayNotifyMessage> Notifications;
+	auto DirectiveListener = Bus->RegisterListener<FEGQuestDirectiveMessage>(EGQuestMessages::Directive,
+		[&](FGameplayTag, const FEGQuestDirectiveMessage& Message) { Directives.Add(Message); });
+	auto NotifyListener = Bus->RegisterListener<FEGQuestGameplayNotifyMessage>(EGQuestMessages::GameplayNotify,
+		[&](FGameplayTag, const FEGQuestGameplayNotifyMessage& Message)
+		{
+			FEGQuestViewSnapshot Projection;
+			TestTrue(TEXT("Notification follows projection"), Component->FindQuestSnapshot(Message.RunId, Projection));
+			Notifications.Add(Message);
+		});
+	const auto Id = Component->StartSharedQuest(Graph).RunId;
+	Router->Dispatch(Id, {}, EEGQuestDirectivePhase::Activate);
+	FEGQuestDirective Other;
+	Other.DirectiveTag = TAG_EGQuestActionRare;
+	Router->Dispatch(Id, Other, EEGQuestDirectivePhase::Deactivate);
+	Router->Dispatch(Id, Open, EEGQuestDirectivePhase::Deactivate);
+	Router->Unsubscribe(Every);
+	Router->Unsubscribe(Once);
+	DirectiveListener.Unregister();
+	NotifyListener.Unregister();
+	TestTrue(TEXT("Only valid directives and one dispatch per subscription"), Id.IsValid() && All == 3 && Filtered == 1 &&
+		Compatibility->Directives.Num() == 3 && Directives.Num() == 3 && Directives[0].RunId == Id &&
+		Directives[0].Phase == EEGQuestDirectivePhase::Activate && Directives[0].Directive.Magnitude == 2.f &&
+		Directives[2].Phase == EEGQuestDirectivePhase::Deactivate);
+	TestTrue(TEXT("One shared and one component notification"), NotifySink->ReceivedInstances.Num() == 1 &&
+		Notifications.Num() == 1 && Notifications[0].RunId == Id && Notifications[0].NotifyTag == TAG_EGQuestActionStep &&
+		Notifications[0].Magnitude == 3.f);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	TestEqual(TEXT("Only the world-scoped Blueprint bridge remains"), Bus->CountListeners(EGQuestMessages::Directive), Before + 1);
+	// Publishing directly from the router exercises the bridge without calling Dispatch.
+	Bus->PublishFrom(Router, EGQuestMessages::Directive, Foreign);
+	TestTrue(TEXT("Blueprint receives the matching source once after native unsubscribe"),
+		Compatibility->Directives.Num() == 4 && Compatibility->DirectiveRuns.Last() == Foreign.RunId && All == 3 && Filtered == 1);
+#else
+	TestEqual(TEXT("No source-bound handles on legacy Foundation"), Bus->CountListeners(EGQuestMessages::Directive), Before);
+#endif
+	Router->OnDirective.RemoveDynamic(Compatibility, &UEGQuestTestPlatformSink::HandleDirective);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestFactMessageTest, "QuestPlugin.Actions.FactMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

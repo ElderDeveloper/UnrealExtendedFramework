@@ -37,8 +37,8 @@ void UEFBMessagingSubsystem::Deinitialize()
 		Bridge.Reset();
 	}
 #endif
-	for (const FMessageListenerEntry& Entry : Listeners) Entry.Handle.MarkEnded();
-	Listeners.Reset();
+	auto Ending = MoveTemp(Subscriptions);
+	for (const auto& Entry : Ending) Entry->Handle.Remove();
 	Super::Deinitialize();
 }
 
@@ -149,46 +149,65 @@ void UEFBMessagingSubsystem::ChangeTopic(const FString& Topic, bool bSubscribe, 
 
 FEFBListenerHandle UEFBMessagingSubsystem::AddMessageListener(UObject* Owner, FOnMessageReceived Callback)
 {
+	if (!IsInGameThread() || !ServiceCore || !ServiceCore->IsAlive() || !Callback || (Owner && !IsValid(Owner))) return {};
 #if EFB_NATIVE_MESSAGING
 	Connect();
 #endif
-	const int64 Id = ++NextListenerId;
-	FMessageListenerEntry Entry;
-	Entry.Id = Id;
-	Entry.Owner = Owner;
-	Entry.bHasOwner = (Owner != nullptr);
-	Entry.Callback = MoveTemp(Callback);
-
-	TWeakObjectPtr<UEFBMessagingSubsystem> WeakObj(this);
-	Entry.Handle = FEFBListenerHandle([WeakObj, Id]()
-	{
-		if (UEFBMessagingSubsystem* Self = WeakObj.Get())
+	const auto Entry = MakeShared<FMessageListenerEntry>();
+	Entry->Owner = Owner;
+	Entry->bHasOwner = Owner != nullptr;
+	Entry->Callback = MoveTemp(Callback);
+	const TWeakPtr<FMessageListenerEntry> WeakEntry(Entry);
+	FEFMessageListenerHandle Binding;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	auto* Bus = UEFMessageSubsystem::Get(this);
+	if (!Bus) return {};
+	Binding = Bus->RegisterListenerFrom<FEFBMessagingReceivedMessage>(this, EFBTags::MessagingMessageReceived,
+		[this, WeakEntry](FGameplayTag, const FEFBMessagingReceivedMessage& Update)
 		{
-			Self->Listeners.RemoveAll([Id](const FMessageListenerEntry& E) { return E.Id == Id; });
-		}
+			if (!IsListenerDelivery(&Update)) return;
+			if (auto Listener = WeakEntry.Pin(); Listener && Listener->CanDeliver())
+				Listener->Callback(Update.Message);
+		}, Owner);
+	if (!Binding.IsValid()) return {};
+#endif
+	const TWeakObjectPtr<UEFBMessagingSubsystem> WeakThis(this);
+	Entry->Handle = FEFBListenerHandle([WeakThis, WeakEntry, Binding]() mutable
+	{
+		Binding.Unregister();
+		if (auto* Self = WeakThis.Get()) Self->Subscriptions.RemoveSingle(WeakEntry.Pin());
 	});
-	return Listeners.Add_GetRef(MoveTemp(Entry)).Handle;
+	Subscriptions.Add(Entry);
+	return Entry->Handle;
+}
+
+void UEFBMessagingSubsystem::PruneMessageListeners()
+{
+	// Foundation also skips dead owners during dispatch. Invalidate the caller's handle too.
+	for (int32 Index = Subscriptions.Num() - 1; Index >= 0; --Index)
+	{
+		const auto Entry = Subscriptions[Index];
+		if (!Entry->CanDeliver()) Entry->Handle.Remove();
+	}
 }
 
 void UEFBMessagingSubsystem::DispatchIncomingMessage(const FEFBRemoteMessage& Message)
 {
-	// The bus and each callback can add listeners, cancel a later listener or
-	// shut down the subsystem. Copies share their handle's cancellation state.
-	Listeners.RemoveAll([](const FMessageListenerEntry& E)
-	{
-		if (E.bHasOwner && !E.Owner.IsValid()) E.Handle.MarkEnded();
-		return !E.Handle.IsValid();
-	});
-	const TArray<FMessageListenerEntry> Snapshot = Listeners;
+	if (!IsInGameThread() || !ServiceCore || !ServiceCore->IsAlive()) return;
+	PruneMessageListeners();
 	FEFBMessagingReceivedMessage BusMsg;
 	BusMsg.Message = Message;
-	BroadcastFirebaseMessage(EFBTags::MessagingMessageReceived, BusMsg);
-
-	for (const FMessageListenerEntry& E : Snapshot)
+	if (!DispatchListenerMessage(EFBTags::MessagingMessageReceived, BusMsg))
 	{
-		if (E.bHasOwner && !E.Owner.IsValid()) E.Handle.MarkEnded();
-		if (E.Handle.IsValid() && E.Callback) E.Callback(Message);
+		// Private delivery when the project opts out. Older Foundation versions lack source filters.
+		const auto Snapshot = Subscriptions;
+#if !EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		BroadcastFirebaseMessage(EFBTags::MessagingMessageReceived, BusMsg);
+#endif
+		for (const auto& Entry : Snapshot)
+			if (Entry->CanDeliver()) Entry->Callback(Message);
 	}
+	PruneMessageListeners();
 }
 
 void UEFBMessagingSubsystem::NotifyRegistrationChanged(bool bRegistered)

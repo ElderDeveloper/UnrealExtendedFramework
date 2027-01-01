@@ -56,6 +56,38 @@ class EventInventory(unittest.TestCase):
                 self.code.write_text(edit)
                 events.scan(self.root)
 
+    def test_source_filters_and_legacy_hooks(self):
+        extra = """
+            Bus->RegisterListenerFrom<FProgress>(Detector, Tag, Callback, this);
+            Detector->OnDeviceChanged.AddUObject(this, &Widget::Refresh);
+            Audio->OnVoiceRouteChanged.AddUniqueDynamic(this, &Settings::Refresh);
+            Audio->OnActiveAudioDeviceChanged.AddDynamic(this, &Inspector::Changed);
+            Platform->NotifyMatchFound(TEXT("Example"));
+            DispatchListenerMessage(EFBTags::Updated, Progress);
+        """
+        self.code.write_text(self.sample + extra)
+        reviewed = events.scan(self.root)
+        for token in ("RegisterListenerFrom", "compat:OnDeviceChanged", "compat:OnVoiceRouteChanged",
+                      "compat:OnActiveAudioDeviceChanged", "NotifyMatchFound", "DispatchListenerMessage"):
+            self.assertEqual(sum(token in row for row in reviewed), 1)
+        wrapped = extra.replace("Detector, Tag", "\n                Detector,\n                Tag")
+        self.code.write_text(self.sample + wrapped)
+        events.verify(events.scan(self.root), reviewed)
+        for change in (extra.replace("Detector, Tag", "Other, Tag"),
+                       wrapped.replace("Tag, Callback", "OtherTag, Callback"),
+                       extra + "Detector->OnDeviceChanged.AddLambda(Handler);"):
+            with self.assertRaises(ValueError):
+                self.code.write_text(self.sample + change)
+                events.verify(events.scan(self.root), reviewed)
+        self.code.write_text(self.sample + """
+            class UQuestSignals {
+                void Subscribe(const FGameplayTagQuery& Query, FCallback Callback);
+                void Dispatch(FGuid Run, const FEvent& Event);
+            };
+        """)
+        with self.assertRaisesRegex(ValueError, "independent tag subscriptions"):
+            events.scan(self.root)
+
     def test_bridge_calls_and_embedded_test_code(self):
         self.code.write_text(self.sample + """
             #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR

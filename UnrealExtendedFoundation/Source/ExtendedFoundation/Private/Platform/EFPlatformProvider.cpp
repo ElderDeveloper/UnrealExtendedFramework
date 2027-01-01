@@ -13,6 +13,7 @@
 namespace EFPlatformMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ProvidersChanged, "Extended.Platform.ProvidersChanged", "A provider joined or left the registry.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(MatchFound, "Extended.Platform.MatchFound", "A provider found a match. Read connection details from that provider.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OverlayChanged, "Extended.Platform.OverlayChanged", "A store overlay opened or closed on this game instance.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(StatsSubmitted, "Extended.Platform.StatsSubmitted", "The primary provider accepted a batch of stat updates.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AchievementProgressSubmitted, "Extended.Platform.AchievementProgressSubmitted", "The primary provider accepted progress below the unlock threshold.");

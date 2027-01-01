@@ -59,6 +59,15 @@ applied an increment. Check the authoritative statistic before submitting anothe
 A new platform call generates a new transaction ID. Expired platform calls cannot send a queued
 write or replay it later.
 
+## Inbox and matchmaking
+
+From Foundation 1.16, `Extended.PlayFab.NewMessagesAvailable` carries the unread count when a poll
+finds more unread messages. The inbox keeps content, senders and message IDs local.
+
+From Foundation 1.18, `Extended.Platform.MatchFound` identifies `PlayFab` when a ticket matches.
+The provider remembers the latest 64 matched tickets per signed-in session to suppress repeated
+polls. Use the matchmaking subsystem for ticket and connection details.
+
 ## Auto Analytics
 
 The PlayFab plugin keeps startup events in memory until the first login of that game instance.

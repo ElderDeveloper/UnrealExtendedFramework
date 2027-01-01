@@ -11,11 +11,18 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path(__file__).with_name("events.txt")
 NATIVE = re.compile(r'UE_DEFINE_GAMEPLAY_TAG(?:_STATIC|_COMMENT)?\s*\(\s*(\w+)\s*,\s*(?:TEXT\(\s*)?"([^"]+)"')
 REGISTER = re.compile(r'EFMessages::Register(?:<(\w+)>|Signal)\s*\(\s*TEXT\("([^"]+)"\)\s*,\s*(?:TEXT\("(\w+)"\)|Module\b)([^;]*)\);')
-CALL = re.compile(r'(?:->|\.|UEFMessageLibrary::)(?:PublishFrom|NotifyOverlayChanged|(?:Try)?BroadcastMessage)|'
+CALL = re.compile(r'(?:->|\.|UEFMessageLibrary::)(?:PublishFrom|NotifyOverlayChanged|NotifyMatchFound|ListenForDeviceChanges|(?:Try)?BroadcastMessage)|'
                   r'\b(?:Publish|Broadcast)(?=\s*\(\s*\w+Messages::)|EFLoadingTransitions::Publish|'
-                  r'\bAction\.Publish\b|EF(?:Lobby|Platform)Private::SendOnBus|(?<!void )\bBroadcastFirebaseMessage|'
-                  r'(?<!::)\bBroadcastInternal|(?:->|\.)RegisterListener(?:<\w+>)?|'
+                  r'\b(?:Action|Commits)\.Publish\b|EF(?:Lobby|Platform)Private::SendOnBus|'
+                  r'(?<!void )\bBroadcastFirebaseMessage|(?<!bool )\bDispatchListenerMessage|'
+                  r'(?<!::)\bBroadcastInternal|(?:->|\.)RegisterListener(?:From)?(?:<\w+>)?|'
                   r'\bOnAnyMessage\.Add\w+|EFGameplayTrace::RecordLocal|EFGameplayTrace::OnRecord\(\)\.Add\w+')
+# Pin the remaining compatibility hooks as well as the central subscriptions. A second binding
+# would otherwise be invisible to a scan that only counts new calls to the message bus.
+LEGACY = re.compile(r'\bOn(?:DeviceChanged|VoiceRouteChanged|ActiveAudioDeviceChanged|LoadingPhaseChangedNative|LoadingTransitionFinishedNative|'
+                    r'FactChanged|Directive|SessionChanged)\.Add\w+(?=\s*\()')
+TAG_SUBSCRIPTION = re.compile(r'\b(?:Subscribe|RegisterListener|AddListener)\s*\(\s*(?:const\s+)?FGameplayTag(?:Query|Container)?\b')
+TAG_DISPATCH = re.compile(r'\b(?:Dispatch|Publish|Broadcast|Emit)(?:Event|Message)?\s*\(')
 LOCAL = re.compile(r'\b(?:DECLARE_\w*DELEGATE\w*|[A-Za-z_]\w*\.(?:Broadcast|ExecuteIfBound|AddUObject|AddDynamic|'
                    r'AddRaw|AddWeakLambda|BindUObject|AddLambda|BindLambda|AddSP|AddUniqueDynamic)|'
                    r'On\w*(?:Callback|Received|Complete|Completed)|\w*RegisterCallback|'
@@ -77,7 +84,11 @@ def scan(root, sites=None):
                 relative = path.relative_to(root).as_posix()
                 content = path.read_text(encoding="utf-8-sig")
                 code = production_code(content)
-                if path.name != "EFMessageSubsystem.h" and (BUS.search(code) or (
+                foundation_bus = module == "ExtendedFoundation" and path.name in {"EFMessageSubsystem.h", "EFMessageSubsystem.cpp"}
+                if not foundation_bus and TAG_SUBSCRIPTION.search(code) and TAG_DISPATCH.search(code):
+                    if "FEFMessageListenerHandle" not in code and "RegisterListenerFrom" not in code:
+                        raise ValueError(f"Review independent tag subscriptions in {relative}")
+                if not foundation_bus and (BUS.search(code) or (
                         "FInstancedStruct" in code and "FGameplayTag" in code and
                         re.search(r'\b(?:void|bool)\s+(?:Dispatch|BroadcastMessage|DispatchEvent|PublishMessage)\s*\(', code)
                         and path.name != "EFMessageLibrary.h")):
@@ -109,6 +120,9 @@ def scan(root, sites=None):
                         if tag in contracts:
                             raise ValueError(f"Duplicate contract {tag}")
                         contracts[tag] = ("ExtendedSave", "FESaveMessage")
+                for match in LEGACY.finditer(code):
+                    binding = code[match.start():].split(";", 1)[0]
+                    calls[relative, "compat:" + compact(binding)] += 1
                 for match in CALL.finditer(code):
                     tail = code[match.start():match.start() + 280]
                     if not re.match(re.escape(match[0]) + r'\s*\(', tail):
@@ -116,6 +130,12 @@ def scan(root, sites=None):
                     # Include the concrete payload even when a platform publication wraps to a new line.
                     boundary = r';' if match[0].endswith(('SendOnBus', 'PublishFrom', 'RecordLocal')) else r'[;\n]'
                     signature = compact(re.split(boundary, tail, maxsplit=1)[0])
+                    if "RegisterListenerFrom" in match[0]:
+                        # The source and channel are often wrapped before the callback.
+                        scoped = re.match(re.escape(match[0]) + r'\s*\([^;{}]+?,[^;{}]+?,', tail)
+                        if not scoped:
+                            raise ValueError(f"Review scoped event subscription in {relative}")
+                        signature = compact(scoped[0])
                     # Include the local payload declaration when the call passes a named value.
                     local = re.search(r',(\w+)\)\s*;?', signature)
                     if local:

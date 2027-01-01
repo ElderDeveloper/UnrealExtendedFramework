@@ -68,5 +68,47 @@ protected:
 		}
 	}
 
+	/**
+	 * Only a live SDK delivery may feed a compatibility listener. A public PublishFrom call
+	 * can name this same subsystem, even from inside a callback replaying the same envelope.
+	 * Bind both the payload and its parent for the duration of this synchronous publication.
+	 */
+	template <typename TPayload>
+	bool DispatchListenerMessage(const FGameplayTag& Channel, const TPayload& Payload)
+	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		const auto* Settings = UEFBSettings::Get();
+		if (!Settings || !Settings->bBroadcastMessages) return false;
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
+		{
+			const FInstancedStruct Envelope = FInstancedStruct::Make(Payload);
+			const auto* Parent = Bus->GetCurrentMessage();
+			TGuardValue<const void*> Body(ListenerPayload, Envelope.GetMemory());
+			TGuardValue<int64> ParentId(ListenerParent, Parent ? Parent->PublicationId : 0);
+			Bus->PublishFrom(this, Channel, Envelope);
+		}
+		// A rejected publication or a closed bus must not bypass Foundation via direct delivery.
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	bool IsListenerDelivery(const void* Payload) const
+	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		if (ListenerPayload != Payload || !ServiceCore || !ServiceCore->IsAlive()) return false;
+		const auto* Bus = UEFMessageSubsystem::Get(this);
+		const auto* Current = Bus ? Bus->GetCurrentMessage() : nullptr;
+		return Current && Current->ParentPublicationId == ListenerParent;
+#else
+		return false;
+#endif
+	}
+
 	TSharedPtr<FEFBServiceCore> ServiceCore;
+
+private:
+	const void* ListenerPayload = nullptr;
+	int64 ListenerParent = 0;
 };

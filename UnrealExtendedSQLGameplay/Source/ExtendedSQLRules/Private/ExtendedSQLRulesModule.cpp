@@ -11,6 +11,18 @@ namespace ESGMessages
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(QuestChanged, "Extended.SQLGameplay.QuestChanged", "A committed scope revision changed a SQL quest.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RewardCommitted, "Extended.SQLGameplay.RewardCommitted", "A committed transaction granted a reward.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InventoryChanged, "Extended.SQLGameplay.InventoryChanged", "A committed transaction changed inventory.");
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RulesChanged, "Extended.SQLGameplay.RulesChanged", "A committed transaction changed a rule, fact or world state.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AttributesChanged, "Extended.SQLGameplay.AttributesChanged", "A committed transaction changed an attribute or its ownership.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(EffectsChanged, "Extended.SQLGameplay.EffectsChanged", "A committed transaction changed an effect or its lifetime.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ProgressionChanged, "Extended.SQLGameplay.ProgressionChanged", "A committed transaction changed player progression.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LootChanged, "Extended.SQLGameplay.LootChanged", "A committed transaction changed loot offers or loot source state.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(DynamicActionsChanged, "Extended.SQLGameplay.DynamicActionsChanged", "A committed transaction changed a dynamic action.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InteractionsChanged, "Extended.SQLGameplay.InteractionsChanged", "A committed transaction changed an interaction or its availability.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(DirectorChanged, "Extended.SQLGameplay.DirectorChanged", "A committed transaction changed an encounter or a director entry.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ScenariosChanged, "Extended.SQLGameplay.ScenariosChanged", "A committed transaction changed a scenario or its outcome.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SimulationChanged, "Extended.SQLGameplay.SimulationChanged", "A committed transaction changed a simulation activity or its output.");
+#endif
 }
 #endif
 #include "ESGContent.h"
@@ -49,6 +61,18 @@ public:
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.DialogueChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.QuestChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.InventoryChanged"), TEXT("ExtendedSQLRules"), true);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.RulesChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.AttributesChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.EffectsChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.ProgressionChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.LootChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.DynamicActionsChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.InteractionsChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.DirectorChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.ScenariosChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.SimulationChanged"), TEXT("ExtendedSQLRules"), true);
+#endif
 #endif
 		ESG::Storage::StartCleaner();
 		RegisterESGRules();

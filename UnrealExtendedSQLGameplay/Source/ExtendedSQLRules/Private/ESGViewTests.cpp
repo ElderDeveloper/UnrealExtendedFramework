@@ -19,6 +19,8 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "ESGMessages.h"
+#include "ESGCommitEvents.h"
+#include "Messages/EFMessageCatalog.h"
 #include "ESGSQLFixture.h"
 #endif
 #include "TimerManager.h"
@@ -592,6 +594,90 @@ bool FESGCommitMessageTest::RunTest(const FString&)
 	}
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDomainMessagesTest, "UnrealExtendedSQLGameplay.Rules.DomainMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGDomainMessagesTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	ESG::Tests::FSQLFixture Fixture(*this);
+	auto Memory = Fixture.Profile;
+	Memory.Storage = EESQLStorage::Memory;
+	Memory.Path.Reset();
+	if (!Bus || !Game.GetWorld() || !FESQLSession::Open(Memory, Fixture.Db).IsSuccess()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+
+	for (FGameplayTag Channel : TArray<FGameplayTag>{ESGMessages::RulesChanged, ESGMessages::AttributesChanged,
+		ESGMessages::EffectsChanged, ESGMessages::ProgressionChanged, ESGMessages::LootChanged, ESGMessages::DynamicActionsChanged,
+		ESGMessages::InteractionsChanged, ESGMessages::DirectorChanged, ESGMessages::ScenariosChanged, ESGMessages::SimulationChanged})
+	{
+		const auto* Contract = EFMessages::Find(Channel.GetTagName());
+		TestTrue(Channel.ToString(), Contract && Contract->Owner == TEXT("ExtendedSQLRules") && Contract->bAuthorityOnly &&
+			Contract->Accepts(FESGCommitMessage::StaticStruct()) && Contract->AnalyticsFields.IsEmpty());
+	}
+
+	TArray<FGameplayTag> Seen;
+	int64 Revision = 1;
+	auto Listener = Bus->RegisterListener<FESGCommitMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.SQLGameplay")),
+		[&](FGameplayTag Tag, const FESGCommitMessage& Message)
+		{
+			Seen.Add(Tag);
+			TestTrue(TEXT("Only the committed revision"), Message.ProfileId == Fixture.Profile.Id &&
+				Message.Scope == TEXT("test_world") && Message.Revision == Revision);
+		}, EEFMessageMatch::PartialMatch);
+	ON_SCOPE_EXIT { Listener.Unregister(); };
+	FESGRequest R;
+	R.Scope = TEXT("test_world");
+	R.Request = TEXT("facts");
+	R.Issuer = TEXT("private_actor");
+	R.MessageContext = Game.Get();
+	R.Input = TEXT(R"({"do":[{"do":"rule_change","key":"private_gold","amount":1},
+		{"do":"rule_change","key":"private_gold","amount":2},{"do":"rule_emit","event":"private_custom"}]})");
+	R.bPreview = R.bExplain = true;
+	TestTrue(TEXT("Explained preview remains local"), Fixture.Run(R).bAccepted && Seen.IsEmpty());
+	R.bPreview = R.bExplain = false;
+	const auto First = Fixture.Run(R);
+	TestTrue(TEXT("One invalidation, all durable events retained"), First.bAccepted && First.Events.Num() == 3 &&
+		Seen == TArray<FGameplayTag>{ESGMessages::RulesChanged});
+	TestTrue(TEXT("Replay returns the receipt without another notification"), Fixture.Run(R).bReplay && Seen.Num() == 1);
+	Seen.Reset();
+	R.Request = TEXT("private");
+	R.Disclose = [] { return false; };
+	const auto Hidden = Fixture.Run(R);
+	TestTrue(TEXT("An undisclosed commit cannot invalidate"), Hidden.bAccepted && Hidden.Reason == TEXT("private") &&
+		Hidden.Events.IsEmpty() && Seen.IsEmpty());
+	R.Disclose = nullptr;
+	TestTrue(TEXT("Later disclosure of the same receipt is still a replay"), Fixture.Run(R).bReplay && Seen.IsEmpty());
+
+	if (!ESG::OwnerOf(TEXT("effect_apply")).IsEmpty())
+	{
+		R.Request = TEXT("effects");
+		Revision = Hidden.Revision + 1;
+		R.Input = TEXT(R"({"do":[
+			{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":500},"energy":{"kind":"pool","amount":5,"tells":true}}},
+			{"do":"attribute_change","owner":"wolf","attribute":"energy","amount":-1},
+			{"do":"attribute_change","owner":"wolf","attribute":"energy","amount":-2},
+			{"do":"effect_apply","effect":"burn","owner":"wolf","origin":"wolf","duration_ms":73,"period_ms":1,
+			 "on_tick":[{"attribute":"health","amount":-1}]}]})");
+		const auto Applied = Fixture.Run(R);
+		TestTrue(TEXT("Effect and attribute transitions publish independently ") + Applied.Reason, Applied.bAccepted &&
+			Seen == TArray<FGameplayTag>{ESGMessages::AttributesChanged, ESGMessages::EffectsChanged});
+		TestTrue(TEXT("Effects are not replayed"), Fixture.Run(R).bReplay && Seen.Num() == 2);
+	}
+	FESGResult Untrusted;
+	for (const TCHAR* Name : {TEXT("effect_tick"), TEXT("effect_refused"), TEXT("effect_cue"), TEXT("FACT_CHANGED"), TEXT("private_custom")})
+	{
+		auto Event = MakeShared<FJsonObject>();
+		Event->SetStringField(TEXT("event"), Name);
+		Untrusted.Events.Add(MakeShared<FJsonValueObject>(Event));
+	}
+	TestTrue(TEXT("No ticks, refusals, cues, alternate spelling or project event"), !ESG::FCommitEvents(Untrusted).Changes);
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGAlarmMessageTest, "UnrealExtendedSQLGameplay.Rules.AlarmMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

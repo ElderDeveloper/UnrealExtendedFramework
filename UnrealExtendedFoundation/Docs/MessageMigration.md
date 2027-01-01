@@ -1,11 +1,62 @@
-# Foundation 1.17 message migration
+# Foundation 1.18 message migration
 
 [Verification and test names](MessageVerification.md) · [Implementation checklist](UnifiedEventSystem.md) · [Inspector](GameplayEventInspector.md)
 
 ## Upgrading an existing project
 
 The [inventory](../../Tests/PluginPlans/events.txt) lists each exact channel, owner, payload and
-publication site. Foundation 1.17 brings the total from 45 to 67 channels across the 19-plugin
+publication site. Foundation 1.18 adds 27 channels. The complete host now has 91 typed messages
+and three empty signals. The four existing Save contracts are unchanged.
+
+| Prefix | New children | When to listen |
+|---|---|---|
+| `Extended.Audio` | `ActiveDeviceChanged`, `VoiceRouteChanged` | Refresh the selected input or output and the current provider's voice route. Endpoint names, IDs and gain settings stay on the audio subsystem. |
+| `Extended.Input` | `DeviceChanged`, `ProfileResult` | Follow the local player's detector. Read the current profile from that player. The result reports automatic application. |
+| `Extended.Settings` | `PlayerCommitted`, `WorldCommitted` | Read the changed tag on the authority component. Drafts, identical retries, replication and authority-local file restoration are silent. A validated remote change commits on the server even when the client read its value from disk. |
+| `Extended.Platform` | `MatchFound` | EOS and PlayFab identify the provider on a match offer or matched ticket. PlayFab suppresses repeats for the last 64 tickets per session. Use the provider's own API for joining. |
+| `Extended.Steam` | `RichPresenceJoinRequested`, `MicroTxnAuthorization` | Observe a join request or the authorization decision. Steam suppresses repeats for the last 128 orders per session. Keep connection strings and order IDs in the provider. |
+| `Extended.EOS`, `Extended.PlayFab` | `PendingInvitesChanged`, `NewMessagesAvailable` respectively | Refresh the badge. Retrieve the underlying records only from the owning provider. |
+| `Extended.Quest` | `Directive`, `GameplayNotify` | Follow authority directives and gameplay notifications. Existing directive subscriptions retain their tag queries. |
+| `Extended.Gameplay` | `Animation.Notify`, `Melee.Hit` | Observe discrete animation notifications and authority melee contacts. Continuous animation updates remain local. |
+| `Extended.GAS` | `AbilityEnded` | Observe completion or cancellation on authority. |
+| `Extended.SQL` | `CatalogMismatch` | Inspect counts on a guest with incompatible catalogs. The SQL channel owns reconciliation. |
+| `Extended.SQLGameplay` | `RulesChanged`, `AttributesChanged`, `EffectsChanged`, `ProgressionChanged`, `LootChanged`, `InteractionsChanged`, `DynamicActionsChanged`, `ScenariosChanged`, `DirectorChanged`, `SimulationChanged` | Refresh committed views using the scope revision. Durable readers still acknowledge their own records. |
+
+### Follow one publisher
+
+A game instance can own several players or overlap two worlds during travel. Bind to the exact
+producer when another instance of the same class should be ignored. For example, to receive
+only this platform subsystem's match notices, store a `FEFMessageListenerHandle` on the observer.
+
+```cpp
+Handle.Unregister();
+if (auto* Bus = UEFMessageSubsystem::Get(this))
+{
+    Handle = Bus->RegisterListenerFrom<FEFPlatformMatchFoundMessage>(
+        Platform, EFPlatformMessages::MatchFound,
+        [this](FGameplayTag, const FEFPlatformMatchFoundMessage& Match)
+        {
+            RefreshMatchUI(Match.Provider);
+        }, this);
+}
+// Call Handle.Unregister() during teardown and before replacing Platform.
+```
+
+The source must be live and belong to this game instance. Anonymous broadcasts cannot satisfy
+the filter. Both source and owner are weak. Filtering selects deliveries only. Keep permission,
+authority and active-request checks at the producer. A listener that reads mutable state must
+still check its revision after nested callbacks.
+
+Quest directives, fact trackers, input profiles and icons, audio settings and inspector, loading presentation, PlayFab login
+analytics and Firebase mobile push and Remote Config callbacks use scoped subscriptions.
+Remove redundant project bindings before switching. Private Firebase listeners still work when
+shared broadcasting is disabled. Legacy interaction presses and holds report successful completion
+on the existing interaction channel. SDK results, token callbacks, UI previews and per-frame work
+stay with their owners.
+
+### Foundation 1.17
+
+Foundation 1.17 brings the total from 45 to 67 channels across the 19-plugin
 integration host. A project loads only its enabled modules. Four existing Save contracts resolve
 lazily. The table lists the 22 additions. Each child belongs under the prefix in its row.
 
@@ -149,9 +200,10 @@ only the event name and normal Analytics envelope. Existing project channels wit
 retain the prior whole-struct conversion when explicitly forwarded. Register them before enabling
 a broad parent. Avoid tokens, user IDs and free-form strings in labels, tags and allowed fields.
 
-Install Foundation 1.17 first and rebuild dependent binaries. Existing plugin version floors remain
+Install Foundation 1.18 first and rebuild dependent binaries. Existing plugin version floors remain
 in place. Use `EF_FOUNDATION_VERSION_AT_LEAST(1, 16)` for the catalog and `(1, 17)` for the overlay
-bridge and active forwarding root count. The complete integration trial uses 1.17. Keep older Blueprint calls while testing.
+bridge and active forwarding root count. Use `(1, 18)` for source filters and `NotifyMatchFound`.
+The complete integration trial uses 1.18. Keep older Blueprint calls while testing.
 Remove duplicate application-side bridges from delegates or provider callbacks before enabling
 their replacement. To roll back, disable optional notices, remove new subscriptions and restore the
 previous single producer. Preserve receipts, saved data and reader positions.

@@ -4,6 +4,7 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
+#include "Messages/EPFMessagesSubsystem.h"
 #include "Shared/EPFTypes.h"
 #endif
 
@@ -15,6 +16,7 @@ EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedPlayFab");
 void FUnrealExtendedPlayFabModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEPFNewMessagesAvailableMessage>(TEXT("Extended.PlayFab.NewMessagesAvailable"), TEXT("UnrealExtendedPlayFab"));
 	EFMessages::Register<FEPFSessionChangedMessage>(TEXT("Extended.PlayFab.SessionChanged"), TEXT("UnrealExtendedPlayFab"),
 		false, { TEXT("bAuthenticated"), TEXT("bReplacedAccount") });
 #endif

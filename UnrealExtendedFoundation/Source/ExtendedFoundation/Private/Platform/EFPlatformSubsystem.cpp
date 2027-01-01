@@ -235,6 +235,13 @@ void UEFPlatformSubsystem::UnregisterProvider(UEFPlatformProviderSubsystem* Prov
 	OnProvidersChanged.Broadcast();
 }
 
+void UEFPlatformSubsystem::NotifyMatchFound(FName Provider)
+{
+	// Only the provider can distinguish another poll of the same ticket from a new match.
+	if (!IsInGameThread() || bClosed || Provider.IsNone()) return;
+	EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::MatchFound, FEFPlatformMatchFoundMessage{ Provider });
+}
+
 void UEFPlatformSubsystem::NotifyOverlayChanged(FName Provider, bool bActive)
 {
 	// Standalone store UI can be present without a write provider.

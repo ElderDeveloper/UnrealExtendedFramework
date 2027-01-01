@@ -11,6 +11,14 @@ With Foundation 1.16 or newer, listen for `Extended.Steam.ConnectionChanged` on 
 failure. Repeated status callbacks and retries produce no additional messages. The Steam User
 delegates still report individual attempts and SDK errors.
 
+`Extended.Steam.RichPresenceJoinRequested` signals a join action without sharing the friend ID or
+connect string. Use the Friends delegate to validate and process that string. Lobby invitations
+follow the platform lobby channels separately.
+
+`Extended.Steam.MicroTxnAuthorization` carries only `bAuthorized` for the running app. It suppresses
+repeats among the latest 128 order IDs in this Steam client session. Verify payment and delivery
+on a trusted server before granting any entitlement.
+
 Foundation 1.17 adds `Extended.Platform.OverlayChanged`. Filter `FEFPlatformOverlayMessage` by
 `Provider == "Steam"` and read `bActive`. Losing the Steam client closes an active overlay.
 The platform's **Broadcast Messages** setting controls this shared channel.

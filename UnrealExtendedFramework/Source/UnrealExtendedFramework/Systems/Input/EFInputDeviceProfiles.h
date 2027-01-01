@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "Systems/Input/EFInputPreferencesSubsystem.h"
 #include "EFInputDeviceProfiles.generated.h"
 
@@ -55,6 +56,7 @@ private:
 	int32 OwnerId = INDEX_NONE;
 	int32 AutomaticOwnerId = INDEX_NONE;
 	FName LastAppliedDevice;
+	FEFMessageListenerHandle DeviceListener;
 	bool bNotifying = false;
 	UPROPERTY(Transient) TObjectPtr<UEFDeviceControlsSave> Library;
 	TWeakObjectPtr<class UEFInputDeviceSubsystem> Devices;

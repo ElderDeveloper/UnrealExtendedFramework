@@ -22,6 +22,13 @@ namespace
 		if (!World || World->GetNetMode() == NM_Client) return {};
 		auto* Bus = UEFMessageSubsystem::Get(Facts);
 		if (!Bus || Bus->GetWorld() != World) return {};
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		return Bus->RegisterListenerFrom<FEGQuestFactChangedMessage>(Facts, EGQuestMessages::FactChanged,
+			[Facts, Refresh = MoveTemp(Refresh)](FGameplayTag, const FEGQuestFactChangedMessage& Change)
+			{
+				if (Change.Store.Get() == Facts) Refresh(Change);
+			}, Tracker);
+#else
 		return Bus->RegisterListener<FEGQuestFactChangedMessage>(EGQuestMessages::FactChanged,
 			[Source = TWeakObjectPtr<UEGQuestFactsSubsystem>(Facts), Refresh = MoveTemp(Refresh)]
 			(FGameplayTag, const FEGQuestFactChangedMessage& Change)
@@ -29,6 +36,7 @@ namespace
 				// Travel can leave two stores in the same GameInstance briefly.
 				if (Source.IsValid() && Source.Get() == Change.Store.Get()) Refresh(Change);
 			}, EEFMessageMatch::ExactMatch, Tracker);
+#endif
 	}
 #endif
 

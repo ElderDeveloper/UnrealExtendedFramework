@@ -309,6 +309,7 @@ private:
 	void BindAbilityCommit();
 	void HandleAbilityCommitted(UGameplayAbility* Ability);
 	FDelegateHandle AbilityCommitHandle;
+	FDelegateHandle AbilityEndHandle;
 
 	void BindAbilityInput(FGameplayAbilitySpec& AbilitySpec);
 	void UnbindAbilityInput(FGameplayAbilitySpec& AbilitySpec);

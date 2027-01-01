@@ -57,16 +57,18 @@ void UEFInputImageWidget::BindDevice()
 {
 	ULocalPlayer* Player = GetOwningLocalPlayer();
 	auto* Device = Player ? Player->GetSubsystem<UEFInputDeviceSubsystem>() : nullptr;
-	if (Device && Listener.Get() == Device && DeviceHandle.IsValid()) return;
+	if (Device && Listener.Get() == Device && (DeviceListener.IsValid() || DeviceHandle.IsValid())) return;
 	StopListening();
 	if (!Device) return;
 	Listener = Device;
-	DeviceHandle = Device->OnDeviceChanged.AddUObject(this, &UEFInputImageWidget::OnDeviceChanged);
+	DeviceListener = Device->ListenForDeviceChanges(this, [this](FName Key) { OnDeviceChanged(Key); });
+	if (!DeviceListener.IsValid()) DeviceHandle = Device->OnDeviceChanged.AddUObject(this, &UEFInputImageWidget::OnDeviceChanged);
 	CurrentInputDevice = Device->GetCurrentInputDevice();
 }
 
 void UEFInputImageWidget::StopListening()
 {
+	DeviceListener.Unregister();
 	if (auto* Device = Listener.Get()) Device->OnDeviceChanged.Remove(DeviceHandle);
 	DeviceHandle.Reset();
 	Listener.Reset();
@@ -88,6 +90,11 @@ void UEFInputImageWidget::UpdateDisplayedImage(EEFInputDeviceType DeviceType)
 
 void UEFInputImageWidget::OnInputDetected(const FKey& Key)
 {
+	if (auto* Source = Listener.Get())
+	{
+		Source->ReportInputDevice(DetermineInputDeviceFromKey(Key));
+		return;
+	}
 	const auto Device = DetermineInputDeviceFromKey(Key);
 	if (Device != EEFInputDeviceType::Unknown && Device != CurrentInputDevice)
 	{

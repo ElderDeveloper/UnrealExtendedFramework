@@ -190,7 +190,11 @@ python -B -m unittest discover -s Tests/PluginPlans
 
 Yeni kanallar için `--candidate` ile ayrı bir dosya oluştur. Sahip, veri tipi, izinli alanlar ve çağrı
 yerlerindeki farkları inceledikten sonra envanteri güncelle. Yeni bir olay taşıyıcısı eklendiğinde
-tarayıcıya o çağrı biçimi için de bir test ekle.
+tarayıcıya o çağrı biçimi için de bir test ekle. Foundation 1.18 ile tarama kaynak filtreli
+`RegisterListenerFrom` çağrılarını ve kalan yerel uyumluluk bağlantılarını (`compat:`) da kapsar.
+`ExtendedFoundation.Messages.SourceRouting` iç içe yayını ve dinleyicinin ömrünü denetler.
+`PlanTrial.Messages.NetworkPIE` aynı istemcideki iki cihaz dinleyicisinin birbirinden bağımsız
+çalışmasını da sınar.
 
 ## Render çözünürlüğü
 

@@ -37,6 +37,12 @@ UGameInstance* EF::GetGameInstance(const UObject* WorldContextObject)
 		return LocalPlayer->GetGameInstance();
 	}
 
+	if (const ULocalPlayerSubsystem* Subsystem = Cast<ULocalPlayerSubsystem>(WorldContextObject))
+	{
+		const ULocalPlayer* Player = Subsystem->GetLocalPlayer();
+		return Player ? Player->GetGameInstance() : nullptr;
+	}
+
 	const UWorld* World = GetWorld(WorldContextObject);
 	return World ? World->GetGameInstance() : nullptr;
 }

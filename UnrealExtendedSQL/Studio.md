@@ -21,6 +21,8 @@ if (!UESQLSetupLibrary::SetupSQLProject(Id, Result, Error)) return;
 const bool bCreated = UESQLSetupLibrary::SetupSQLProject(Id, Result, Error, true, true, false);
 ```
 
+With Foundation 1.17, the Gameplay Event Inspector records `SQL.WorkbenchPublished` after a successful sync or recovery and `SQL.WorkbenchDraftResolved` after a merge or discard. These observations belong to the editor or commandlet process. Source paths and revisions stay in the Workbench document refresh callback.
+
 ## Build a runtime bundle
 
 1. Add each trusted source folder under **Project Settings → Extended Framework → Extended SQL Cooking → Source Directories**. Use a unique profile ID per folder.

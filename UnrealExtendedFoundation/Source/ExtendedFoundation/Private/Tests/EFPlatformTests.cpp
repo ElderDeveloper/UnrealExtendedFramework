@@ -666,6 +666,20 @@ bool FEFPlatformMessageLifecycleTest::RunTest(const FString& Parameters)
 	Platform->RegisterProvider(Store);
 	TestEqual(TEXT("Only actual transitions"), *Changes, TEXT("+Steam-Steam+Steam"));
 
+	const auto Matches = MakeShared<TArray<FName>>();
+	Bus->RegisterListenerFrom<FEFPlatformMatchFoundMessage>(Platform, EFPlatformMessages::MatchFound,
+		[Matches](FGameplayTag, const FEFPlatformMatchFoundMessage& Event) { Matches->Add(Event.Provider); });
+	Platform->NotifyMatchFound(NAME_None);
+	Platform->NotifyMatchFound(TEXT("EOS"));
+	Platform->NotifyMatchFound(TEXT("PlayFab"));
+	Platform->NotifyMatchFound(TEXT("EOS"));
+	{
+		TGuardValue<bool> Silent(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, false);
+		Platform->NotifyMatchFound(TEXT("EOS"));
+	}
+	TestTrue(TEXT("Providers own match identity, the platform owns routing and opt-out"),
+		*Matches == TArray<FName>{ TEXT("EOS"), TEXT("PlayFab"), TEXT("EOS") });
+
 	const auto Overlays = MakeShared<FString>();
 	Bus->RegisterListener<FEFPlatformOverlayMessage>(EFPlatformMessages::OverlayChanged,
 		[Overlays](FGameplayTag, const FEFPlatformOverlayMessage& Event)

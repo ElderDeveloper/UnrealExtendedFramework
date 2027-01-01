@@ -6,11 +6,18 @@
 #include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "Systems/Loading/Data/EFLoadingTransition.h"
+#include "Systems/Input/EFInputDeviceSubsystem.h"
 #include "EFFrameworkMessages.generated.h"
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EFFrameworkMessages
 {
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ActiveAudioDeviceChanged);
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(VoiceRouteChanged);
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputDeviceChanged);
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputProfileResult);
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(PlayerSettingCommitted);
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(WorldSettingCommitted);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SubtitleSequenceFinished);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LoadingPhaseChanged);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LoadingFinished);
@@ -18,6 +25,44 @@ namespace EFFrameworkMessages
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(NoticeDelivered);
 }
 #endif
+
+/** Query the active endpoint locally. Endpoint identifiers and labels stay with the mixer. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFActiveAudioDeviceChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Audio") bool bInput = false;
+};
+
+/** Read the route for this voice provider on the publishing audio subsystem. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFVoiceRouteChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Audio") FName Provider;
+};
+
+/** Consumers read the current profile key from the source. Never copy device IDs or raw input. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFInputDeviceChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Input") int32 LocalPlayerIndex = INDEX_NONE;
+	UPROPERTY(BlueprintReadOnly, Category = "Input") EEFInputDeviceType Device = EEFInputDeviceType::Unknown;
+	UPROPERTY(BlueprintReadOnly, Category = "Input") int64 Revision = 0;
+};
+
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFInputProfileResultMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Input") int32 LocalPlayerIndex = INDEX_NONE;
+	UPROPERTY(BlueprintReadOnly, Category = "Input") bool bApplied = false;
+};
 
 /** Final flags apply only to Finished. Paths, queries and diagnostic text stay with the transition. */
 USTRUCT(BlueprintType)
@@ -32,7 +77,7 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFLoadingMessage
 	UPROPERTY(BlueprintReadOnly, Category = "Loading") bool bCancelled = false;
 };
 
-/** Query the settings subsystem for the value. Drafts and previews are local. */
+/** Read the value from the local subsystem or the publishing player or world component. Drafts and previews are local. */
 USTRUCT(BlueprintType)
 struct UNREALEXTENDEDFRAMEWORK_API FEFSettingCommittedMessage
 {

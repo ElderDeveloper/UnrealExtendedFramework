@@ -15,6 +15,12 @@
 
 namespace EFFrameworkMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ActiveAudioDeviceChanged, "Extended.Audio.ActiveDeviceChanged", "The active audio input or output changed.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VoiceRouteChanged, "Extended.Audio.VoiceRouteChanged", "The provider's voice routing state changed.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InputDeviceChanged, "Extended.Input.DeviceChanged", "The local player's input device family or active profile changed.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InputProfileResult, "Extended.Input.ProfileResult", "Automatic device profile selection finished.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(PlayerSettingCommitted, "Extended.Settings.PlayerCommitted", "An authority applied a player setting change.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(WorldSettingCommitted, "Extended.Settings.WorldCommitted", "An authority applied a world setting change.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SubtitleSequenceFinished, "Extended.Subtitle.SequenceFinished", "The subtitle scheduler retired a completed sequence.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LoadingPhaseChanged, "Extended.Loading.PhaseChanged", "Loading transition phase or visibility changed.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LoadingFinished, "Extended.Loading.Finished", "A loading transition reached its terminal state.");
@@ -51,6 +57,12 @@ namespace
 void FUnrealExtendedFrameworkModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEFActiveAudioDeviceChangedMessage>(TEXT("Extended.Audio.ActiveDeviceChanged"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFVoiceRouteChangedMessage>(TEXT("Extended.Audio.VoiceRouteChanged"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFInputDeviceChangedMessage>(TEXT("Extended.Input.DeviceChanged"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFInputProfileResultMessage>(TEXT("Extended.Input.ProfileResult"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFSettingCommittedMessage>(TEXT("Extended.Settings.PlayerCommitted"), TEXT("UnrealExtendedFramework"), true);
+	EFMessages::Register<FEFSettingCommittedMessage>(TEXT("Extended.Settings.WorldCommitted"), TEXT("UnrealExtendedFramework"), true);
 	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.PhaseChanged"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFSubtitleSequenceMessage>(TEXT("Extended.Subtitle.SequenceFinished"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.Finished"), TEXT("UnrealExtendedFramework"));

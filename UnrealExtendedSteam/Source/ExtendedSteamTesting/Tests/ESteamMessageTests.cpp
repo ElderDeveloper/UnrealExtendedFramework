@@ -49,8 +49,34 @@ bool FESteamMessageTest::RunTest(const FString&)
 	TestTrue(TEXT("Retry, duplicate callback and repeated shutdown add no edges"),
 		Connections == TArray<bool>({true, false, true, false}));
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	const auto Authorization = FGameplayTag::RequestGameplayTag(TEXT("Extended.Steam.MicroTxnAuthorization"));
+	const auto* AuthorizationContract = EFMessages::Find(Authorization.GetTagName());
+	TestTrue(TEXT("Authorization reveals no transaction fields to analytics"),
+		AuthorizationContract && AuthorizationContract->AnalyticsFields.IsEmpty());
+	TArray<bool> Approvals;
+	auto TransactionListener = Bus->RegisterListener<FESteamMicroTxnAuthorizationMessage>(Authorization,
+		[&Approvals](FGameplayTag, const FESteamMicroTxnAuthorizationMessage& Message) { Approvals.Add(Message.bAuthorized); });
+	User->HandleAuthorization(99, 42, 101, true);
+	User->HandleAuthorization(42, 42, 0, true);
+	User->HandleAuthorization(42, 42, 101, true);
+	User->HandleAuthorization(42, 42, 101, true);
+	User->HandleAuthorization(42, 42, 102, false);
+	User->HandleAuthorization(42, 42, 101, true);
+	TransactionListener.Unregister();
+	TestTrue(TEXT("One decision for each valid order in the current app"), Approvals == TArray<bool>({true, false}));
+
 	auto* Friends = NewObject<UESteamFriendsSubsystem>(Game.Get());
+	int32 Requests = 0;
+	auto Joins = Bus->RegisterListener(FGameplayTag::RequestGameplayTag(TEXT("Extended.Steam.RichPresenceJoinRequested")),
+		[&Requests](FGameplayTag, const FInstancedStruct& Payload) { if (!Payload.IsValid()) ++Requests; });
+	Friends->HandleRichPresenceJoin(FESteamId(), TEXT("invalid"));
+	Friends->HandleRichPresenceJoin(FESteamId(42), TEXT(" "));
+	Friends->HandleRichPresenceJoin(FESteamId(42), TEXT("synthetic secret"));
+	Friends->HandleRichPresenceJoin(FESteamId(42), TEXT("synthetic secret"));
+	Joins.Unregister();
+	TestEqual(TEXT("Two distinct actions carry no friend ID or connection string"), Requests, 2);
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	TArray<bool> States;
 	auto OverlayListener = Bus->RegisterListener<FEFPlatformOverlayMessage>(EFPlatformMessages::OverlayChanged,
 		[&States](FGameplayTag, const FEFPlatformOverlayMessage& Message)

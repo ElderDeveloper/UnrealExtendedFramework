@@ -62,6 +62,18 @@ namespace ESG
 		if (Events.Changes & FCommitEvents::Inventory) Publish(ESGMessages::InventoryChanged);
 		if (Events.Changes & FCommitEvents::Quest) Publish(ESGMessages::QuestChanged);
 		if (Events.Changes & FCommitEvents::Dialogue) Publish(ESGMessages::DialogueChanged);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+		if (Events.Changes & FCommitEvents::Rules) Publish(ESGMessages::RulesChanged);
+		if (Events.Changes & FCommitEvents::Attributes) Publish(ESGMessages::AttributesChanged);
+		if (Events.Changes & FCommitEvents::Effects) Publish(ESGMessages::EffectsChanged);
+		if (Events.Changes & FCommitEvents::Progression) Publish(ESGMessages::ProgressionChanged);
+		if (Events.Changes & FCommitEvents::Loot) Publish(ESGMessages::LootChanged);
+		if (Events.Changes & FCommitEvents::DynamicActions) Publish(ESGMessages::DynamicActionsChanged);
+		if (Events.Changes & FCommitEvents::Interactions) Publish(ESGMessages::InteractionsChanged);
+		if (Events.Changes & FCommitEvents::Director) Publish(ESGMessages::DirectorChanged);
+		if (Events.Changes & FCommitEvents::Scenarios) Publish(ESGMessages::ScenariosChanged);
+		if (Events.Changes & FCommitEvents::Simulation) Publish(ESGMessages::SimulationChanged);
+#endif
 	}
 #endif
 

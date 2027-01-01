@@ -5,6 +5,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EFSettingsTestAccess.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "ModularSettings/Components/EFPlayerSettingsStorage.h"
 #include "ModularSettings/Components/EFWorldSettingsComponent.h"
 #include "Engine/World.h"
@@ -58,6 +63,54 @@ namespace EFSettingsPlayerTest
 		}
 	};
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsScopedCommitTest, "UnrealExtendedFramework.ModularSettings.ScopedCommits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsScopedCommitTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	FEFSettingsFixture Fixture;
+	Fixture.Game.GetWorld()->SetGameInstance(Fixture.Game.Get());
+	const FMachines Machines(Fixture);
+	auto* Bus = Fixture.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	const auto Changed = MakeShared<int32>(0);
+	auto Subscription = Bus->RegisterListenerFrom<FEFSettingCommittedMessage>(Machines.Server,
+		EFFrameworkMessages::PlayerSettingCommitted, [Changed](FGameplayTag, const FEFSettingCommittedMessage& Message)
+		{
+			if (Message.SettingTag == Toggle.GetTag()) ++*Changed;
+		});
+	const auto Echoes = MakeShared<int32>(0);
+	auto ClientSubscription = Bus->RegisterListenerFrom<FEFSettingCommittedMessage>(Machines.Owner,
+		EFFrameworkMessages::PlayerSettingCommitted, [Echoes](FGameplayTag, const FEFSettingCommittedMessage&) { ++*Echoes; });
+	TestTrue(TEXT("Player scopes registered"), Subscription.IsValid() && ClientSubscription.IsValid());
+	Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), false, false);
+	Machines.Replicate();
+	TestTrue(TEXT("Draft accepted"), Machines.Server->RequestPendingChange(Toggle, TEXT("true")));
+	TestEqual(TEXT("Registration, replication and drafts are silent"), *Changed, 0);
+	Machines.Server->ApplyPendingChanges();
+	Machines.Replicate();
+	Machines.Server->RequestUpdateSetting(Toggle, TEXT("true"));
+	TestEqual(TEXT("One authority commit even with identical retry"), *Changed, 1);
+	Machines.Server->RequestUpdateSetting(Toggle, TEXT("false"), true);
+	TestEqual(TEXT("Authority-local restoration is silent"), *Changed, 1);
+	Machines.Server->RequestUpdateSetting(Toggle, TEXT("true"));
+	TestEqual(TEXT("New authority change"), *Changed, 2);
+	Machines.Replicate();
+	TestTrue(TEXT("Owner applies its local file"), Machines.Owner->RequestUpdateSetting(Toggle, TEXT("false"), true));
+	TestEqual(TEXT("No server commit before validation"), *Changed, 2);
+	const int32 Request = FEFSettingsTestAccess::GetLastRequest(*Machines.Owner);
+	FEFSettingsTestAccess::ReceiveChange(*Machines.Server, *Machines.Owner, Toggle, TEXT("false"), Request);
+	Machines.Replicate();
+	TestEqual(TEXT("Accepting the remote value changes authority state once"), *Changed, 3);
+	TestEqual(TEXT("File reads and replication never publish on the client"), *Echoes, 0);
+	ClientSubscription.Unregister();
+	Subscription.Unregister();
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerOwnershipTest, "UnrealExtendedFramework.ModularSettings.PlayerOwnership",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -304,6 +357,17 @@ bool FEFSettingsWorldConfirmTest::RunTest(const FString&)
 	Row->SelectedIndex = 0;
 	Component->Settings.Add(Row);
 	Row->SetOptionLocked(TEXT("C"), true);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	Fixture.Game.GetWorld()->SetGameInstance(Fixture.Game.Get());
+	auto* Bus = Fixture.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	const auto Confirmed = MakeShared<int32>(0);
+	auto Listener = Bus->RegisterListenerFrom<FEFSettingCommittedMessage>(Component, EFFrameworkMessages::WorldSettingCommitted,
+		[Confirmed](FGameplayTag, const FEFSettingCommittedMessage& Change)
+		{
+			if (Change.SettingTag == Toggle.GetTag()) ++*Confirmed;
+		});
+#endif
 	TestTrue(TEXT("Authority can stage a world change"), Component->RequestPendingChange(Toggle, TEXT("B")));
 	TestFalse(TEXT("Locked replacement is refused"), Component->UpdateSettingValue(Toggle, TEXT("C")));
 	TestTrue(TEXT("The first change is still valid"), Component->HasPendingChanges() && Component->ValidatePendingChanges());
@@ -316,6 +380,11 @@ bool FEFSettingsWorldConfirmTest::RunTest(const FString&)
 	Component->ApplyPendingChanges();
 	TestEqual(TEXT("Apply takes the original draft"), Row->GetValueAsString(), FString(TEXT("B")));
 	TestFalse(TEXT("No world changes pending"), Component->HasPendingChanges());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	Component->UpdateSettingValue(Toggle, TEXT("B"));
+	TestEqual(TEXT("One world commit, no draft, refused change or retry"), *Confirmed, 1);
+	Listener.Unregister();
+#endif
 	Actor->SetRole(ROLE_SimulatedProxy);
 	TestFalse(TEXT("Clients cannot edit the world"), Component->CanEditSettings());
 	TestFalse(TEXT("Client draft rejected"), Component->RequestPendingChange(Toggle, TEXT("A")));

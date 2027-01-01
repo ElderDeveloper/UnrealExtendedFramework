@@ -38,6 +38,8 @@
 
 namespace EGQuestMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Directive, "Extended.Quest.Directive", "A stage activated or deactivated a quest directive.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayNotify, "Extended.Quest.GameplayNotify", "An authoritative quest graph emitted a committed gameplay notification.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(FactChanged, "Extended.Quest.FactChanged", "An authoritative fact changed. Read its current value from the scoped fact store.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RunChanged, "Extended.Quest.RunChanged", "An authority committed a new quest run revision.");
 }
@@ -54,6 +56,8 @@ DEFINE_LOG_CATEGORY(LogEGQuestPlugin)
 void FEGQuestPluginModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEGQuestDirectiveMessage>(TEXT("Extended.Quest.Directive"), TEXT("UnrealExtendedQuest"), true);
+	EFMessages::Register<FEGQuestGameplayNotifyMessage>(TEXT("Extended.Quest.GameplayNotify"), TEXT("UnrealExtendedQuest"), true);
 	EFMessages::Register<FEGQuestRunChangedMessage>(TEXT("Extended.Quest.RunChanged"), TEXT("UnrealExtendedQuest"), true);
 	EFMessages::Register<FEGQuestFactChangedMessage>(TEXT("Extended.Quest.FactChanged"), TEXT("UnrealExtendedQuest"), true);
 #endif

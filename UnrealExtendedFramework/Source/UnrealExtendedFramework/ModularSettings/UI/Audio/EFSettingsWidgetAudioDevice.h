@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "UnrealExtendedFramework/ModularSettings/UI/SettingsMultiSelect/EFSettingsWidgetMultiSelect.h"
 #include "EFSettingsWidgetAudioDevice.generated.h"
@@ -54,6 +55,7 @@ protected:
 	UFUNCTION()
 	void HandleActiveAudioDeviceChanged(EEFAudioDeviceType ChangedDeviceType, const FEFAudioDeviceInfo& DeviceInfo);
 
+	void RefreshActiveDevice(EEFAudioDeviceType ChangedDeviceType);
 	void RefreshDeviceTypeFromSettingsTag();
 	UEFAudioDeviceSubsystem* GetAudioDeviceSubsystem() const;
 	FString GetSelectedDeviceID() const;
@@ -67,6 +69,10 @@ protected:
 	FTSTicker::FDelegateHandle MeterTicker;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> MonitorOwner;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> MeterOwner;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFAudioDeviceOptionsTest;
+#endif
+	FEFMessageListenerHandle ActiveDeviceListener;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> DeviceEventOwner;
 	bool bMeterWidgetOpen = false;
 	float DisplayedAudioLevel = 0.0f;

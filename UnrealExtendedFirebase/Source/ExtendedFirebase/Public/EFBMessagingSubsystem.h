@@ -60,11 +60,11 @@ protected:
 private:
 	struct FMessageListenerEntry
 	{
-		int64 Id = 0;
 		TWeakObjectPtr<UObject> Owner;
 		bool bHasOwner = false;
 		FOnMessageReceived Callback;
 		FEFBListenerHandle Handle;
+		bool CanDeliver() const { return Handle.IsValid() && (!bHasOwner || Owner.IsValid()); }
 	};
 
 	bool Connect();
@@ -72,6 +72,7 @@ private:
 	TSharedPtr<FEFBMessagingBridge> Bridge;
 	TOptional<bool> RegistrationPreference;
 	TOptional<bool> RegistrationState;
-	int64 NextListenerId = 0;
-	TArray<FMessageListenerEntry> Listeners;
+	void PruneMessageListeners();
+	// Own cancellation and the compatibility path when global broadcasts are disabled.
+	TArray<TSharedPtr<FMessageListenerEntry>> Subscriptions;
 };

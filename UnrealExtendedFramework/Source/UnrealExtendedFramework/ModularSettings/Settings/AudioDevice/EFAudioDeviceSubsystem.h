@@ -402,6 +402,12 @@ private:
 	void StopOutputAnalysis();
 	void AddPlatformDefaultFallbacks();
 
+	/** A pending choice and a confirmed endpoint have different lifetimes. */
+	void ObserveActiveInput(bool bInitial = false);
+	void ObserveActiveEndpoint(EEFAudioDeviceType DeviceType, const FString& Endpoint, bool bInitial = false);
+	FString ConfirmedInput;
+	FString ConfirmedOutput;
+
 	EEFAudioDeviceSelectionResult SelectDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
 	void AddOrUpdateDevice(const FEFAudioDeviceInfo& DeviceInfo);
 	const FEFAudioDeviceInfo* FindDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType) const;

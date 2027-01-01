@@ -73,6 +73,18 @@ struct EXTENDEDSQLNET_API FESQLCatalogReport
 	TArray<FString> ChangedRows;
 };
 
+/** Guest-side notification for the local game. The channel keeps all table names and fingerprints. */
+USTRUCT(BlueprintType)
+struct EXTENDEDSQLNET_API FESQLCatalogMismatchMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|Network") bool bCompared = false;
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|Network") int32 Missing = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|Network") int32 Extra = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|Network") int32 Changed = 0;
+};
+
 UCLASS()
 class EXTENDEDSQLNET_API UESQLCompatibility final : public UBlueprintFunctionLibrary
 {

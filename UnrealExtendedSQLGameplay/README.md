@@ -6,7 +6,20 @@ The [release and storage guide](Docs/Storage.md) covers all three earlier save v
 
 ## Inspect a plan
 
-[Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md) shows requests and final results in non-Shipping builds. Submit from an action listener or set `Request.TraceContext` to the local owner for a standalone native request. Blueprint and host intent submissions supply their owner automatically. A save submitted in the reply inherits the originating action. Only a fresh commit emits reward and inventory summaries. Receipts, previews and private replies never repeat those changes.
+[Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md) shows requests and final results in non-Shipping builds. Submit from an action listener or set `Request.TraceContext` to the local owner for a standalone native request. Blueprint and host intent submissions supply their owner automatically. A save submitted in the reply inherits the originating action. Only the first disclosed commit emits a summary. Receipts, previews and private replies stay silent.
+
+### Listen for committed changes
+
+Use a Foundation message listener with a channel under `Extended.SQLGameplay` and payload `FESGCommitMessage` from `ESGMessages.h`. A host receives the profile ID, scope and revision once per affected category. Re-read the authorized view for that scope. A single plan can change several categories. These notifications carry no player, request, event body or receipt. Continue using SQL events and cursors for durable delivery, and the intent component for a player's private response.
+
+A managed session publishes in its own game instance. For a standalone native session set `Request.MessageContext` to a local game owner. This works with the inspector disabled. A missing or expired owner, a failed or idle plan, a replay or a failed disclosure check sends nothing.
+
+| Available with Foundation | Channel suffixes |
+| --- | --- |
+| 1.16 | `RewardCommitted`, `InventoryChanged`, `QuestChanged`, `DialogueChanged` |
+| 1.17 | `RulesChanged`, `AttributesChanged`, `EffectsChanged`, `ProgressionChanged`, `LootChanged`, `DynamicActionsChanged`, `InteractionsChanged`, `DirectorChanged`, `ScenariosChanged`, `SimulationChanged` |
+
+For example, two edits to an attribute and an applied effect send one `AttributesChanged` and one `EffectsChanged`. An offer can send `LootChanged` before any payout. A paid roll sends `RewardCommitted`. The [event list](Source/ExtendedSQLRules/Private/ESGCommitEvents.h) selects registered transitions, excluding custom events, periodic effect ticks, cues and retry attempts.
 
 ## First run
 

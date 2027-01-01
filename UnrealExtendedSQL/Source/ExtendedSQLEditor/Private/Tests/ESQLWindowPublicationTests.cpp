@@ -4,6 +4,11 @@
 
 #include "Misc/AutomationTest.h"
 #include "Window/ESQLWindowDriver.h"
+#include "EFFoundationVersion.h"
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#include "Messages/EFGameplayTrace.h"
+#include "Misc/ScopeExit.h"
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLWindowPublicationTest, "UnrealExtendedSQL.Window.Publication",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -38,13 +43,32 @@ bool FESQLWindowPublicationTest::RunTest(const FString&)
 	const auto Publish = [&](const TCHAR* Title) { return Stage(Title) && Run(TEXT("sync"), Json({})); };
 	const auto Shown = [&] { return View.Value(TEXT("record:title")); };
 	const FString Original = Window.Project.Revision;
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	TArray<FEFGameplayTraceEntry> Rows;
+	const auto Observer = EFGameplayTrace::OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Row)
+	{
+		if (Row.Origin.OwnerModule != TEXT("ExtendedSQLEditor")) return;
+		TestNull(TEXT("Publishing does not target PIE"), Owner);
+		Rows.Add(Row);
+	});
+	ON_SCOPE_EXIT { EFGameplayTrace::OnRecord().Remove(Observer); };
+#endif
 	if (!Stage(TEXT("First"), true)) return false;
 	// A mistaken refresh here would reveal the other editor's as yet unpublished draft.
 	ESQL::OnWorkbenchPublished().Broadcast({Copy.Source + TEXT("_other"), Copy.Work, {}});
 	ESQL::OnWorkbenchPublished().Broadcast({Copy.Source, Copy.Work + TEXT("_other"), {}});
 	View.Settle();
 	TestEqual(TEXT("Ignore other projects and working folders"), Window.Project.Revision, Original);
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	TestTrue(TEXT("Unpublished drafts do not emit"), Rows.IsEmpty());
+#endif
 	if (!Run(TEXT("sync"), Json({}))) return false;
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	const TCHAR* Scope = GIsEditor && !IsRunningCommandlet() ? TEXT("Editor") : TEXT("Process");
+	TestTrue(TEXT("A single scoped publication without project or revision data"), Rows.Num() == 1 &&
+		Rows[0].Origin.Scope == Scope && Rows[0].Stage == TEXT("SQL.WorkbenchPublished") &&
+		Rows[0].Outcome == EEFTraceOutcome::Changed && Rows[0].Detail.IsEmpty() && Rows[0].Context.IsEmpty() && Rows[0].Asset.IsEmpty());
+#endif
 	TestEqual(TEXT("The callback does not reenter the tool"), Window.Project.Revision, Original);
 	View.Settle();
 	if (!TestEqual(TEXT("The first published row appears without a tab switch"), Shown(), FString(TEXT("First")))) return false;

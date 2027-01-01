@@ -40,7 +40,7 @@ void UEGASAbilitySystemComponent::BeginPlay()
 	// Register ability lifecycle callbacks
 	AbilityActivatedCallbacks.AddUObject(this, &UEGASAbilitySystemComponent::OnAbilityActivatedCallback);
 	AbilityFailedCallbacks.AddUObject(this, &UEGASAbilitySystemComponent::OnAbilityFailedCallback);
-	AbilityEndedCallbacks.AddUObject(this, &UEGASAbilitySystemComponent::OnAbilityEndedCallback);
+	AbilityEndHandle = AbilityEndedCallbacks.AddUObject(this, &UEGASAbilitySystemComponent::OnAbilityEndedCallback);
 
 	// Grant startup effects on BeginPlay (not in InitAbilityActorInfo to avoid
 	// periodic effects ticking when BP is opened in editor)
@@ -53,6 +53,8 @@ void UEGASAbilitySystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReas
 {
 	AbilityCommittedCallbacks.Remove(AbilityCommitHandle);
 	AbilityCommitHandle.Reset();
+	AbilityEndedCallbacks.Remove(AbilityEndHandle);
+	AbilityEndHandle.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -554,15 +556,34 @@ void UEGASAbilitySystemComponent::OnAbilityFailedCallback(const UGameplayAbility
 
 void UEGASAbilitySystemComponent::OnAbilityEndedCallback(UGameplayAbility* Ability)
 {
-	if (Ability)
+	if (!IsValid(Ability)) return;
+	// Legacy listeners are per tag. Copy first because they can revoke the spec synchronously.
+	const FGameplayTagContainer AbilityTags = Ability->GetAssetTags();
+	const FDelegateHandle Binding = AbilityEndHandle;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const FName AbilityClass = Ability->GetClass()->GetFName();
+	const TWeakObjectPtr<AActor> AbilityOwner(GetOwnerActor());
+	const bool bAuthoritative = AbilityOwner.IsValid() && AbilityOwner->HasAuthority() && IsOwnerActorAuthoritative();
+#endif
+	for (const FGameplayTag& Tag : AbilityTags)
 	{
-		// Broadcast via tag if the ability has asset tags
-		const FGameplayTagContainer& AbilityTags = Ability->GetAssetTags();
-		for (const FGameplayTag& Tag : AbilityTags)
+		OnAbilityEnded.Broadcast(Tag);
+		if (!IsValid(this) || AbilityEndHandle != Binding) return;
+	}
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (bAuthoritative && Binding.IsValid() &&
+		AbilityOwner.IsValid() && AbilityOwner->HasAuthority() && AbilityOwner.Get() == GetOwnerActor())
+	{
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
 		{
-			OnAbilityEnded.Broadcast(Tag);
+			FEGASAbilityEndedMessage Message;
+			Message.Owner = AbilityOwner.Get();
+			Message.AbilityClass = AbilityClass;
+			Message.AssetTags = AbilityTags;
+			Bus->PublishFrom(this, EGASMessages::AbilityEnded, Message);
 		}
 	}
+#endif
 }
 
 // -------------------------------------------------------------------------

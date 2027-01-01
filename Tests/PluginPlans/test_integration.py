@@ -56,7 +56,11 @@ class IntegrationReport(unittest.TestCase):
                                    integration.REQUIRED)
 
     def test_old_or_skipped_message_tests_cannot_satisfy_suite(self):
-        for name in ("PlanTrial.Messages.Catalog", "ExtendedFoundation.Platform.MessageLifecycle",
+        for name in ("ExtendedFoundation.Messages.SourceRouting", "UnrealExtendedFramework.ModularSettings.ScopedCommits",
+                     "UnrealExtendedFramework.AudioDevices.Options", "UnrealExtendedFramework.AudioDevices.VoiceRoute",
+                     "QuestPlugin.Actions.DirectiveMessages", "UnrealExtendedGameplay.Actions.LegacyInteraction",
+                     "UnrealExtendedPlayFab.Messages.Routing", "UnrealExtendedFirebase.Client.MessageRouting", "UnrealExtendedSQLGameplay.Rules.DomainMessages",
+                     "PlanTrial.Messages.Catalog", "ExtendedFoundation.Platform.MessageLifecycle",
                      "ExtendedFoundation.Platform.WorkerCompletion", "QuestPlugin.Actions.FactMessages", "UnrealExtendedEOS.Messages.Lifecycle",
                      "UnrealExtendedSteam.Messages.Lifecycle", "UnrealExtendedPlayFab.AnalyticsSink.LoginOwnership",
                      "ExtendedFoundation.Messages.Contracts", "ExtendedFoundation.Messages.Reentrancy",

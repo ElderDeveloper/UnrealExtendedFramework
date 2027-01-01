@@ -2,6 +2,11 @@
 
 #include "EFAudioDeviceSubsystem.h"
 
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "EFAudioOutputRoute.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -485,6 +490,8 @@ void UEFAudioDeviceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 
 	bIsInitialized = true;
+	ConfirmedInput.Reset();
+	ConfirmedOutput.Reset();
 	LastError.Reset();
 	ActiveOutputDeviceID = DefaultDeviceId;
 	ActiveInputDeviceID = DefaultDeviceId;
@@ -1159,6 +1166,8 @@ void UEFAudioDeviceSubsystem::ApplyDeviceSnapshot(const TArray<FEFAudioDeviceInf
 		OnDeviceCacheChanged.Broadcast();
 		OnAudioDevicesChanged.Broadcast(CurrentDevices);
 	}
+	// A remembered microphone can become available without a new selection.
+	if (bChanged || Update == ECacheUpdate::Initial) ObserveActiveInput(Update == ECacheUpdate::Initial);
 	if (Update == ECacheUpdate::Monitor) VerifyOutput();
 }
 
@@ -1316,6 +1325,11 @@ void UEFAudioDeviceSubsystem::HandleOutputChecked(const FEFAudioOutputRoute& Rou
 		OutputStatus = Status;
 		OnOutputStatusChanged.Broadcast(OutputStatus);
 	}
+
+	// Ignore pending moves, stale mixer callbacks and the initial system default. A default
+	// endpoint may change while the logical choice stays "Default".
+	if (bServed && Route.DeviceID == OutputRouteDeviceID && OutputStatus.DeviceID == Mixer.DeviceID)
+		ObserveActiveEndpoint(EEFAudioDeviceType::Output, Mixer.DeviceID, ConfirmedOutput.IsEmpty() && Route.bFollowsDefault);
 
 	if (bVerifyOutputAgain)
 	{
@@ -1595,6 +1609,32 @@ void UEFAudioDeviceSubsystem::AddPlatformDefaultFallbacks()
 	}
 }
 
+void UEFAudioDeviceSubsystem::ObserveActiveEndpoint(EEFAudioDeviceType DeviceType, const FString& Endpoint, bool bInitial)
+{
+	if (!bIsInitialized || !IsInGameThread()) return;
+	const bool bInput = DeviceType == EEFAudioDeviceType::Input;
+	FString& Previous = bInput ? ConfirmedInput : ConfirmedOutput;
+	if (Previous == Endpoint) return;
+	Previous = Endpoint;
+	if (bInitial || Endpoint.IsEmpty()) return;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+		Bus->PublishFrom(this, EFFrameworkMessages::ActiveAudioDeviceChanged, FEFActiveAudioDeviceChangedMessage{ bInput });
+#endif
+}
+
+void UEFAudioDeviceSubsystem::ObserveActiveInput(bool bInitial)
+{
+	const FEFAudioDeviceInfo* Active = FindDevice(ActiveInputDeviceID, EEFAudioDeviceType::Input);
+	if (IsDefaultDeviceId(ActiveInputDeviceID))
+	{
+		// The always-present default option is a selector. Only a connected endpoint confirms it.
+		Active = InputDevices.FindByPredicate([this](const FEFAudioDeviceInfo& Candidate)
+			{ return Candidate.bIsConnected && Candidate.bIsDefaultDevice && !IsDefaultDeviceId(Candidate.DeviceID); });
+	}
+	ObserveActiveEndpoint(EEFAudioDeviceType::Input, Active && Active->bIsConnected ? Active->DeviceID : FString(), bInitial);
+}
+
 EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType)
 {
 	LastError.Reset();
@@ -1618,6 +1658,7 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 		ActiveInputDeviceID = NormalizedDeviceID;
 		ResetInputMeter();
 		OnActiveAudioDeviceChanged.Broadcast(DeviceType, *DeviceInfo);
+		ObserveActiveInput();
 		StartDeviceMonitoring();
 		return EEFAudioDeviceSelectionResult::Success;
 	}
@@ -1649,6 +1690,8 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 		}
 
 		OnActiveAudioDeviceChanged.Broadcast(DeviceType, *DeviceInfo);
+		if (DeviceType == EEFAudioDeviceType::Input) ObserveActiveInput();
+		else ObserveActiveEndpoint(DeviceType, ActiveOutputDeviceID, ConfirmedOutput.IsEmpty());
 		StartDeviceMonitoring();
 		return EEFAudioDeviceSelectionResult::Success;
 	}

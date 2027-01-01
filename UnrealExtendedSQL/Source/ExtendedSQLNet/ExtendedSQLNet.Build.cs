@@ -8,6 +8,6 @@ public class ExtendedSQLNet : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "ExtendedSQL" });
-		PrivateDependencyModuleNames.AddRange(new[] { "NetCore", "Json", "SQLiteCore", "ExtendedFoundation" });
+		PrivateDependencyModuleNames.AddRange(new[] { "NetCore", "Json", "SQLiteCore", "ExtendedFoundation", "GameplayTags" });
 	}
 }

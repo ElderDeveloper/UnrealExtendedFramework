@@ -71,6 +71,7 @@ protected:
 private:
 	EEFInputDeviceType CurrentInputDevice = EEFInputDeviceType::KeyboardMouse;
 	TWeakObjectPtr<UEFInputDeviceSubsystem> Listener;
+	FEFMessageListenerHandle DeviceListener;
 	FDelegateHandle DeviceHandle;
 
 	void BindDevice();

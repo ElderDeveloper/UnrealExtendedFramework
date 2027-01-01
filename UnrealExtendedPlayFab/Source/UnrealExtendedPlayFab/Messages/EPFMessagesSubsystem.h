@@ -7,6 +7,16 @@
 #include "EPFMessagesSubsystem.generated.h"
 
 
+/** Polling discovered additional unread messages. Inbox contents remain with the account. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDPLAYFAB_API FEPFNewMessagesAvailableMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "PlayFab|Messages")
+	int32 UnreadCount = 0;
+};
+
 USTRUCT(BlueprintType)
 struct UNREALEXTENDEDPLAYFAB_API FEPFPlayerMessage
 {
@@ -116,6 +126,8 @@ private:
 
 	TArray<FEPFPlayerMessage> CachedMessages;
 	int32 PreviousUnreadCount = 0;
+	uint64 NextFetch = 0;
+	uint64 LastAppliedFetch = 0;
 	FTimerHandle PollTimerHandle;
 
 	static const FString MessageKeyPrefix;

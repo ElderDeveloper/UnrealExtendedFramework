@@ -122,10 +122,15 @@ void UEFPlayerPresentationSubsystem::ObserveLoading(UEFLoadingScreenSubsystem& S
 			}
 			else PhaseChanged(Snapshot);
 		};
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		LoadingPhases = Bus->RegisterListenerFrom<FEFLoadingMessage>(&Screen, EFFrameworkMessages::LoadingPhaseChanged, Receive, this);
+		LoadingFinished = Bus->RegisterListenerFrom<FEFLoadingMessage>(&Screen, EFFrameworkMessages::LoadingFinished, Receive, this);
+#else
 		LoadingPhases = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingPhaseChanged,
 			Receive, EEFMessageMatch::ExactMatch, this);
 		LoadingFinished = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingFinished,
 			Receive, EEFMessageMatch::ExactMatch, this);
+#endif
 	}
 #endif
 	if (!LoadingPhases.IsValid() || !LoadingFinished.IsValid())

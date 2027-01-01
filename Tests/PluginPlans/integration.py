@@ -24,6 +24,14 @@ FEATURES = ("attributes", "dialogue", "director", "dynamic_actions", "effects", 
             "progression", "quests", "scenarios", "simulation")
 EVENT_CASES = (
     "PlanTrial.Messages.Catalog",
+    "UnrealExtendedFramework.Input.Devices",
+    "UnrealExtendedFramework.AudioDevices.Options",
+    "UnrealExtendedFramework.AudioDevices.VoiceRoute",
+    "UnrealExtendedGameplay.Actions.LegacyInteraction",
+    "UnrealExtendedGameplay.Actions.AnimationAndMelee",
+    "UnrealExtendedFirebase.Client.MessageRouting",
+    "UnrealExtendedSQLGameplay.Rules.DomainMessages",
+    "UnrealExtendedSQL.Network.CatalogMismatchMessage",
     "UnrealExtendedFramework.LoadingScreen.PlayerNotices",
     "UnrealExtendedFramework.Subtitle.Routing",
     "UnrealExtendedAnimation.Runtime.Messages",
@@ -37,6 +45,7 @@ EVENT_CASES = (
     "UnrealExtendedDiscord.Subsystem.ReentrantConnect",
     "UnrealExtendedDiscord.Subsystem.Invites",
     "UnrealExtendedMeta.Analytics.PermissionWindow",
+    "UnrealExtendedPlayFab.Messages.Routing",
     "UnrealExtendedPlayFab.AnalyticsSink.LoginOwnership",
     "UnrealExtendedPlayFab.Session.AccountCaches",
     "UnrealExtendedAnalytics.Runtime.ActionOwners",
@@ -102,6 +111,8 @@ REQUIRED = GROUPS + SAVE_TESTS + FOUNDATION_CASES + (
     "ExtendedFoundation.Platform.MessageLifecycle",
     "ExtendedFoundation.Platform.WorkerCompletion",
     "QuestPlugin.Actions.FactMessages",
+    "QuestPlugin.Actions.DirectiveMessages",
+    "UnrealExtendedFramework.ModularSettings.ScopedCommits",
     "ExtendedFoundation.Platform.AlsoSendTo",
     "ExtendedFoundation.Platform.Lobbies.CreateFindJoin",
     "ExtendedFoundation.Platform.Lobbies.Invites",
@@ -182,7 +193,7 @@ def verify(report, required):
     if any(report.get(field, 0) for field in ("failed", "notRun", "inProcess", "skipped")) or (
             report["succeeded"] + report["succeededWithWarnings"] != len(seen)):
         raise ValueError("Automation summary disagrees with successful tests")
-    exact = validate.EXPECTED.union(EVENT_CASES, SAVE_TESTS, {"QuestPlugin.Actions.FactMessages"})
+    exact = validate.EXPECTED.union(EVENT_CASES, SAVE_TESTS, {"QuestPlugin.Actions.FactMessages", "QuestPlugin.Actions.DirectiveMessages"})
     missing = [key for key in required if key not in seen and (key in exact or not any(n.startswith(key + ".") for n in seen))]
     if missing:
         raise ValueError(f"Missing integration tests {missing}")

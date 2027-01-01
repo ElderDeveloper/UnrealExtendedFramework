@@ -67,7 +67,7 @@ void AEGInteractableActor::InteractionStart_Implementation(AActor* Interactor)
 
 	if (!UsesHoldActivation())
 	{
-		Execute_Interact(this, Interactor, InteractionHit);
+		CompleteInteraction(this, Interactor, InteractionHit);
 		return;
 	}
 
@@ -92,7 +92,7 @@ void AEGInteractableActor::InteractionTick_Implementation(AActor* Interactor, fl
 	// Clear the hold first so a still-pressed input cannot re-trigger on the next tick.
 	SetHoldActive(false, Interactor);
 	MulticastHoldStateChanged(false, Interactor);
-	Execute_Interact(this, Interactor, UEGInteractionComponent::GetInteractionHit(Interactor));
+	CompleteInteraction(this, Interactor, UEGInteractionComponent::GetInteractionHit(Interactor));
 }
 
 void AEGInteractableActor::InteractionEnd_Implementation(AActor* Interactor)

@@ -7,6 +7,12 @@
 #include "Containers/Queue.h"
 #include "Async/EFCallContext.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESteamRichPresenceJoinRequested, "Extended.Steam.RichPresenceJoinRequested");
+#endif
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 #include "Platform/EFPlatformSubsystem.h"
 #endif
@@ -160,7 +166,7 @@ private:
 	{
 		if (UESteamFriendsSubsystem* Subsystem = Owner.Get())
 		{
-			Subsystem->OnRichPresenceJoinRequested.Broadcast(
+			Subsystem->HandleRichPresenceJoin(
 				FESteamId(Data->m_steamIDFriend.ConvertToUint64()),
 				FString(UTF8_TO_TCHAR(Data->m_rgchConnect)));
 		}
@@ -516,12 +522,27 @@ void UESteamFriendsSubsystem::HandleSteamClientInitialized()
 void UESteamFriendsSubsystem::HandleSteamClientShutdown()
 {
 	++OverlayRevision;
+	++ClientGeneration;
 	Callbacks.Reset();
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	if (!bStopping && IsInGameThread())
 	{
 		if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("Steam"), false);
 	}
+#endif
+}
+
+void UESteamFriendsSubsystem::HandleRichPresenceJoin(FESteamId FriendId, const FString& Connect)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const uint64 Generation = ClientGeneration;
+#endif
+	OnRichPresenceJoinRequested.Broadcast(FriendId, Connect);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Each player action is distinct. Lobby acceptance has its own Foundation provider path.
+	if (bStopping || Generation != ClientGeneration || !IsInGameThread() || !FriendId.IsValid() || Connect.TrimStartAndEnd().IsEmpty()) return;
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+		Bus->PublishFrom(this, TAG_ESteamRichPresenceJoinRequested, FInstancedStruct());
 #endif
 }
 

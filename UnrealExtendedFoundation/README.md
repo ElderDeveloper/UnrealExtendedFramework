@@ -54,7 +54,7 @@ UEFPlatformSubsystem::Get(this)->SubmitScore(TEXT("HighScore"), Score, [](const 
 
 ## Message bus
 
-[Foundation 1.17 migration guide](Docs/MessageMigration.md) · [Implementation and acceptance checks](Docs/UnifiedEventSystem.md)
+[Foundation 1.18 migration guide](Docs/MessageMigration.md) · [Implementation and acceptance checks](Docs/UnifiedEventSystem.md)
 
 Each channel can declare a payload, authority rule and analytics fields. Use `EFMessages::Register<T>`
 at module startup and `Bus->PublishFrom(this, Tag, Value)` on the game thread. A result of
@@ -65,7 +65,9 @@ observe the whole game instance. Read **Get Current Message** during the callbac
 `UEFMessageSubsystem` (one per game instance) sends any USTRUCT on a gameplay-tag channel.
 
 - Listeners pick **Exact** or **Partial** match: `Game.Combat` hears `Game.Combat.EnemyKilled`.
-- A listener can filter by payload type.
+- A listener can filter by payload type and, with `RegisterListenerFrom`, by a specific publishing object.
+  The [migration example](Docs/MessageMigration.md#follow-one-publisher) shows how to bind and release it.
+- EOS and PlayFab announce matches on `Extended.Platform.MatchFound`. The provider retains connection details.
 - A listener bound to an object is removed when that object dies.
 - Listeners may send messages and add or remove listeners while they run.
 

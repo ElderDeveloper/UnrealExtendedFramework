@@ -183,8 +183,30 @@ FEFBListenerHandle UEFBRemoteConfigSubsystem::ListenForUpdates(UObject* Owner, F
 	Listener->Owner = Owner;
 	Listener->bHasOwner = Owner != nullptr;
 	Listener->Callback = MoveTemp(OnUpdate);
-	Listener->Handle = FEFBListenerHandle([WeakThis, Id]()
+	FEFMessageListenerHandle Binding;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	auto* Bus = UEFMessageSubsystem::Get(this);
+	if (Bus)
 	{
+		Binding = Bus->RegisterListenerFrom<FEFBRemoteConfigUpdatedMessage>(this, EFBTags::RemoteConfigUpdated,
+			[this, Id](FGameplayTag, const FEFBRemoteConfigUpdatedMessage& Update)
+			{
+				// A REST fetch can use the same tag, but only a live update belongs to the stream.
+				if (!ActiveUpdateStatus || !IsListenerDelivery(&Update)) return;
+				const auto Active = UpdateListeners.FindRef(Id);
+				if (Active && Active->CanDeliver() && Active->Callback)
+					Active->Callback(*ActiveUpdateStatus, Update.UpdatedKeys);
+			}, Owner);
+	}
+	if (!Binding.IsValid())
+	{
+		DeferError(FEFBError::Cancelled(EEFBService::RemoteConfig), MoveTemp(Fail));
+		return {};
+	}
+#endif
+	Listener->Handle = FEFBListenerHandle([WeakThis, Id, Binding]() mutable
+	{
+		Binding.Unregister();
 		if (auto* Self = WeakThis.Get()) Self->RemoveUpdateListener(Id);
 	});
 	UpdateListeners.Add(Id, Listener);
@@ -253,12 +275,17 @@ void UEFBRemoteConfigSubsystem::DeliverUpdate(const FEFBError& Error, TArray<FSt
 	Keys.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
 	Keys.SetNum(Algo::Unique(Keys, [](const FString& A, const FString& B) { return A.Equals(B, ESearchCase::CaseSensitive); }));
 
-	// Snapshot IDs before user code runs. A message or callback can remove itself or other listeners.
-	TArray<uint64> Ids;
-	UpdateListeners.GenerateKeyArray(Ids);
 	FEFBRemoteConfigUpdatedMessage Msg;
 	Msg.UpdatedKeys = MoveTemp(Keys);
+	TGuardValue<const FEFBError*> Status(ActiveUpdateStatus, &Error);
+	if (DispatchListenerMessage(EFBTags::RemoteConfigUpdated, Msg)) return;
+
+	// Opt-out and pre-1.18 compatibility. SDK errors and stream cancellation stay private.
+	TArray<uint64> Ids;
+	UpdateListeners.GenerateKeyArray(Ids);
+#if !EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	BroadcastFirebaseMessage(EFBTags::RemoteConfigUpdated, Msg);
+#endif
 	for (uint64 Id : Ids)
 	{
 		auto Listener = UpdateListeners.FindRef(Id);

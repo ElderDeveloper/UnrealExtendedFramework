@@ -28,6 +28,7 @@ void FExtendedFoundationModule::StartupModule()
 	EFMessages::Register<FEFAssetCompletedMessage>(TEXT("Extended.Assets.Completed"), Module, false,
 		{TEXT("bSuccess"), TEXT("OptionalFailures")});
 	EFMessages::Register<FEFPlatformProviderMessage>(TEXT("Extended.Platform.ProvidersChanged"), Module);
+	EFMessages::Register<FEFPlatformMatchFoundMessage>(TEXT("Extended.Platform.MatchFound"), Module);
 	EFMessages::Register<FEFPlatformOverlayMessage>(TEXT("Extended.Platform.OverlayChanged"), Module);
 	EFMessages::Register<FEFStatsSubmittedMessage>(TEXT("Extended.Platform.StatsSubmitted"), Module);
 	EFMessages::Register<FEFAchievementProgressMessage>(TEXT("Extended.Platform.AchievementProgressSubmitted"), Module);

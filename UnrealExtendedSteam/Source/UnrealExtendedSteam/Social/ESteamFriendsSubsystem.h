@@ -369,8 +369,10 @@ protected:
 private:
 	friend class FESteamFriendsCallbacks;
 	friend class FESteamMessageTest;
+	void HandleRichPresenceJoin(FESteamId FriendId, const FString& Connect);
 	void HandleOverlayChange(bool bActive);
 	uint64 OverlayRevision = 0;
+	uint64 ClientGeneration = 0;
 	bool bStopping = false;
 	TSharedPtr<class FESteamFriendsCallbacks> Callbacks;
 };

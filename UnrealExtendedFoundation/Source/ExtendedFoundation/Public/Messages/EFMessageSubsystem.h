@@ -161,11 +161,34 @@ public:
 	FEFMessageListenerHandle RegisterListener(FGameplayTag Channel, FListener Callback, EEFMessageMatch Match = EEFMessageMatch::ExactMatch,
 		const UScriptStruct* PayloadType = nullptr, const UObject* Owner = nullptr);
 
+	/**
+	 * Listen only to publications from this particular live object in this game instance.
+	 * Both the source and optional listener owner are weak. Anonymous broadcasts never match.
+	 * This is a routing filter, not proof of authority. Check the producer's state before acting.
+	 */
+	FEFMessageListenerHandle RegisterListenerFrom(const UObject* Source, FGameplayTag Channel, FListener Callback,
+		const UObject* Owner = nullptr, EEFMessageMatch Match = EEFMessageMatch::ExactMatch,
+		const UScriptStruct* PayloadType = nullptr);
+
+	template <typename TPayload>
+	FEFMessageListenerHandle RegisterListenerFrom(const UObject* Source, FGameplayTag Channel,
+		TFunction<void(FGameplayTag, const TPayload&)> Callback, const UObject* Owner = nullptr,
+		EEFMessageMatch Match = EEFMessageMatch::ExactMatch)
+	{
+		if (!IsInGameThread() || !Callback) return {};
+		return RegisterListenerFrom(Source, Channel,
+			[Callback = MoveTemp(Callback)](FGameplayTag ActualChannel, const FInstancedStruct& Payload)
+			{
+				if (const TPayload* Typed = Payload.GetPtr<TPayload>()) Callback(ActualChannel, *Typed);
+			}, Owner, Match, TBaseStructure<TPayload>::Get());
+	}
+
 	/** Typed listener: receives only payloads of type TPayload (or a child struct). */
 	template <typename TPayload>
 	FEFMessageListenerHandle RegisterListener(FGameplayTag Channel, TFunction<void(FGameplayTag, const TPayload&)> Callback,
 		EEFMessageMatch Match = EEFMessageMatch::ExactMatch, const UObject* Owner = nullptr)
 	{
+		if (!IsInGameThread() || !Callback) return {};
 		return RegisterListener(Channel, [Callback = MoveTemp(Callback)](FGameplayTag ActualChannel, const FInstancedStruct& Payload)
 		{
 			if (const TPayload* Typed = Payload.GetPtr<TPayload>())
@@ -193,7 +216,7 @@ public:
 	/** Removes the listener and clears Handle. */
 	void UnregisterListener(FEFMessageListenerHandle& Handle);
 
-	/** Listeners that would receive a message sent on Channel now. */
+	/** Live subscriptions to Channel, before filtering a particular payload or source. */
 	int32 CountListeners(FGameplayTag Channel) const;
 
 	/** The most recent messages, oldest first. */
@@ -216,12 +239,21 @@ private:
 		TWeakObjectPtr<const UObject> Owner;
 		bool bHasPayloadType = false;
 		bool bHasOwner = false;
+		bool bHasSource = false;
+		TWeakObjectPtr<const UObject> Source;
 		FListener Callback;
+
+		bool IsExpired() const
+		{
+			return (bHasOwner && !Owner.IsValid()) || (bHasSource && !Source.IsValid());
+		}
 	};
 
 	/** Whether Entry, registered on a channel that is ExactLevel or a parent, hears a message with PayloadStruct. */
 	static bool Hears(const FListenerEntry& Entry, bool bExactLevel, const UScriptStruct* PayloadStruct);
 
+	FEFMessageListenerHandle AddListener(FGameplayTag Channel, FListener Callback, EEFMessageMatch Match,
+		const UScriptStruct* PayloadType, const UObject* Owner, const UObject* Source);
 	void RemoveListener(FGameplayTag Channel, int64 Id);
 	void PruneDeadListeners();
 	void RecordMessage(const FEFMessageRecord& Record);

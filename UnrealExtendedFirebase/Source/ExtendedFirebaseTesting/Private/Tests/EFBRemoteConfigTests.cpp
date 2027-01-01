@@ -178,11 +178,16 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	{
 		TestTrue(TEXT("Delivery on game thread"), IsInGameThread());
 		TestTrue(TEXT("Worker success"), Error.IsOk());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		const auto* Current = Bus->GetCurrentMessage();
+		TestTrue(TEXT("SDK success delivered inside Foundation"), Current && Current->Channel == EFBTags::RemoteConfigUpdated);
+#endif
 		TestEqual(TEXT("Keys sorted and unique"), FString::Join(Keys, TEXT(",")), FString(TEXT("mode,z")));
 		++Calls;
 		First.Remove();
 	});
 	int32 Errors = 0;
+	int32 Successes = 0;
 	FEFBListenerHandle Second;
 	Second = Config->ListenForUpdates(nullptr, [&](const FEFBError& Error, const TArray<FString>& Keys)
 	{
@@ -193,6 +198,7 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 			TestFalse(TEXT("Invalid before terminal callback"), Second.IsValid());
 			TestTrue(TEXT("Terminal error has no keys"), Keys.IsEmpty());
 		}
+		else ++Successes;
 	});
 	TestEqual(TEXT("One SDK registration"), Stream->Starts, 1);
 	const auto Ok = FEFBError::Ok(EEFBService::RemoteConfig);
@@ -216,13 +222,29 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	TestEqual(TEXT("Manual fetch ran"), Stream->Fetches, 1);
 	TestEqual(TEXT("Native fetch does not announce spurious deletions"), Updates, 1);
 
+	TestEqual(TEXT("One delivery per subscriber"), Successes, 1);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	FEFBRemoteConfigUpdatedMessage Fetch;
+	Fetch.UpdatedKeys = { TEXT("mode"), TEXT("z") };
+	Bus->PublishFrom(Config, EFBTags::RemoteConfigUpdated, Fetch);
+	TestEqual(TEXT("Same-source fetch visible to ordinary observers"), Updates, 2);
+	TestEqual(TEXT("Fetch is not a native stream notification"), Successes, 1);
+#endif
+	const int32 BeforePrivate = Updates;
+	GetMutableDefault<UEFBSettings>()->bBroadcastMessages = false;
+	Stream->Notify(Ok, {TEXT("private")});
+	Env.PumpTicks(3);
+	TestEqual(TEXT("Opt-out keeps SDK callback"), Successes, 2);
+	TestEqual(TEXT("Opt-out blocks shared delivery"), Updates, BeforePrivate);
+	GetMutableDefault<UEFBSettings>()->bBroadcastMessages = true;
+
 	const auto OldCallback = Stream->Notify;
 	Stream->Notify(EFBErrorMapper::FromNativeCode(EEFBService::RemoteConfig, 1, FString()), {});
 	Stream->Notify(Ok, {TEXT("late")});
 	Env.PumpTicks(3);
 	TestEqual(TEXT("One terminal error"), Errors, 1);
 	TestEqual(TEXT("Closed native listener"), Stream->Stops, 1);
-	TestEqual(TEXT("No delivery after terminal error"), Updates, 1);
+	TestEqual(TEXT("No delivery after terminal error"), Updates, BeforePrivate);
 
 	UObject* Owner = NewObject<UEFBTestBlueprintReceiver>();
 	auto CountUnexpected = [&](const FEFBError&, const TArray<FString>&) { ++Calls; };
@@ -255,7 +277,7 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	TestFalse(TEXT("Shutdown invalidates handle"), Last.IsValid());
 	TestEqual(TEXT("Exactly one cancellation per session"), Cancellations, 2);
 	TestEqual(TEXT("Each registration detached once"), Stream->Stops, Stream->Starts);
-	TestEqual(TEXT("No stale Foundation messages"), Updates, 1);
+	TestEqual(TEXT("No stale Foundation messages"), Updates, BeforePrivate);
 	return true;
 }
 

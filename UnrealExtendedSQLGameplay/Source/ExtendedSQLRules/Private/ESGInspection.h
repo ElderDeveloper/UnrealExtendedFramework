@@ -31,7 +31,7 @@ namespace ESG
 			Trace.Emit(TEXT("SQL.Result"), EEFTraceOutcome::Skipped, TEXT("Disclosure denied"));
 			return;
 		}
-		const bool bCommit = Result.bAccepted && Result.bTerminal && !Request.bPreview && !Result.bReplay && !Result.bIdle;
+		const bool bCommit = Result.bAccepted && Result.bTerminal && !Request.bPreview && !Request.bReceiptOnly && !Result.bReplay && !Result.bIdle;
 		const EEFTraceOutcome Outcome = Result.bReplay ? EEFTraceOutcome::Duplicate :
 			!Result.bAccepted ? EEFTraceOutcome::Rejected : Result.bIdle ? EEFTraceOutcome::Skipped :
 			bCommit ? EEFTraceOutcome::Changed : EEFTraceOutcome::Accepted;
@@ -43,14 +43,10 @@ namespace ESG
 			Decision, *LexToString(Result.Revision), Result.Step, Result.bTerminal), Request.TraceContext.Get());
 		if (!bCommit) return;
 
-		const FCommitEvents Events(Result);
-		for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(FCommitEvents::Kinds)); ++Index)
-		{
-			if (!Events.Counts[Index]) continue;
-			const auto& Kind = FCommitEvents::Kinds[Index];
-			Trace.Emit(Kind.Stage, EEFTraceOutcome::Changed,
-				FString::Printf(TEXT("%s  Events=%d"), Kind.Event, Events.Counts[Index]));
-		}
+		const FCommitEvents Events(Result, true);
+		for (const auto& Count : Events.Counts)
+			Trace.Emit(Count.Key->Stage, EEFTraceOutcome::Changed,
+				FString::Printf(TEXT("%s  Events=%d"), *Count.Key->Event, Count.Value));
 	}
 }
 #endif

@@ -84,4 +84,8 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "Extended|Interaction")
 	void FocusStateChanged(bool bIsFocused, const FHitResult& HitResult);
 	virtual void FocusStateChanged_Implementation(bool bIsFocused, const FHitResult& HitResult) {}
+
+protected:
+	/** Run the Blueprint/native implementation and report only an accepted authority-side interaction. */
+	static void CompleteInteraction(UObject* Target, AActor* Interactor, const FHitResult& HitResult);
 };

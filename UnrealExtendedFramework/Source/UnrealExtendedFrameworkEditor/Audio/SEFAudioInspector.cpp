@@ -2,6 +2,10 @@
 
 #include "Audio/SEFAudioInspector.h"
 
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+#include "EFFrameworkMessages.h"
+#endif
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -120,6 +124,8 @@ namespace EFAudioInspector
 
 void UEFAudioInspectorHistory::Observe(UEFAudioDeviceSubsystem* InDevices)
 {
+	VoiceListener.Unregister();
+	ActiveListener.Unregister();
 	if (UEFAudioDeviceSubsystem* Old = Devices.Get())
 	{
 		Old->OnDeviceDisconnected.RemoveDynamic(this, &UEFAudioInspectorHistory::Disconnected);
@@ -133,8 +139,25 @@ void UEFAudioInspectorHistory::Observe(UEFAudioDeviceSubsystem* InDevices)
 	{
 		InDevices->OnDeviceDisconnected.AddDynamic(this, &UEFAudioInspectorHistory::Disconnected);
 		InDevices->OnOutputStatusChanged.AddDynamic(this, &UEFAudioInspectorHistory::RouteChanged);
-		InDevices->OnVoiceRouteChanged.AddDynamic(this, &UEFAudioInspectorHistory::VoiceChanged);
-		InDevices->OnActiveAudioDeviceChanged.AddDynamic(this, &UEFAudioInspectorHistory::ActiveChanged);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+		if (auto* Bus = UEFMessageSubsystem::Get(InDevices))
+		{
+			VoiceListener = Bus->RegisterListenerFrom<FEFVoiceRouteChangedMessage>(InDevices, EFFrameworkMessages::VoiceRouteChanged,
+				[this](FGameplayTag, const FEFVoiceRouteChangedMessage& Message)
+				{
+					if (Devices.IsValid()) VoiceChanged(Devices->GetVoiceRouteStatus(Message.Provider));
+				}, this);
+			ActiveListener = Bus->RegisterListenerFrom<FEFActiveAudioDeviceChangedMessage>(InDevices, EFFrameworkMessages::ActiveAudioDeviceChanged,
+				[this](FGameplayTag, const FEFActiveAudioDeviceChangedMessage& Message)
+				{
+					if (!Devices.IsValid()) return;
+					if (Message.bInput) ActiveChanged(EEFAudioDeviceType::Input, Devices->GetActiveInputDevice());
+					else ActiveChanged(EEFAudioDeviceType::Output, Devices->GetActiveOutputDevice());
+				}, this);
+		}
+#endif
+		if (!VoiceListener.IsValid()) InDevices->OnVoiceRouteChanged.AddDynamic(this, &UEFAudioInspectorHistory::VoiceChanged);
+		if (!ActiveListener.IsValid()) InDevices->OnActiveAudioDeviceChanged.AddDynamic(this, &UEFAudioInspectorHistory::ActiveChanged);
 	}
 }
 

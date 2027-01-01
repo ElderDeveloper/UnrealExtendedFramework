@@ -2,13 +2,69 @@
 
 #include "ESQLCompatibility.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+#if WITH_DEV_AUTOMATION_TESTS
 #include "ESQLChannel.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "EFFoundationVersion.h"
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#include "Engine/World.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLCatalogMismatchMessageTest, "UnrealExtendedSQL.Network.CatalogMismatchMessage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLCatalogMismatchMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game, Other;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	auto* OtherBus = Other.GetSubsystem<UEFMessageSubsystem>();
+	auto* World = Game.GetWorld();
+	if (!Bus || !OtherBus || !World) return false;
+	World->SetGameInstance(Game.Get());
+	const auto Tag = FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL.CatalogMismatch"));
+	TArray<FESQLCatalogMismatchMessage> Seen;
+	auto Listener = Bus->RegisterListener<FESQLCatalogMismatchMessage>(Tag,
+		[&](FGameplayTag, const FESQLCatalogMismatchMessage& Message) { Seen.Add(Message); });
+	auto OtherListener = OtherBus->RegisterListener<FESQLCatalogMismatchMessage>(Tag,
+		[&](FGameplayTag, const FESQLCatalogMismatchMessage&) { AddError(TEXT("Other game received join state")); });
+	ON_SCOPE_EXIT { Listener.Unregister(); OtherListener.Unregister(); };
+
+	auto* Channel = World->SpawnActor<AESQLChannel>();
+	auto* Replacement = World->SpawnActor<AESQLChannel>();
+	if (!Channel || !Replacement) return false;
+	Channel->Local = MakeShared<FESQLGuest>();
+	Channel->ClientWelcome_Implementation(TEXT("projection"), {}, 0);
+	TestTrue(TEXT("Other join errors stay local"), Seen.IsEmpty());
+	FESQLCatalogManifest Host;
+	Host.Tables.Add(TEXT("host_table"), FString::ChrN(64, TEXT('a')));
+	Channel->Join.Diagnostics.Tables.Add(TEXT("guest_table"), FString::ChrN(64, TEXT('b')));
+	Channel->ClientCatalogDetails_Implementation(Host.Encode());
+	Channel->ClientWelcome_Implementation(TEXT("catalog"), {}, 0);
+	TestTrue(TEXT("Local report retains the name, public message has only counts"),
+		Channel->Local->CatalogReport.MissingOnGuest.Contains(TEXT("host_table")) &&
+		Seen.Num() == 1 && Seen[0].bCompared && Seen[0].Missing == 1 && Seen[0].Extra == 1 && Seen[0].Changed == 0);
+	Channel->ClientWelcome_Implementation(TEXT("catalog"), {}, 0);
+	TestEqual(TEXT("No duplicate for a repeated welcome"), Seen.Num(), 1);
+	Replacement->Local = Channel->Local;
+	Replacement->GuestBinding = 1;
+	Replacement->ClientWelcome_Implementation(TEXT("catalog"), {}, 0);
+	TestEqual(TEXT("Stale guest binding is silent"), Seen.Num(), 1);
+	Replacement->GuestBinding = Channel->GuestBinding;
+	Replacement->Local->CatalogReport = {};
+	Replacement->ClientWelcome_Implementation(TEXT("catalog"), {}, 0);
+	TestTrue(TEXT("New channel without a manifest reports no comparison"),
+		Seen.Num() == 2 && !Seen.Last().bCompared && !Seen.Last().Missing && !Seen.Last().Extra && !Seen.Last().Changed);
+	return true;
+}
+#endif
+
+#if PLATFORM_WINDOWS
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLCompatibilityTest, "UnrealExtendedSQL.Network.CatalogDiagnostics",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -93,4 +149,6 @@ bool FESQLCompatibilityTest::RunTest(const FString&)
 	TestTrue(TEXT("Legacy comparison uses layout and rows"), !Changes.bComparedSchema && Changes.Changed.Num() == 1);
 	return true;
 }
+#endif
+
 #endif

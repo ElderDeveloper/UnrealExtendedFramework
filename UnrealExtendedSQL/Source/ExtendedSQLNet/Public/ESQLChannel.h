@@ -95,6 +95,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	friend class FESQLCatalogMismatchMessageTest;
+	bool bCatalogMismatchReported = false;
 	UFUNCTION(Server, Reliable) void ServerHello(int32 Protocol, const FString& Projection, const FString& Commands,
 		const FString& Catalog, const FString& Packs, int64 OldStream, int64 OldBatch);
 	UFUNCTION(Client, Reliable) void ClientWelcome(const FString& Problem, const FString& World, int64 Epoch);

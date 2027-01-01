@@ -64,6 +64,7 @@ namespace UnrealExtendedGASConsole
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGASMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityEnded, "Extended.GAS.AbilityEnded", "An ability ended on the authority.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityGranted, "Extended.GAS.AbilityGranted", "One authoritative ability spec was granted.");
 }
 #endif
@@ -74,6 +75,7 @@ public:
 	void StartupModule() override
 	{
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		EFMessages::Register<FEGASAbilityEndedMessage>(TEXT("Extended.GAS.AbilityEnded"), TEXT("UnrealExtendedGAS"), true);
 		EFMessages::Register<FEGASAbilityGrantedMessage>(TEXT("Extended.GAS.AbilityGranted"), TEXT("UnrealExtendedGAS"), true);
 #endif
 	}

@@ -2,6 +2,10 @@
 
 #include "ESQLWorkbench.h"
 
+#include "EFFoundationVersion.h"
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "ESQLCheckout.h"
 #include "ESQLCodegen.h"
 #include "ESQLExtensions.h"
@@ -156,6 +160,13 @@ bool FESQLWorkbench::Run(const FString& Action, TSharedRef<FJsonObject> Request,
 		ESQL::FWorkbenchPublication Event{Source, Work, {}};
 		OutResult->TryGetStringField(TEXT("published_revision"), Event.Revision);
 		ESQL::OnWorkbenchPublished().Broadcast(Event);
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+		// The editors need the paths to refresh the correct document. Observers only see
+		// which kind of change succeeded, independent of any active PIE game.
+		const auto Scope = GIsEditor && !IsRunningCommandlet() ? EFGameplayTrace::ELocalScope::Editor : EFGameplayTrace::ELocalScope::Process;
+		EFGameplayTrace::RecordLocal(Scope, TEXT("ExtendedSQLEditor"),
+			bPublished ? TEXT("SQL.WorkbenchPublished") : TEXT("SQL.WorkbenchDraftResolved"), EEFTraceOutcome::Changed);
+#endif
 	}
 	return (Action != TEXT("preview") && Action != TEXT("page") && Action != TEXT("init")) ||
 		FESQLExtensions::CheckCandidate(*OutResult, OutError);

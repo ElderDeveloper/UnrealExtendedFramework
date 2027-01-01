@@ -2,6 +2,10 @@
 
 #include "Systems/Input/EFInputDeviceSubsystem.h"
 
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#endif
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -133,6 +137,7 @@ void UEFInputDeviceSubsystem::RegisterDetector()
 
 void UEFInputDeviceSubsystem::Deinitialize()
 {
+	bClosing = true;
 	if (Detector && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Detector);
 	Detector.Reset();
 	OnDeviceChanged.Clear();
@@ -201,8 +206,27 @@ void UEFInputDeviceSubsystem::SetGamepadTypeOverride(EEFInputDeviceType Device)
 	if (EFInputDevice::IsPad(LastDetected)) ReportInputDevice(LastDetected);
 }
 
+FEFMessageListenerHandle UEFInputDeviceSubsystem::ListenForDeviceChanges(UObject* Owner, TFunction<void(FName)> Callback)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
+	if (!IsInGameThread() || bClosing || !IsValid(Owner) || !Callback) return {};
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+	{
+		return Bus->RegisterListenerFrom<FEFInputDeviceChangedMessage>(this, EFFrameworkMessages::InputDeviceChanged,
+			[this, Changed = MoveTemp(Callback)](FGameplayTag, const FEFInputDeviceChangedMessage& Event)
+			{
+				// A previous listener may have switched profiles, including A -> B -> A.
+				if (!bClosing && Event.Revision == DeviceRevision && Event.Device == CurrentDevice)
+					Changed(CurrentProfile);
+			}, Owner);
+	}
+#endif
+	return {};
+}
+
 void UEFInputDeviceSubsystem::ReportInputDevice(EEFInputDeviceType Device)
 {
+	if (!IsInGameThread() || bClosing) return;
 	if (EFInputDevice::Category(Device).IsNone()) return;
 	LastDetected = Device;
 	if (EFInputDevice::IsPad(Device) && GamepadOverride != EEFInputDeviceType::Unknown) Device = GamepadOverride;
@@ -211,6 +235,18 @@ void UEFInputDeviceSubsystem::ReportInputDevice(EEFInputDeviceType Device)
 	if (Device == CurrentDevice && Key == CurrentProfile) return;
 	CurrentDevice = Device;
 	CurrentProfile = Key;
+	const int64 Revision = ++DeviceRevision;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+	{
+		FEFInputDeviceChangedMessage Event;
+		Event.LocalPlayerIndex = Bus->GetGameInstance()->GetLocalPlayers().IndexOfByKey(GetLocalPlayer());
+		Event.Device = Device;
+		Event.Revision = Revision;
+		Bus->PublishFrom(this, EFFrameworkMessages::InputDeviceChanged, Event);
+	}
+#endif
+	if (bClosing || Revision != DeviceRevision) return;
 	OnDeviceChanged.Broadcast(Key);
-	if (CurrentDevice == Device && CurrentProfile == Key) OnInputDeviceChanged.Broadcast(Device, Key);
+	if (!bClosing && Revision == DeviceRevision) OnInputDeviceChanged.Broadcast(Device, Key);
 }

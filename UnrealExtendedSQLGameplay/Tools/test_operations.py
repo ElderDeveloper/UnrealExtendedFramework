@@ -5,7 +5,7 @@ import unittest
 
 import gameplay
 import typednodes
-from operations import ROOT, declaration, operations
+from operations import ROOT, TEXT, declaration, literal, operations
 from plancheck import audit
 
 
@@ -86,6 +86,28 @@ class Declarations(unittest.TestCase):
         self.refuse(r"plan unknown fields \['wehn'\]", {"wehn": when, "do": [pay]})
         self.refuse(r"unknown fields \['evry'\]", {"when": {"each": when, "group": "crew", "evry": True}, "do": [pay]})
         self.refuse(r"steps\[0\] unknown arguments", {"do": "rule_each", "group": "crew", "steps": [{**pay, "amuont": 2}]})
+
+    def test_committed_message_domains(self):
+        # An optional module may be disabled. The selected durable kinds must still name the
+        # producer that owns them, never a similarly named project event.
+        rules = ROOT / "Source/ExtendedSQLRules/Private"
+        kinds = (rules / "ESGCommitEvents.h").read_text(encoding="utf-8")
+        group = re.compile(r'Add\(TEXT\("(\w+)"\), ([\w |]+), TEXT\("SQL\.\w+"\),\s*(' + TEXT + r')\);')
+        owners, domains = {}, set()
+        for owner, flags, names in group.findall(kinds):
+            domains.update(flags.split(" | "))
+            for name in literal(names).split():
+                self.assertNotIn(name, owners)
+                self.assertEqual(self.events[name]["feature"], owner, name)
+                owners[name] = owner
+        self.assertEqual(set(owners.values()), {v["feature"] for v in self.events.values()})
+        self.assertFalse({"effect_tick", "effect_refused", "effect_cue", "rule_noted"} & owners.keys())
+        plan = (rules / "ESGPlan.cpp").read_text(encoding="utf-8")
+        channels = re.findall(r'Events\.Changes & FCommitEvents::(\w+)\) Publish\(ESGMessages::(\w+)\)', plan)
+        self.assertCountEqual(domains, [flag for flag, tag in channels])
+        module = (rules / "ExtendedSQLRulesModule.cpp").read_text(encoding="utf-8")
+        contracts = re.findall(r'EFMessages::Register<FESGCommitMessage>\(TEXT\("Extended.SQLGameplay\.(\w+)"\)', module)
+        self.assertCountEqual(contracts, [tag for flag, tag in channels])
 
     def test_events(self):
         pay = {"do": "rule_change", "key": "coins", "amount": 1}

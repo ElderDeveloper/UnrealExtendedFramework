@@ -87,6 +87,58 @@ bool FEFMessageContractTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFMessageSourceTest, "ExtendedFoundation.Messages.SourceRouting",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFMessageSourceTest::RunTest(const FString&)
+{
+	using namespace EFContractTests;
+	EFTest::FScopedGameInstance Game, Other;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus || !Game.GetWorld() || !Other.Get()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	const FGameplayTag Tag = EnemyKilled.GetTag();
+	const FName Module(TEXT("EFSourceTest"));
+	if (!EFMessages::Register<FEFTestMessage>(Tag.GetTagName(), Module)) return false;
+	ON_SCOPE_EXIT { EFMessages::UnregisterOwner(Module); };
+	Bus->bRequireRegisteredChannels = true;
+	auto* First = Game.GetWorld()->SpawnActor<AActor>();
+	auto* Second = Game.GetWorld()->SpawnActor<AActor>();
+	if (!First || !Second) return false;
+
+	FString Seen;
+	auto One = Bus->RegisterListenerFrom<FEFTestMessage>(First, Tag, [&](FGameplayTag, const FEFTestMessage& Event)
+	{
+		Seen += TEXT("1");
+		Bus->PublishFrom(Second, Tag, Event);
+	});
+	auto Two = Bus->RegisterListenerFrom<FEFTestMessage>(Second, Tag,
+		[&](FGameplayTag, const FEFTestMessage&) { Seen += TEXT("2"); }, First);
+	auto Parent = Bus->RegisterListenerFrom(First, Combat.GetTag(),
+		[&](FGameplayTag, const FInstancedStruct&) { Seen += TEXT("P"); }, nullptr, EEFMessageMatch::PartialMatch);
+	TestTrue(TEXT("All live"), One.IsValid() && Two.IsValid() && Parent.IsValid());
+	const auto Ignore = [](FGameplayTag, const FInstancedStruct&) {};
+	TestFalse(TEXT("Foreign game rejected"), Bus->RegisterListenerFrom(Other.Get(), Tag, Ignore).IsValid());
+	TestFalse(TEXT("Null is never a wildcard"), Bus->RegisterListenerFrom(nullptr, Tag, Ignore).IsValid());
+	Bus->BroadcastMessage(Tag, FEFTestMessage());
+	TestTrue(TEXT("Anonymous publication bypasses no source filter"), Seen.IsEmpty());
+	Bus->PublishFrom(First, Tag, FEFTestMessage());
+	TestEqual(TEXT("Nested delivery restores outer source and parent"), Seen, TEXT("12P"));
+	TestEqual(TEXT("Only matching callbacks counted"), Bus->GetRecentMessages().Last().ListenerCount, 2);
+
+	One.Unregister();
+	auto Retire = Bus->RegisterListenerFrom<FEFTestMessage>(First, Tag,
+		[First](FGameplayTag, const FEFTestMessage&) { First->Destroy(); });
+	Bus->PublishFrom(First, Tag, FEFTestMessage());
+	Bus->PublishFrom(Second, Tag, FEFTestMessage());
+	TestEqual(TEXT("Destroy cancels remaining callbacks by source and by owner"), Seen, TEXT("12P"));
+	TestEqual(TEXT("Expired registrations are removed"), Bus->CountListeners(Tag), 0);
+	Parent.Unregister();
+	Two.Unregister();
+	Retire.Unregister();
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFMessageObservationTest, "ExtendedFoundation.Messages.Observation",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

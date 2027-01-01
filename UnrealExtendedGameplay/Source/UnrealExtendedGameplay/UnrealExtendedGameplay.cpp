@@ -5,6 +5,7 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
+#include "EGGameplayMessages.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Table/EGChessMatchTypes.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionTypes.h"
 #endif
@@ -15,6 +16,12 @@
 EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedGameplay");
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+namespace EGGameplayMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AnimNotify, "Extended.Gameplay.Animation.Notify", "A mesh dispatched an animation trigger or window boundary.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(MeleeHit, "Extended.Gameplay.Melee.Hit", "An authoritative melee window registered a hit.");
+}
+
 namespace EGChessMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameEnded, "Extended.Chess.GameEnded", "An authoritative chess match ended.");
@@ -26,6 +33,8 @@ namespace EGChessMessages
 void FUnrealExtendedGameplayModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEGAnimNotifyMessage>(TEXT("Extended.Gameplay.Animation.Notify"), TEXT("UnrealExtendedGameplay"));
+	EFMessages::Register<FEGMeleeHitMessage>(TEXT("Extended.Gameplay.Melee.Hit"), TEXT("UnrealExtendedGameplay"), true);
 	EFMessages::Register<FEGChessGameEndedMessage>(TEXT("Extended.Chess.GameEnded"), TEXT("UnrealExtendedGameplay"), true);
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.SessionStarted"), TEXT("UnrealExtendedGameplay"));
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.CommitDispatched"), TEXT("UnrealExtendedGameplay"));

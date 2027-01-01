@@ -137,6 +137,9 @@ public:
 
 private:
 
+	friend class FEEOSMessageTest;
+	void NotifyMatchIfCurrent(int64 Cycle, int64 Offer);
+	int64 LastNotifiedOffer = 0;
 	bool bIsMatchmaking = false;
 	int64 CycleRequestId = 0;
 	int64 OfferRequestId = 0;

@@ -6,8 +6,14 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Table/EGChessTableActor.h"
+#include "UnrealExtendedGameplay/Animation/Events/EGAnimEventComponent.h"
+#include "UnrealExtendedGameplay/Combat/EGMeleeDamagePolicy.h"
+#include "UnrealExtendedGameplay/Combat/EGMeleeTraceComponent.h"
+#include "UnrealExtendedGameplay/EGGameplayMessages.h"
+#include "Components/SkeletalMeshComponent.h"
 #endif
 #include "Components/SceneComponent.h"
+#include "EGActionTestInteractable.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Messages/EFGameplayAction.h"
@@ -84,6 +90,43 @@ bool FEGInteractionActionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGLegacyInteractionMessageTest, "UnrealExtendedGameplay.Actions.LegacyInteraction",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGLegacyInteractionMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	UWorld* World = Game.GetWorld();
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus || !World) return false;
+	World->SetGameInstance(Game.Get());
+	auto* Target = World->SpawnActor<AEGActionTestInteractable>();
+	auto* Interactor = World->SpawnActor<AActor>();
+	if (!Target || !Interactor) return false;
+	TArray<FEFGameplayAction> Actions;
+	auto Listener = Bus->RegisterListener<FEFGameplayAction>(EFGameplayActions::Channel,
+		[&](FGameplayTag, const FEFGameplayAction& Action) { Actions.Add(Action); });
+	const auto Start = [&]() { IEGInteractableInterface::Execute_InteractionStart(Target, Interactor); };
+	Start();
+	TestTrue(TEXT("A rejected Interact gives no credit"), Actions.IsEmpty());
+	Target->bAccept = true;
+	Start();
+	TestTrue(TEXT("A successful press publishes once"), Actions.Num() == 1 &&
+		Actions[0].ActionTag == EFGameplayActions::InteractionCompleted && Actions[0].Target == Target &&
+		Actions[0].Instigator == Interactor && Actions[0].ContextName == Target->GetClass()->GetFName());
+	Target->UseHold();
+	Start();
+	IEGInteractableInterface::Execute_InteractionTick(Target, Interactor, .5f);
+	IEGInteractableInterface::Execute_InteractionEnd(Target, Interactor);
+	TestEqual(TEXT("A cancelled hold gives no credit"), Actions.Num(), 1);
+	Start();
+	IEGInteractableInterface::Execute_InteractionTick(Target, Interactor, 1.f);
+	IEGInteractableInterface::Execute_InteractionTick(Target, Interactor, 1.f);
+	Listener.Unregister();
+	TestEqual(TEXT("Only crossing the hold threshold completes"), Actions.Num(), 2);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGPlacementActionTest,
 	"UnrealExtendedGameplay.Actions.PlacementApplied",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -146,6 +189,65 @@ bool FEGPlacementActionTest::RunTest(const FString& Parameters)
 }
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGAnimationAndMeleeMessageTest, "UnrealExtendedGameplay.Actions.AnimationAndMelee",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGAnimationAndMeleeMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	UWorld* World = Game.GetWorld();
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!World || !Bus) return false;
+	World->SetGameInstance(Game.Get());
+	auto* Attacker = World->SpawnActor<AActor>();
+	auto* Victim = World->SpawnActor<AActor>();
+	if (!Attacker || !Victim) return false;
+	auto* Mesh = NewObject<USkeletalMeshComponent>(Attacker);
+	auto* A = NewObject<UEGAnimEventComponent>(Attacker);
+	auto* B = NewObject<UEGAnimEventComponent>(Attacker);
+	A->RegisterComponent();
+	B->RegisterComponent();
+	TArray<FEGAnimNotifyMessage> Notices;
+	auto Notified = Bus->RegisterListener<FEGAnimNotifyMessage>(EGGameplayMessages::AnimNotify,
+		[&](FGameplayTag, const FEGAnimNotifyMessage& Message) { Notices.Add(Message); });
+	FEGAnimEvent Event;
+	Event.Mesh = Mesh;
+	Event.Tag = TAG_EGActionTestMode;
+	Event.WindowId = EGAnimEvents::NewWindowId();
+	Event.Phase = EEGAnimEventPhase::Begin;
+	EGAnimEvents::Dispatch(Event);
+	TestTrue(TEXT("Both receivers handled the same window"), A->IsWindowActive(Event.Tag) && B->IsWindowActive(Event.Tag));
+	Event.Phase = EEGAnimEventPhase::Tick;
+	EGAnimEvents::Dispatch(Event);
+	Event.Phase = EEGAnimEventPhase::End;
+	EGAnimEvents::Dispatch(Event);
+	Notified.Unregister();
+	TestTrue(TEXT("One shared notice per boundary, no ticks"), Notices.Num() == 2 && Notices[0].Owner == Attacker &&
+		Notices[0].Phase == EEGAnimEventPhase::Begin && Notices[1].Phase == EEGAnimEventPhase::End &&
+		Notices[1].WindowId == Event.WindowId && !A->IsWindowActive(Event.Tag));
+
+	auto* Trace = NewObject<UEGMeleeTraceComponent>(Attacker);
+	Trace->DamagePolicy = nullptr;
+	TArray<FEGMeleeHitMessage> Contacts;
+	auto HitListener = Bus->RegisterListener<FEGMeleeHitMessage>(EGGameplayMessages::MeleeHit,
+		[&](FGameplayTag, const FEGMeleeHitMessage& Message) { Contacts.Add(Message); });
+	FEGMeleeHit Hit;
+	Hit.WindowId = Event.WindowId;
+	Hit.WindowTag = Event.Tag;
+	Hit.Target = Victim;
+	Hit.bAuthoritative = false;
+	Trace->DeliverHits({Hit});
+	Hit.bAuthoritative = true;
+	Attacker->SetRole(ROLE_AutonomousProxy);
+	Trace->DeliverHits({Hit});
+	Attacker->SetRole(ROLE_Authority);
+	Trace->DeliverHits({Hit});
+	HitListener.Unregister();
+	TestTrue(TEXT("Contact requires an authoritative sweep and owner"), Contacts.Num() == 1 &&
+		Contacts[0].Attacker == Attacker && Contacts[0].Target.Get() == Victim && Contacts[0].WindowId == Event.WindowId);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGChessMessageTest, "UnrealExtendedGameplay.Actions.ChessGameEnded",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

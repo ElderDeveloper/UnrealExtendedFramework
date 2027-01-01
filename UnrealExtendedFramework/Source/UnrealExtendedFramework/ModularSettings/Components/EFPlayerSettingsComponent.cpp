@@ -3,6 +3,11 @@
 
 #include "EFPlayerSettingsComponent.h"
 #include "Assets/EFAssetLoading.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 
 #include "EFPlayerSettingsStorage.h"
 #include "EFSettingsList.h"
@@ -444,14 +449,28 @@ void UEFPlayerSettingsComponent::FinishChange(UEFModularSettingsBase &Setting, b
   }
 
   Setting.RefreshAndApply();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+  const bool bReportCommit = !bFromLoad && GetOwnerRole() == ROLE_Authority;
+  const FString Previous = bReportCommit ? Setting.GetSavedValueAsString() : FString();
+#endif
   Setting.SaveCurrentValue();
-  OnSettingChanged.Broadcast(&Setting);
 
-  // Keep the definition's CurrentValue in sync so late-joiners get it.
+  // Finish the authority snapshot before either listener can issue another edit.
   if (GetOwnerRole() == ROLE_Authority)
   {
     UpdateDefinitionCurrentValue(Setting.SettingTag, Setting.GetValueAsString());
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+    if (bReportCommit && !Setting.AreValuesEqual(Previous, Setting.GetSavedValueAsString()))
+    {
+      if (auto* Bus = UEFMessageSubsystem::Get(this))
+      {
+        Bus->PublishFrom(this, EFFrameworkMessages::PlayerSettingCommitted, FEFSettingCommittedMessage{ Setting.SettingTag });
+      }
+    }
+#endif
   }
+  if (!IsValid(this) || !IsValid(&Setting)) return;
+  OnSettingChanged.Broadcast(&Setting);
 
   // Only the local player can persist a choice.
   if (!bFromLoad && IsLocalPlayerComponent())
@@ -475,6 +494,8 @@ void UEFPlayerSettingsComponent::ServerUpdateSetting_Implementation(FGameplayTag
   UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
   if (Setting && Setting->RequestChange(NewValue))
   {
+    // A remote value is a new authority commit even when the owner read it from
+    // disk. Only a restoration performed by the authority itself is silent.
     FinishChange(*Setting, /*bFromLoad=*/false);
   }
 

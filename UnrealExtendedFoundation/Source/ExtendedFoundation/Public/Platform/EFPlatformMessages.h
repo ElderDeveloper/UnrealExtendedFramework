@@ -17,6 +17,9 @@ namespace EFPlatformMessages
 	/** Payload FEFPlatformProviderMessage. */
 	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ProvidersChanged);
 
+	/** Payload FEFPlatformMatchFoundMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(MatchFound);
+
 	/** Payload FEFPlatformOverlayMessage. */
 	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OverlayChanged);
 
@@ -74,6 +77,16 @@ struct EXTENDEDFOUNDATION_API FEFPlatformProviderMessage
 
 	UPROPERTY(BlueprintReadOnly, Category = "Platform")
 	bool bRegistered = false;
+};
+
+/** The provider retains all match, ticket and connection details. */
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFPlatformMatchFoundMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	FName Provider;
 };
 
 USTRUCT(BlueprintType)

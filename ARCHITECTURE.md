@@ -142,7 +142,7 @@ Run `UnrealExtendedFoundation.Editor.Menu` in a live Level Editor to check the m
 
 ### Shared game events
 
-[Foundation 1.17](UnrealExtendedFoundation/Docs/MessageMigration.md) keeps routing inside
+[Foundation 1.18](UnrealExtendedFoundation/Docs/MessageMigration.md) keeps routing inside
 `UEFMessageSubsystem`. The game-thread catalog contains module names, type resolvers and
 policies. No listener, game instance or queued work lives in it. Each defining module registers
 exact channels on startup and releases its resolvers before unloading. Asset detail, durable SQL
@@ -155,6 +155,14 @@ The integration host enables every reviewed plugin and checks live tags, owners 
 in `PlanTrial.Messages.Catalog`. Shared store events belong to Foundation. Steam and EOS feed
 one overlay transition API. Consumer bindings read the current state from the producer when
 a message can outlive that state, as in player presentation and Quest trackers.
+
+Use `RegisterListenerFrom` for one producer in a game instance. The bus checks the weak source and
+listener owner again before invoking the callback. A widget can follow its own local player's device
+detector and a tracker can follow its world's fact store, even during travel. Keep one delivery path per
+consumer. A legacy subscription may take over when scoped routing is unavailable. Native and Blueprint
+compatibility notifications remain available to existing games. They must never republish the same result.
+Use direct calls for request completion, return values, per-frame work and private SDK data. Keep
+durable SQL reader positions and acknowledgements independent of the in-memory message history.
 
 ### Gameplay Event Inspector
 
