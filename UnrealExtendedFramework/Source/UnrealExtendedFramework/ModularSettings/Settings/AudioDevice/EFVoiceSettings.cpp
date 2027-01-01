@@ -36,12 +36,28 @@ UEFVoiceDeviceSetting::UEFVoiceDeviceSetting()
 void UEFVoiceDeviceSetting::OnRegistered()
 {
 	Super::OnRegistered();
+	UnbindVoiceRoute();
 	if (auto* Devices = UEFAudioDeviceSubsystem::GetAudioDeviceSubsystem(this))
 	{
+		VoiceRouteOwner = Devices;
 		Devices->RefreshVoiceRoute(Provider);
+		if (VoiceRouteOwner.Get() != Devices) return; // Refresh can notify listeners synchronously.
 		Devices->OnVoiceRouteChanged.AddUniqueDynamic(this, &ThisClass::HandleRouteChanged);
 	}
 	RefreshValues();
+}
+
+void UEFVoiceDeviceSetting::UnbindVoiceRoute()
+{
+	if (auto* Devices = VoiceRouteOwner.Get())
+		Devices->OnVoiceRouteChanged.RemoveDynamic(this, &ThisClass::HandleRouteChanged);
+	VoiceRouteOwner.Reset();
+}
+
+void UEFVoiceDeviceSetting::OnUnregistered()
+{
+	UnbindVoiceRoute();
+	Super::OnUnregistered();
 }
 
 void UEFVoiceDeviceSetting::RefreshValues_Implementation()

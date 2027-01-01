@@ -27,12 +27,19 @@ public:
 	virtual void OnRegistered() override
 	{
 		Super::OnRegistered();
+		UnbindDeviceCache();
 		if (UEFAudioDeviceSubsystem* Devices = UEFAudioDeviceSubsystem::GetAudioDeviceSubsystem(this))
 		{
-			Devices->OnDeviceCacheChanged.RemoveAll(this);
+			DeviceCacheOwner = Devices;
 			Devices->OnDeviceCacheChanged.AddUObject(this, &UEFModularAudioDeviceSettingBase::RebuildDeviceOptions);
 		}
 		RefreshValues();
+	}
+
+	virtual void OnUnregistered() override
+	{
+		UnbindDeviceCache();
+		Super::OnUnregistered();
 	}
 
 	virtual void RefreshValues_Implementation() override
@@ -194,6 +201,16 @@ protected:
 	bool IsDefaultDeviceValue(const FString& Value) const
 	{
 		return Value.IsEmpty() || Value.Equals(DefaultValue, ESearchCase::IgnoreCase);
+	}
+
+private:
+	// Travel can detach the row from its world before OnUnregistered runs.
+	TWeakObjectPtr<UEFAudioDeviceSubsystem> DeviceCacheOwner;
+
+	void UnbindDeviceCache()
+	{
+		if (auto* Devices = DeviceCacheOwner.Get()) Devices->OnDeviceCacheChanged.RemoveAll(this);
+		DeviceCacheOwner.Reset();
 	}
 };
 

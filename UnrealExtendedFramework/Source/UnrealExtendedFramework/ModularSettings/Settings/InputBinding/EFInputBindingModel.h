@@ -32,10 +32,24 @@ namespace EFInputBinding
         return Result;
     }
 
+    /** A missing sidecar is a valid empty library. An unreadable or foreign one cannot authorize plain input. */
+    inline bool CanUseChords(int32 ActiveUser, int32 LoadedUser, bool bLoadFailed)
+    {
+        return ActiveUser >= 0 && ActiveUser == LoadedUser && !bLoadFailed;
+    }
+
+    /** Plain bindings have no entry. Malformed records must never become plain keys. */
+    inline bool IsStoredChordValid(const FEFInputBindingTarget& Target, const FKey& Key, uint8 Modifiers)
+    {
+        return !Target.ProfileId.IsEmpty() && !Target.MappingName.IsNone() && Target.Slot != EPlayerMappableKeySlot::Unspecified &&
+            Key.IsValid() && Modifiers > 0 && Modifiers < 16;
+    }
+
     /** An actuated modifier used as the primary key is not an extra chord requirement. */
     inline bool MatchesHeldModifiers(const FInputChord& Applied, uint8 Held)
     {
         const FKey& Key = Applied.Key;
+        if (!Key.IsValid()) return false;
         const uint8 Primary = (Key == EKeys::LeftShift || Key == EKeys::RightShift) ? 1 :
             (Key == EKeys::LeftControl || Key == EKeys::RightControl) ? 2 :
             (Key == EKeys::LeftAlt || Key == EKeys::RightAlt) ? 4 :
@@ -107,18 +121,23 @@ namespace EFInputBinding
         return true;
     }
 
-    /** Check all final keys together so resetting a pair of swapped slots in one row still works. */
-    inline bool CanResetRow(TArray<FRow> Rows, FName MappingName)
+    /** Check the entire change before the engine mutates any slots or we remove their chords. */
+    inline bool CanResetBindings(TArray<FRow> Rows, FName MappingName, TFunctionRef<bool(FKey)> IsReserved)
     {
         TArray<int32> Changed;
         for (int32 I = 0; I < Rows.Num(); ++I)
         {
             auto& Row = Rows[I];
-            if (Row.Target.MappingName != MappingName || (Row.Key == Row.DefaultKey && !Row.Modifiers)) continue;
+            if (!MappingName.IsNone() && Row.Target.MappingName != MappingName) continue;
+            if (Row.Key == Row.DefaultKey && !Row.Modifiers) continue;
+            if (IsReserved(Row.Key) || IsReserved(Row.DefaultKey)) return false;
+            // An entire profile restores the authored layout, including any shared default keys.
+            if (MappingName.IsNone()) continue;
             Row.Key = Row.DefaultKey;
             Row.Modifiers = 0;
             if (Row.Key.IsValid()) Changed.Add(I);
         }
+        // Check final keys together so swapped slots in a single row can both reset.
         for (int32 Index : Changed)
             if (!Conflicts(Rows, Index, Rows[Index].Key).IsEmpty()) return false;
         return true;

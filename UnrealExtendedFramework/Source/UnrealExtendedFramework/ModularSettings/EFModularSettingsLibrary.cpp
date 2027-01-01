@@ -219,7 +219,8 @@ bool UEFModularSettingsLibrary::SetModularSelectedIndex(const UObject* WorldCont
 	}
 
 	// Already there, and no other choice waits to be confirmed.
-	if (Setting->SelectedIndex == Index && Setting->GetShownValue() == Setting->Values[Index])
+	if (Setting->SelectedIndex == Index && Setting->GetShownValue() == Setting->Values[Index]
+		&& !(bApplyImmediately && Setting->HasUnappliedChange()))
 	{
 		return true;
 	}
@@ -244,54 +245,35 @@ void UEFModularSettingsLibrary::AdjustModularIndex(const UObject* WorldContextOb
 	UEFModularSettingsBase* SettingBase = GetModularSetting(WorldContextObject, Tag, Source, SpecificPlayer);
 	if (UEFModularSettingsMultiSelect* MultiSelectSetting = Cast<UEFModularSettingsMultiSelect>(SettingBase))
 	{
-		int32 NumOptions = MultiSelectSetting->Values.Num();
-		if (NumOptions <= 0) return;
+		const int32 NumOptions = MultiSelectSetting->Values.Num();
+		if (!NumOptions || !Amount) return;
 
-		// From the option on screen, which may still wait to be confirmed.
+		// Visit at most one full turn, even for MIN_int32 or a single selectable option.
+		// Start from the value on screen, which can be pending on the player or world.
 		const int32 ShownIndex = MultiSelectSetting->GetShownIndex();
 		const int32 CurrentIndex = ShownIndex != INDEX_NONE ? ShownIndex : MultiSelectSetting->SelectedIndex;
-		int32 NewIndex = CurrentIndex;
-		
-		int32 Step = Amount > 0 ? 1 : -1;
-		int32 AbsAmount = FMath::Abs(Amount);
-
-		for (int32 i = 0; i < AbsAmount; ++i)
+		const int32 Step = Amount > 0 ? 1 : -1;
+		const int64 Steps = FMath::Abs(static_cast<int64>(Amount));
+		TArray<int32, TInlineAllocator<16>> Choices;
+		int64 Candidate = CurrentIndex;
+		for (int32 Attempt = 0; Attempt < NumOptions; ++Attempt)
 		{
-			// Try to find the next available index
-			int32 NextCandidate = NewIndex;
-			bool bFound = false;
-
-			// We try up to NumOptions times to find an unlocked one
-			for (int32 Attempt = 0; Attempt < NumOptions; ++Attempt)
+			Candidate += Step;
+			if (Candidate < 0 || Candidate >= NumOptions)
 			{
-				NextCandidate += Step;
-
-				if (bWrap)
-				{
-					if (NextCandidate < 0) NextCandidate = NumOptions - 1;
-					else if (NextCandidate >= NumOptions) NextCandidate = 0;
-				}
-				else
-				{
-					if (NextCandidate < 0 || NextCandidate >= NumOptions)
-					{
-						// Can't move further
-						break;
-					}
-				}
-
-				// Skip padlocked options and options this device does not offer.
-				if (!MultiSelectSetting->IsIndexLocked(NextCandidate) && MultiSelectSetting->IsIndexOffered(NextCandidate))
-				{
-					NewIndex = NextCandidate;
-					bFound = true;
-					break;
-				}
+				if (!bWrap) break;
+				Candidate = Candidate < 0 ? NumOptions - 1 : 0;
 			}
-
-			if (!bFound) break;
+			const int32 Index = static_cast<int32>(Candidate);
+			if (!MultiSelectSetting->IsIndexLocked(Index) && MultiSelectSetting->IsIndexOffered(Index))
+			{
+				Choices.Add(Index);
+				if (Choices.Num() == Steps) break;
+			}
 		}
+		if (Choices.IsEmpty()) return;
 
+		const int32 NewIndex = bWrap ? Choices[static_cast<int32>((Steps - 1) % Choices.Num())] : Choices.Last();
 		if (NewIndex != CurrentIndex)
 		{
 			SetModularSelectedIndex(WorldContextObject, Tag, NewIndex, Source, SpecificPlayer, bApplyImmediately);

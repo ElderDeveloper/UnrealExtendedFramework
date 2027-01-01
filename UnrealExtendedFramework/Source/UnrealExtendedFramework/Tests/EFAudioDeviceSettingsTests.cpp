@@ -72,7 +72,32 @@ bool FEFAudioMeterDemandTest::RunTest(const FString&)
 	Devices->ApplyDeviceSnapshot({Second}, EUpdate::Manual);
 	TestTrue(TEXT("Unplug clears old capture but preserves chosen endpoint"),
 		!Devices->InputLevelCaptureRetryAttempts && Devices->GetChosenDeviceID(EEFAudioDeviceType::Input) == First.DeviceID);
+
+	// Exercise the same demand tracking as the fallback without starting FFT on the editor's master mix.
+	Devices->OutputStatus = FEFAudioOutputStatus();
+	Devices->ActiveOutputDeviceID = TEXT("Default");
+	TestTrue(TEXT("Default output is metered"), Devices->IsMeteringActiveOutput(TEXT("Default")));
+	TestFalse(TEXT("The master mix cannot preview a different output"), Devices->IsMeteringActiveOutput(TEXT("headset")));
+	Devices->TrackOutputMeter(Game.Get());
+	Devices->TrackOutputMeter(Game.Get());
+	Devices->TrackOutputMeter(World);
+	TestEqual(TEXT("One registration per output consumer"), Devices->OutputMeters.Num(), 2);
+	Devices->EndOutputMeter(Game.Get());
+	TestTrue(TEXT("Closing one meter leaves the other active"), Devices->HasOutputMeterDemand(0.));
+	Devices->EndOutputMeter(World);
+	TestFalse(TEXT("Last widget releases the analyzer immediately"), Devices->HasOutputMeterDemand(0.));
+	TestTrue(TEXT("Output meter lifetime is independent of input consent"), Devices->HasInputMeter(Game.Get()));
+	Devices->TrackOutputMeter(nullptr);
+	Devices->TrackOutputMeter(World);
+	Devices->EndOutputMeter(World);
+	const double Deadline = Devices->DirectOutputMeterDeadline;
+	TestTrue(TEXT("Direct polling survives widget teardown"), Devices->HasOutputMeterDemand(Deadline - 0.5));
+	TestFalse(TEXT("An idle direct read expires without another query"), Devices->HasOutputMeterDemand(Deadline));
+	Devices->TrackOutputMeter(Game.Get());
+	Devices->OutputAnalysisWorld = World;
 	Devices->OnMeterWorldCleanup(World, false, true);
+	TestTrue(TEXT("Travel clears widget and direct output demand"), !Devices->HasOutputMeterDemand(0.) &&
+		!Devices->OutputAnalysisWorld.IsValid());
 	TestTrue(TEXT("Surviving owner cannot carry consent into a new world"), Devices->InputMeters.IsEmpty());
 	return true;
 }
@@ -130,6 +155,14 @@ bool FEFAudioDeviceOptionsTest::RunTest(const FString&)
 	TestEqual(TEXT("Reconnection preserves selection after reorder"), Option->GetValueAsString(), Choice);
 	TestTrue(TEXT("New label visible"), Option->DisplayNames.IsValidIndex(Option->SelectedIndex) &&
 		Option->DisplayNames[Option->SelectedIndex].ToString() == Pair.DeviceName);
+	Option->OnUnregistered();
+	Pair.DeviceID = TEXT("new-endpoint");
+	Devices->AddOrUpdateDevice(Pair);
+	Devices->OnDeviceCacheChanged.Broadcast();
+	TestFalse(TEXT("An unregistered row ignores hotplug"), Option->Values.Contains(Pair.DeviceID));
+	Option->OnRegistered();
+	TestTrue(TEXT("Registering again picks up the current endpoints"), Option->Values.Contains(Pair.DeviceID));
+	Option->OnUnregistered();
 	return true;
 }
 #endif

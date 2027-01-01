@@ -62,7 +62,10 @@ struct FEFLocalBindingState
         UserId = Next;
         if (UserId == INDEX_NONE || !UGameplayStatics::DoesSaveGameExist(Slot(), UserId)) return true;
         const auto* Save = Cast<UEFInputChordSave>(UGameplayStatics::LoadGameFromSlot(Slot(), UserId));
-        if (!Save)
+        if (!Save || Save->Entries.ContainsByPredicate([](const auto& Entry)
+        {
+            return !EFInputBinding::IsStoredChordValid(Entry.Target, Entry.Key, Entry.Modifiers);
+        }))
         {
             // An unreadable file is not an empty library. Retry on controller change, never on every UI read.
             bChordLoadFailed = true;
@@ -104,7 +107,7 @@ struct FEFLocalBindingState
     uint8 Modifiers(const FEFInputBindingTarget& Target, const FKey& Key) const
     {
         for (const auto& Entry : Chords)
-            if (Entry.Target == Target && Entry.Key == Key && Entry.Modifiers < 16) return Entry.Modifiers;
+            if (Entry.Target == Target && Entry.Key == Key) return Entry.Modifiers;
         return 0;
     }
 
@@ -242,10 +245,11 @@ bool UEFLocalInputBindings::SaveBindings()
 bool UEFLocalInputBindings::SaveBindingData(bool bAsync)
 {
     auto* User = Settings();
-    if (!User || IsEditingBindings()) return false;
+    // Do not persist new base keys if their required modifiers could not be written.
+    if (!User || IsEditingBindings() || !State->Save()) return false;
     if (bAsync) User->AsyncSaveSettings();
     else User->SaveSettings();
-    return State->Save();
+    return true;
 }
 
 // The first-player facade also accepts raw engine args, including slot creation. Reconcile its
@@ -300,7 +304,8 @@ bool UEFLocalInputBindings::ResetBindings(FMapPlayerKeyArgs Args, FGameplayTagCo
         Args.bCreateMatchingSlotIfNeeded = false;
         return ApplyPlainKey(Args, FailureReason, !Args.NewKey.IsValid(), bSave);
     }
-    if (!Args.MappingName.IsNone() && !EFInputBinding::CanResetRow(State->Read(User, Args.ProfileIdString), Args.MappingName)) return false;
+    if (!EFInputBinding::CanResetBindings(State->Read(User, Args.ProfileIdString), Args.MappingName,
+        [this](FKey Key) { return IsReservedKey(Key); })) return false;
     TGuardValue<bool> Guard(bWriting, true);
     if (Args.MappingName.IsNone()) User->ResetKeyProfileIdToDefault(Args.ProfileIdString, FailureReason);
     else User->ResetAllPlayerKeysInRow(Args, FailureReason);
@@ -410,7 +415,11 @@ uint8 UEFLocalInputBindings::GetAppliedModifiers(const FEFInputBindingTarget& Ta
 FInputChord UEFLocalInputBindings::GetAppliedChord(const FEFInputBindingTarget& Target) const
 {
     // Evaluated by the input trigger. Never touch disk or a different user's data here.
-    auto* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
+    auto* Player = GetLocalPlayer();
+    if (!Player || !State) return {};
+    const auto Id = Player->GetPlatformUserId();
+    if (!EFInputBinding::CanUseChords(Id.IsValid() ? Id.GetInternalId() : INDEX_NONE, State->UserId, State->bChordLoadFailed)) return {};
+    auto* Input = Player->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
     auto* User = Input ? Input->GetUserSettings() : nullptr;
     const auto* Profile = User ? User->GetActiveKeyProfile() : nullptr;
     const auto* Row = Profile ? Profile->FindKeyMappingRow(Target.MappingName) : nullptr;
@@ -425,8 +434,7 @@ FInputChord UEFLocalInputBindings::GetAppliedChord(const FEFInputBindingTarget& 
     if (!Match) return {};
     EFInputBinding::FRow Applied;
     Applied.Key = Match->GetCurrentKey();
-    const auto Id = GetLocalPlayer()->GetPlatformUserId();
-    if (State && !State->Chords.IsEmpty() && Id.IsValid() && Id.GetInternalId() == State->UserId)
+    if (!State->Chords.IsEmpty())
     {
         Applied.Target = Target;
         Applied.Target.ProfileId = User->GetActiveKeyProfileId();

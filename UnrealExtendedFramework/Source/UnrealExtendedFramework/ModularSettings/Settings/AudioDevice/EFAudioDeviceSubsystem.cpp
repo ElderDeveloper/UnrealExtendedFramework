@@ -105,6 +105,9 @@ struct FEFAudioWindowsMeterCache
 namespace
 {
 	constexpr float DeviceMonitorIntervalSeconds = 2.0f;
+	// A PIE session may share a mixer with another game instance. One reference per
+	// subsystem using this device, regardless of how many of its widgets are open.
+	TMap<int64, int32> OutputAnalysisUsers;
 	/** Requests a connected, chosen device may leave unanswered before the system's default stands in for it. */
 	constexpr int32 OutputMovesBeforeRefusal = 2;
 	constexpr float InputLevelCaptureRetryIntervalSeconds = 0.35f;
@@ -807,6 +810,7 @@ void UEFAudioDeviceSubsystem::EndInputMeter(UObject* Consumer)
 
 void UEFAudioDeviceSubsystem::OnMeterWorldCleanup(UWorld* World, bool, bool)
 {
+	if (OutputAnalysisWorld.Get() == World) StopOutputAnalysis();
 	if (MonitorWorld.Get() == World) StopMicrophoneMonitor();
 	if (const UAudioComponent* Test = OutputTest.Get(); Test && Test->GetWorld() == World) StopOutputTest();
 	PruneInputMeters(World);
@@ -851,7 +855,14 @@ float UEFAudioDeviceSubsystem::GetDeviceLevel(EEFAudioDeviceType DeviceType, con
 
 float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, const FString& DeviceID)
 {
+	return ReadDeviceLevel(DeviceType, DeviceID, nullptr);
+}
+
+float UEFAudioDeviceSubsystem::ReadDeviceLevel(EEFAudioDeviceType DeviceType, const FString& DeviceID, UObject* OutputConsumer)
+{
 	TRACE_CPUPROFILER_EVENT_SCOPE(EFAudioDevices_QueryLevel);
+	check(IsInGameThread());
+	if (!bIsInitialized) return 0.f;
 	if (DeviceType == EEFAudioDeviceType::Input)
 	{
 		PruneInputMeters();
@@ -861,6 +872,7 @@ float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, 
 	const FEFAudioDeviceInfo* DeviceInfo = FindDevice(PreferredDeviceID, DeviceType);
 	if (!DeviceInfo)
 	{
+		if (OutputConsumer) EndOutputMeter(OutputConsumer);
 		return 0.0f;
 	}
 
@@ -870,7 +882,6 @@ float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, 
 	}
 
 #if PLATFORM_WINDOWS
-	check(IsInGameThread());
 	if (!WindowsMeterCache.IsValid()) WindowsMeterCache = MakeShared<FEFAudioWindowsMeterCache>();
 	// Hold the interfaces through this call even if a future reentrant device event resets the owner cache.
 	const TSharedPtr<FEFAudioWindowsMeterCache> MeterCache = WindowsMeterCache;
@@ -878,6 +889,7 @@ float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, 
 	float PeakLevel = 0.f;
 	if (MeterCache->TryReadPeak(MeterDevice, DeviceType, PeakLevel))
 	{
+		if (OutputConsumer) EndOutputMeter(OutputConsumer);
 		if (DeviceType == EEFAudioDeviceType::Input && PreferredDeviceID == ActiveInputDeviceID) ResetInputMeter();
 		return PeakLevel >= 0.0f ? PeakLevel : 0.0f;
 	}
@@ -885,13 +897,14 @@ float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, 
 
 	if (DeviceType == EEFAudioDeviceType::Output)
 	{
-		EnsureOutputAnalysisStarted();
-
+		// The master mix cannot measure an endpoint the player is only previewing.
 		UWorld* World = ResolveWorld();
-		if (!bIsOutputAnalysisActive || !World || OutputAnalysisFrequencies.Num() == 0)
+		if (!IsMeteringActiveOutput(PreferredDeviceID) || !EnsureOutputAnalysisStarted(World))
 		{
+			if (OutputConsumer) EndOutputMeter(OutputConsumer);
 			return 0.0f;
 		}
+		TrackOutputMeter(OutputConsumer);
 
 		TArray<float> Magnitudes;
 		UAudioMixerBlueprintLibrary::GetMagnitudeForFrequencies(World, OutputAnalysisFrequencies, Magnitudes, nullptr);
@@ -1039,6 +1052,7 @@ void UEFAudioDeviceSubsystem::StopDeviceMonitoring()
 bool UEFAudioDeviceSubsystem::TickDeviceMonitor(float)
 {
 	PruneInputMeters();
+	PruneOutputMeters(FPlatformTime::Seconds());
 	TArray<FName> Providers;
 	VoiceRoutes.GetKeys(Providers);
 	for (FName Provider : Providers) RefreshVoiceRoute(Provider);
@@ -1462,41 +1476,90 @@ void UEFAudioDeviceSubsystem::StopInputLevelCapture()
 	}
 }
 
-void UEFAudioDeviceSubsystem::EnsureOutputAnalysisStarted()
+bool UEFAudioDeviceSubsystem::IsMeteringActiveOutput(const FString& DeviceID) const
 {
-	if (bIsOutputAnalysisActive)
-	{
-		return;
-	}
+	if (OutputStatus.State == EEFAudioOutputState::Silent) return false;
+	if (OutputStatus.DeviceID.IsEmpty()) return DeviceID == ActiveOutputDeviceID;
+	if (!IsDefaultDeviceId(DeviceID)) return DeviceID == OutputStatus.DeviceID;
+	if (IsDefaultDeviceId(ActiveOutputDeviceID)) return true;
+	const FEFAudioDeviceInfo* Endpoint = FindDevice(OutputStatus.DeviceID, EEFAudioDeviceType::Output);
+	return Endpoint && Endpoint->bIsDefaultDevice;
+}
 
-	UWorld* World = ResolveWorld();
-	if (!World)
-	{
-		return;
-	}
+void UEFAudioDeviceSubsystem::TrackOutputMeter(UObject* Consumer)
+{
+	if (Consumer) OutputMeters.Add(Consumer);
+	// Existing Blueprint reads have no consumer to unregister. A quiet period
+	// expires them on the regular real-time poll, including while paused.
+	else DirectOutputMeterDeadline = FPlatformTime::Seconds() + 1.;
+}
 
+void UEFAudioDeviceSubsystem::EndOutputMeter(UObject* Consumer)
+{
+	if (OutputMeters.Remove(Consumer)) PruneOutputMeters(FPlatformTime::Seconds());
+}
+
+bool UEFAudioDeviceSubsystem::HasOutputMeterDemand(double Now)
+{
+	for (auto It = OutputMeters.CreateIterator(); It; ++It)
+	{
+		if (!It->IsValid() || GetAudioDeviceSubsystem(It->Get()) != this) It.RemoveCurrent();
+	}
+	return !OutputMeters.IsEmpty() || Now < DirectOutputMeterDeadline;
+}
+
+void UEFAudioDeviceSubsystem::PruneOutputMeters(double Now)
+{
+	if (OutputAnalysisDeviceId == INDEX_NONE) return;
+	UWorld* World = OutputAnalysisWorld.Get();
+	const FAudioDevice* Device = World ? World->GetAudioDeviceRaw() : nullptr;
+	if (!HasOutputMeterDemand(Now) || !World || World->bIsTearingDown ||
+		World != ResolveWorld() || !Device || static_cast<int64>(Device->DeviceID) != OutputAnalysisDeviceId)
+		StopOutputAnalysis();
+}
+
+bool UEFAudioDeviceSubsystem::EnsureOutputAnalysisStarted(UWorld* World)
+{
+	const FAudioDevice* Device = World && !World->bIsTearingDown && World->GetNetMode() != NM_DedicatedServer
+		? World->GetAudioDeviceRaw() : nullptr;
+	if (!bIsInitialized || !Device)
+	{
+		StopOutputAnalysis();
+		return false;
+	}
+	const int64 DeviceId = static_cast<int64>(Device->DeviceID);
+	if (OutputAnalysisDeviceId == DeviceId && OutputAnalysisWorld.Get() == World) return true;
+	StopOutputAnalysis();
 	if (OutputAnalysisFrequencies.Num() == 0)
 	{
 		OutputAnalysisFrequencies = { 125.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f };
 	}
 
-	UAudioMixerBlueprintLibrary::StartAnalyzingOutput(World, nullptr, EFFTSize::Medium, EFFTPeakInterpolationMethod::Linear, EFFTWindowType::Hann, 0.0f, EAudioSpectrumType::MagnitudeSpectrum);
-	bIsOutputAnalysisActive = true;
+	OutputAnalysisWorld = World;
+	OutputAnalysisDeviceId = DeviceId;
+	if (++OutputAnalysisUsers.FindOrAdd(DeviceId) == 1)
+	{
+		UAudioMixerBlueprintLibrary::StartAnalyzingOutput(World, nullptr, EFFTSize::Medium, EFFTPeakInterpolationMethod::Linear, EFFTWindowType::Hann, 0.0f, EAudioSpectrumType::MagnitudeSpectrum);
+	}
+	return true;
 }
 
 void UEFAudioDeviceSubsystem::StopOutputAnalysis()
 {
-	if (!bIsOutputAnalysisActive)
+	OutputMeters.Reset();
+	DirectOutputMeterDeadline = 0.;
+	const int64 DeviceId = OutputAnalysisDeviceId;
+	UWorld* World = OutputAnalysisWorld.Get();
+	OutputAnalysisDeviceId = INDEX_NONE;
+	OutputAnalysisWorld.Reset();
+	if (int32* Users = OutputAnalysisUsers.Find(DeviceId); Users && --*Users == 0)
 	{
-		return;
+		OutputAnalysisUsers.Remove(DeviceId);
+		// During travel ResolveWorld() can already point to the new mixer.
+		const FAudioDevice* Device = World ? World->GetAudioDeviceRaw() : nullptr;
+		if (Device && static_cast<int64>(Device->DeviceID) == DeviceId)
+			UAudioMixerBlueprintLibrary::StopAnalyzingOutput(World, nullptr);
 	}
-
-	if (UWorld* World = ResolveWorld())
-	{
-		UAudioMixerBlueprintLibrary::StopAnalyzingOutput(World, nullptr);
-	}
-
-	bIsOutputAnalysisActive = false;
 }
 
 void UEFAudioDeviceSubsystem::AddPlatformDefaultFallbacks()

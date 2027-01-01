@@ -289,8 +289,8 @@ private:
 	/** Keeps a saved value in the save file while the setting holds something else (the value it has now). */
 	void HoldValue(const UEFModularSettingsBase& Setting, const FString& SavedValue);
 
-	/** Applies and saves the local settings that have changed. */
-	void ApplyLocalChanges();
+	/** A category reset must leave edits on other pages unconfirmed. */
+	void ApplyLocalChanges(FGameplayTag Category = FGameplayTag(), bool bRemovedHeldValue = false);
 
 	/** Remembers a setting's value as the saved one and applies it. */
 	void CommitAndApply(UEFModularSettingsBase& Setting);
@@ -299,7 +299,7 @@ private:
 	void ApplyAlone(UEFModularSettingsBase& Setting);
 
 	/** Takes a save read from disk (or none): migrates version 1, remembers every bucket, applies values. */
-	void ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame);
+	void ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame, bool bNotify = true);
 	void HandleAsyncSaveComplete(const FString& SlotName, int32 UserIndex, bool bSuccess);
 	void HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, class USaveGame* LoadedGame, uint64 Request);
 

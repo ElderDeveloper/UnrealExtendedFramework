@@ -578,7 +578,7 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 			return false;
 		}
 	}
-	Session->Display.Confirm(*Owner);
+	auto* ChangedResolution = Session->Display.Confirm(*Owner);
 	if (Session->Display.IsActive())
 	{
 		for (const auto& Change : ChangesToApply) Change.Row->RevertToSavedValue();
@@ -589,6 +589,8 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 	Session->EndPreview();
 	Session->Current = ReadRequest(*Owner);
 	Owner->SaveConfirmedToDiskAsync();
+	// Listeners may inspect or revert pending settings. Publish only once every row is committed.
+	if (ChangedResolution) Owner->OnSettingsChanged.Broadcast(ChangedResolution);
 	for (const auto& Change : ChangesToApply) Owner->OnSettingsChanged.Broadcast(Change.Row);
 	return true;
 }
@@ -711,6 +713,19 @@ bool FEFRenderRowsTest::RunTest(const FString&)
 	Output->ReplaceOutputModes({FIntPoint(1280, 720), FIntPoint(1920, 1080)}, TEXT("1920x1080"));
 	TestTrue(TEXT("Moving to a 1080p screen drops the stale 4K choice"), !Output->Values.Contains(TEXT("3840x2160")) &&
 		Output->GetValueAsString() == TEXT("1920x1080") && Output->DisplayNames.Num() == 2);
+	const TArray<FIntPoint> Modes{FIntPoint(1280, 720), FIntPoint(1920, 1080)};
+	Output->SaveCurrentValue();
+	Output->ReplaceOutputModes(Modes, TEXT("1280x720"));
+	TestTrue(TEXT("The automatic row follows an external GameUserSettings change even when the old mode is still offered"),
+		Output->GetValueAsString() == TEXT("1280x720") && Output->GetSavedValueAsString() == TEXT("1280x720") && !Output->IsDirty());
+	Output->SetValueFromString(TEXT("1920x1080"));
+	Output->ReplaceOutputModes(Modes, TEXT("1280x720"));
+	TestTrue(TEXT("Refreshing output modes preserves an explicit draft"),
+		Output->GetValueAsString() == TEXT("1920x1080") && Output->HasUnappliedChange());
+	Output->SaveCurrentValue();
+	Output->ReplaceOutputModes(Modes, TEXT("1234x789"));
+	TestTrue(TEXT("A custom window size cannot silently reselect the previous output"),
+		Output->SelectedIndex == INDEX_NONE && Output->GetSavedValueAsString().IsEmpty());
 	Output->ReplaceOutputModes({}, TEXT("1920x1080"));
 	TestTrue(TEXT("Missing hardware never creates an assumed mode"), Output->Values.Num() == 0 &&
 		Output->SelectedIndex == INDEX_NONE && Output->DisplayNames.Num() == 0);

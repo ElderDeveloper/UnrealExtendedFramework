@@ -19,8 +19,7 @@ ETriggerState UEFInputTriggerBindingChord::UpdateState_Implementation(const UEnh
         (Held(EKeys::LeftControl, EKeys::RightControl) ? 2 : 0) |
         (Held(EKeys::LeftAlt, EKeys::RightAlt) ? 4 : 0) |
         (Held(EKeys::LeftCommand, EKeys::RightCommand) ? 8 : 0);
-    // Plain input without any saved chords needs no profile lookup.
-    const bool bMatches = Mask == 0 ? Bindings->GetAppliedModifiers(Target) == 0
-        : EFInputBinding::MatchesHeldModifiers(Bindings->GetAppliedChord(Target), Mask);
+    // A zero modifier mask alone cannot distinguish a plain mapping from an unresolved chord.
+    const bool bMatches = EFInputBinding::MatchesHeldModifiers(Bindings->GetAppliedChord(Target), Mask);
     return bMatches ? ETriggerState::Triggered : ETriggerState::None;
 }

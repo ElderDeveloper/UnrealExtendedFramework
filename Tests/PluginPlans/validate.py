@@ -40,7 +40,7 @@ SUITES = {
     "UnrealExtendedFramework.ModularSettings": (
         "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row LocalBeforeWorld "
         "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm PlayerProfile FieldOfView UIScale Language "
-        "MonitorModes LocalPersistence"
+        "MonitorModes LocalPersistence LocalEdits Listeners"
     ),
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (

@@ -68,6 +68,8 @@ REQUIRED = GROUPS + SAVE_TESTS + tuple(sorted(test for test in validate.EXPECTED
     "UnrealExtendedFramework.ModularSettings.UnreadableFile",
     "UnrealExtendedFramework.ModularSettings.PlayerSaving",
     "UnrealExtendedFramework.ModularSettings.LocalBeforeWorld",
+    "UnrealExtendedFramework.ModularSettings.LocalEdits",
+    "UnrealExtendedFramework.ModularSettings.Listeners",
     "UnrealExtendedSQL.Session.ProfileAndLifecycle",
     "ExtendedFoundation.Platform.CloudFileAtOnce",
     "UnrealExtendedGameplay.Placement.Geometry",

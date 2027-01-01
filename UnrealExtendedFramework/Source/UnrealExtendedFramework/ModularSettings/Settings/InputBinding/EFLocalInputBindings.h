@@ -110,8 +110,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Input|Chords")
     bool PrepareChordConflict(const FEFInputBindingTarget& Target, const FInputChord& Chord, FEFInputRebindConflict& Conflict);
 
-    /** Runtime ignores pending edits until Apply. */
+    /** Ignores pending edits. Returns an invalid key for unavailable, unreadable or stale player data. */
     FInputChord GetAppliedChord(const FEFInputBindingTarget& Target) const;
+    /** For display only. Zero also covers an unresolved binding. */
     uint8 GetAppliedModifiers(const FEFInputBindingTarget& Target) const;
 
     /** Fill in the unique profile, mapping name and device. Ambiguous rows must be specified explicitly. */

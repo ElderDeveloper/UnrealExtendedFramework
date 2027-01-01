@@ -585,21 +585,34 @@ public:
 		// Save both representations:
 		// - index for stable/static lists
 		// - string for dynamic lists (audio devices etc.)
-		SavedValue = SelectedIndex;
+		SavedValue = Values.IsValidIndex(SelectedIndex) ? SelectedIndex : INDEX_NONE;
 		SavedValueString = GetValueAsString();
 		Super::SaveCurrentValue();
 	}
 
 	virtual void RevertToSavedValue() override
 	{
-		// Prefer string-based restore so dynamic lists remap correctly after RefreshValues()
-		if (!SavedValueString.IsEmpty())
+		EnsureFresh();
+		// An index can now belong to another device. Restoring a missing or newly
+		// locked option must never apply the unconfirmed selection instead.
+		if (!SavedValueString.IsEmpty() && CanApplyLoadedValue(SavedValueString) && CanTakeValueOnThisDevice(SavedValueString))
 		{
 			SetValueFromString(SavedValueString);
 		}
-		else if (Values.IsValidIndex(SavedValue))
+		else if (SavedValueString.IsEmpty() && Values.IsValidIndex(SavedValue) &&
+			Values[SavedValue].IsEmpty() && IsIndexOffered(SavedValue) && !IsIndexLocked(SavedValue))
 		{
 			SetSelectedIndex(SavedValue);
+		}
+		else
+		{
+			SelectedIndex = INDEX_NONE;
+			// A non-persisted output row may mirror a window size outside its list.
+			// With no saved selection it must not switch the display on Cancel.
+			if (IsPersisted() && !Values.IsEmpty())
+			{
+				ResetToDefault();
+			}
 		}
 
 		RefreshAndApply();

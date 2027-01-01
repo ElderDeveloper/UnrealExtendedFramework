@@ -124,6 +124,79 @@ bool FEFSettingsHeldValueTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsLocalEditsTest, "UnrealExtendedFramework.ModularSettings.LocalEdits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsLocalEditsTest::RunTest(const FString&)
+{
+	using namespace EFSettingsSavingTest;
+	using Access = FEFSettingsTestAccess;
+	FEFSettingsFixture Fixture;
+	auto& Owner = *Fixture.Subsystem;
+	auto* List = MakeChoice(Fixture, { TEXT("A"), TEXT("B"), TEXT("C") });
+	auto* Volume = Fixture.Make<UEFModularSettingsFloat>(Amount);
+	Volume->DefaultValue = 1.f;
+	Owner.RegisterSetting(List);
+	Owner.RegisterSetting(Volume);
+	Fixture.WriteFile(Access::LocalSlot, Choice, TEXT("B"));
+	List->SetOptionLocked(TEXT("B"), true);
+	Owner.LoadFromDisk();
+	TestFalse(TEXT("A reload is already confirmed"), Owner.HasPendingChanges());
+	Owner.ResetToDefaults(Choice);
+	TestTrue(TEXT("Reset clears a held choice even if its stand-in was already the default"), Fixture.ReadLocal(Choice).IsEmpty());
+	List->SetOptionLocked(TEXT("B"), false);
+	TestEqual(TEXT("Unlock cannot restore a reset choice"), List->GetValueAsString(), FString(TEXT("A")));
+
+	List->RequestChange(TEXT("C"));
+	Owner.ApplyAllChanges();
+	Volume->SetValue(.25f);
+	Owner.ResetToDefaults(Choice);
+	TestTrue(TEXT("Only the selected row was reset"), Fixture.ReadLocal(Choice).IsEmpty());
+	TestTrue(TEXT("An unrelated draft still waits"), Volume->HasUnappliedChange() && Volume->Value == .25f);
+	TestTrue(TEXT("The draft stayed out of the reset save"), Fixture.ReadLocal(Amount).IsEmpty());
+	Owner.RevertPendingChanges();
+	TestEqual(TEXT("The unrelated edit remains cancellable"), Volume->Value, 1.f);
+
+	List->RequestChange(TEXT("B"));
+	Owner.ApplyAllChanges();
+	Volume->SetValue(.5f);
+	Volume->SaveCurrentValue();
+	Owner.RevertToPreviousSettings();
+	TestEqual(TEXT("Undo restores the changed row"), List->GetValueAsString(), FString(TEXT("A")));
+	TestEqual(TEXT("Undo leaves later instant changes alone"), Volume->Value, .5f);
+	TestEqual(TEXT("The instant value survives undo on disk"), Fixture.ReadLocal(Amount), FString(TEXT("0.5")));
+
+	Fixture.WriteFile(Access::LocalSlot, Choice, TEXT("B"));
+	Owner.LoadFromDisk();
+	TestEqual(TEXT("A synchronous reload establishes a new baseline"), List->GetSavedValueAsString(), FString(TEXT("B")));
+	auto* Incoming = NewObject<UEFSettingsSaveGame>();
+	Incoming->SaveVersion = UEFSettingsSaveGame::SparseSaveVersion;
+	Incoming->StoredSettings.Add(Choice, TEXT("C"));
+	Access::CompleteAsyncLoad(Owner, Access::BeginAsyncLoad(Owner), Incoming);
+	TestFalse(TEXT("An async reload also finishes applying"), Owner.HasPendingChanges());
+	List->RequestChange(TEXT("A"));
+	Owner.RevertPendingChanges();
+	TestEqual(TEXT("Cancel returns to the most recently loaded option"), List->GetValueAsString(), FString(TEXT("C")));
+
+	List->RequestChange(TEXT("B"));
+	List->SetOptionLocked(TEXT("C"), true);
+	Owner.RevertPendingChanges();
+	TestEqual(TEXT("A locked saved option does not turn Cancel into Apply"), List->GetValueAsString(), FString(TEXT("A")));
+	Owner.SaveToDisk();
+	TestEqual(TEXT("The original preference stays on disk"), Fixture.ReadLocal(Choice), FString(TEXT("C")));
+	List->SetOptionLocked(TEXT("C"), false);
+	TestEqual(TEXT("The original preference can return"), List->GetValueAsString(), FString(TEXT("C")));
+
+	List->RequestChange(TEXT("B"));
+	Owner.ApplyAllChanges();
+	List->RequestChange(TEXT("A"));
+	List->SetOptionLocked(TEXT("C"), true);
+	Owner.RevertToPreviousSettings();
+	TestTrue(TEXT("A refused undo leaves the newer draft pending"), List->HasUnappliedChange() && List->GetValueAsString() == TEXT("A"));
+	TestEqual(TEXT("Undo cannot save the draft in place of the locked choice"), Fixture.ReadLocal(Choice), FString(TEXT("B")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsUnreadableFileTest, "UnrealExtendedFramework.ModularSettings.UnreadableFile",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

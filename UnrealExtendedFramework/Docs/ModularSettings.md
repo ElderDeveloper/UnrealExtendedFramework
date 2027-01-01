@@ -58,7 +58,9 @@ A local setting holds the new value while it waits. A player or world setting ke
 
 A change that waits does not reach the file when another setting is applied and saved in the meantime. For a local setting, an explicit `SaveToDisk` or `SaveToDiskAsync` writes it as it is.
 
-`ResetToDefaults` resets the local settings under a tag, or all of them for an empty tag, and saves.
+`ResetToDefaults` applies and saves editable local settings under the requested tag. An empty tag resets all editable local settings. Resetting Overall Quality to a preset includes its quality rows. An edit on another page still waits for confirmation. Reset also clears a preference held for an unavailable option, even when the page already shows the default.
+
+Local undo restores the rows changed in the last batch once. Loading settings or reapplying device rules establishes a new baseline. If a saved option becomes unavailable while the menu is open, cancelling a draft keeps the original preference for when that option returns.
 
 ## Menu rows
 
@@ -83,6 +85,8 @@ For a row of your own, derive from [UEFSettingsWidgetBase](../Source/UnrealExten
 
 The nodes **Wait For Modular Settings Change** and **Wait For Modular Settings Pending Changes** tell you when a setting changes and when something starts or stops waiting, for example to show an Apply button.
 
+Keep the **Async Task** output and call **Cancel** when a page stops listening, especially if you reuse its widgets. The nodes also stop when their context is destroyed or their world closes. They track replacement controllers and components while the game is paused. In split screen a widget's change listener follows its owning player. The pending state covers all local players.
+
 ## Saving
 
 Values are saved by their tag. A local value that equals the default is not written, so it follows the default when an update changes it. A player's file holds every value.
@@ -96,7 +100,7 @@ The save also keeps what cannot be used right now, and hands it back once it can
 
 Automatic local saves keep the last confirmed values of rows awaiting a decision. The explicit **Save to Disk** and **Save to Disk Async** nodes include edits still on screen. Use **Apply All Changes** to confirm a menu.
 
-A new load supersedes any older asynchronous load. Wait for the latest load to finish before saving. A write requested while a read is pending is refused. An asynchronous save reports success via `OnSettingsSaved` and failure via `OnSettingsSaveFailed`. Bind both if your UI waits for completion.
+Both `LoadFromDisk` and `LoadFromDiskAsync` apply the imported values before notifying rows and firing `OnSettingsLoaded`. A new load supersedes any older asynchronous load. Wait for the latest load to finish before saving. A write requested while a read is pending is refused. An asynchronous save reports success via `OnSettingsSaved` and failure via `OnSettingsSaveFailed`. Bind both if your UI waits for completion.
 
 When a file cannot be read, the loader attempts a backup in `<slot>_unreadable`. Local settings also keep the original version 1 file in `<slot>_v1` when migrating it. If a backup cannot be written and read back byte for byte, later saves retry the backup before replacing a local file.
 

@@ -85,12 +85,34 @@ bool FEFInputBindingConflictTest::RunTest(const FString&)
     const auto& Target = Rows[1].Target;
     TestFalse(TEXT("Single slot reset cannot duplicate a swapped key"), EFInputBinding::CanAssignPlain(Rows, 1,
         Rows[1].DefaultKey, Target.ProfileId, Target.HardwareDeviceId));
-    TestFalse(TEXT("Whole row reset also respects the other row"), EFInputBinding::CanResetRow(Rows, Target.MappingName));
+    const auto NoLocks = [](FKey) { return false; };
+    TestFalse(TEXT("Whole row reset also respects the other row"), EFInputBinding::CanResetBindings(Rows, Target.MappingName, NoLocks));
+    TestTrue(TEXT("Resetting the whole profile releases both swapped keys"), EFInputBinding::CanResetBindings(Rows, NAME_None, NoLocks));
     TestTrue(TEXT("Rejected resets preserve both swapped keys"), Rows[1].Key == EKeys::K && Rows[3].Key == EKeys::J);
     Rows[3].Key = EKeys::X;
     Rows[0].Key = Rows[1].DefaultKey;
     Rows[1].Key = Rows[0].DefaultKey;
-    TestTrue(TEXT("Slots being reset together can trade keys"), EFInputBinding::CanResetRow(Rows, Target.MappingName));
+    TestTrue(TEXT("Slots being reset together can trade keys"), EFInputBinding::CanResetBindings(Rows, Target.MappingName, NoLocks));
+
+    auto Locked = Original;
+    for (auto& Row : Locked) Row.DefaultKey = Row.Key;
+    Locked[1].Key = EKeys::X;
+    const auto BeforeReset = Locked;
+    for (FName Scope : {Locked[1].Target.MappingName, FName()})
+    {
+        TestFalse(TEXT("Reset cannot release a locked key"), EFInputBinding::CanResetBindings(Locked, Scope,
+            [](FKey Key) { return Key == EKeys::X; }));
+        TestFalse(TEXT("Reset cannot restore a locked default"), EFInputBinding::CanResetBindings(Locked, Scope,
+            [](FKey Key) { return Key == EKeys::J; }));
+        TestTrue(TEXT("Already-default locked slot can stay in place"), EFInputBinding::CanResetBindings(Locked, Scope,
+            [](FKey Key) { return Key == EKeys::SpaceBar; }));
+    }
+    TestTrue(TEXT("Checking a reset never mutates the live profile"), EFInputBinding::SameSnapshot(Locked, BeforeReset));
+    Locked[3].Modifiers = 2;
+    const auto LockK = [](FKey Key) { return Key == EKeys::K; };
+    TestFalse(TEXT("A profile cannot strip modifiers from a locked key"), EFInputBinding::CanResetBindings(Locked, NAME_None, LockK));
+    TestTrue(TEXT("An unrelated locked chord does not block a row reset"),
+        EFInputBinding::CanResetBindings(Locked, Locked[1].Target.MappingName, LockK));
 
     Rows = Original;
     Rows[3].Target.HardwareDeviceId = NAME_None;
@@ -169,6 +191,16 @@ bool FEFInputBindingChordTest::RunTest(const FString&)
     TestTrue(TEXT("Gated destination preserves Shift+K"), EFInputBinding::Resolve(Draft, Conflict, true));
 
     FInputChord Sprint;
+    TestTrue(TEXT("A readable or absent sidecar belongs to the active user"), EFInputBinding::CanUseChords(1, 1, false));
+    TestFalse(TEXT("Unreadable is not an empty chord library"), EFInputBinding::CanUseChords(1, 1, true));
+    TestFalse(TEXT("A previous player's chords cannot be used"), EFInputBinding::CanUseChords(2, 1, false));
+    TestFalse(TEXT("An unknown player cannot claim a binding"), EFInputBinding::CanUseChords(INDEX_NONE, INDEX_NONE, false));
+    TestTrue(TEXT("Every supported modifier can be combined"), EFInputBinding::IsStoredChordValid(Plain.Target, EKeys::K, 15));
+    TestFalse(TEXT("Plain bindings do not use sidecar records"), EFInputBinding::IsStoredChordValid(Plain.Target, EKeys::K, 0));
+    TestFalse(TEXT("Unknown modifier bits cannot silently turn into plain K"), EFInputBinding::IsStoredChordValid(Plain.Target, EKeys::K, 16));
+    TestFalse(TEXT("A missing target cannot silently turn into plain K"), EFInputBinding::IsStoredChordValid({}, EKeys::K, 2));
+    TestFalse(TEXT("An unresolved binding cannot pass as plain input"), EFInputBinding::MatchesHeldModifiers(Sprint, 0));
+    TestTrue(TEXT("Plain K still responds when resolved"), EFInputBinding::MatchesHeldModifiers(EFInputBinding::Chord(Plain), 0));
     for (const FKey& Shift : {EKeys::LeftShift, EKeys::RightShift})
     {
         Sprint.Key = Shift;

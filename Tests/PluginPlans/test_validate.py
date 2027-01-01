@@ -410,7 +410,7 @@ class DriverTest(unittest.TestCase):
     def test_render_and_device_checks_share_the_validation_plan(self):
         required = {
             "UnrealExtendedFramework.ModularSettings." + name
-            for name in ("MonitorModes", "UnconfirmedChange", "LocalPersistence", "PlayerConfirm", "PlayerProfile",
+            for name in ("MonitorModes", "UnconfirmedChange", "LocalPersistence", "LocalEdits", "Listeners", "PlayerConfirm", "PlayerProfile",
                          "FieldOfView", "UIScale", "Language")
         }
         required.add("UnrealExtendedFramework.Input.PlayerStorage")

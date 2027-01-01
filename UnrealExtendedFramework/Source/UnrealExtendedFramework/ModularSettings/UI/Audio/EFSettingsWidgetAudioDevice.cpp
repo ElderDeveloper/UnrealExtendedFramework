@@ -4,6 +4,7 @@
 
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "Widgets/SWidget.h"
 #include "UnrealExtendedFramework/ModularSettings/EFModularSettingsLibrary.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 
@@ -12,12 +13,6 @@ void UEFSettingsWidgetAudioDevice::NativeConstruct()
 	RefreshDeviceTypeFromSettingsTag();
 	bMeterWidgetOpen = true;
 	Super::NativeConstruct();
-
-	if (UEFAudioDeviceSubsystem* AudioDeviceSubsystem = GetAudioDeviceSubsystem())
-	{
-		AudioDeviceSubsystem->OnAudioDevicesChanged.AddUniqueDynamic(this, &UEFSettingsWidgetAudioDevice::HandleAudioDevicesChanged);
-		AudioDeviceSubsystem->OnActiveAudioDeviceChanged.AddUniqueDynamic(this, &UEFSettingsWidgetAudioDevice::HandleActiveAudioDeviceChanged);
-	}
 
 	// Settings screens commonly pause their world. Keep the meter and consent checks running.
 	if (!MeterTicker.IsValid() && bMeterWidgetOpen)
@@ -32,30 +27,55 @@ void UEFSettingsWidgetAudioDevice::NativeConstruct()
 void UEFSettingsWidgetAudioDevice::NativeDestruct()
 {
 	bMeterWidgetOpen = false;
+	SetDeviceEventOwner(nullptr);
 	SetMicrophoneMonitorEnabled(false, false, false);
 	SetInputMeterEnabled(false, false);
 	if (MeterTicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(MeterTicker);
 	MeterTicker.Reset();
 
-	if (UEFAudioDeviceSubsystem* AudioDeviceSubsystem = GetAudioDeviceSubsystem())
-	{
-		AudioDeviceSubsystem->OnAudioDevicesChanged.RemoveDynamic(this, &UEFSettingsWidgetAudioDevice::HandleAudioDevicesChanged);
-		AudioDeviceSubsystem->OnActiveAudioDeviceChanged.RemoveDynamic(this, &UEFSettingsWidgetAudioDevice::HandleActiveAudioDeviceChanged);
-	}
-
 	Super::NativeDestruct();
+}
+
+void UEFSettingsWidgetAudioDevice::SetDeviceEventOwner(UEFAudioDeviceSubsystem* Devices)
+{
+	if (DeviceEventOwner.Get() == Devices) return;
+	if (auto* Previous = DeviceEventOwner.Get())
+	{
+		Previous->EndOutputMeter(this);
+		Previous->OnAudioDevicesChanged.RemoveDynamic(this, &ThisClass::HandleAudioDevicesChanged);
+		Previous->OnActiveAudioDeviceChanged.RemoveDynamic(this, &ThisClass::HandleActiveAudioDeviceChanged);
+	}
+	DeviceEventOwner = Devices;
+	if (Devices)
+	{
+		Devices->OnAudioDevicesChanged.AddUniqueDynamic(this, &ThisClass::HandleAudioDevicesChanged);
+		Devices->OnActiveAudioDeviceChanged.AddUniqueDynamic(this, &ThisClass::HandleActiveAudioDeviceChanged);
+	}
 }
 
 void UEFSettingsWidgetAudioDevice::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
 {
 	Super::OnTrackedSettingsChanged_Implementation(ChangedSetting);
+	RefreshDeviceTypeFromSettingsTag();
 	UpdateAudioMeter();
+}
+
+bool UEFSettingsWidgetAudioDevice::IsMeterVisible() const
+{
+	if (!bMeterWidgetOpen || !IsVisible()) return false;
+	// The core ticker still runs when a parent panel is collapsed, even if the
+	// device row itself keeps Visible as its own visibility setting.
+	for (auto Widget = GetCachedWidget(); Widget; Widget = Widget->GetParentWidget())
+	{
+		if (!Widget->GetVisibility().IsVisible()) return false;
+	}
+	return true;
 }
 
 bool UEFSettingsWidgetAudioDevice::SetInputMeterEnabled(bool bEnabled, bool bMicrophonePermissionGranted)
 {
 	auto* Devices = GetAudioDeviceSubsystem();
-	if (bEnabled && bMeterWidgetOpen && IsVisible() && DeviceType == EEFAudioDeviceType::Input && Devices &&
+	if (bEnabled && IsMeterVisible() && DeviceType == EEFAudioDeviceType::Input && Devices &&
 		Devices->BeginInputMeter(this, bMicrophonePermissionGranted))
 	{
 		if (MeterOwner.IsValid() && MeterOwner.Get() != Devices) MeterOwner->EndInputMeter(this);
@@ -86,7 +106,7 @@ bool UEFSettingsWidgetAudioDevice::SetMicrophoneMonitorEnabled(bool bEnabled, bo
 		return false;
 	}
 	// Require Apply first. Auditioning some other active microphone would be misleading.
-	if (!bMeterWidgetOpen || !IsVisible() || DeviceType != EEFAudioDeviceType::Input ||
+	if (!IsMeterVisible() || DeviceType != EEFAudioDeviceType::Input ||
 		GetSelectedDeviceID() != Devices->GetChosenDeviceID(EEFAudioDeviceType::Input) ||
 		!Devices->StartMicrophoneMonitor(this, bMicrophonePermissionGranted, bHeadphonesConfirmed)) return false;
 	MonitorOwner = Devices;
@@ -102,24 +122,29 @@ bool UEFSettingsWidgetAudioDevice::TickAudioMeter(float)
 void UEFSettingsWidgetAudioDevice::UpdateAudioMeter()
 {
 	if (!bMeterWidgetOpen) return;
-	if (!IsVisible())
+	const bool bVisible = IsMeterVisible();
+	UEFAudioDeviceSubsystem* Devices = GetAudioDeviceSubsystem();
+	SetDeviceEventOwner(Devices);
+	if (Devices && (!bVisible || DeviceType != EEFAudioDeviceType::Output)) Devices->EndOutputMeter(this);
+	if (!bVisible || DeviceType != EEFAudioDeviceType::Input)
 	{
 		if (MonitorOwner.IsValid()) SetMicrophoneMonitorEnabled(false, false, false);
 		if (MeterOwner.IsValid()) SetInputMeterEnabled(false, false);
+		if (bVisible)
+		{
+			UpdateMeterVisuals(Devices ? Devices->ReadDeviceLevel(DeviceType, GetSelectedDeviceID(), this) : 0.f);
+		}
 		return;
 	}
-	if (DeviceType == EEFAudioDeviceType::Input)
-	{
-		if (MonitorOwner.IsValid() && (!MonitorOwner->IsMicrophoneMonitorActive() ||
-			MonitorOwner.Get() != GetAudioDeviceSubsystem() || GetSelectedDeviceID() != MonitorOwner->GetChosenDeviceID(DeviceType)))
-			SetMicrophoneMonitorEnabled(false, false, false);
+	if (MonitorOwner.IsValid() && (!MonitorOwner->IsMicrophoneMonitorActive() ||
+		MonitorOwner.Get() != Devices || GetSelectedDeviceID() != MonitorOwner->GetChosenDeviceID(DeviceType)))
+		SetMicrophoneMonitorEnabled(false, false, false);
 
-		if (!MeterOwner.IsValid()) return;
-		if (!MeterOwner->HasInputMeter(this))
-		{
-			SetInputMeterEnabled(false, false);
-			return;
-		}
+	if (!MeterOwner.IsValid()) return;
+	if (MeterOwner.Get() != Devices || !MeterOwner->HasInputMeter(this))
+	{
+		SetInputMeterEnabled(false, false);
+		return;
 	}
 	UpdateMeterVisuals(QueryRawTargetLevel());
 }

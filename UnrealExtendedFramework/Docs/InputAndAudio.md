@@ -40,7 +40,9 @@ Her widget kendi **Owning Local Player** değerini kullanmalı. Eski oyun örne�
 3. `BeginBindingEdit` ile taslağı aç. `ResolveTarget` belirsiz bir eşlemeyi reddeder. `SetBinding` veya `SetBindingChord` kullan. Çakışma için `PrepareConflict` veya `PrepareChordConflict` sonucunu sakla. Onayda `ResolveConflict` ile takas veya değiştirme seç. Takasın iki yönü de denetlenir. Üçüncü bir eşlemeyle çakışan takas reddedilir. Vazgeçildiğinde `CancelConflict` çağır.
 4. `ApplyBindingEdit` veya `DiscardBindingEdit` ile bitir. Arada değişmiş bir profil ya da eşleme için eski onayı kullanma. Tuş profili sıfırlandığında o profile ait ek kısayol bitleri de temizlenir. Tuşları Enhanced Input saklar. Ek kısayol bitleri kullanıcı başına `EFInputChords_<id>` yuvasına gider. Yazma başarısızlığını kontrol et. Ayrı kayıtlar arasında dosya sistemi düzeyinde atomiklik yoktur.
 
-Doğrudan tuş atama ve tek yuva sıfırlama çağrılarında dönüş değerini kontrol et. Varsayılan tuş artık başka bir eyleme atanmışsa önce çakışmayı çöz. Kısayol dosyası okunamıyorsa düzenleme engellenir ve denetleyici değiştiğinde okuma yeniden denenir.
+Doğrudan tuş atama ve sıfırlama çağrılarında dönüş değerini kontrol et. Varsayılan tuş artık başka bir eyleme atanmışsa önce çakışmayı çöz. Bir satırı veya profili sıfırlamak kilitli bir tuşu değiştirecek ya da yeniden atayacaksa tüm işlem iptal edilir.
+
+İlk kullanımda kısayol dosyası yoksa normal tuşlar çalışır. Mevcut dosya okunamıyorsa, bozuk kayıt içeriyorsa veya yüklü profil başka bir kullanıcıya aitse **Extended Binding Chord** tetikleyicisi girdiyi reddeder. Böylece yalnızca K tuşuna basmak Ctrl+K eylemini tetiklemez. Okuma hatasında düzenleme de engellenir ve denetleyici değiştiğinde okuma yeniden denenir. Değişen kısayol bilgisi kaydedilemezse yeni temel tuşlar diske yazılmaz.
 
 [UEFInputDeviceSubsystem](../Source/UnrealExtendedFramework/Systems/Input/EFInputDeviceSubsystem.h) yerel oyuncunun etkin cihazını ve ikonlarını paylaşır. Küçük analog hareketleri ayıklar. Üretici bilgisi olmayan gamepad için GenericGamepad kullanır. Platformun sağladığı bilgiyi `SetGamepadTypeOverride` ve `SetDeviceProfileKey` ile eşleyebilirsin.
 
@@ -73,6 +75,8 @@ Tek satır için `ExecuteSubtitleForPlayer` kullanılabilir. Genel istek ve sır
 ## P4 · Cihazlar ve izin
 
 [Ses cihazı hizmeti](../Source/UnrealExtendedFramework/ModularSettings/Settings/AudioDevice/EFAudioDeviceSubsystem.h) seçilen cihazı ve gerçekten kullanılan rotayı ayrı tutar. Default, sistem varsayılanını izler. Eşit isimli cihazlar kimlikleriyle ayrılır. Liste yenilenirken seçim cihaz kimliğine göre korunur. Mikrofon listesi değiştiğinde eski ölçüm durur. Ölçüm talebi sürüyorsa etkin giriş yeniden açılır. Windows'ta `GetOutputCapabilities` kanal sayısı, örnekleme hızı ve destekleniyorsa uzamsal nesne kapasitesini sorgular. Bu bilgi uzamsal sesin etkin olduğu anlamına gelmez. Diğer platformlar `OutputHardwareProbe` ile bilgi verebilir.
+
+Çıkış göstergesi Windows'ta önce cihazın kendi ölçümünü kullanır. Bu ölçüm yoksa yalnızca etkin çıkış için mikserin frekans analizini (FFT) başlatır. Aynı mikseri izleyen göstergeler analizi paylaşır. Başka bir okuma yoksa son gösterge kapandığında veya paneli gizlendiğinde analiz durur. Blueprint üzerinden doğrudan seviye okumayı bıraktığında analiz normal koşullarda en geç yaklaşık üç saniye içinde kapanır.
 
 1. **Output Test Clip** için projeye ait kısa, düşük seviyeli bir ses ata. `TestOutput` yerel klibi en fazla üç saniye oynatır. `StopOutputTest` hemen durdurur.
 2. Yerel mikrofon ölçümü için platform izinlerini al ve gerektiğinde UE Voice modülünü etkinleştir. İzin sonrasında `BeginInputMeter(Consumer, true)`, ekran kapanırken `EndInputMeter(Consumer)` çağır. Widget karşılığı `SetInputMeterEnabled` metodudur. İzin kaybında `RevokeMicrophonePermission` çağır. İzin parametresi işletim sistemi izin penceresini açmaz.

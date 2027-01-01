@@ -47,11 +47,10 @@ struct FEFSettingsTestAccess
 		Subsystem.DeviceScopedTags.Reset();
 	}
 
-	/** What Initialize does once the settings are registered. */
+	/** A reload also applies the loaded values, as at startup. */
 	static void LoadAndApply(UEFModularSettingsSubsystem& Subsystem)
 	{
 		Subsystem.LoadFromDisk();
-		Subsystem.ApplyAllSettingsInOrder();
 	}
 
 	/** What the settings change in the game's views. */

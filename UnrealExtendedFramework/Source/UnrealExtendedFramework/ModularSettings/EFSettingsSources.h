@@ -3,52 +3,46 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Engine/GameInstance.h"
-#include "Engine/World.h"
-#include "GameFramework/GameStateBase.h"
-#include "GameFramework/PlayerController.h"
-#include "GameFramework/PlayerState.h"
-#include "UnrealExtendedFramework/ModularSettings/Components/EFPlayerSettingsComponent.h"
-#include "UnrealExtendedFramework/ModularSettings/Components/EFWorldSettingsComponent.h"
-#include "UnrealExtendedFramework/ModularSettings/EFModularSettingsSubsystem.h"
+#include "Containers/Ticker.h"
+#include "Engine/CancellableAsyncAction.h"
+#include "EFSettingsSources.generated.h"
 
-/** For what listens to settings in every scope, the async nodes. Not part of the public API. */
-namespace EFSettingsSources
+class UEFModularSettingsBase;
+class UEFModularSettingsSubsystem;
+class UEFPlayerSettingsComponent;
+class UEFWorldSettingsComponent;
+
+/** Shared lifetime and scope tracking for the two settings watch nodes. */
+UCLASS(Abstract)
+class UNREALEXTENDEDFRAMEWORK_API UEFSettingsListener : public UCancellableAsyncAction
 {
-	inline UEFModularSettingsSubsystem* GetSubsystem(const UWorld& World)
-	{
-		const UGameInstance* GameInstance = World.GetGameInstance();
-		return GameInstance ? GameInstance->GetSubsystem<UEFModularSettingsSubsystem>() : nullptr;
-	}
+	GENERATED_BODY()
 
-	/**
-	 * Hands the "a setting changed" delegate of the local settings, of the world's and of one player's to Function.
-	 * Returns whether it found both components. They can arrive after the listener, on a client in particular.
-	 */
-	template <typename FunctionType>
-	bool ForEachDelegate(const UWorld& World, const APlayerState* Player, FunctionType&& Function)
-	{
-		if (UEFModularSettingsSubsystem* Subsystem = GetSubsystem(World))
-		{
-			Function(Subsystem->OnSettingsChanged);
-		}
+public:
+	virtual void Activate() override;
+	virtual void SetReadyToDestroy() override;
 
-		const AGameStateBase* GameState = World.GetGameState();
-		UEFWorldSettingsComponent* WorldSettings = GameState ? GameState->FindComponentByClass<UEFWorldSettingsComponent>() : nullptr;
-		if (WorldSettings)
-		{
-			Function(WorldSettings->OnSettingChanged);
-		}
+protected:
+	TWeakObjectPtr<UObject> WorldContextObject;
+	TWeakObjectPtr<UEFModularSettingsSubsystem> LocalSettings;
+	bool bWatchAllPlayers = false;
 
-		UEFPlayerSettingsComponent* PlayerSettings = Player ? Player->FindComponentByClass<UEFPlayerSettingsComponent>() : nullptr;
-		if (PlayerSettings)
-		{
-			Function(PlayerSettings->OnSettingChanged);
-		}
+	/** A null setting means the list of sources changed, including the initial bind. */
+	virtual void ReceiveChange(UEFModularSettingsBase* Setting) {}
 
-		return WorldSettings && PlayerSettings;
-	}
+private:
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFSettingsListenersTest;
+#endif
+	TWeakObjectPtr<UWorld> ListeningWorld;
+	TWeakObjectPtr<UEFWorldSettingsComponent> WorldSettings;
+	TArray<TWeakObjectPtr<UEFPlayerSettingsComponent>, TInlineAllocator<2>> PlayerSettings;
+	FTSTicker::FDelegateHandle RefreshHandle;
+	FDelegateHandle CleanupHandle;
 
-	/** How often a listener looks for a component that has not arrived yet. */
-	constexpr float RetrySeconds = 0.5f;
-}
+	void RefreshSources(bool bInitial = false);
+	void OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources);
+
+	UFUNCTION()
+	void OnSettingChanged(UEFModularSettingsBase* ChangedSetting);
+};

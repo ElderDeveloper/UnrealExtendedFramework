@@ -9,6 +9,8 @@
 #include "EFSettingsTestAccess.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "ModularSettings/Async/EFWaitModularSettingsChange.h"
+#include "ModularSettings/Async/EFWaitModularSettingsPendingChanges.h"
 #include "ModularSettings/EFModularSettingsLibrary.h"
 #include "ModularSettings/UI/SettingsStepper/EFSettingsWidgetStepper.h"
 #include "NativeGameplayTags.h"
@@ -59,6 +61,31 @@ bool FEFLocalSettingsBeforeWorldTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsListenersTest, "UnrealExtendedFramework.ModularSettings.Listeners",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsListenersTest::RunTest(const FString&)
+{
+	FEFSettingsFixture Fixture;
+	auto* World = Fixture.Game.GetWorld();
+	auto* Change = UEFWaitModularSettingsChange::WaitForModularSettingsChange(World, EFSettingsRowTest::Choice);
+	auto* Pending = UEFWaitModularSettingsPendingChanges::WaitForModularSettingsPendingChanges(World);
+	auto& Delegate = Fixture.Subsystem->OnSettingsChanged;
+	auto Bound = [&Delegate](UEFSettingsListener* Node)
+	{
+		return Delegate.IsAlreadyBound(Node, &UEFSettingsListener::OnSettingChanged);
+	};
+	Change->Activate();
+	Pending->Activate();
+	TestTrue(TEXT("Both nodes register with the game and listen"), Change->IsActive() && Pending->IsActive() && Bound(Change) && Bound(Pending));
+	Change->Cancel();
+	TestFalse(TEXT("Cancel removes both the delegate and retry ticker"), Change->IsActive() || Bound(Change) || Change->RefreshHandle.IsValid());
+	TestTrue(TEXT("The other node keeps listening"), Pending->IsActive() && Bound(Pending));
+	Pending->OnWorldCleanup(World, true, true);
+	TestFalse(TEXT("A listener never survives its world"), Pending->IsActive() || Bound(Pending) || Pending->RefreshHandle.IsValid());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsRowTest, "UnrealExtendedFramework.ModularSettings.Row",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -81,6 +108,18 @@ bool FEFSettingsRowTest::RunTest(const FString&)
 	TestTrue(TEXT("waiting for the page's Apply"), Fixture.Subsystem->HasPendingChanges());
 	Fixture.Subsystem->RevertPendingChanges();
 	TestEqual(TEXT("a cancelled change leaves the row"), Row->ValueText->GetText().ToString(), FString(TEXT("A")));
+
+	Setting->SetOptionLocked(TEXT("B"), true);
+	auto Step = [&](int32 Amount, bool bWrap)
+	{
+		UEFModularSettingsLibrary::AdjustModularIndex(Fixture.Game.GetWorld(), Choice, Amount, bWrap, EEFSettingsSource::Local, nullptr, false);
+		return Setting->GetValueAsString();
+	};
+	TestEqual(TEXT("A large forward step wraps around selectable options"), Step(MAX_int32, true), FString(TEXT("C")));
+	TestEqual(TEXT("The most negative step also wraps safely"), Step(MIN_int32, true), FString(TEXT("C")));
+	TestEqual(TEXT("Without wrap a large step stops at the first available option"), Step(MIN_int32, false), FString(TEXT("A")));
+	Setting->SetOptionLocked(TEXT("B"), false);
+	Fixture.Subsystem->RevertPendingChanges();
 
 	// What the device rules say.
 	FEFModularSettingDeviceRule Rule;
