@@ -36,11 +36,24 @@ namespace ESQL
 
 	FESQLResult FReport::Save(const FConnection& Source, int64 Revision)
 	{
+#if !ESQL_WITH_LINUX_VFS
 		IFileManager& Files = IFileManager::Get();
+#endif
 		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ESQLReports") /
 			FGuid::NewGuid().ToString(EGuidFormats::Digits));
 		const FString WorldPath = Folder / TEXT("world.db");
 		const FString Manifest = Folder / TEXT("report.json");
+#if ESQL_WITH_LINUX_VFS
+		const FTCHARToUTF8 Name(*Folder);
+		LinuxFiles::FDescriptor ReportFolder(LinuxFiles::Directory(Name.Get(), false));
+		if (ReportFolder.Get() >= 0 || errno != ENOENT)
+			return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot reserve support report."));
+		ReportFolder.Reset(LinuxFiles::Directory(Name.Get(), true));
+		if (ReportFolder.Get() < 0)
+			return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot create support report."));
+		bool bWroteWorld = false;
+		ON_SCOPE_EXIT { if (bWroteWorld && Directory.IsEmpty()) FileLayer::Remove(WorldPath); };
+#else
 		if (Files.DirectoryExists(*Folder) || !Files.MakeDirectory(*Folder, true))
 			return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot create support report."));
 		ON_SCOPE_EXIT
@@ -52,11 +65,15 @@ namespace ESQL
 				Files.DeleteDirectory(*Folder, false, false);
 			}
 		};
+#endif
 		FString WorldHash;
 		if (bIncludeWorld)
 		{
 			auto Result = Source.CopyTo(WorldPath);
 			if (!Result.IsSuccess()) return Result;
+#if ESQL_WITH_LINUX_VFS
+			bWroteWorld = true;
+#endif
 			Result = Slots::Inspect(WorldPath, nullptr);
 			if (!Result.IsSuccess()) return Result;
 			WorldHash = Slots::Digest(WorldPath);
@@ -93,8 +110,19 @@ namespace ESQL
 		}
 		Writer->WriteArrayEnd();
 		Writer->WriteObjectEnd();
+#if ESQL_WITH_LINUX_VFS
+		if (!Writer->Close()) return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot encode support report."));
+		const auto Published = Slots::WriteText(Manifest, Json);
+		if (Published == LinuxFiles::EPublish::Unknown)
+		{
+			bWroteWorld = false; // The manifest may already refer to the world copy.
+			return FESQLResult::Error(EESQLStatus::OutcomeUnknown, TEXT("Check support report publication."));
+		}
+		if (Published == LinuxFiles::EPublish::Failed)
+#else
 		if (!Writer->Close() || !FFileHelper::SaveStringToFile(Json, *Manifest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
 			&Files, FILEWRITE_NoReplaceExisting))
+#endif
 			return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot write support report."));
 		Directory = Folder;
 		return {};

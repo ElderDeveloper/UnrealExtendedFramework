@@ -1,6 +1,6 @@
 # Collect, publish and recover a managed world
 
-Give each slot its own private absolute directory under writable user storage. [FESQLSlot](Source/ExtendedSQL/Public/ESQLSlot.h) serializes access to that directory with a Win64 lock. The game supplies a [release plan](Worlds.md) and its policy for collecting live values.
+Give each slot its own private absolute directory under writable user storage. [FESQLSlot](Source/ExtendedSQL/Public/ESQLSlot.h) serializes access to that directory with a Win64 file handle or a [Linux Server](LinuxServer.md) advisory lock. The game supplies a [release plan](Worlds.md) and its policy for collecting live values.
 
 ## Open the world
 
@@ -35,13 +35,13 @@ Session->OnCollect().Remove(Handle);
 
 The example assumes `pilot(id,x)`. Only collect data that normal gameplay commands leave to the actor, such as position. A purchase, item transfer or consumable belongs entirely in a command. A collection must never revive a deleted row.
 
-Pass an optional `FESQLActorSnapshot` with a world ID, revision and opaque bytes. Capture it at a known boundary. If any intervening mutation changes that revision, including a collection, publication refuses the pair. Defer it and collect a new pair. Actor data is capped at 64 MiB. The host tests use a small in-memory world with a known next collection revision. There is no mandatory dependency on a particular actor serialization plugin.
+Pass an optional `FESQLActorSnapshot` with a world ID, revision and opaque bytes. Capture it at a known boundary. If any intervening mutation changes that revision, including a collection, publication refuses the pair. Defer it and collect a new pair. Actor data is capped at 64 MiB. The host tests use a small in-memory world with a known next collection revision. There is no mandatory dependency on a particular actor serialization plugin. On Linux Server, saving over a paired generation requires a matching pair.
 
 ## Recover or remove a slot
 
-Publication checks SQL integrity, foreign keys and identity of the reopened copy and records whole-file XXH128 checksums for SQL and optional actor bytes. `Latest` compares those checksums and the identity. The same bytes need no second integrity check. This detects accidental corruption. It provides no authentication. The actor file and proof are flushed before a unique final database rename. A failed attempt removes its files. Candidates of a killed process are ignored and cleaned at the next access. A verified predecessor survives a bad checksum. Keep the damaged generation for diagnosis.
+Publication checks SQL integrity, foreign keys and identity of the reopened copy and records whole-file XXH128 checksums for SQL and optional actor bytes. `Latest` compares those checksums and the identity. The same bytes need no second integrity check. This detects accidental corruption. It provides no authentication. The actor file and proof are flushed before a unique final database rename. Win64 removes abandoned candidates on the next access. Linux ignores abandoned candidates. Inspect them offline before cleanup. If a rename succeeds but its directory sync fails, Linux reports `OutcomeUnknown`. Reopen the slot to reconcile. A verified predecessor survives a bad checksum. Keep the damaged generation for diagnosis.
 
-File calls repeat for about a second while a virus scanner or a backup tool holds a file. After that the slot reports `InUse`, or `AccessDenied` if Windows named a missing right. A held file is never treated as damage, so an older save cannot silently take the place of the newest one. When every generation is damaged, `Latest` and `Prepare` report it. A running world can still publish its next save beside them.
+Win64 file calls repeat for about a second while a virus scanner or a backup tool holds a file. After that the slot reports `InUse`, or `AccessDenied` if Windows named a missing right. Linux uses nonblocking file locks and returns a conflict immediately. I/O failures stop Linux selection. Unexpected journal files beside a Linux slot generation are preserved and block access. When every generation is damaged, `Latest` and `Prepare` report it. A running world can still publish its next save beside them.
 
 Use `Slot.Prepare(Plan, Restored, true)` to restore an SQL-only world into a new generation and advance its request epoch. Reconcile outstanding requests before accepting new ones. A world that `FESQLWorld::Prepare` restored or upgraded from one of these saves can continue in the same slot. The slot accepts a later epoch or version of its world and refuses a writer from before it. A paired upgrade or restore that would change the SQL revision requires explicit actor reconciliation. Load the matching pair with `Latest` first. The API refuses to relabel stale actor bytes automatically.
 

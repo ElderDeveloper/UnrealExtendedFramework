@@ -4,6 +4,10 @@
 
 #include "ESQLFileLayer.h"
 #include "ESQLStorageInternal.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxStorage.h"
+#include "Misc/Guid.h"
+#endif
 #if WITH_EDITOR
 #include "ESQLFeed.h"
 #include "ESQLPIECatalog.h"
@@ -112,6 +116,12 @@ namespace ESQL
 
 		FESQLResult Connect(const FString& File, int Flags, sqlite3*& Out)
 		{
+#if ESQL_WITH_LINUX_VFS
+			// Reject a URI before SQLite can interpret its VFS or immutable options.
+			if (!File.Equals(TEXT(":memory:"), ESearchCase::CaseSensitive) &&
+				(File.Len() != FCString::Strlen(*File) || !LinuxFiles::ValidPath(TCHAR_TO_UTF8(*File))))
+				return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected an absolute Linux database path."));
+#endif
 			if (!FileLayer::IsRuntimeReady())
 				return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("SQLite file layer unavailable."));
 			if (!FileLayer::IsSupported() && !File.Equals(TEXT(":memory:"), ESearchCase::CaseSensitive))
@@ -171,7 +181,11 @@ namespace ESQL
 		}
 
 		/** Read through SQLite's own handle, because a session shares its file with nobody. Empty for an unreadable file. */
+#if ESQL_WITH_LINUX_VFS
+		FString FileChecksum(sqlite3* Db, bool* Standalone = nullptr)
+#else
 		FString FileChecksum(sqlite3* Db)
+#endif
 		{
 			sqlite3_file* File = nullptr;
 			sqlite3_int64 Size = 0;
@@ -185,7 +199,15 @@ namespace ESQL
 				const int32 Count = static_cast<int32>(FMath::Min<sqlite3_int64>(Size - At, Block.Num()));
 				if (File->pMethods->xRead(File, Block.GetData(), Count, At) != SQLITE_OK) return {};
 				// A session leaves its world in WAL mode. DELETE mode means that a finished copy has taken the name since.
+#if ESQL_WITH_LINUX_VFS
+				if (At == 0 && Block[18] == 1 && Block[19] == 1)
+				{
+					if (Standalone) *Standalone = true;
+					return {};
+				}
+#else
 				if (At == 0 && Block[18] == 1 && Block[19] == 1) return {};
+#endif
 				Builder.Update(Block.GetData(), Count);
 			}
 			return Slots::Hex(Builder.Finalize());
@@ -204,7 +226,13 @@ namespace ESQL
 
 	FESQLResult FConnection::Inspect(const FESQLProfile& Profile, const FString& Path)
 	{
+#if ESQL_WITH_LINUX_VFS
+		int64 Size;
+		if (!LinuxStorage::Size(Path, Size)) return Failure(SQLITE_IOERR, TEXT("Cannot inspect database."));
+		if (Size < 0)
+#else
 		if (!IFileManager::Get().FileExists(*Path))
+#endif
 			return FESQLResult::Error(EESQLStatus::NotFound, TEXT("Missing database."));
 		sqlite3* Source = nullptr;
 		ON_SCOPE_EXIT { if (Source) sqlite3_close_v2(Source); };
@@ -214,8 +242,14 @@ namespace ESQL
 		sqlite3_limit(Source, SQLITE_LIMIT_SQL_LENGTH, Profile.Limits.MaxSqlBytes);
 		if (!Exec(Source, "PRAGMA query_only=ON; PRAGMA cell_size_check=ON; PRAGMA mmap_size=0;"))
 			return Failure(sqlite3_errcode(Source), TEXT("Cannot protect inspection source."));
+#if ESQL_WITH_LINUX_VFS
+		if (!LinuxStorage::Size(Path, Size)) return Failure(SQLITE_IOERR, TEXT("Cannot measure snapshot."));
+		FileBytes = Size;
+		if (Size < 100 || Size > int64(Profile.MaxImageMB) * 1024 * 1024)
+#else
 		if (sqlite3_int64 Size = IFileManager::Get().FileSize(*Path);
 			Size < 100 || Size > int64(Profile.MaxImageMB) * 1024 * 1024)
+#endif
 			return Failure(Size < 100 ? SQLITE_NOTADB : SQLITE_TOOBIG, TEXT("Snapshot size outside profile limits."));
 		// Everything after the copy happens on the private image. It needs the protection, not only the source.
 		if (Profile.Role == EESQLRole::Inspector && !Protect(Db))
@@ -229,24 +263,72 @@ namespace ESQL
 	{
 		bProven = false;
 		const FString Proof = ProofPath(World);
+#if ESQL_WITH_LINUX_VFS
+		// The world handle excludes other writers until this check completes.
+		// An absent or incomplete advisory proof always falls back to quick_check.
+		const bool bWriter = sqlite3_db_readonly(Source, "main") == 0;
+		const FTCHARToUTF8 Name(*Proof);
+		LinuxFiles::FDescriptor File(LinuxFiles::Open(Name.Get(), bWriter ? LinuxFiles::EOpen::Write : LinuxFiles::EOpen::Read));
+		if (File.Get() < 0)
+		{
+			if (errno == ENOENT) return {};
+			return Failure(SQLITE_IOERR, TEXT("Cannot open the world checksum."));
+		}
+		struct stat Info{};
+		char Buffer[1025]{};
+		if (::fstat(File.Get(), &Info)) return Failure(SQLITE_IOERR, TEXT("Cannot measure the world checksum."));
+		if (Info.st_size <= 0 || Info.st_size >= 1025) return {};
+		if (LinuxFiles::ReadAt(File.Get(), Buffer, Info.st_size, 0) != Info.st_size)
+			return Failure(SQLITE_IOERR, TEXT("Cannot read the world checksum."));
+		if (::memchr(Buffer, 0, Info.st_size)) return {};
+		FString Text(UTF8_TO_TCHAR(Buffer)), Body, Own;
+		if (!Text.Split(TEXT("|"), &Body, &Own, ESearchCase::CaseSensitive, ESearchDir::FromEnd) || !Own.Equals(TextChecksum(Body))) return {};
+#else
 		const int64 Size = IFileManager::Get().FileSize(*Proof);
 		FString Text, Body, Own;
 		if (Size <= 0 || Size > 1024 || FileLayer::NeedsRecovery(World) ||
 			!FFileHelper::LoadFileToString(Text, *Proof, FFileHelper::EHashOptions::None, FILEREAD_Silent) ||
 			!Text.Split(TEXT("|"), &Body, &Own, ESearchCase::CaseSensitive, ESearchDir::FromEnd) || !Own.Equals(TextChecksum(Body))) return {};
+#endif
 		TArray<FString> Fields;
 		Body.ParseIntoArray(Fields, TEXT("|"), false);
+#if ESQL_WITH_LINUX_VFS
+		if (Fields.Num() != 6 || !Fields[0].Equals(TEXT("ESQL1"))) return {};
+		// A restored standalone backup or a recovered world may have a stale
+		// proof. Retire only recognized records, under both locks, before WAL.
+		const auto Accept = [&]() -> FESQLResult
+		{
+			if (bWriter && !LinuxFiles::Remove(Name.Get(), File.Get()))
+				return Failure(SQLITE_IOERR, TEXT("Cannot retire the previous world checksum."));
+			return {};
+		};
+		int64 Wal, Journal;
+		if (!LinuxStorage::Size(World + TEXT("-wal"), Wal) || !LinuxStorage::Size(World + TEXT("-journal"), Journal))
+			return Failure(SQLITE_IOERR, TEXT("Cannot check world recovery files."));
+		if (Wal > 0 || Journal > 0) return Accept();
+		bool bStandalone = false;
+		const FString Checksum = FileChecksum(Source, &bStandalone);
+		if (bStandalone) return Accept();
+		if (Checksum.IsEmpty()) return Failure(SQLITE_IOERR, TEXT("Cannot verify the world checksum."));
+		bProven = Fields[5].Equals(Checksum);
+		if (bProven) return Accept();
+#else
 		const FString Checksum = FileChecksum(Source);
 		if (Checksum.IsEmpty() || Fields.Num() != 6 || !Fields[0].Equals(TEXT("ESQL1"))) return {};
 		bProven = Fields[5].Equals(Checksum);
 		if (bProven) return {};
+#endif
 		// Another state of the world is no damage, such as an older backup or the work of a build that does not know this file.
 		// It has another revision. When nobody has written the file since the close, the revision itself is what changed.
 		BoundFile();
 		const FString State = WorldState(Db);
 		const uint64 Written = FileLayer::LastWrite(World);
 		if ((State.IsEmpty() || !Body.StartsWith(State, ESearchCase::CaseSensitive)) &&
+#if ESQL_WITH_LINUX_VFS
+			(!Written || !Fields[4].Equals(LexToString(Written)))) return Accept();
+#else
 			(!Written || !Fields[4].Equals(LexToString(Written)))) return {};
+#endif
 		return FESQLResult::Error(EESQLStatus::Damaged, FString::Printf(
 			TEXT("The world file changed after it was closed. If that was intended, delete %s beside it."), *FPaths::GetCleanFilename(Proof)),
 			SQLITE_CORRUPT);
@@ -286,9 +368,40 @@ namespace ESQL
 		return {};
 	}
 
+#if ESQL_WITH_LINUX_VFS
+	static FESQLResult CopyImage(sqlite3* Target, const FString& Path, int32 MaxMB, const FESQLLimits* Limits = nullptr,
+		int64* SeedBytes = nullptr)
+	{
+		TSharedPtr<TArray<uint8>> Source;
+		if (SeedBytes)
+		{
+			// A native seed must remain standalone for the entire read. Use
+			// the locked descriptor, without packaged-path remapping.
+			const FTCHARToUTF8 Name(*Path);
+			LinuxFiles::FDescriptor Seed(LinuxFiles::Open(Name.Get(), LinuxFiles::EOpen::Read, true));
+			if (Seed.Get() < 0)
+			{
+				if (errno == ENOENT) return FESQLResult::Error(EESQLStatus::NotFound, TEXT("Missing initial image."));
+				if (errno == EBUSY || errno == EAGAIN) return Failure(SQLITE_BUSY, TEXT("An initial image must be standalone."));
+				return Failure(errno == EACCES ? SQLITE_PERM : SQLITE_IOERR, TEXT("Cannot open initial image."));
+			}
+			struct stat Info{};
+			if (::fstat(Seed.Get(), &Info)) return Failure(SQLITE_IOERR, TEXT("Cannot measure initial image."));
+			if (Info.st_size < 100 || Info.st_size > int64(MaxMB) * 1024 * 1024)
+				return Failure(Info.st_size < 100 ? SQLITE_NOTADB : SQLITE_TOOBIG, TEXT("Invalid initial image size."));
+			*SeedBytes = Info.st_size;
+			Source = MakeShared<TArray<uint8>>();
+			Source->SetNumUninitialized(static_cast<int32>(Info.st_size));
+			if (LinuxFiles::ReadAt(Seed.Get(), Source->GetData(), Info.st_size, 0) != Info.st_size)
+				return Failure(SQLITE_IOERR, TEXT("Cannot read initial image."));
+			if (FMemory::Memcmp(Source->GetData(), "SQLite format 3", 16) || (*Source)[18] != 1 || (*Source)[19] != 1)
+				return Failure(SQLITE_NOTADB, TEXT("Expected a standalone initial image in DELETE journal mode."));
+		}
+#else
 	static FESQLResult CopyImage(sqlite3* Target, const FString& Path, int32 MaxMB, const FESQLLimits* Limits = nullptr)
 	{
 		TSharedPtr<TArray<uint8>> Source;
+#endif
 		FESQLResult Result = LoadImage(Path, MaxMB, Source);
 		int64 Steps = 0;
 		sqlite3* Reader = nullptr;
@@ -321,10 +434,15 @@ namespace ESQL
 		if (!Result.IsSuccess()) return Result;
 		if (IsInGameThread())
 		{
+#if ESQL_WITH_LINUX_VFS
+			const FString Key = LinuxStorage::Key(Path);
+			const auto Case = ESearchCase::CaseSensitive;
+#else
 			// Match the native owner map on Windows. Packaged paths may differ only in case.
 			const bool bNative = FileLayer::IsSupported();
 			const FString Key = bNative ? FPaths::ConvertRelativePathToFull(Path).ToLower() : FPaths::ConvertRelativePathToFull(Path);
 			const auto Case = bNative ? ESearchCase::IgnoreCase : ESearchCase::CaseSensitive;
+#endif
 			TSharedPtr<TArray<uint8>> Match;
 			for (auto It = LoadedImages.CreateIterator(); It; ++It)
 			{
@@ -542,20 +660,34 @@ namespace ESQL
 		const FString& File = bInitialImage ? Profile.InitialImagePath :
 			(Profile.SnapshotPath.IsEmpty() ? Profile.Path : Profile.SnapshotPath);
 		const bool bFromFile = !bCreate || !Profile.SnapshotPath.IsEmpty() || bInitialImage;
+#if !ESQL_WITH_LINUX_VFS
 		// After a crash most of a world can still be in its log.
 		if (bFromFile && FileLayer::IsSupported())
 			FileBytes = IFileManager::Get().FileSize(*File) + FMath::Max<int64>(IFileManager::Get().FileSize(*(File + TEXT("-wal"))), 0);
+#endif
 		MaxValueBytes = Profile.Limits.MaxValueBytes;
 		if (bDisk)
 		{
+#if ESQL_WITH_LINUX_VFS
+			const FString Key = LinuxStorage::Key(Profile.Path);
+#else
 			const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
+#endif
 			for (auto It = LoadedImages.CreateConstKeyIterator(Key); It; ++It)
 				if (It.Value().IsValid()) return FESQLResult::Error(EESQLStatus::InUse, TEXT("This catalog is in use."));
+#if ESQL_WITH_LINUX_VFS
+			int64 Size;
+			if (!LinuxStorage::Size(Profile.Path, Size)) return Failure(SQLITE_IOERR, TEXT("Cannot inspect durable world."));
+			const bool bPresent = Size >= 0;
+#else
 			const bool bPresent = IFileManager::Get().FileExists(*Profile.Path);
+#endif
 			if (bCreate && bPresent) return FESQLResult::Error(EESQLStatus::InUse, TEXT("Create refuses existing files."));
 			if (!bCreate && !bPresent) return FESQLResult::Error(EESQLStatus::NotFound, TEXT("Missing database."));
+#if !ESQL_WITH_LINUX_VFS
 			if (!bCreate && IFileManager::Get().FileSize(*Profile.Path) == 0)
 				return Failure(SQLITE_NOTADB, TEXT("An empty file is not an existing database."));
+#endif
 			if (bCreate)
 			{
 				// A killed start must not leave a file without its tables under the final name. The next start would
@@ -578,17 +710,31 @@ namespace ESQL
 			SQLITE_OPEN_READWRITE | (bDisk ? 0 : SQLITE_OPEN_CREATE) |
 			(bExclusiveReplica ? SQLITE_OPEN_NOMUTEX : 0), Db);
 		if (!Result.IsSuccess()) return Result;
+#if !ESQL_WITH_LINUX_VFS
 		if (bDisk && bCreate) Created = Profile.Path;
+#endif
 		bool bOpened = false, bProven = false;
 		ON_SCOPE_EXIT { if (!bOpened) Discard(); };
 		if (bDisk)
 		{
 			if (!CheckValue(Db, "PRAGMA locking_mode=EXCLUSIVE", "exclusive"))
 				return Failure(sqlite3_errcode(Db), TEXT("Exclusive WAL unavailable."));
+#if ESQL_WITH_LINUX_VFS
+			// Measure only after acquiring the lifetime lock, before replaying a hot log.
+			int64 LogBytes;
+			if (!LinuxStorage::Size(Profile.Path, FileBytes) || !LinuxStorage::Size(Profile.Path + TEXT("-wal"), LogBytes))
+				return Failure(SQLITE_IOERR, TEXT("Cannot measure durable database."));
+			if (FileBytes < 100) return Failure(SQLITE_NOTADB, TEXT("Incomplete durable database."));
+			if (FileBytes > MAX_int64 / 1024 || LogBytes > MAX_int64 / 1024)
+				return Failure(SQLITE_TOOBIG, TEXT("Database exceeds validation limits."));
+			if (LogBytes > 0) FileBytes += LogBytes;
+#endif
 			Result = CheckClosed(Db, Profile.Path, bProven);
 			if (!Result.IsSuccess()) return Result;
+#if !ESQL_WITH_LINUX_VFS
 			// An outdated checksum has to go before the next line turns a finished copy into a file like the one it describes.
 			if (!bProven) FileLayer::Remove(ProofPath(Profile.Path));
+#endif
 			if (!CheckValue(Db, "PRAGMA journal_mode=WAL", "wal")
 				|| !Exec(Db, "PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=0; PRAGMA cache_size=-32768;")
 				|| !CheckValue(Db, "PRAGMA synchronous", "1") || !CheckValue(Db, "PRAGMA wal_autocheckpoint", "0"))
@@ -602,11 +748,15 @@ namespace ESQL
 		}
 		if (bInitialImage)
 		{
+#if ESQL_WITH_LINUX_VFS
+			Result = CopyImage(Db, File, Profile.MaxImageMB, &Profile.Limits, &FileBytes);
+#else
 			// Never open the source through a writable VFS or recover a journal into it.
 			for (const TCHAR* Suffix : {TEXT("-wal"), TEXT("-journal")})
 				if (IFileManager::Get().FileSize(*(File + Suffix)) > 0)
 					return FESQLResult::Error(EESQLStatus::InUse, TEXT("An initial image must be standalone."));
 			Result = CopyImage(Db, File, Profile.MaxImageMB, &Profile.Limits);
+#endif
 			if (!Result.IsSuccess()) return Result;
 			if (!CheckValue(Db, "SELECT count(*) FROM main.sqlite_schema WHERE name='esql_meta' COLLATE NOCASE", "0"))
 				return FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("A managed world cannot seed an unmanaged session."));
@@ -640,7 +790,11 @@ namespace ESQL
 		if (bFromFile)
 		{
 			// A packaged catalog is one bounded image. No filesystem metadata or WAL is required.
+#if ESQL_WITH_LINUX_VFS
+			if (Profile.Role == EESQLRole::Catalog && Image) FileBytes = Image->Num();
+#else
 			if (!FileLayer::IsSupported() && Image) FileBytes = Image->Num();
+#endif
 			BoundFile();
 		}
 		// The checksum covers every byte, so the structure is as sound as it was at the last close.
@@ -658,7 +812,9 @@ namespace ESQL
 
 	void FConnection::StartPlay()
 	{
+#if !ESQL_WITH_LINUX_VFS
 		if (bDurable) FileLayer::Remove(ProofPath(UTF8_TO_TCHAR(sqlite3_db_filename(Db, "main"))));
+#endif
 		if (!StepsLeft) return;
 		sqlite3_progress_handler(Db, 0, nullptr, nullptr);
 		sqlite3_limit(Db, SQLITE_LIMIT_LENGTH, MAX_int32);
@@ -691,6 +847,25 @@ namespace ESQL
 			return FESQLResult::Error(EESQLStatus::Unsupported, TEXT("Database copies require native file storage."));
 		if (Destination.IsEmpty() || FPaths::IsRelative(Destination) || Destination.Len() != FCString::Strlen(*Destination))
 			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("An absolute destination is required."));
+#if ESQL_WITH_LINUX_VFS
+		int64 Size;
+		if (!LinuxStorage::Size(Destination, Size)) return Failure(SQLITE_IOERR, TEXT("Cannot inspect copy destination."));
+		if (Size >= 0) return Failure(SQLITE_BUSY, TEXT("Copy refuses existing files."));
+		// Use a unique sibling, never clear a shared scratch name. An interrupted
+		// copy can leave only this uncommitted file and its own sidecars.
+		const FString Candidate = FPaths::GetPath(Destination) / (TEXT(".esql-") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".tmp"));
+		const FESQLResult Result = WriteTo(Candidate, Cancelled, true);
+		if (!Result.IsSuccess()) return Result;
+		const FTCHARToUTF8 From(*Candidate), To(*Destination);
+		const auto Published = LinuxFiles::Publish(From.Get(), To.Get(), true);
+		if (Published == LinuxFiles::EPublish::Published) return {};
+		if (Published == LinuxFiles::EPublish::Unknown)
+			return FESQLResult::Error(EESQLStatus::OutcomeUnknown, TEXT("Copy publication uncertain. Check the destination before retrying."));
+		const int Error = errno;
+		LinuxFiles::Remove(From.Get());
+		return Failure(Error == EEXIST || Error == EBUSY || Error == EAGAIN ? SQLITE_BUSY : SQLITE_IOERR,
+			TEXT("Cannot publish a standalone copy without replacing a file or sidecar."));
+#else
 		if (IFileManager::Get().FileExists(*Destination))
 			return FESQLResult::Error(EESQLStatus::InUse, TEXT("Copy refuses existing files."));
 		// An interrupted copy may only leave this name behind. A partial file under the final name would pass for a world.
@@ -710,6 +885,7 @@ namespace ESQL
 				: FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot name the finished copy."));
 		if (!Result.IsSuccess()) Clear();
 		return Result;
+#endif
 	}
 
 	FESQLResult FConnection::WriteTo(const FString& Destination, const TAtomic<bool>* Cancelled, bool bCheck) const
@@ -750,20 +926,35 @@ namespace ESQL
 					if (!Body.IsEmpty()) Checksum = FileChecksum(Db);
 				}
 			}
+#if !ESQL_WITH_LINUX_VFS
 			sqlite3_close_v2(Db);
 			Db = nullptr;
+#endif
 			if (!Checksum.IsEmpty())
 			{
-				// The time is final once the handle is closed. A world without a proof gets its structure checked instead, so a full
-				// disk or a held file is no error here.
+				// A world without a proof gets its structure checked instead, so
+				// a full disk or a held proof file is no error here.
 				Body += LexToString(FileLayer::LastWrite(World)) + TEXT("|") + Checksum;
+#if ESQL_WITH_LINUX_VFS
+				// The checkpoint has truncated the log. Keep the main lock until
+				// the new proof is complete, even if another opener is waiting.
+				Slots::WriteText(ProofPath(World), Body + TEXT("|") + TextChecksum(Body));
+#else
 				const FTCHARToUTF8 Utf8(*(Body + TEXT("|") + TextChecksum(Body)));
 				const TArray<uint8> Data(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
 				const FString Proof = ProofPath(World);
 				if (FileLayer::Remove(Proof) && !Slots::Flush(Proof, &Data)) FileLayer::Remove(Proof);
+#endif
 			}
+#if ESQL_WITH_LINUX_VFS
+			// A successful rename is the publication point. Another process
+			// may have acquired the file between publication and our reopen.
+			sqlite3_close_v2(Db);
+			Db = nullptr;
+#else
 			if (bDiscard && !Created.IsEmpty())
 				for (const TCHAR* Suffix : {TEXT(""), TEXT("-wal"), TEXT("-journal")}) FileLayer::Remove(Created + Suffix);
+#endif
 		}
 		Image.Reset();
 #if WITH_EDITOR

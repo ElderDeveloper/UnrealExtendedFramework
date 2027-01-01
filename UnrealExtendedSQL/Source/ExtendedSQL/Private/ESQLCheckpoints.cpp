@@ -3,6 +3,9 @@
 #include "ESQLCheckpoints.h"
 
 #include "ESQLFileLayer.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxStorage.h"
+#endif
 #include "ESQLPersistence.h"
 #include "ESQLStorageInternal.h"
 #include "ESQLSubsystem.h"
@@ -32,8 +35,17 @@ namespace ESQL::Checkpoints
 		Info.Path = Generation.Path;
 		if (!Info.Path.IsEmpty())
 		{
+#if ESQL_WITH_LINUX_VFS
+			struct stat File{};
+			if (LinuxFiles::Stat(TCHAR_TO_UTF8(*Info.Path), File))
+			{
+				Info.Bytes = File.st_size;
+				Info.SavedUtc = FDateTime::FromUnixTimestamp(File.st_mtim.tv_sec);
+			}
+#else
 			Info.Bytes = IFileManager::Get().FileSize(*Info.Path);
 			Info.SavedUtc = IFileManager::Get().GetTimeStamp(*Info.Path);
+#endif
 		}
 		return Info;
 	}
@@ -62,13 +74,27 @@ bool UESQLCheckpointSubsystem::ListSQLSaveSlots(const FString& Root, const FESQL
 		return false;
 	}
 	TArray<FString> Directories;
+#if ESQL_WITH_LINUX_VFS
+	const auto Listed = ESQL::Slots::ListDirectories(Root, Directories);
+	if (!Listed.IsSuccess())
+	{
+		Error = Listed.Message;
+		return false;
+	}
+#else
 	IFileManager::Get().FindFiles(Directories, *(Root / TEXT("*")), false, true);
+#endif
 	TArray<TOptional<FESQLSaveInfo>> Found;
 	Found.SetNum(Directories.Num());
 	const auto Describe = [&](int32 Index)
 	{
 		const FString Path = Root / Directories[Index];
+#if ESQL_WITH_LINUX_VFS
+		int64 Marker;
+		if (!ESQL::Slots::Exists(Path) || (ESQL::LinuxStorage::Size(Path / TEXT("esql.delete"), Marker) && Marker >= 0)) return;
+#else
 		if (!ESQL::Slots::Exists(Path) || FPaths::FileExists(Path / TEXT("esql.delete"))) return;
+#endif
 		FESQLGeneration Generation;
 		auto Result = FESQLSlot{Path}.Latest(Generation);
 		if (Result.Status == EESQLStatus::NotFound) return;

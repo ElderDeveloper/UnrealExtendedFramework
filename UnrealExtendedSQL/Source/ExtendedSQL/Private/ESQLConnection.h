@@ -16,7 +16,7 @@ namespace ESQL
 		FESQLResult OpenCatalogCopy(const FString& Path, int32 MaxMB);
 		/** bSign leaves a checksum beside a durable world, so that the next open notices a changed value. */
 		FESQLResult Close(bool bSign = false);
-		/** Delete the file that Open created once the connection closes. An existing file stays. */
+		/** Win64 can discard a failed first open. Linux retains an already published world on reopen failure. */
 		void Discard() { bDiscard = true; }
 		bool CheckpointIfNeeded();
 		/** Whole database, within the limits for reading a file instead of a play budget. */

@@ -3,6 +3,9 @@
 #pragma once
 
 #include "ESQLWorld.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxFiles.h"
+#endif
 
 struct FXxHash128;
 
@@ -31,4 +34,10 @@ namespace ESQL::Slots
 	FESQLResult Dropped();
 	/** A folder that holds saves, or the lock of an empty slot. */
 	bool Exists(const FString& Directory);
+#if ESQL_WITH_LINUX_VFS
+	/** Publish complete UTF-8 text without replacing an existing file. */
+	LinuxFiles::EPublish WriteText(const FString& Path, const FString& Value);
+	/** Immediate slot directories, preserving Linux filenames exactly. A missing root is empty. */
+	FESQLResult ListDirectories(const FString& Root, TArray<FString>& Out);
+#endif
 }

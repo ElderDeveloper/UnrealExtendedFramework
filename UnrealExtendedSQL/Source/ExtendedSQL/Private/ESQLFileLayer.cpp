@@ -4,6 +4,9 @@
 #include "ESQLFunctionsInternal.h"
 
 #include "IncludeSQLite.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxVfs.h"
+#endif
 #include "Containers/StringConv.h"
 #include "HAL/PlatformProcess.h"
 #include "Math/UnrealMathUtility.h"
@@ -42,7 +45,11 @@ namespace ESQL::FileLayer
 
 	bool IsSupported()
 	{
+#if ESQL_WITH_LINUX_VFS
+		return true;
+#else
 		return ESQL_WITH_WIN32_VFS != 0;
+#endif
 	}
 
 #if ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS
@@ -643,6 +650,8 @@ namespace ESQL::FileLayer
 		}
 		::SetLastError(Error);
 		return bDone;
+#elif ESQL_WITH_LINUX_VFS
+		return LinuxFiles::Publish(TCHAR_TO_UTF8(*From), TCHAR_TO_UTF8(*To)) == LinuxFiles::EPublish::Published;
 #else
 		return false;
 #endif
@@ -662,6 +671,8 @@ namespace ESQL::FileLayer
 		}
 		::SetLastError(Error);
 		return bGone;
+#elif ESQL_WITH_LINUX_VFS
+		return LinuxFiles::Remove(TCHAR_TO_UTF8(*Path));
 #else
 		return false;
 #endif
@@ -671,6 +682,8 @@ namespace ESQL::FileLayer
 	{
 #if ESQL_WITH_WIN32_VFS
 		return !EmptyOrMissing(Path + TEXT("-wal")) || !EmptyOrMissing(Path + TEXT("-journal"));
+#elif ESQL_WITH_LINUX_VFS
+		return LinuxFiles::NeedsRecovery(TCHAR_TO_UTF8(*Path));
 #else
 		return false;
 #endif
@@ -682,6 +695,10 @@ namespace ESQL::FileLayer
 		WIN32_FILE_ATTRIBUTE_DATA Info;
 		if (::GetFileAttributesExW(*Native(Path), GetFileExInfoStandard, &Info))
 			return (static_cast<uint64>(Info.ftLastWriteTime.dwHighDateTime) << 32) | Info.ftLastWriteTime.dwLowDateTime;
+#elif ESQL_WITH_LINUX_VFS
+		struct stat Info{};
+		if (LinuxFiles::Stat(TCHAR_TO_UTF8(*Path), Info))
+			return static_cast<uint64>(Info.st_mtim.tv_sec) * 1000000000ULL + Info.st_mtim.tv_nsec;
 #endif
 		return 0;
 	}
@@ -721,6 +738,9 @@ namespace ESQL::FileLayer
 		// The first registered VFS becomes the process default even with makeDflt=0.
 		// Leave that role to SQLiteCore. Our connections can run on separate workers.
 		if (!sqlite3_vfs_find(nullptr) || !sqlite3_threadsafe()) return false;
+#if ESQL_WITH_LINUX_VFS
+		LinuxVfs::Install(Layer);
+#else
 		// SQLite handles :memory: internally. Catalog bytes arrive through IFileManager
 		// and sqlite3_deserialize. A native open, journal or temp spill must fail closed.
 		Layer.szOsFile = sizeof(sqlite3_file);
@@ -740,6 +760,7 @@ namespace ESQL::FileLayer
 			if (Size > 0) *Out = 0;
 			return SQLITE_CANTOPEN;
 		};
+#endif
 #endif
 		Layer.xSleep = [](sqlite3_vfs*, int Microseconds)
 		{
@@ -809,6 +830,8 @@ namespace ESQL::FileLayer
 			::SetFileInformationByHandle(static_cast<FDiskFile*>(Raw)->Handle, FileDispositionInfo,
 				&Disposition, sizeof(Disposition));
 		}
+#elif ESQL_WITH_LINUX_VFS
+		if (Db) LinuxVfs::DiscardNewFile(Db);
 #endif
 	}
 

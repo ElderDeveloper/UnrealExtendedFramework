@@ -14,6 +14,9 @@
 #include "Misc/ScopeExit.h"
 #if ESQL_WITH_WIN32_VFS
 #include "Windows/WindowsHWrapper.h"
+#elif ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxFiles.h"
+#include <dirent.h>
 #endif
 
 namespace ESQL::Slots
@@ -38,6 +41,21 @@ namespace ESQL::Slots
 		case ERROR_HANDLE_DISK_FULL:
 			return FESQLResult::Error(EESQLStatus::StorageFailed, FString(Message) + TEXT(" The disk is full."), SQLITE_FULL);
 		}
+#elif ESQL_WITH_LINUX_VFS
+		switch (errno)
+		{
+		case EWOULDBLOCK:
+		case EBUSY:
+		case EEXIST:
+			return FESQLResult::Error(EESQLStatus::InUse, FString(Message) + TEXT(" The file is in use."));
+		case EACCES:
+		case EPERM:
+		case EROFS:
+			return FESQLResult::Error(EESQLStatus::AccessDenied, FString(Message) + TEXT(" Access was denied."));
+		case ENOSPC:
+		case EDQUOT:
+			return FESQLResult::Error(EESQLStatus::StorageFailed, FString(Message) + TEXT(" The disk is full."), SQLITE_FULL);
+		}
 #endif
 		return Failure(Message);
 	}
@@ -55,17 +73,49 @@ namespace ESQL::Slots
 		const bool bClosed = ::CloseHandle(File) != 0;
 		if (!bDone) ::SetLastError(Error);
 		return bClosed && bDone;
+#elif ESQL_WITH_LINUX_VFS
+		const FTCHARToUTF8 Name(*Path);
+		LinuxFiles::FDescriptor File(LinuxFiles::Open(Name.Get(), Data ? LinuxFiles::EOpen::Create : LinuxFiles::EOpen::Write));
+		if (File.Get() < 0) return false;
+		if ((Data && !Data->IsEmpty() && !LinuxFiles::WriteAt(File.Get(), Data->GetData(), Data->Num(), 0))
+			|| !LinuxFiles::Sync(File.Get()))
+		{
+			const int Error = errno;
+			if (Data) LinuxFiles::Remove(Name.Get(), File.Get());
+			errno = Error;
+			return false;
+		}
+		return ::close(File.Release()) == 0;
 #else
 		return false;
 #endif
 	}
 
+#if ESQL_WITH_LINUX_VFS
+	LinuxFiles::EPublish WriteText(const FString& Path, const FString& Value)
+#else
 	static bool WriteText(const FString& Path, const FString& Value)
+#endif
 	{
 		FTCHARToUTF8 Utf8(*Value);
 		TArray<uint8> Data;
 		Data.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+#if ESQL_WITH_LINUX_VFS
+		// A crash before deletion intent was recorded must not block a subsequent attempt.
+		const FString Temp = Path + TEXT(".") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".tmp");
+		if (!Flush(Temp, &Data)) return LinuxFiles::EPublish::Failed;
+		const FTCHARToUTF8 Source(*Temp), Destination(*Path);
+		const auto Result = LinuxFiles::Publish(Source.Get(), Destination.Get());
+		if (Result == LinuxFiles::EPublish::Failed)
+		{
+			const int Error = errno;
+			FileLayer::Remove(Temp);
+			errno = Error;
+		}
+		return Result;
+#else
 		return Flush(Path + TEXT(".tmp"), &Data) && FileLayer::Rename(Path + TEXT(".tmp"), Path);
+#endif
 	}
 
 	FESQLResult Dropped()
@@ -73,7 +123,7 @@ namespace ESQL::Slots
 		return Failure(TEXT("Copy cancelled at suspend."), EESQLStatus::Cancelled);
 	}
 
-	/** A save that another program holds is busy and one that is gone is missing. Any other failure to read it is damage. */
+	/** Only a damaged save permits falling back to a predecessor. Keep transient failures distinct. */
 	static FESQLResult ReadBlocks(const FString& Path, int64 Limit, const TAtomic<bool>* Cancelled,
 		TFunctionRef<void(const uint8*, int32)> Take)
 	{
@@ -99,6 +149,29 @@ namespace ESQL::Slots
 			Limit -= Count;
 			Take(Buffer.GetData(), Count);
 		}
+#elif ESQL_WITH_LINUX_VFS
+		const FTCHARToUTF8 Name(*Path);
+		LinuxFiles::FDescriptor File(LinuxFiles::Open(Name.Get(), LinuxFiles::EOpen::Read));
+		if (File.Get() < 0)
+			return errno == ENOENT ? Failure(TEXT("Missing file of a save."), EESQLStatus::NotFound)
+				: Refused(TEXT("Cannot open a save."));
+		struct stat Info;
+		if (!LinuxFiles::Detail::InfoOf(File.Get(), Info)) return Refused(TEXT("Cannot measure a save."));
+		if (Info.st_size > Limit) return Failure(TEXT("Oversized save."), EESQLStatus::Damaged);
+		TArray<uint8> Buffer;
+		Buffer.SetNumUninitialized(static_cast<int32>(FMath::Min<int64>(Info.st_size, 256 * 1024)));
+		for (off_t Offset = 0; Offset < Info.st_size;)
+		{
+			if (Cancelled && Cancelled->Load()) return Dropped();
+			const int32 Count = static_cast<int32>(FMath::Min<int64>(Info.st_size - Offset, Buffer.Num()));
+			const ssize_t Read = LinuxFiles::ReadAt(File.Get(), Buffer.GetData(), Count, Offset);
+			if (Read < 0) return Refused(TEXT("Cannot read a save."));
+			if (Read != Count) return Failure(TEXT("Save changed while reading."));
+			Take(Buffer.GetData(), Count);
+			Offset += Count;
+		}
+		if (::close(File.Release()) != 0) return Refused(TEXT("Cannot close a save."));
+		return {};
 #else
 		return Failure(TEXT("Unsupported platform."), EESQLStatus::Unsupported);
 #endif
@@ -160,7 +233,13 @@ namespace ESQL::Slots
 		const int Code = sqlite3_open_v2(TCHAR_TO_UTF8(*Path), &Db, SQLITE_OPEN_READONLY | SQLITE_OPEN_PRIVATECACHE, FileLayer::Name());
 		if (Code != SQLITE_OK) return Failure(TEXT("Cannot reopen the standalone destination."),
 			Code == SQLITE_BUSY ? EESQLStatus::InUse : EESQLStatus::StorageFailed);
+#if ESQL_WITH_LINUX_VFS
+		struct stat Info;
+		if (!LinuxFiles::Stat(TCHAR_TO_UTF8(*Path), Info)) return Refused(TEXT("Cannot measure destination."));
+		BoundFileChecks(Db, Info.st_size, FESQLLimits().MaxValueBytes, StepsLeft);
+#else
 		BoundFileChecks(Db, IFileManager::Get().FileSize(*Path), FESQLLimits().MaxValueBytes, StepsLeft);
+#endif
 		// The full check looks up every row in every index. With SQLite's 2 MB of cache it reads most pages again and again.
 		if (!FileLayer::Configure(Db) || sqlite3_exec(Db, "PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;"
 			"PRAGMA cache_size=-32768", nullptr, nullptr, nullptr) != SQLITE_OK)
@@ -214,6 +293,83 @@ namespace ESQL::Slots
 		return true;
 	}
 
+#if ESQL_WITH_LINUX_VFS
+	// Consume a fresh directory descriptor. Do not report a partial listing on an I/O failure.
+	static bool Entries(LinuxFiles::FDescriptor& Folder, TFunctionRef<bool(int, const char*)> Visit)
+	{
+		DIR* Stream = ::fdopendir(Folder.Get());
+		if (!Stream) return false;
+		const int Fd = Folder.Release();
+		for (;;)
+		{
+			errno = 0;
+			const dirent* Entry = ::readdir(Stream);
+			if (!Entry && errno == EINTR) continue;
+			if (Entry && Visit(Fd, Entry->d_name)) continue;
+			const int Error = errno;
+			const bool bComplete = !Entry && !Error;
+			const bool bClosed = ::closedir(Stream) == 0;
+			if (!bComplete) errno = Error;
+			return bComplete && bClosed;
+		}
+	}
+
+	FESQLResult ListDirectories(const FString& Root, TArray<FString>& Out)
+	{
+		Out.Reset();
+		if (Root.Len() != FCString::Strlen(*Root))
+			return Failure(TEXT("Invalid slot root."), EESQLStatus::InvalidArgument);
+		const FTCHARToUTF8 Path(*Root);
+		LinuxFiles::FDescriptor Folder(LinuxFiles::Directory(Path.Get(), false));
+		if (Folder.Get() < 0) return errno == ENOENT ? FESQLResult{} : Refused(TEXT("Cannot open the slot root."));
+		TArray<FString> Found;
+		if (!Entries(Folder, [&](int Fd, const char* Leaf)
+		{
+			if (!::strcmp(Leaf, ".") || !::strcmp(Leaf, "..")) return true;
+			struct stat Info;
+			if (LinuxFiles::Detail::Retry([&] { return ::fstatat(Fd, Leaf, &Info, AT_SYMLINK_NOFOLLOW); }) < 0) return false;
+			if (!S_ISDIR(Info.st_mode)) return true;
+			const FString Name(UTF8_TO_TCHAR(Leaf));
+			if (::strcmp(TCHAR_TO_UTF8(*Name), Leaf) != 0) return false;
+			Found.Add(Name);
+			return true;
+		})) return Failure(TEXT("Cannot enumerate the slot root."));
+		Out = MoveTemp(Found);
+		return {};
+	}
+
+	static bool Scan(LinuxFiles::FDescriptor& Folder, TArray<FString>& Names, bool& bHasLock)
+	{
+		return Entries(Folder, [&](int, const char* Leaf)
+		{
+			if (!::strcmp(Leaf, "esql.lock")) bHasLock = true;
+			// No case folding. In particular .DB and .db are unrelated on Linux.
+			if (*Leaf == 'g' && ::strlen(Leaf) == 56 && !::strcmp(Leaf + 53, ".db"))
+			{
+				FString Stem, Ext;
+				if (SplitName(UTF8_TO_TCHAR(Leaf), Stem, Ext)) Names.Add(MoveTemp(Stem));
+			}
+			return true;
+		});
+	}
+
+	static bool Missing(const FString& Path)
+	{
+		struct stat Info;
+		const FTCHARToUTF8 Name(*Path);
+		if (!LinuxFiles::Stat(Name.Get(), Info)) return errno == ENOENT;
+		errno = EEXIST;
+		return false;
+	}
+
+	static bool Standalone(const FString& Path)
+	{
+		for (const TCHAR* Suffix : {TEXT("-wal"), TEXT("-shm"), TEXT("-journal")})
+			if (!Missing(Path + Suffix)) return false;
+		return true;
+	}
+#endif
+
 	struct FLock
 	{
 		FString Root;
@@ -221,8 +377,37 @@ namespace ESQL::Slots
 #if ESQL_WITH_WIN32_VFS
 		HANDLE Handle = INVALID_HANDLE_VALUE;
 		~FLock() { if (Handle != INVALID_HANDLE_VALUE) ::CloseHandle(Handle); }
+#elif ESQL_WITH_LINUX_VFS
+		LinuxFiles::FDescriptor Handle;
 #endif
 
+#if ESQL_WITH_LINUX_VFS
+		bool Erase(const FString& Stem, bool bDeleting = false) const
+		{
+			const FString Base = Root / Stem;
+			const FString Path = Base + TEXT(".db");
+			LinuxFiles::FDescriptor Owner(LinuxFiles::Open(TCHAR_TO_UTF8(*Path), LinuxFiles::EOpen::Write));
+			if (Owner.Get() < 0 || !Standalone(Path)) return false;
+			const auto RemoveDatabase = [&] { return LinuxFiles::Remove(TCHAR_TO_UTF8(*Path), Owner.Get()); };
+			// Prune unpublishes first. With a durable deletion marker the whole slot is hidden,
+			// so keep the database name until the last step to make interrupted cleanup resumable.
+			if (!bDeleting && !RemoveDatabase()) return false;
+			if (!FileLayer::Remove(Base + TEXT(".actor")) || !FileLayer::Remove(Base + TEXT(".proof"))) return false;
+			return !bDeleting || RemoveDatabase();
+		}
+
+		FESQLResult FinishDelete(const FString& Marker)
+		{
+			// Oldest first. Until the slot is empty, the newest identity must still match
+			// the marker. A stale marker can never authorize deletion of a reused slot.
+			for (int32 Index = Names.Num() - 1; Index >= 0; --Index)
+				if (!Erase(Names[Index], true)) return Refused(TEXT("Slot hidden. Deletion will resume on next access."));
+			if (!FileLayer::Remove(Marker))
+				return Failure(TEXT("Reopen slot to confirm deletion."), EESQLStatus::OutcomeUnknown);
+			Names.Reset();
+			return {};
+		}
+#else
 		bool Erase(const FString& Stem) const
 		{
 			// The save ends with its database. Whatever else has its name is a leftover from then on.
@@ -233,16 +418,44 @@ namespace ESQL::Slots
 				if (!FileLayer::Remove(Root / File)) return false;
 			return true;
 		}
+#endif
 
 		FESQLResult Open(const FString& Directory)
 		{
-#if ESQL_WITH_WIN32_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_LINUX_VFS
 			if (Directory.IsEmpty() || FPaths::IsRelative(Directory) || Directory.Len() != FCString::Strlen(*Directory))
 				return Failure(TEXT("Expected an absolute private slot directory."), EESQLStatus::InvalidArgument);
 			// Even listing a slot can finish interrupted deletions.
 			if (!FileLayer::IsNativeReady())
 				return Failure(TEXT("Native SQL file layer unavailable."), EESQLStatus::Unsupported);
 			Root = Directory;
+#if ESQL_WITH_LINUX_VFS
+			const FTCHARToUTF8 Path(*Root);
+			if (!LinuxFiles::ValidPath(Path.Get()) || !Root.Equals(UTF8_TO_TCHAR(Path.Get()), ESearchCase::CaseSensitive))
+				return Failure(TEXT("Expected a normalized absolute slot directory."), EESQLStatus::InvalidArgument);
+			LinuxFiles::FDescriptor Folder(LinuxFiles::Directory(Path.Get(), true));
+			if (Folder.Get() < 0) return Refused(TEXT("Cannot open slot folder."));
+			Handle.Reset(LinuxFiles::Open(TCHAR_TO_UTF8(*(Root / TEXT("esql.lock"))), LinuxFiles::EOpen::OpenOrCreate));
+			if (Handle.Get() < 0) return Refused(TEXT("Cannot lock the slot."));
+			// A prior rename may have succeeded but its directory sync failed. Establish the
+			// barrier before trusting a generation for retention or acting on deletion intent.
+			bool bHasLock = false;
+			if (!LinuxFiles::Sync(Folder.Get()) || !Scan(Folder, Names, bHasLock) || !bHasLock)
+				return Failure(TEXT("Cannot confirm slot contents."));
+			Names.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) > 0; });
+
+			const FString Marker = Root / TEXT("esql.delete");
+			FString Last, Stem, Ext;
+			const auto ReadMarker = ReadBlocks(Marker, 53, nullptr, [&](const uint8* Data, int32 Count)
+			{
+				for (int32 I = 0; I < Count; ++I) Last.AppendChar(static_cast<TCHAR>(Data[I]));
+			});
+			if (ReadMarker.Status == EESQLStatus::NotFound) return {};
+			if (!ReadMarker.IsSuccess() || Last.Len() != 53 || !SplitName(Last + TEXT(".db"), Stem, Ext) ||
+				(!Names.IsEmpty() && !Names[0].Equals(Last, ESearchCase::CaseSensitive)))
+				return Failure(TEXT("Unconfirmed deletion marker. Slot hidden."));
+			return FinishDelete(Marker);
+#else
 			if (!IFileManager::Get().MakeDirectory(*Root, true)) return Failure(TEXT("Cannot create slot folder."));
 			Handle = FileLayer::OpenHandle(Root / TEXT("esql.lock"), GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS);
 			if (Handle == INVALID_HANDLE_VALUE)
@@ -277,6 +490,7 @@ namespace ESQL::Slots
 				Names.Reset();
 			}
 			return {};
+#endif
 #else
 			return Failure(TEXT("Unsupported platform."), EESQLStatus::Unsupported);
 #endif
@@ -289,18 +503,35 @@ namespace ESQL::Slots
 			FString Hash;
 			TArray<uint8> Bytes;
 			const auto Take = [&Bytes](const uint8* Data, int32 Count) { Bytes.Append(Data, Count); };
+#if ESQL_WITH_LINUX_VFS
+			// Hold the same shared lock across the digest, metadata reopen and actor check.
+			const FTCHARToUTF8 Source(*Path);
+			LinuxFiles::FDescriptor Snapshot(LinuxFiles::Open(Source.Get(), LinuxFiles::EOpen::Read, true));
+			if (Snapshot.Get() < 0) return Refused(TEXT("Cannot lock a generation."));
+			// A live or interrupted writer may own those sidecars. Never erase them or
+			// reinterpret their presence as a reason to fall back to an older generation.
+			if (!Standalone(Path)) return Refused(TEXT("Unexpected sidecars beside a generation."));
+#endif
 			FESQLResult Result = Digest(Path, Hash, Cancelled);
+#if ESQL_WITH_LINUX_VFS
+			if (Result.Status == EESQLStatus::NotFound) return Failure(TEXT("Generation disappeared during verification."));
+#endif
 			if (Result.IsSuccess()) Result = ReadBlocks(Stem + TEXT(".proof"), 4096, Cancelled, Take);
 			if (Result.Status == EESQLStatus::NotFound) Result.Status = EESQLStatus::Damaged;
 			if (!Result.IsSuccess()) return Result;
+#if ESQL_WITH_LINUX_VFS
+			if (Bytes.IsEmpty() || Bytes.Contains(uint8(0))) return Failure(TEXT("Invalid generation proof."), EESQLStatus::Damaged);
+#endif
 			const FUTF8ToTCHAR Decoded(reinterpret_cast<const char*>(Bytes.GetData()), Bytes.Num());
 			const FString Text(Decoded.Length(), Decoded.Get());
 			if (!Text.Contains(TEXT("|") + Hash + TEXT("|")))
 				return Failure(TEXT("Generation checksum mismatch."), EESQLStatus::Damaged);
 			// Commit recorded this checksum for bytes that passed the full check, so a match needs no second one.
+#if !ESQL_WITH_LINUX_VFS
 			// A save never has a log or a journal. One beside it comes from a foreign tool and would block every reader.
 			for (const TCHAR* Suffix : {TEXT("-wal"), TEXT("-shm"), TEXT("-journal")})
 				if (!FileLayer::Remove(Path + Suffix)) return Refused(TEXT("Cannot open a save."));
+#endif
 			FESQLGeneration Next;
 			Result = Identify(Path, Next.Meta);
 			if (!Result.IsSuccess()) return Result;
@@ -361,10 +592,31 @@ namespace ESQL::Slots
 			const FESQLUpgradeReport* Previous = nullptr) const
 		{
 			const FString Name = FPaths::GetCleanFilename(Stem);
+#if ESQL_WITH_LINUX_VFS
+			// The caller owns Temp only after exclusive creation succeeded. Never sweep a
+			// generation by prefix or guess who owns an abandoned candidate after a crash.
+			const FString Temp = Stem + TEXT(".tmp"), Database = Stem + TEXT(".db");
+			bool bWroteActor = false, bWroteProof = false, bKeep = false;
+			ON_SCOPE_EXIT
+			{
+				if (!bKeep)
+				{
+					FileLayer::Remove(Temp);
+					if (Missing(Database))
+					{
+						if (bWroteProof) FileLayer::Remove(Stem + TEXT(".proof"));
+						if (bWroteActor) FileLayer::Remove(Stem + TEXT(".actor"));
+					}
+				}
+			};
+			if (!Missing(Database) || !Standalone(Database) || !Missing(Stem + TEXT(".actor")) || !Missing(Stem + TEXT(".proof")))
+				return Refused(TEXT("Cannot reserve generation files."));
+#else
 			// A failed attempt gives its space back at once. On a full disk the live world needs it for its own log.
 			bool bPublished = false;
 			ON_SCOPE_EXIT { if (!bPublished) Erase(Name); };
 			const FString Temp = Stem + TEXT(".tmp");
+#endif
 			FESQLUpgradeReport Meta;
 			FString Hash;
 			// Take the checksum first. The same value after the rename proves that these bytes passed the check.
@@ -387,13 +639,34 @@ namespace ESQL::Slots
 			{
 				if (Actors->Bytes.Num() > 64 * 1024 * 1024) return Failure(TEXT("Could not write actor data."));
 				if (!Flush(Stem + TEXT(".actor"), &Actors->Bytes)) return Refused(TEXT("Could not write actor data."));
+#if ESQL_WITH_LINUX_VFS
+				bWroteActor = true;
+#endif
 				ActorHash = Hex(FXxHash128::HashBuffer(Actors->Bytes.GetData(), Actors->Bytes.Num()));
 			}
+#if ESQL_WITH_LINUX_VFS
+			const auto ProofResult = WriteText(Stem + TEXT(".proof"), Proof(Meta, Hash, ActorHash));
+			if (ProofResult == LinuxFiles::EPublish::Failed) return Refused(TEXT("Cannot publish checksum."));
+			if (ProofResult == LinuxFiles::EPublish::Unknown)
+			{
+				bKeep = true;
+				return Failure(TEXT("Cannot confirm checksum publication."), EESQLStatus::OutcomeUnknown);
+			}
+			bWroteProof = true;
+			if (Cancelled && Cancelled->Load()) return Dropped();
+			const FTCHARToUTF8 Source(*Temp), Destination(*Database);
+			const auto Published = LinuxFiles::Publish(Source.Get(), Destination.Get(), true);
+			if (Published == LinuxFiles::EPublish::Failed) return Refused(TEXT("Cannot publish generation."));
+			bKeep = true;
+			if (Published == LinuxFiles::EPublish::Unknown)
+				return Failure(TEXT("Reopen slot to confirm publication."), EESQLStatus::OutcomeUnknown);
+#else
 			if (!WriteText(Stem + TEXT(".proof"), Proof(Meta, Hash, ActorHash)))
 				return Refused(TEXT("Cannot publish checksum."));
 			if (Cancelled && Cancelled->Load()) return Dropped();
 			if (!FileLayer::Rename(Temp, Stem + TEXT(".db"))) return Refused(TEXT("Cannot publish generation."));
 			bPublished = true;
+#endif
 			Result = Read(Name, Out);
 			return Result.IsSuccess() ? Result : Failure(TEXT("Reopen slot to confirm publication."), EESQLStatus::OutcomeUnknown);
 		}
@@ -402,11 +675,22 @@ namespace ESQL::Slots
 
 bool ESQL::Slots::Exists(const FString& Directory)
 {
+#if ESQL_WITH_LINUX_VFS
+	// On an ambiguous listing let Latest surface the error to the browser.
+	if (Directory.Len() != FCString::Strlen(*Directory)) return true;
+	const FTCHARToUTF8 Path(*Directory);
+	LinuxFiles::FDescriptor Folder(LinuxFiles::Directory(Path.Get(), false));
+	if (Folder.Get() < 0) return errno != ENOENT;
+	TArray<FString> Names;
+	bool bHasLock = false;
+	return !Scan(Folder, Names, bHasLock) || bHasLock || !Names.IsEmpty();
+#else
 	TArray<FString> Files;
 	IFileManager::Get().FindFiles(Files, *(Directory / TEXT("g*.db")), true, false);
 	FString Stem, Ext;
 	return FPaths::FileExists(Directory / TEXT("esql.lock")) ||
 		Files.ContainsByPredicate([&](const FString& File) { return SplitName(File, Stem, Ext) && Ext == TEXT(".db"); });
+#endif
 }
 
 FESQLResult FESQLSlot::Latest(FESQLGeneration& Out) const
@@ -438,7 +722,11 @@ FESQLResult FESQLSlot::Prepare(const FESQLWorldPlan& Plan, FESQLGeneration& Out,
 	// A paired save cannot silently lose its actor data during an upgrade.
 	if (Previous.Actors && (Previous.Meta.Version != Report.Version || Previous.Meta.Revision != Report.Revision))
 	{
+#if ESQL_WITH_LINUX_VFS
+		ESQL::FileLayer::Remove(Stem + TEXT(".tmp"));
+#else
 		Lock.Erase(FPaths::GetCleanFilename(Stem));
+#endif
 		return ESQL::Slots::Failure(TEXT("Paired upgrade requires actor reconciliation."), EESQLStatus::Refused);
 	}
 	Result = Lock.Commit(Stem, Report.WorldId, Report.Revision, Previous.Actors, Out);
@@ -459,6 +747,10 @@ FESQLResult FESQLSlot::Publish(const ESQL::FConnection& Connection, const FStrin
 	if (!Result.IsSuccess()) return Result;
 	FESQLGeneration Last;
 	Result = Lock.Latest(Last, &Cancelled);
+#if ESQL_WITH_LINUX_VFS
+	if (Result.IsSuccess() && Last.Actors && !Actors)
+		return ESQL::Slots::Failure(TEXT("A paired slot requires matching actor data."), EESQLStatus::Refused);
+#endif
 	if (Result.IsSuccess() && Last.Actors && (bSQLOnly || !Transform.Statements.IsEmpty()))
 		return ESQL::Slots::Failure(TEXT("A paired slot requires actor reconciliation."), EESQLStatus::Refused);
 	if (Result.IsSuccess() && !Last.Meta.WorldId.Equals(WorldId))
@@ -468,11 +760,18 @@ FESQLResult FESQLSlot::Publish(const ESQL::FConnection& Connection, const FStrin
 	const FString Stem = Lock.Next();
 	if (Stem.IsEmpty()) return ESQL::Slots::Failure(TEXT("No generation numbers left."));
 	Result = Connection.WriteTo(Stem + TEXT(".tmp"), &Cancelled);
+#if ESQL_WITH_LINUX_VFS
+	if (!Result.IsSuccess()) return Result;
+#endif
 	if (Result.IsSuccess() && !Transform.Statements.IsEmpty() && !Cancelled.Load())
 		Result = ESQL::Slots::TransformCopy(Stem + TEXT(".tmp"), Transform, Limits);
 	if (!Result.IsSuccess())
 	{
+#if ESQL_WITH_LINUX_VFS
+		ESQL::FileLayer::Remove(Stem + TEXT(".tmp"));
+#else
 		Lock.Erase(FPaths::GetCleanFilename(Stem));
+#endif
 		return Result;
 	}
 	Result = Lock.Commit(Stem, WorldId, Revision, Actors, Out, &Cancelled, Last.Path.IsEmpty() ? nullptr : &Last.Meta);
@@ -499,9 +798,17 @@ FESQLResult FESQLSlot::Delete() const
 	FESQLResult Result = Lock.Open(Directory);
 	if (!Result.IsSuccess() || Lock.Names.IsEmpty()) return Result;
 	const FString Marker = Directory / TEXT("esql.delete");
+#if ESQL_WITH_LINUX_VFS
+	const auto Marked = ESQL::Slots::WriteText(Marker, Lock.Names[0]);
+	if (Marked == ESQL::LinuxFiles::EPublish::Failed) return ESQL::Slots::Refused(TEXT("Deletion marker failed."));
+	if (Marked == ESQL::LinuxFiles::EPublish::Unknown)
+		return ESQL::Slots::Failure(TEXT("Reopen slot to confirm deletion intent."), EESQLStatus::OutcomeUnknown);
+	return Lock.FinishDelete(Marker);
+#else
 	if (!ESQL::Slots::WriteText(Marker, Lock.Names[0])) return ESQL::Slots::Failure(TEXT("Deletion marker failed."));
 	for (const FString& Name : Lock.Names)
 		if (!Lock.Erase(Name)) return ESQL::Slots::Failure(TEXT("Slot hidden. Deletion will resume on next access."));
 	if (!ESQL::FileLayer::Remove(Marker)) return ESQL::Slots::Failure(TEXT("Deletion will resume on next access."));
 	return {};
+#endif
 }

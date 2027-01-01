@@ -32,13 +32,13 @@ namespace ESQL::FileLayer
 	// Win32 calls for a path of any length. They repeat for about a second while a virus scanner or a
 	// backup tool holds the file. On failure GetLastError has the reason.
 	void* OpenHandle(const FString& Path, uint32 Access, uint32 Share, uint32 Disposition);
-	// Never replaces a file. The new name survives a power failure.
+	// Never replace a file. Linux callers needing a distinct post-rename sync error use LinuxFiles::Publish.
 	bool Rename(const FString& From, const FString& To);
 	// True once no file has this name.
 	bool Remove(const FString& Path);
 	// A crash left a log or a journal that belongs to the database.
 	bool NeedsRecovery(const FString& Path);
-	// Exact time of the last write, or zero. The engine rounds it to a second.
+	// Native last-write timestamp for comparison on this backend, or zero.
 	uint64 LastWrite(const FString& Path);
 
 	// Apply overrides only to our connections, including those opened in memory.

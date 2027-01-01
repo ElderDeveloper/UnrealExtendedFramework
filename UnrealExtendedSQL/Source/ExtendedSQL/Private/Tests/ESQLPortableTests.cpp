@@ -5,6 +5,9 @@
 #if WITH_DEV_AUTOMATION_TESTS && (ESQL_WITH_WIN32_VFS || ESQL_WITH_MEMORY_VFS)
 
 #include "ESQLFileLayer.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxStorage.h"
+#endif
 #include "ESQLSubsystem.h"
 #include "HAL/FileManager.h"
 #include "IncludeSQLite.h"
@@ -40,8 +43,13 @@ namespace ESQL::PortableTests
 #if !ESQL_WITH_CONSOLE_MEMORY
 	static FString Scratch()
 	{
+#if ESQL_WITH_LINUX_VFS
+		return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("automation") /
+			(TEXT("esql-") + FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower()));
+#else
 		return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Automation") /
 			(TEXT("ESQL-") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+#endif
 	}
 
 	// A standalone two-page database. No native file backend or sqlite3_serialize symbol needed.
@@ -78,7 +86,10 @@ bool FESQLPortableMemoryTest::RunTest(const FString&)
 	const auto* Layer = sqlite3_vfs_find(ESQL::FileLayer::Name());
 	TestTrue(TEXT("Memory backend registered"), Layer && UESQLSubsystem::SupportsSQLMemorySessions());
 	TestTrue(TEXT("Opening a session preserves the engine default"), DefaultVfs == sqlite3_vfs_find(nullptr));
-#if ESQL_WITH_MEMORY_VFS
+#if ESQL_WITH_LINUX_VFS
+	TestTrue(TEXT("Linux server native storage preserves the engine VFS"), DefaultVfs && Layer != DefaultVfs &&
+		UESQLSubsystem::SupportsSQLNativeFiles());
+#elif ESQL_WITH_MEMORY_VFS
 	TestTrue(TEXT("Memory backend cannot become the default"), DefaultVfs && Layer != DefaultVfs);
 	TestFalse(TEXT("No native storage"), UESQLSubsystem::SupportsSQLNativeFiles());
 #else
@@ -221,7 +232,12 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 		(TEXT("ESQL-NoStorage-") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
 #else
 	const FString Root = Scratch();
+#if ESQL_WITH_LINUX_VFS
+	ESQL::LinuxFiles::FDescriptor Directory(ESQL::LinuxFiles::Directory(TCHAR_TO_UTF8(*Root), true));
+	if (!TestTrue(TEXT("Create server probe directory"), Directory.Get() >= 0)) return false;
+#else
 	if (!TestTrue(TEXT("Create native probe directory"), IFileManager::Get().MakeDirectory(*Root, true))) return false;
+#endif
 	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
 #endif
 	const FString Copy = Root / TEXT("snapshot.db");
@@ -234,7 +250,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	const auto Collector = Session->OnCollect().AddLambda([&Collected](FESQLCommand&) { ++Collected; });
 	TArray<FESQLResult> Replies;
 	const int64 Ticket = Session->CopyTo(Copy, [&Replies](FESQLResult Result) { Replies.Add(MoveTemp(Result)); });
-#if !ESQL_WITH_WIN32_VFS
+#if !ESQL_WITH_WIN32_VFS && !ESQL_WITH_LINUX_VFS
 	FESQLSlot Slot;
 	Slot.Directory = Root / TEXT("slot");
 	Slot.bSQLOnly = true;
@@ -281,7 +297,11 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 #endif
 	Session->OnCollect().Remove(Collector);
 	TestTrue(TEXT("Close copy source"), Session->Close().IsSuccess());
-#if ESQL_WITH_WIN32_VFS
+#if ESQL_WITH_LINUX_VFS
+	int64 Size;
+	TestTrue(TEXT("Server published a standalone snapshot"), Ticket > 0 && Collected == 1 &&
+		Replies.Num() == 1 && Replies[0].IsSuccess() && ESQL::LinuxStorage::Size(Copy, Size) && Size >= 100);
+#elif ESQL_WITH_WIN32_VFS
 	TestTrue(TEXT("Windows can publish a standalone snapshot"), Ticket > 0 && Collected == 1 &&
 		Replies.Num() == 1 && Replies[0].IsSuccess() && FPaths::FileExists(Copy));
 #else
@@ -317,11 +337,15 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 		TSharedPtr<FESQLSession> Opened;
 		const auto Support = Profile.CheckSupport();
 		const auto Result = FESQLSession::Open(Profile, Opened);
-#if ESQL_WITH_WIN32_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_LINUX_VFS
 		if (!TestTrue(Label, Support.IsSuccess() && Result.IsSuccess() && Opened)) return;
 		FESQLResult Read;
 		Opened->Read(Statement(TEXT("SELECT n FROM probe")), [&Read](FESQLResult Answer) { Read = MoveTemp(Answer); });
+#if ESQL_WITH_LINUX_VFS
+		TestTrue(TEXT("Linux server native readback"), Opened->Close().IsSuccess() && Scalar(Read, 23));
+#else
 		TestTrue(TEXT("Windows native readback"), Opened->Close().IsSuccess() && Scalar(Read, 23));
+#endif
 #else
 		TestTrue(Label, Support.Status == EESQLStatus::Unsupported && Result.Status == EESQLStatus::Unsupported && !Opened);
 #endif
@@ -330,7 +354,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	Native.Storage = EESQLStorage::Durable;
 	Native.Path = Root / TEXT("world.db");
 	CheckNative(TEXT("Create durable world"), Native);
-#if ESQL_WITH_WIN32_VFS
+#if ESQL_WITH_WIN32_VFS || ESQL_WITH_LINUX_VFS
 	TSharedPtr<FESQLSession> Duplicate;
 	TestTrue(TEXT("Create refuses an existing world"), FESQLSession::Open(Native, Duplicate).Status == EESQLStatus::InUse && !Duplicate);
 #endif
@@ -350,12 +374,14 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	CheckNative(TEXT("Seed memory from initial image"), Memory);
 #if ESQL_WITH_MEMORY_VFS
 	Memory.InitialImagePath.Reset();
+#if !ESQL_WITH_LINUX_VFS
 	Memory.bManagedWorld = true;
 	CheckNative(TEXT("Managed memory worlds still require native storage"), Memory);
 	Memory.bManagedWorld = false;
 	Memory.RequiredWorldVersion = 1;
 	CheckNative(TEXT("Versioned memory requires native support"), Memory);
 	Memory.RequiredWorldVersion = 0;
+#endif
 	Memory.InitialSchema = TEXT("ATTACH ':memory:' AS extra");
 	TSharedPtr<FESQLSession> Extra;
 	const auto Denied = FESQLSession::Open(Memory, Extra);
@@ -368,7 +394,7 @@ bool FESQLPortableNativeBoundaryTest::RunTest(const FString&)
 	TestTrue(TEXT("Invalid profiles fail validation before the platform check"),
 		Native.CheckSupport().Status == EESQLStatus::InvalidProfile &&
 		FESQLSession::Open(Native, Invalid).Status == EESQLStatus::InvalidProfile && !Invalid);
-#if !ESQL_WITH_WIN32_VFS && !ESQL_WITH_CONSOLE_MEMORY
+#if !ESQL_WITH_WIN32_VFS && !ESQL_WITH_LINUX_VFS && !ESQL_WITH_CONSOLE_MEMORY
 	TArray<FString> Leftovers;
 	IFileManager::Get().FindFiles(Leftovers, *(Root / TEXT("*")), true, true);
 	TestTrue(TEXT("Native probes leave no artifacts"), Leftovers.IsEmpty());

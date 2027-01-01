@@ -5,6 +5,9 @@
 #include "EFFoundationVersion.h"
 #include "ESQLFormat.h"
 #include "ESQLFileLayer.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxStorage.h"
+#endif
 #include "Json/EFJsonLibrary.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -377,9 +380,19 @@ FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedP
 	if (Profile.Storage == EESQLStorage::Durable && !ESQL::Bundles::UseInstancePath(*GetGameInstance(), Local.Path))
 		return FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("PIE instance unavailable."));
 	// Resolve the authority and PIE path before deciding whether this is a new slot.
+#if ESQL_WITH_LINUX_VFS
+	int64 Size = -1;
+	if (!Initial.IsEmpty() && !ESQL::LinuxStorage::Size(Local.Path, Size))
+		return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot inspect the bundled world."));
+	if (!Initial.IsEmpty() && Size < 0)
+	{
+		const ESQL::LinuxFiles::FDescriptor Directory(ESQL::LinuxFiles::Directory(TCHAR_TO_UTF8(*FPaths::GetPath(Local.Path)), true));
+		if (Directory.Get() < 0)
+#else
 	if (!Initial.IsEmpty() && !IFileManager::Get().FileExists(*Local.Path))
 	{
 		if (!IFileManager::Get().MakeDirectory(*FPaths::GetPath(Local.Path), true))
+#endif
 			return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot create the bundled profile directory."));
 		FESQLWorldPlan Plan;
 		Plan.ProfileId = Local.Id;

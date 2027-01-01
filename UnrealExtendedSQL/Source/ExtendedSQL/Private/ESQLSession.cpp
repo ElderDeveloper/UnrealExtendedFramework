@@ -18,6 +18,9 @@
 #include "ESQLFeed.h"
 #include "ESQLHistoryInternal.h"
 #include "ESQLFileLayer.h"
+#if ESQL_WITH_LINUX_VFS
+#include "ESQLLinuxStorage.h"
+#endif
 #include "ESQLFunctionsInternal.h"
 #if ESQL_WITH_PLATFORM_SAVES
 #include "ESQLWorldInternal.h"
@@ -760,10 +763,17 @@ FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSess
 	FESQLResult Result = Profile.CheckSupport();
 #endif
 	if (!Result.IsSuccess()) return Result;
+#if ESQL_WITH_LINUX_VFS
+	const FString Key = ESQL::LinuxStorage::Key(Profile.Path);
+	if (!Profile.SnapshotPath.IsEmpty() && Owners.Contains(ESQL::LinuxStorage::Key(Profile.SnapshotPath)))
+		return FESQLResult::Error(EESQLStatus::InUse, TEXT("The snapshot is open as a world."));
+	if (!Profile.CatalogPath.IsEmpty() && Owners.Contains(ESQL::LinuxStorage::Key(Profile.CatalogPath)))
+#else
 	const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
 	if (!Profile.SnapshotPath.IsEmpty() && Owners.Contains(FPaths::ConvertRelativePathToFull(Profile.SnapshotPath).ToLower()))
 		return FESQLResult::Error(EESQLStatus::InUse, TEXT("The snapshot is open as a world."));
 	if (!Profile.CatalogPath.IsEmpty() && Owners.Contains(FPaths::ConvertRelativePathToFull(Profile.CatalogPath).ToLower()))
+#endif
 		return FESQLResult::Error(EESQLStatus::InUse, TEXT("The catalog is already open as a world."));
 	if (!Profile.Path.IsEmpty())
 	{
