@@ -144,7 +144,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 
 | Plugin | Guides |
 |:--|:--|
-| [Foundation](UnrealExtendedFoundation/README.md) | [Asset loading, packaging and trace analysis](UnrealExtendedFoundation/Docs/AssetManagement.md), [asset system plan](UnrealExtendedFoundation/Docs/UnifiedAssetSystem.md) and [unified event system plan](UnrealExtendedFoundation/Docs/UnifiedEventSystem.md) |
+| [Foundation](UnrealExtendedFoundation/README.md) | [Asset loading, packaging and trace analysis](UnrealExtendedFoundation/Docs/AssetManagement.md), [asset system plan](UnrealExtendedFoundation/Docs/UnifiedAssetSystem.md), [unified event system plan](UnrealExtendedFoundation/Docs/UnifiedEventSystem.md) and [Google Play, Apple and Xbox implementation plan](UnrealExtendedFoundation/Docs/PlatformProviderPlan.md) |
 | Framework | [Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md), [input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md) |
 | [Debug](UnrealExtendedDebug/README.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md) |
 | [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [migration to Foundation asset reports](UnrealExtendedPerfSentinel/Docs/AssetMigration.md) |

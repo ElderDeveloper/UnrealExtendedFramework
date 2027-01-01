@@ -109,6 +109,8 @@ automatically. The payload's fields become attributes.
 
 ## Platform layer
 
+See the [Google Play, Apple and Xbox implementation plan](Docs/PlatformProviderPlan.md) for the proposed providers, shared contracts and test requirements.
+
 `UEFPlatformSubsystem` routes each feature to one provider: achievements, stats, leaderboards,
 per-user cloud files, presence and lobbies. Settings are under **Project Settings → Extended
 Framework → Extended Platform**.
