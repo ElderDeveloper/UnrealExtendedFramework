@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Serialization/MemoryReader.h"
 
 class UESaveGameData;
@@ -80,6 +81,18 @@ namespace ESaveFile
 
 	/** The save as a slot's file, still without a seal. */
 	TArray<uint8> Pack(UESaveGameData& Data);
+
+	/**
+	 * Snapshot Data on the game thread. Compression and sealing may run on the thread pool.
+	 * Do not access OutBytes until the returned future is ready. An invalid future means that
+	 * the complete sealed file is already in OutBytes. Waiting requires no game thread callbacks.
+	 */
+	TFuture<void> PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes);
+#if WITH_DEV_AUTOMATION_TESTS
+	/** Observe the compression thread for this invocation only. */
+	TFuture<void> PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes,
+		TFunction<void()> BeforeCompression);
+#endif
 
 	/** The save in a slot's file, or null when it is damaged, cut short, not a save of this plugin or of a format that CanRead refuses. */
 	UESaveGameData* Unpack(const TArray<uint8>& Bytes);

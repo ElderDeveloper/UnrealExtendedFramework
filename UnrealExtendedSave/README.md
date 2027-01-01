@@ -184,6 +184,17 @@ A torn list with a matching Unreal header and index class can be repaired withou
 Call **Save Now** and **Save Profile Now** outside capture and restore callbacks. A nested synchronous save can
 return `Blocked`. Use **Request Save** to schedule a subsequent change.
 
+### Large saves
+
+Slot and profile writes capture game objects and serialize a private byte snapshot on the game
+thread. For bodies of at least 256 KiB, a worker compresses that snapshot and calculates its
+checksum. The worker has no references to live objects. Smaller bodies, platforms without a usable
+thread pool and new requests during engine exit use the inline path. The file format is unchanged.
+
+Use **Save Slot** or **Request Save** during gameplay. **Save Now**, **Save Profile Now**, **Peek Slot**
+and shutdown may wait for a pending worker and platform I/O. A blocking operation takes over the
+pending write once. A late callback cannot submit the same snapshot again.
+
 ### When the game closes
 
 Whatever was asked for is still written: a save that waits for its turn, a requested save, and the profile. Turn on
@@ -213,12 +224,17 @@ uses the latest valid revision as the parent of the next save. An existing slot 
 reads before capture. A newer revision appearing during capture blocks the write. Before accepting a cloud
 replacement or deletion, Save also checks the listed progress against the files on disk.
 
-For a slot with two existing copies, the platform still reads three whole files on a normal update.
-Save checks the listed copy first. Once it has a valid candidate, a 60-byte footer can rule out an
-older backup without calculating its full checksum at this stage. Save releases the read buffers
-before capture and checks the actual destination again after game callbacks. An async save of an
-existing slot can therefore capture on a later tick. Save Now waits for the same checks.
-A load verifies each file once and reuses the result only for that unchanged buffer.
+After a successful rotation in this game instance, the next update normally reads each of the
+two files once. Save verifies the listed revision before capture and checks the destination after
+compression. This saves one full read of the backup. The hint is in memory only. It never grants
+permission to replace a file. The first update after restarting, a missing or damaged source, or a
+mismatch with the list uses the full scan, which can require three reads. These counts exclude the
+slot list, profile, retries and shutdown readback.
+
+An unexpected newer destination blocks the write and leaves that file intact. The next request
+rescans both copies before capture. If the verified source disappears during compression, Save also
+stops the rotation to protect the remaining backup. Loading verifies each file once and reuses the
+result only for that unchanged buffer.
 
 The platform **User Index** belongs to the loaded list for the lifetime of the game instance.
 Changing it in settings suspends access to that list and prevents pending writes from targeting
@@ -446,7 +462,11 @@ use generated samples and cannot establish that a game's historical data survive
 
 ## Tests
 
-Run `Automation RunTests UnrealExtendedSave.LargeSlotRotation` to time an asynchronous update and
+Run `Automation RunTests UnrealExtendedSave.PackForWrite` to check the worker thread, snapshot
+isolation and byte compatibility. `UnrealExtendedSave.LargeSlotTakeover` exercises an immediate
+blocking read and subsequent writes while callbacks are pending.
+
+Run `Automation RunTests UnrealExtendedSave.LargeSlotRotation` to count reads and time an asynchronous update and
 load with two existing copies of a 2 MiB byte array. The test logs elapsed time including frame
 waits and verifies the new payload and the previous backup. Use `UnrealExtendedSave.VerifiedFileReads`
 to check compressed and uncompressed files, a changed footer and a damaged body.

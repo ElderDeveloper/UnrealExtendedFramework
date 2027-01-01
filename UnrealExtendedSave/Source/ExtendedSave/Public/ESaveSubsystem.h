@@ -32,6 +32,7 @@ struct FESaveWriteRequest;
 struct FESaveCloudRequest;
 struct FESaveSlotSync;
 struct FESaveSlotWrite;
+struct FESavePendingPack;
 struct FESaveSteamSync;
 struct FESaveSyncState;
 struct FStreamableHandle;
@@ -535,8 +536,8 @@ private:
 	// Files
 
 	bool DoFilesExist(const FString& SlotName) const;
-	/** Native SaveGame files share Unreal's slot directory with the plugin. Leave foreign files alone. */
-	bool CanReplaceLocalFile(const FString& SlotName, int32 Copy) const;
+	/** A deferred backup check must never be redirected onto the verified source. */
+	bool HasRotationSource(const FESaveSlotWrite& Write) const;
 	/** Check the actual destination after queueing. Only pending writes need a blocking takeover on shutdown. */
 	void CheckWriteDestination(const FString& SlotName, int32 Copy, TFunction<void(bool)> Then,
 		const TSharedPtr<FESaveSlotWrite>& Pending = nullptr, bool bFinishOnShutdown = true);
@@ -553,7 +554,9 @@ private:
 	/** The same, and the game waits for it. */
 	TArray<FESaveCopy> ReadCopiesNow(const FString& SlotName) const;
 	/** Gives Data its place among the saves, packs it, and lists it as the slot's newest copy. */
-	TSharedRef<FESaveSlotWrite> PrepareWrite(const FString& SlotName, UESaveGameData& Data);
+	TSharedRef<FESaveSlotWrite> PrepareWrite(const FString& SlotName, UESaveGameData& Data, FESavePendingPack& Pack);
+	/** Start the list and destination checks only after the sealed buffer has been published. */
+	void StartPreparedWrite(const TSharedRef<FESaveSlotWrite>& Write, TFunction<void(const FESaveSlotWrite&)> OnDone);
 	/** The write did not happen: the slot still holds what it held before. */
 	void TakeBackWrite(const FESaveSlotWrite& Write);
 	/** Writes Data off the game thread as the slot's newest copy, together with the list of slots. */
@@ -894,6 +897,8 @@ private:
 	bool bDeinitialized = false;
 	bool bIndexWriteRunning = false;
 	bool bIndexWriteNeeded = false;
+	/** Game thread only. A blocking save can claim a pending pack before its ticker runs. */
+	TMap<FGuid, TSharedPtr<FESavePendingPack>> PendingPacks;
 	/**
 	 * Writes of slot files that start behind the next write of the list. Whether a save that the list names was written
 	 * can be looked up at the next start, while nobody would know of one that it does not name.

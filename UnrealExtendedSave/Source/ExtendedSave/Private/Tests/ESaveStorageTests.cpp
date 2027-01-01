@@ -6,9 +6,11 @@
 
 #include "ESaveFile.h"
 #include "ESaveTestFixture.h"
+#include "ESaveValueList.h"
 #include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "Testing/EFTestHelpers.h"
+#include "UObject/StrongObjectPtr.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNativeFilesTest, "UnrealExtendedSave.NativeFileOwnership",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -239,6 +241,33 @@ bool FESaveIndexUserTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace ESaveStorageTest
+{
+	void FillSnapshot(TArray<uint8>& Bytes)
+	{
+		// Use the high bits to avoid easily compressed patterns.
+		FRandomStream Random(1717);
+		Bytes.SetNumUninitialized(2 * 1024 * 1024);
+		for (uint8& Byte : Bytes)
+		{
+			Byte = static_cast<uint8>(Random.GetUnsignedInt() >> 24);
+		}
+	}
+
+	/** Compare the saved byte array directly without formatting millions of numbers as text. */
+	bool HasSnapshot(const UESaveGameData& Data, const TArray<uint8>& Expected)
+	{
+		const FName Id = UESaveGameData::GetSaveObjectId(UESaveTestBulkProgress::StaticClass());
+		const FESaveRecord* Record = Data.Records.Find(Id);
+		if (!Record) return false;
+		const TArray<ESaveValueList::FEntry> Entries = ESaveValueList::GetEntries(Record->Values);
+		const ESaveValueList::FEntry* Bytes = ESaveValueList::FindEntry(Data.Names, Entries, TEXT("Bytes"));
+		constexpr int32 CountBytes = sizeof(int32);
+		return Bytes && Bytes->End - Bytes->ValueStart == CountBytes + Expected.Num()
+			&& FMemory::Memcmp(Record->Values.GetData() + Bytes->ValueStart + CountBytes, Expected.GetData(), Expected.Num()) == 0;
+	}
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveLargeSlotRotationTest, "UnrealExtendedSave.LargeSlotRotation",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -265,13 +294,7 @@ bool FESaveLargeSlotRotationTest::RunTest(const FString& Parameters)
 	UESaveTestBulkProgress* Progress = Save ? Save->GetSaveObject<UESaveTestBulkProgress>() : nullptr;
 	if (!TestNotNull(TEXT("the bulk save object exists"), Progress)) return false;
 
-	// Three distinct snapshots. Use the high bits to avoid easily compressed patterns.
-	FRandomStream Random(1717);
-	Progress->Bytes.SetNumUninitialized(2 * 1024 * 1024);
-	for (uint8& Byte : Progress->Bytes)
-	{
-		Byte = static_cast<uint8>(Random.GetUnsignedInt() >> 24);
-	}
+	ESaveStorageTest::FillSnapshot(Progress->Bytes);
 	if (!TestTrue(TEXT("write the primary"), Save->SaveNow(State->Slot).IsSuccess())) return false;
 	Progress->Bytes[0] ^= 1;
 	if (!TestTrue(TEXT("write the other copy"), Save->SaveNow(State->Slot).IsSuccess())) return false;
@@ -282,6 +305,7 @@ bool FESaveLargeSlotRotationTest::RunTest(const FString& Parameters)
 
 	Progress->Bytes.Last() ^= 1;
 	State->Expected = Progress->Bytes;
+	ESavePrivate::CountSlotReads(State->Slot);
 	Save->SaveSlot(State->Slot, [State, Start = FPlatformTime::Seconds()](const FEFResult& Result)
 	{
 		State->SaveMs = (FPlatformTime::Seconds() - Start) * 1000.0;
@@ -293,6 +317,8 @@ bool FESaveLargeSlotRotationTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, User]()
 	{
+		TestEqual(TEXT("the third asynchronous save reads each file once"), ESavePrivate::GetSlotReadCount(), 2);
+		ESavePrivate::CountSlotReads(FString());
 		if (!TestTrue(TEXT("the third save completed"), State->Saved.IsSet() && State->Saved->IsSuccess())) return;
 		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
 		const FESaveSlotInfo& Info = Current->GetActiveData()->Info;
@@ -325,6 +351,76 @@ bool FESaveLargeSlotRotationTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("all 2 MiB survived rotation and restore"), Current->GetSaveObject<UESaveTestBulkProgress>()->Bytes == State->Expected);
 		AddInfo(FString::Printf(TEXT("2 MiB async rotation took %.1f ms and load took %.1f ms, including platform I/O and frame waits."),
 			State->SaveMs, State->LoadMs));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveLargeSlotTakeoverTest, "UnrealExtendedSave.LargeSlotTakeover",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveLargeSlotTakeoverTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		FString Primary = ESaveTest::GetFileName(Slot, 0);
+		TStrongObjectPtr<UESaveTestObject> Observer;
+		TOptional<FEFResult> Result;
+		int32 Answers = 0;
+		FGuid Latest;
+		TArray<uint8> LatestFile;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	UESaveTestBulkProgress* Progress = Save ? Save->GetSaveObject<UESaveTestBulkProgress>() : nullptr;
+	if (!TestNotNull(TEXT("the bulk save object exists"), Progress)) return false;
+	ESaveStorageTest::FillSnapshot(Progress->Bytes);
+	const TArray<uint8> Original = Progress->Bytes;
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	State->Observer.Reset(NewObject<UESaveTestObject>());
+	Save->RegisterSaveable(State->Observer.Get(), EESaveTarget::Slot);
+
+	// An empty slot starts capture immediately, with no platform read before the worker.
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result)
+	{
+		++State->Answers;
+		State->Result = Result;
+	});
+	Progress->Bytes[0] ^= 1;
+	const UESaveGameData* Taken = Save->PeekSlot(State->Slot);
+	if (!TestTrue(TEXT("peek returned the pre-edit snapshot"), Taken
+		&& Taken->Info.Revision == Save->GetActiveData()->Info.Revision && ESaveStorageTest::HasSnapshot(*Taken, Original))) return false;
+	TestEqual(TEXT("peek did not capture twice"), State->Observer->BeforeSaveCalls, 1);
+	const FGuid Previous = Taken->Info.Revision;
+
+	if (!TestTrue(TEXT("a blocking save captures the live edit"), Save->SaveNow(State->Slot).IsSuccess())) return false;
+	const UESaveGameData* Next = Save->PeekSlot(State->Slot);
+	TestTrue(TEXT("the new bytes follow the original snapshot"), Next && Next->Info.Revision == Save->GetActiveData()->Info.Revision
+		&& !Next->Info.EarlierRevisions.IsEmpty() && Next->Info.EarlierRevisions[0] == Previous
+		&& ESaveStorageTest::HasSnapshot(*Next, Progress->Bytes));
+
+	// Reuse the pending write's destination before its late callback gets a chance to run.
+	Progress->Bytes.Last() ^= 1;
+	if (!TestTrue(TEXT("a later snapshot takes the same file"), Save->SaveNow(State->Slot).IsSuccess()
+		&& UGameplayStatics::LoadDataFromSlot(State->LatestFile, State->Primary, User))) return false;
+	State->Latest = Save->GetActiveData()->Info.Revision;
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the delayed large write callback"), [State]()
+	{
+		return State->Result.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, User]()
+	{
+		TestTrue(TEXT("the pending request succeeded exactly once"), State->Result.IsSet() && State->Result->IsSuccess() && State->Answers == 1);
+		TestEqual(TEXT("the late write callback never recaptured"), State->Observer->BeforeSaveCalls, 3);
+		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
+		const UESaveGameData* Latest = Current->PeekSlot(State->Slot);
+		TArray<uint8> Stored;
+		TestTrue(TEXT("the last revision and all of its bytes survived"), Latest && Latest->Info.Revision == State->Latest
+			&& Current->GetActiveData()->Info.Revision == State->Latest
+			&& ESaveStorageTest::HasSnapshot(*Latest, Current->GetSaveObject<UESaveTestBulkProgress>()->Bytes)
+			&& UGameplayStatics::LoadDataFromSlot(Stored, State->Primary, User) && Stored == State->LatestFile);
 	}));
 	return true;
 }
@@ -414,6 +510,48 @@ bool FESaveChangedDuringCaptureTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("no progress was overwritten"), UGameplayStatics::LoadDataFromSlot(Kept, Other, User) && Kept == External);
 	TestTrue(TEXT("the next attempt learns the latest revision"), Save->SaveNow(Slot).IsSuccess()
 		&& Save->GetActiveData()->Info.EarlierRevisions.Contains(Seal.Revision));
+
+	// With both files written in this session, the destination is checked only after capture.
+	const FString Known = ESaveTest::MakeSlotName();
+	if (!TestTrue(TEXT("establish both copies"), Save->SaveNow(Known).IsSuccess() && Save->SaveNow(Known).IsSuccess())) return false;
+	ESavePrivate::CountSlotReads(Known);
+	const FEFResult Third = Save->SaveNow(Known);
+	TestEqual(TEXT("the third blocking save reads each file once"), ESavePrivate::GetSlotReadCount(), 2);
+	ESavePrivate::CountSlotReads(FString());
+	if (!TestTrue(TEXT("the third blocking save succeeded"), Third.IsSuccess())) return false;
+
+	const FString Destination = ESaveTest::GetFileName(Known, 1);
+	if (!TestTrue(TEXT("the existing backup is readable"), UGameplayStatics::LoadDataFromSlot(External, Destination, User)
+		&& ESaveFile::Check(External, Seal))) return false;
+	const FGuid Before = Save->GetActiveData()->Info.Revision;
+	Seal.Sequence = Save->GetActiveData()->Info.SaveSequence + 10;
+	Seal.Revision = FGuid::NewGuid();
+	ESaveFile::Seal(External, Seal);
+	if (!TestTrue(TEXT("an external writer replaced the existing backup"), UGameplayStatics::SaveDataToSlot(External, Destination, User))) return false;
+	const int32 Captures = Object->BeforeSaveCalls;
+	TestTrue(TEXT("an unexpected newer destination blocks the write"), Save->SaveNow(Known).HasCode(ESaveResultCodes::Blocked));
+	TestEqual(TEXT("the blocked write never recaptured"), Object->BeforeSaveCalls, Captures + 1);
+	TestTrue(TEXT("the failed attempt preserved both revisions"), Save->GetActiveData()->Info.Revision == Before
+		&& UGameplayStatics::LoadDataFromSlot(Kept, Destination, User) && Kept == External);
+	TestTrue(TEXT("the next request rescans and follows the external revision"), Save->SaveNow(Known).IsSuccess()
+		&& Save->GetActiveData()->Info.SaveSequence > Seal.Sequence && !Save->GetActiveData()->Info.EarlierRevisions.IsEmpty()
+		&& Save->GetActiveData()->Info.EarlierRevisions[0] == Seal.Revision);
+	TestEqual(TEXT("the retry captured exactly once"), Object->BeforeSaveCalls, Captures + 2);
+	TestTrue(TEXT("the new backup remains byte-identical"), UGameplayStatics::LoadDataFromSlot(Kept, Destination, User) && Kept == External);
+
+	// Losing the verified source after preflight must not redirect a fast rotation.
+	const FString Source = ESaveTest::GetFileName(Known, 0);
+	Object->BeforeSave = [this, Source, User]()
+	{
+		TestTrue(TEXT("the verified source disappeared during capture"), UGameplayStatics::DeleteGameInSlot(Source, User));
+	};
+	TestTrue(TEXT("a missing source stops the rotation"), Save->SaveNow(Known).HasCode(ESaveResultCodes::Blocked));
+	Object->BeforeSave = nullptr;
+	TestTrue(TEXT("the remaining backup is untouched"), !UGameplayStatics::DoesSaveGameExist(Source, User)
+		&& UGameplayStatics::LoadDataFromSlot(Kept, Destination, User) && Kept == External);
+	TestTrue(TEXT("the following attempt repairs the missing copy"), Save->SaveNow(Known).IsSuccess()
+		&& UGameplayStatics::DoesSaveGameExist(Source, User)
+		&& UGameplayStatics::LoadDataFromSlot(Kept, Destination, User) && Kept == External);
 	return true;
 }
 

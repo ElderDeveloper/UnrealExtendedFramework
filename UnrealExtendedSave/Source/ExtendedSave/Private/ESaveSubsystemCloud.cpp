@@ -37,6 +37,14 @@ namespace ESaveCloudPrivate
 
 	const TCHAR* const FileExtension = TEXT(".sav");
 
+	// Foreground syncs run in the operation queue and may need to recover a stale write
+	// marker. Explicit or background uploads and timed-out Steam calls can overlap a save.
+	bool OverlapsWrite(const FESaveSlotSync& Sync, const UESaveIndex& Index)
+	{
+		return Index.PendingLocalWrites.Contains(Sync.SlotName)
+			|| ((Sync.bUploadOnly || Sync.bAbandoned) && Index.BeingWritten.Contains(Sync.SlotName));
+	}
+
 	bool IsUploadInfo(const FString& SlotName, const FESaveSlotInfo& Info)
 	{
 		return Info.Revision.IsValid()
@@ -768,7 +776,7 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 	const bool bSteamAccount = Sync->bSteam || (UserPrefix != InstancePrefix && Cloud->GetProviderName() == ESaveSync::SteamProviderName);
 	const FString SteamUserId = bSteamAccount ? Cloud->GetLocalUser().UserId : FString();
 	if ((bSteamAccount && (SteamUserId.IsEmpty() || MakeUserPrefix(SteamUserId) != UserPrefix))
-		|| !IsCloudRequestCurrent(*Sync))
+		|| !IsCloudRequestCurrent(*Sync) || ESaveCloudPrivate::OverlapsWrite(*Sync, *SlotIndex))
 	{
 		Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 		return;
@@ -804,6 +812,16 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 			{
 				This->SteamSlots.Add(Sync->SlotName);
 			}
+		}
+		// A save may have reserved a revision while the provider was reading. Its old
+		// disk copy must never displace that revision or be sent in its place.
+		if (ESaveCloudPrivate::OverlapsWrite(*Sync, *This->SlotIndex))
+		{
+			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+			return;
+		}
+		if (Result.IsSuccess())
+		{
 			if (ESaveFile::Check(Bytes, Sync->CloudSeal) && Sync->CloudSeal.Format >= ESaveFormat::OldestSlot)
 			{
 				if (Sync->CloudSeal.bDeleted && Sync->CloudSeal.Format > ESaveFormat::Slot)
@@ -875,7 +893,7 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 		This->WithKnownSlot(Sync->SlotName, [WeakThis, Sync]()
 		{
 			UESaveSubsystem* Self = WeakThis.Get();
-			if (!Self || !Self->IsCloudOwnerCurrent(*Sync))
+			if (!Self || !Self->IsCloudOwnerCurrent(*Sync) || ESaveCloudPrivate::OverlapsWrite(*Sync, *Self->SlotIndex))
 			{
 				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 			}
@@ -975,8 +993,8 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 		ReadCopies(SlotName, [WeakThis, Sync, Revision = Local.Revision, Sequence = Local.SaveSequence](TArray<FESaveCopy>& Copies, bool)
 		{
 			UESaveSubsystem* This = WeakThis.Get();
-			if (!This || !This->IsCloudOwnerCurrent(*Sync) || This->GetListedRevision(Sync->SlotName) != Revision
-				|| This->CompletedUploads.FindRef(Sync->SlotName) > Sync->ReadAfter)
+			if (!This || !This->IsCloudOwnerCurrent(*Sync) || ESaveCloudPrivate::OverlapsWrite(*Sync, *This->SlotIndex)
+				|| This->GetListedRevision(Sync->SlotName) != Revision || This->CompletedUploads.FindRef(Sync->SlotName) > Sync->ReadAfter)
 			{
 				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 				return;
@@ -1146,8 +1164,8 @@ void UESaveSubsystem::UploadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 	ReadCopies(Sync->SlotName, [WeakThis, Sync, Expected = GetListedRevision(Sync->SlotName)](TArray<FESaveCopy>& Copies, bool)
 	{
 		UESaveSubsystem* This = WeakThis.Get();
-		if (!This || !This->IsCloudOwnerCurrent(*Sync) || Expected != This->GetListedRevision(Sync->SlotName)
-			|| This->CompletedUploads.FindRef(Sync->SlotName) > Sync->ReadAfter)
+		if (!This || !This->IsCloudOwnerCurrent(*Sync) || ESaveCloudPrivate::OverlapsWrite(*Sync, *This->SlotIndex)
+			|| Expected != This->GetListedRevision(Sync->SlotName) || This->CompletedUploads.FindRef(Sync->SlotName) > Sync->ReadAfter)
 		{
 			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::Upload);
 			return;
@@ -1585,7 +1603,8 @@ void UESaveSubsystem::RetryUploads()
 	TArray<FString> SlotNames;
 	for (const TPair<FString, FString>& Due : SlotIndex->UploadsDue)
 	{
-		if (!BackgroundUploads.Contains(Due.Key) && (Due.Value.Equals(Unbound, ESearchCase::CaseSensitive) || Due.Value.Equals(Owner, ESearchCase::CaseSensitive)))
+		if (!SlotIndex->BeingWritten.Contains(Due.Key) && !BackgroundUploads.Contains(Due.Key)
+			&& (Due.Value.Equals(Unbound, ESearchCase::CaseSensitive) || Due.Value.Equals(Owner, ESearchCase::CaseSensitive)))
 		{
 			SlotNames.Add(Due.Key);
 		}
@@ -1632,9 +1651,10 @@ void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedP
 		}
 		FBackgroundUpload Pending;
 		This->BackgroundUploads.RemoveAndCopyValue(SlotName, Pending);
-		if (Result.IsCancelled())
+		if (Result.IsCancelled() || !This->IsIndexUserCurrent() || This->SlotIndex->BeingWritten.Contains(SlotName))
 		{
-			// RetryUploads checks the saved owner before it can send a newer queued save.
+			// A late reply cannot remove the newer save's upload. Its successful write
+			// starts that upload, and RetryUploads checks the owner again on a retry.
 #if !UE_BUILD_SHIPPING
 			if (Pending.NextTrace.Id) Pending.NextTrace.Emit(TEXT("Cloud.Result"), EEFTraceOutcome::Skipped, TEXT("Cancelled"), This);
 #endif
@@ -1721,7 +1741,8 @@ void UESaveSubsystem::UploadSlotToCloud(const FString& SlotName, FOnSaved OnDone
 	ESavePrivate::NextTick([WeakThis, Sync]()
 	{
 		UESaveSubsystem* This = WeakThis.Get();
-		if (!This || !This->IsIndexUserCurrent() || Sync->UserIndex != UESaveSettings::Get()->UserIndex)
+		if (!This || !This->IsIndexUserCurrent() || Sync->UserIndex != UESaveSettings::Get()->UserIndex
+			|| This->SlotIndex->BeingWritten.Contains(Sync->SlotName))
 		{
 			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
 		}

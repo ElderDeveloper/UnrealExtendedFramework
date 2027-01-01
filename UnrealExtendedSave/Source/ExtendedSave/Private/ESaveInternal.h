@@ -51,6 +51,9 @@ namespace ESavePrivate
 
 	/** A test starts a game. Its saves go when the test ends. */
 	void UseTestSaves();
+	/** Watch full local reads of a single test slot, excluding the index and profile. */
+	void CountSlotReads(const FString& SlotName);
+	int32 GetSlotReadCount();
 	/** bAlways: also those of a test that crashed the last time. */
 	void DeleteTestSaves(bool bAlways);
 #endif
@@ -83,6 +86,8 @@ struct FESaveSlotWrite
 	int32 PreviousCopy = 0;
 	TOptional<FString> PreviousUpload;
 
+	/** The backup preflight was deferred, so the verified source must still be the other file. */
+	bool bDeferredBackup = false;
 	bool bWritten = false;
 	bool bProtected = false;
 	/** The list of slots was written as well. Without it the save is still good: the slot's files say themselves which is the newer. */

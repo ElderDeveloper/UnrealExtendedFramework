@@ -56,6 +56,8 @@ const FESaveSlotInfo* UESaveIndex::FindSlot(const FString& SlotName) const
 
 void UESaveIndex::RecordSlot(const FESaveSlotInfo& Info, int32 Copy)
 {
+	PendingLocalWrites.Remove(Info.SlotName);
+	RecentRotations.Remove(Info.SlotName);
 	NewestCopy.Add(Info.SlotName, Copy);
 	LastSaveSequence = FMath::Max(LastSaveSequence, Info.SaveSequence);
 	if (FESaveSlotInfo* Existing = FindSlot(Info.SlotName))
@@ -71,6 +73,8 @@ void UESaveIndex::RecordSlot(const FESaveSlotInfo& Info, int32 Copy)
 void UESaveIndex::RemoveSlot(const FString& SlotName)
 {
 	Slots.RemoveAll([&SlotName](const FESaveSlotInfo& Info) { return Info.SlotName == SlotName; });
+	PendingLocalWrites.Remove(SlotName);
+	RecentRotations.Remove(SlotName);
 	NewestCopy.Remove(SlotName);
 }
 

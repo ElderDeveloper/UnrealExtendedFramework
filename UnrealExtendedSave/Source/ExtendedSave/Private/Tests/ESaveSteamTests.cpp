@@ -367,6 +367,10 @@ bool FESaveSteamQuitTest::RunTest(const FString& Parameters)
 	{
 		// The game ends in the frame it saves in. By then all of it has to be on Steam: later nobody hears an answer.
 		ESaveTest::Step(State->GetSave()) = TEXT("last");
+		// Large enough to queue compression. Closing must finish it before reading from disk for Steam.
+		TArray<uint8>& Bulk = State->GetSave()->GetSaveObject<UESaveTestBulkProgress>()->Bytes;
+		Bulk.Init(0x5a, 1024 * 1024);
+		Bulk.Last() = 0xa5;
 		State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Hat"));
 		State->GetSave()->SaveSlot(State->Slot);
 		State->Quit();
@@ -379,6 +383,10 @@ bool FESaveSteamQuitTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("the slot was on Steam"), State->Loaded->IsSuccess());
 		TestEqual(TEXT("with its last values"), ESaveTest::Step(State->GetSave()), FString(TEXT("last")));
+		TArray<uint8>& Bulk = State->GetSave()->GetSaveObject<UESaveTestBulkProgress>()->Bytes;
+		TestTrue(TEXT("the entire large save reached Steam before shutdown"),
+			Bulk.Num() == 1024 * 1024 && Bulk[0] == 0x5a && Bulk.Last() == 0xa5);
+		Bulk.Reset();
 		TestTrue(TEXT("and so was the profile"), State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Contains(TEXT("Hat")));
 
 		ESaveTest::Step(State->GetSave()) = TEXT("later");

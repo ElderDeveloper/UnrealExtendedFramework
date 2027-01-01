@@ -5,8 +5,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "ESaveFile.h"
+#include "Async/Async.h"
+#include "CoreGlobals.h"
 #include "ESaveGameData.h"
 #include "ESaveTestFixture.h"
+#include "HAL/PlatformProcess.h"
 #include "Math/RandomStream.h"
 #include "Testing/EFTestHelpers.h"
 #include "Serialization/MemoryWriter.h"
@@ -206,6 +209,52 @@ bool FESaveVerifiedFileTest::RunTest(const FString& Parameters)
 		Bytes.Pop();
 		TestFalse(TEXT("a short trailer cannot be used for ordering"), ESaveFile::ReadSeal(Bytes, Candidate));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESavePackForWriteTest, "UnrealExtendedSave.PackForWrite",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESavePackForWriteTest::RunTest(const FString& Parameters)
+{
+	UESaveGameData* Data = NewObject<UESaveGameData>();
+	Data->Info.SlotName = TEXT("Snapshot");
+	Data->Info.FileFormat = ESaveFormat::Slot;
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot;
+	Seal.Sequence = 1;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.TimeUtc = FDateTime::UtcNow();
+	const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>();
+	TFuture<void> Small = ESaveFile::PackForWrite(*Data, Seal, Bytes);
+	if (!TestFalse(TEXT("small slots complete inline"), Small.IsValid())) return false;
+	FESaveSeal Checked;
+	TestTrue(TEXT("the small slot is sealed on return"), ESaveFile::Check(*Bytes, Checked) && Checked.Revision == Seal.Revision);
+
+	const FName Id(TEXT("Inventory"));
+	FESaveRecord& Record = Data->Records.FindOrAdd(Id);
+	Record.Id = Id;
+	Record.Values.SetNumZeroed(512 * 1024);
+	Record.Values.Last() = 42;
+	TArray<uint8> Expected = ESaveFile::Pack(*Data);
+	ESaveFile::Seal(Expected, Seal);
+
+	const bool bCanDispatch = FPlatformProcess::SupportsMultithreading() && GThreadPool != nullptr && !IsEngineExitRequested();
+	const TSharedRef<TOptional<bool>> OnGameThread = MakeShared<TOptional<bool>>();
+	TFuture<void> Large = ESaveFile::PackForWrite(*Data, Seal, Bytes, [OnGameThread]()
+	{
+		*OnGameThread = IsInGameThread();
+	});
+	// Neither the data nor the caller's seal has to stay unchanged after capture.
+	Data->Info.SlotName = TEXT("Later");
+	Data->Records.Reset();
+	++Seal.Sequence;
+	TestTrue(TEXT("large bodies use an available thread pool"), Large.IsValid() == bCanDispatch);
+	if (Large.IsValid() && !TestTrue(TEXT("completion needs no game thread callbacks"), Large.WaitFor(FTimespan::FromSeconds(10)))) return false;
+	TestTrue(TEXT("compression ran on the expected thread"), OnGameThread->IsSet() && OnGameThread->GetValue() == !bCanDispatch);
+	TestTrue(TEXT("the snapshot is byte-identical to synchronous packing"), *Bytes == Expected);
+	TestTrue(TEXT("the original revision and sequence survived"), ESaveFile::Check(*Bytes, Checked)
+		&& Checked.Revision == Seal.Revision && Checked.Sequence == 1);
 	return true;
 }
 

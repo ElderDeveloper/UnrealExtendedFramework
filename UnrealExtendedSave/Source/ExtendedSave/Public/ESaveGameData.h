@@ -188,6 +188,12 @@ public:
 	UPROPERTY()
 	TMap<FString, int32> NewestCopy;
 
+	/** A successful local rotation in this instance. Never persisted or used to authorize a write. */
+	TSet<FString> RecentRotations;
+
+	/** Local async snapshots awaiting publication. Unlike BeingWritten, never restored from disk. */
+	TSet<FString> PendingLocalWrites;
+
 	/**
 	 * Slots whose file was not written yet when this list was. When the game crashes then, the list names a save that is
 	 * not there, and only the slot's files tell what it has.

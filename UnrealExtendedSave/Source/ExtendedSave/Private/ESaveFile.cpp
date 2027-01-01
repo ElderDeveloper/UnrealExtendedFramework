@@ -2,6 +2,8 @@
 
 #include "ESaveFile.h"
 
+#include "Async/Async.h"
+#include "CoreGlobals.h"
 #include "ESaveGameData.h"
 #include "ESaveInternal.h"
 #include "ESaveSettings.h"
@@ -270,55 +272,111 @@ bool ESaveFile::CanRead(const int32 Format)
 	return Format >= ESaveFormat::OldestSlot && Format <= ESaveFormat::Slot;
 }
 
+namespace ESaveFilePrivate
+{
+	/** The snapshot owns everything the worker needs. No UObject or record views cross threads. */
+	struct FSlotSnapshot
+	{
+		TArray<uint8> Header;
+		TArray<uint8> Plain;
+
+		explicit FSlotSnapshot(UESaveGameData& Data)
+		{
+			FMemoryWriter PlainWriter(Plain, /*bIsPersistent*/ true);
+			SerializeBody(PlainWriter, Data);
+
+			FMemoryWriter Writer(Header, /*bIsPersistent*/ true);
+			uint32 Mark = FileMark;
+			Writer << Mark;
+			Serialize(Writer, Data.Info, ESaveFormat::Slot);
+		}
+	};
+
+	TArray<uint8> PackSnapshot(FSlotSnapshot Snapshot)
+	{
+		TArray<uint8>& Plain = Snapshot.Plain;
+		TArray<uint8>& Bytes = Snapshot.Header;
+		FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
+		Writer.Seek(Bytes.Num());
+
+		// Compress straight into the file. The existing format stores the compressed array
+		// as its int32 byte count followed by raw bytes. Backfill the count on success.
+		const int32 HeaderEnd = Bytes.Num();
+		FString Compression = TEXT("Zlib");
+		int32 PlainSize = Plain.Num();
+		int32 PackedSize = FCompression::CompressMemoryBound(NAME_Zlib, PlainSize);
+		Writer << Compression << PlainSize << PackedSize;
+		const int32 PayloadStart = Bytes.Num();
+		bool bPacked = false;
+		if (PackedSize > 0 && PackedSize <= MAX_int32 - SealSize - PayloadStart)
+		{
+			Bytes.Reserve(PayloadStart + PackedSize + SealSize);
+			Bytes.SetNumUninitialized(PayloadStart + PackedSize);
+			bPacked = FCompression::CompressMemory(NAME_Zlib, Bytes.GetData() + PayloadStart, PackedSize,
+				Plain.GetData(), PlainSize, COMPRESS_BiasSpeed) && PackedSize > 0 && PackedSize < PlainSize;
+		}
+		if (bPacked)
+		{
+			Writer.Seek(PayloadStart - static_cast<int32>(sizeof(int32)));
+			Writer << PackedSize;
+			Plain.Empty();
+			// Give back significant unused compression capacity, keeping space for the seal.
+			Bytes.SetNumUninitialized(PayloadStart + PackedSize + SealSize);
+			Bytes.SetNum(PayloadStart + PackedSize, EAllowShrinking::No);
+		}
+		else
+		{
+			// Incompressible data uses the same allocation with the shorter, empty codec name.
+			Bytes.SetNum(HeaderEnd, EAllowShrinking::No);
+			Writer.Seek(HeaderEnd);
+			Compression.Reset();
+			Writer << Compression << PlainSize << Plain;
+		}
+		return MoveTemp(Bytes);
+	}
+
+	template <typename Observer>
+	TFuture<void> QueuePack(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes, Observer BeforeCompression)
+	{
+		check(IsInGameThread());
+		FSlotSnapshot Snapshot(Data);
+		// Avoid dispatch overhead for small bodies, and never enqueue work during engine teardown.
+		constexpr int32 AsyncThreshold = 256 * 1024;
+		const bool bUsePool = Snapshot.Plain.Num() >= AsyncThreshold && FPlatformProcess::SupportsMultithreading()
+			&& GThreadPool != nullptr && !IsEngineExitRequested();
+		auto Finish = [Owned = MoveTemp(Snapshot), NewSeal, OutBytes, Observe = MoveTemp(BeforeCompression)]() mutable
+		{
+			Observe();
+			TArray<uint8> Bytes = PackSnapshot(MoveTemp(Owned));
+			ESaveFile::Seal(Bytes, NewSeal);
+			*OutBytes = MoveTemp(Bytes);
+		};
+		if (bUsePool)
+		{
+			return Async(EAsyncExecution::ThreadPool, MoveTemp(Finish));
+		}
+		Finish();
+		return TFuture<void>();
+	}
+}
+
 TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
 {
-	using namespace ESaveFilePrivate;
-
-	TArray<uint8> Plain;
-	FMemoryWriter PlainWriter(Plain, /*bIsPersistent*/ true);
-	SerializeBody(PlainWriter, Data);
-
-	TArray<uint8> Bytes;
-	FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
-	uint32 Mark = FileMark;
-	Writer << Mark;
-	Serialize(Writer, Data.Info, ESaveFormat::Slot);
-
-	// Compress straight into the file. The existing format stores the compressed array
-	// as its int32 byte count followed by raw bytes. Backfill the count on success.
-	const int32 HeaderEnd = Bytes.Num();
-	FString Compression = TEXT("Zlib");
-	int32 PlainSize = Plain.Num();
-	int32 PackedSize = FCompression::CompressMemoryBound(NAME_Zlib, PlainSize);
-	Writer << Compression << PlainSize << PackedSize;
-	const int32 PayloadStart = Bytes.Num();
-	bool bPacked = false;
-	if (PackedSize > 0 && PackedSize <= MAX_int32 - SealSize - PayloadStart)
-	{
-		Bytes.Reserve(PayloadStart + PackedSize + SealSize);
-		Bytes.SetNumUninitialized(PayloadStart + PackedSize);
-		bPacked = FCompression::CompressMemory(NAME_Zlib, Bytes.GetData() + PayloadStart, PackedSize,
-			Plain.GetData(), PlainSize, COMPRESS_BiasSpeed) && PackedSize > 0 && PackedSize < PlainSize;
-	}
-	if (bPacked)
-	{
-		Writer.Seek(PayloadStart - static_cast<int32>(sizeof(int32)));
-		Writer << PackedSize;
-		Plain.Empty();
-		// Give back significant unused compression capacity, keeping space for the seal.
-		Bytes.SetNumUninitialized(PayloadStart + PackedSize + SealSize);
-		Bytes.SetNum(PayloadStart + PackedSize, EAllowShrinking::No);
-	}
-	else
-	{
-		// Incompressible data uses the same allocation with the shorter, empty codec name.
-		Bytes.SetNum(HeaderEnd, EAllowShrinking::No);
-		Writer.Seek(HeaderEnd);
-		Compression.Reset();
-		Writer << Compression << PlainSize << Plain;
-	}
-	return Bytes;
+	return ESaveFilePrivate::PackSnapshot(ESaveFilePrivate::FSlotSnapshot(Data));
 }
+
+TFuture<void> ESaveFile::PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes)
+{
+	return ESaveFilePrivate::QueuePack(Data, NewSeal, OutBytes, []() {});
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+TFuture<void> ESaveFile::PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes,
+	TFunction<void()> BeforeCompression)
+{
+	return ESaveFilePrivate::QueuePack(Data, NewSeal, OutBytes, MoveTemp(BeforeCompression));
+}
+#endif
 
 namespace ESaveFilePrivate
 {

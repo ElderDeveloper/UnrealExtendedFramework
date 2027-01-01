@@ -362,7 +362,7 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	{
 		Result = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, TEXT("the earlier slot write did not finish"));
 	}
-	else if (DoFilesExist(SlotName))
+	else
 	{
 		RefreshSlotForWrite(SlotName);
 	}
