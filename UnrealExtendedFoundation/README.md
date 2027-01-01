@@ -53,6 +53,8 @@ UEFPlatformSubsystem::Get(this)->SubmitScore(TEXT("HighScore"), Score, [](const 
 
 ## Message bus
 
+The [unified event system plan](Docs/UnifiedEventSystem.md) tracks the proposed migration of all 19 plugins, with acceptance tests for each plugin.
+
 `UEFMessageSubsystem` (one per game instance) sends any USTRUCT on a gameplay-tag channel.
 
 - Listeners pick **Exact** or **Partial** match: `Game.Combat` hears `Game.Combat.EnemyKilled`.
