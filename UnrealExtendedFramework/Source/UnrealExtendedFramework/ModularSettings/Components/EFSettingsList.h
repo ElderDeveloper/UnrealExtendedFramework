@@ -61,7 +61,10 @@ struct FEFPendingSettingChanges
 	const FString* Find(const FGameplayTag& Tag) const { return Waiting.Find(Tag); }
 	bool IsEmpty() const { return Waiting.IsEmpty(); }
 
-	/** Makes every waiting change with Update, and remembers what it replaced for RevertToPrevious. */
+	/** Recheck the complete batch, including rows removed since it was staged. */
+	bool Validate(TFunctionRef<UEFModularSettingsBase*(const FGameplayTag&)> FindSetting) const;
+
+	/** Update consumes accepted changes via Forget before notifying listeners. Refused drafts stay editable. */
 	void Apply(TFunctionRef<UEFModularSettingsBase*(const FGameplayTag&)> FindSetting, TFunctionRef<bool(const FGameplayTag&, const FString&)> Update);
 
 	/** Drops every waiting change. Returns the settings that had one. */
@@ -71,6 +74,7 @@ struct FEFPendingSettingChanges
 	void RevertToPrevious(TFunctionRef<bool(const FGameplayTag&, const FString&)> Update);
 
 private:
+	bool bApplying = false;
 	TMap<FGameplayTag, FString> Waiting;
 	TMap<FGameplayTag, FString> Previous;
 };

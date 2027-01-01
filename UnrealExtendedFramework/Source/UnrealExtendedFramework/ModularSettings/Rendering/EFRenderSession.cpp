@@ -1,10 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFRenderSettings.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "ModularSettings/EFSettingCommits.h"
-#endif
 #include "EFDisplayPreview.h"
 #include "EFRenderPolicy.h"
 #include "EFRenderProbe.h"
@@ -535,6 +532,11 @@ bool UEFRenderSettingsLibrary::PreviewRenderResolution(const UObject* WorldConte
 	return PreviewRenderSettings(WorldContextObject, Request, TimeoutSeconds);
 }
 
+bool UEFRenderSettingsLibrary::HasActivePreview(const UEFModularSettingsSubsystem* Settings)
+{
+	return Settings && Settings->RenderSession && Settings->RenderSession->Previewing();
+}
+
 bool UEFRenderSettingsLibrary::CancelRenderPreview(const UObject* WorldContextObject)
 {
 	auto* Owner = EFRendering::OwnerFor(WorldContextObject);
@@ -570,11 +572,9 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 		return false;
 	}
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	FEFSettingCommits Commits;
 	if (Session->Display.IsActive()) Commits.Track(Get<UEFResolutionSetting>(*Owner));
 	for (const auto& Change : ChangesToApply) Commits.Track(Change.Row);
-#endif
 	int32 Attempted = 0;
 	for (const auto& Change : ChangesToApply)
 	{
@@ -601,9 +601,7 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 	// Listeners may inspect or revert pending settings. Publish only once every row is committed.
 	if (ChangedResolution) Owner->OnSettingsChanged.Broadcast(ChangedResolution);
 	for (const auto& Change : ChangesToApply) Owner->OnSettingsChanged.Broadcast(Change.Row);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Commits.Publish(Owner);
-#endif
 	return true;
 }
 

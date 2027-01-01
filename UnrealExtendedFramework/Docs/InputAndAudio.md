@@ -48,6 +48,12 @@ Doğrudan tuş atama ve sıfırlama çağrılarında dönüş değerini kontrol 
 
 [UEFInputDeviceProfiles](../Source/UnrealExtendedFramework/Systems/Input/EFInputDeviceProfiles.h) için `SaveDeviceProfile(GetDeviceProfileKey(), true)` çağrısı tercihleri, kalibrasyonu ve etkin tuş profilinin adını kaydeder. Yalnızca tercihleri saklamak için ikinci parametreyi false ver. `LoadDeviceProfile` elle geçiş yapar. `SetAutomaticDeviceProfiles(true)` kayıtları belleğe alır ve etkin cihazı izler. Cihaz değişirken dosya yazılmaz. Kayıt yoksa, profil geçersizse veya tuşlar düzenleniyorsa mevcut ayarlar korunur. Çubuk kalibrasyonu sürerken kaydetme ve yükleme engellenir. Kalibrasyonu bitirdikten sonra gerekirse profili elle yükle. Aynı profil anahtarında yalnızca ikonlar değişirse profil tekrar yüklenmez. Otomatik geçişin sonucunu `OnDeviceProfileResult` bildirir. Bu olay içinde etkin cihaza yedek bir profil anahtarı verirsen bildirim bitince yeni anahtar denenir. Aynı geçişte her anahtar bir kez denenir ve en fazla sekiz anahtar değerlendirilir. Kullanıcı değişince hizmeti yeni hesap için yeniden etkinleştir. Yuva adı `EFDeviceControls_<id>`, kimlik platform kullanıcı indeksidir.
 
+### Ayarlar menüsünden onaylama
+
+Ortak bir Uygula düğmesi kullanıyorsan [Settings Session](ModularSettings.md#one-apply-button-for-a-menu) açarken Bindings seçeneğini etkinleştir. Bu durumda ayrı bir `BeginBindingEdit` çağırma. Sadece tuşları düzenlemek için Local seçimini kaldırabilirsin. `GetPendingChanges` önceki ve yeni tuşları, bekleyen çakışmayı ve ekran önizlemesini ayrı gösterir.
+
+Bağımsız tuş menüsünde `ValidateBindingEdit` ile taslağı denetle. `ApplyBindingEditDetailed` profil değişimini, çakışmayı ve geçersiz atamayı ayırt eder. `AppliedSaveFailed` tuşların oyunda değiştiğini fakat kaydın başarısız olduğunu bildirir. `SaveBindings` ile yalnızca kaydı yinele. `SaveRequested` Enhanced Input'a kayıt isteği gönderildiğini belirtir. Motor bu çağrıda dosya yazımının sonucunu bildirmez.
+
 ### Oyun ekranında etkin tuşu gösterme
 
 `GetActiveInputPrompts` etkin bağlamda gösterime açılan eşlemeleri döndürür. Eski arayüzler `Keys` alanını kullanabilir. Kısayol gösterirken `Bindings` içindeki her kaydın `Chord` ve `Target` alanlarını birlikte oku. `Keys` ana tuşları tekilleştirdiği için bu iki diziyi aynı indeksle birleştirme.

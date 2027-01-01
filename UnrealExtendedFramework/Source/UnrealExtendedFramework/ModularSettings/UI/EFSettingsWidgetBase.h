@@ -87,12 +87,17 @@ protected:
 protected:
 	void TryBindToSettingsSources();
 
-	FTimerHandle BindingRetryTimer;
-
 	bool bIsRefreshing = false;
 
 private:
 	friend struct FEFSettingsTestAccess;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFSettingsRowSourcesTest;
+#endif
+
+	void CheckSettingSource();
+	FDelegateHandle SourceWatch;
+	TWeakObjectPtr<UEFModularSettingsBase> ShownSetting;
 
 	void ShowSetting(UEFModularSettingsBase& Setting);
 	void ShowAvailability(const UEFModularSettingsBase& Setting);

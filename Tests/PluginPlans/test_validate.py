@@ -303,6 +303,7 @@ class DriverTest(unittest.TestCase):
 
         self.assertIn("-Controls", report["steps"][3]["command"])
         self.assertIn("-RequireAudio", report["steps"][-3]["command"])
+        self.assertIn("-AllSettings", report["steps"][-3]["command"])
         self.assertIn("bEnableRenderSettings=True", (trial / "Config/DefaultGame.ini").read_text())
         self.assertIn("DA_TrialAudio.DA_TrialAudio", (trial / "Config/DefaultGame.ini").read_text())
         self.assertIn("bUseIoStore=False\nbUseZenStore=False", (trial / "Config/DefaultGame.ini").read_text())
@@ -420,9 +421,11 @@ class DriverTest(unittest.TestCase):
         required = {
             "UnrealExtendedFramework.ModularSettings." + name
             for name in ("MonitorModes", "UnconfirmedChange", "LocalPersistence", "LocalEdits", "Listeners", "PlayerConfirm", "PlayerProfile",
-                         "FieldOfView", "UIScale", "Language")
+                         "FieldOfView", "UIScale", "Language", "WorldConfirm", "RowSources", "WriteQueue",
+                         "Session", "EditorValidation", "Inspector")
         }
         required.add("UnrealExtendedFramework.Input.PlayerStorage")
+        required.add("UnrealExtendedFramework.Input.BindingDraft")
         required.update("UnrealExtendedFramework.Rendering." + name for name in
                         ("ResolutionMath", "Recommendations", "ModePolicy", "ModularRows", "Inspector"))
         self.assertFalse(required - validate.EXPECTED, required - validate.EXPECTED)

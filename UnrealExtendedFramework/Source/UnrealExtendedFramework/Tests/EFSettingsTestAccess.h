@@ -12,6 +12,7 @@
 #include "ModularSettings/Components/EFPlayerSettingsComponent.h"
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 #include "ModularSettings/SaveGame/EFSettingsSaveGame.h"
+#include "ModularSettings/SaveGame/EFSettingsWrites.h"
 #include "ModularSettings/UI/EFSettingsWidgetBase.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -37,7 +38,13 @@ struct FEFSettingsTestAccess
 	/** Takes the project's settings out and turns to the test file. */
 	static void Empty(UEFModularSettingsSubsystem& Subsystem)
 	{
+		FEFSettingsWrites::ForSlot(Subsystem.SaveSlotName, 0)->Flush();
 		Subsystem.SaveSlotName = LocalSlot;
+		Subsystem.FailedSnapshot = nullptr;
+		Subsystem.PersistedSnapshot = nullptr;
+		Subsystem.SaveStatus = EEFSettingsSaveStatus::Idle;
+		Subsystem.LastChanges.Reset();
+		Subsystem.SourceAssets.Reset();
 		Subsystem.SlotGuard = FEFSettingsSlotGuard();
 		Subsystem.Settings.Reset();
 		Subsystem.PreviousSettingsSnapshot.Reset();

@@ -40,7 +40,14 @@ class IntegrationReport(unittest.TestCase):
                      "SteamPrefixPersistence", "IndexFileOwnership"):
             self.assertIn("UnrealExtendedSave." + case, integration.SAVE_TESTS)
         for missing in integration.SAVE_TESTS + ("UnrealExtendedFramework.ModularSettings.LocalEdits",
-                                                 "UnrealExtendedFramework.ModularSettings.Listeners"):
+                                                 "UnrealExtendedFramework.ModularSettings.Listeners",
+                                                 "UnrealExtendedFramework.ModularSettings.Session",
+                                                 "UnrealExtendedFramework.ModularSettings.WriteQueue",
+                                                 "UnrealExtendedFramework.ModularSettings.WorldConfirm",
+                                                 "UnrealExtendedFramework.ModularSettings.RowSources",
+                                                 "UnrealExtendedFramework.ModularSettings.EditorValidation",
+                                                 "UnrealExtendedFramework.ModularSettings.Inspector",
+                                                 "UnrealExtendedFramework.Input.BindingDraft"):
             cases = [{"fullTestPath": name, "state": "Success"} for name in integration.REQUIRED if name != missing]
             with self.assertRaisesRegex(ValueError, missing):
                 integration.verify({"tests": cases, "succeeded": len(cases), "succeededWithWarnings": 0},

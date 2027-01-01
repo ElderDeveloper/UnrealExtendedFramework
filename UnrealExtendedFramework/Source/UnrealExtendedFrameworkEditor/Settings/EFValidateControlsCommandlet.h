@@ -15,3 +15,13 @@ public:
 	UEFValidateControlsCommandlet(const FObjectInitializer& Initializer);
 	virtual int32 Main(const FString& Params) override;
 };
+
+/** Extends EFValidateControls to every configured scope and device profile. */
+UCLASS()
+class UNREALEXTENDEDFRAMEWORKEDITOR_API UEFValidateSettingsCommandlet : public UEFValidateControlsCommandlet
+{
+	GENERATED_BODY()
+public:
+	UEFValidateSettingsCommandlet(const FObjectInitializer& Initializer);
+	virtual int32 Main(const FString& Params) override;
+};

@@ -68,6 +68,39 @@ namespace EFInputBinding
         return true;
     }
 
+    inline TArray<FEFInputBindingChange> Changes(const TArray<FRow>& Original, const TArray<FRow>& Draft)
+    {
+        TArray<FEFInputBindingChange> Result;
+        if (Original.Num() != Draft.Num()) return Result;
+        for (int32 I = 0; I < Original.Num(); ++I)
+        {
+            const auto& Before = Original[I];
+            const auto& After = Draft[I];
+            if (Before.Key == After.Key && Before.Modifiers == After.Modifiers) continue;
+            FEFInputBindingChange Change;
+            Change.Target = Before.Target;
+            Change.Original = Chord(Before);
+            Change.Draft = Chord(After);
+            Result.Add(MoveTemp(Change));
+        }
+        return Result;
+    }
+
+    /** Recheck the complete draft when a menu applies, including keys reserved since it opened. */
+    inline bool CanCommit(const TArray<FRow>& Before, const TArray<FRow>& After, int32 UserId,
+        TFunctionRef<bool(FKey)> IsReserved)
+    {
+        if (Before.Num() != After.Num()) return false;
+        for (int32 I = 0; I < Before.Num(); ++I)
+        {
+            if (!(Before[I].Target == After[I].Target)) return false;
+            if (Before[I].Key == After[I].Key && Before[I].Modifiers == After[I].Modifiers) continue;
+            if (IsReserved(Before[I].Key) || IsReserved(After[I].Key)) return false;
+            if (After[I].Modifiers && (!After[I].bChordAware || UserId == INDEX_NONE)) return false;
+        }
+        return true;
+    }
+
     /** A missing device is a wildcard only if it identifies a single slot. */
     inline int32 Find(const TArray<FRow>& Rows, const FEFInputBindingTarget& Target, UInputAction* Action = nullptr)
     {

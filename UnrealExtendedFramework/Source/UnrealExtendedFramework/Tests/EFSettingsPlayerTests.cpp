@@ -6,6 +6,7 @@
 
 #include "EFSettingsTestAccess.h"
 #include "ModularSettings/Components/EFPlayerSettingsStorage.h"
+#include "ModularSettings/Components/EFWorldSettingsComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
@@ -72,6 +73,16 @@ bool FEFSettingsPlayerOwnershipTest::RunTest(const FString&)
 	TestFalse(TEXT("the server's copy is nobody's there"), Machines.Server->IsLocalPlayerComponent());
 	TestFalse(TEXT("nor is the other client's"), Machines.Other->IsLocalPlayerComponent());
 
+	Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), false, false);
+	Machines.Replicate();
+	TestTrue(TEXT("Server and local owner can edit"), Machines.Server->CanEditSettings() && Machines.Owner->CanEditSettings());
+	TestFalse(TEXT("Another client's copy is read-only"), Machines.Other->CanEditSettings());
+	TestFalse(TEXT("No foreign drafts"), Machines.Other->RequestPendingChange(Toggle, TEXT("true")));
+	TestFalse(TEXT("No foreign immediate edits"), Machines.Other->RequestUpdateSetting(Toggle, TEXT("true")));
+	TestFalse(TEXT("No pending change remains"), Machines.Other->HasPendingChanges());
+	TestEqual(TEXT("No RPC for somebody else's copy"), FEFSettingsTestAccess::GetLastRequest(*Machines.Other), 0);
+	TestEqual(TEXT("Other client keeps the replicated value"), FMachines::ValueOf(Machines.Other, Toggle), FString(TEXT("false")));
+
 	// A setting that works on the controller must not touch the machine of another player.
 	const UEFModularSettingsBase* AtOwner = NewObject<UEFMouseSensitivitySetting>(Machines.Owner);
 	const UEFModularSettingsBase* AtServer = NewObject<UEFMouseSensitivitySetting>(Machines.Server);
@@ -97,7 +108,9 @@ bool FEFSettingsPlayerSavingTest::RunTest(const FString&)
 	TestEqual(TEXT("only at the player's own machine until the server has it"), FMachines::ValueOf(Machines.Other, Toggle), FString(TEXT("false")));
 
 	TestTrue(TEXT("a change is accepted"), Machines.Owner->RequestUpdateSetting(Amount, TEXT("0.75")));
+	TestTrue(TEXT("The write waits for the slider to settle"), Machines.Owner->GetPlayerSaveStatus() == EEFSettingsSaveStatus::Queued);
 	FEFSettingsTestAccess::EndPlay(*Machines.Owner);
+	TestTrue(TEXT("End play reports a completed write"), Machines.Owner->GetPlayerSaveStatus() == EEFSettingsSaveStatus::Saved);
 	TestTrue(TEXT("and written although the player leaves at once"), FMath::IsNearlyEqual(FCString::Atof(*Fixture.ReadPlayer(Amount)), 0.75f));
 	TestEqual(TEXT("with everything that was in the file"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
 
@@ -114,6 +127,8 @@ bool FEFSettingsPlayerSavingTest::RunTest(const FString&)
 	TestTrue(TEXT("read the player file"), UGameplayStatics::LoadDataFromSlot(Before, Slot, User));
 	UEFPlayerSettingsComponent* Player = FEFSettingsTestAccess::AddPlayerComponent(*Controller, /*bBeginPlay*/ true, /*bFailBackup*/ true, User);
 	FEFSettingsTestAccess::WritePlayer(*Player);
+	TestTrue(TEXT("Blocked save has a visible failure status"), Player->GetPlayerSaveStatus() == EEFSettingsSaveStatus::Failed);
+	TestFalse(TEXT("Retry still respects the unreadable slot"), Player->RetryPlayerSettingsSave());
 	TestFalse(TEXT("backup failed initially"), UGameplayStatics::DoesSaveGameExist(Backup, User));
 	TestTrue(TEXT("player write is blocked"), UGameplayStatics::LoadDataFromSlot(After, Slot, User) && After == Before);
 	FEFSettingsTestAccess::FailBackup(*Player, false);
@@ -246,6 +261,11 @@ bool FEFSettingsPlayerConfirmTest::RunTest(const FString&)
 	TestEqual(TEXT("nothing has been sent"), FEFSettingsTestAccess::GetLastRequest(Owner), 0);
 	TestFalse(TEXT("a value out of range is refused at once"), Owner.RequestPendingChange(Amount, TEXT("7.0")));
 
+	TestFalse(TEXT("an invalid immediate edit is refused"), Owner.RequestUpdateSetting(Amount, TEXT("7.0")));
+	TestTrue(TEXT("the original draft remains valid"), Owner.HasPendingChanges() && Owner.ValidatePendingChanges());
+	TestEqual(TEXT("the pending value survives"), Owner.GetSettingByTag(Amount)->GetShownValue(), FString(TEXT("0.5")));
+	TestEqual(TEXT("no refused change was sent"), FEFSettingsTestAccess::GetLastRequest(Owner), 0);
+
 	Owner.RevertPendingChanges();
 	TestFalse(TEXT("a cancelled change is gone"), Owner.HasPendingChanges());
 	TestEqual(TEXT("from the row too"), Owner.GetSettingByTag(Amount)->GetShownValue(), Start);
@@ -264,6 +284,41 @@ bool FEFSettingsPlayerConfirmTest::RunTest(const FString&)
 	Owner.RequestPendingChange(Amount, TEXT("0.5"));
 	Owner.RequestUpdateSetting(Amount, TEXT("0.25"));
 	TestFalse(TEXT("a change made at once replaces one that waits"), Owner.HasPendingChanges());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsWorldConfirmTest, "UnrealExtendedFramework.ModularSettings.WorldConfirm",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsWorldConfirmTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	FEFSettingsFixture Fixture;
+	auto* Actor = Fixture.Game.GetWorld()->SpawnActor<APlayerState>();
+	auto* Component = NewObject<UEFWorldSettingsComponent>(Actor);
+	Component->RegisterComponent();
+	auto* Row = NewObject<UEFModularSettingsMultiSelect>(Component);
+	Row->SettingTag = Toggle;
+	Row->Values = { TEXT("A"), TEXT("B"), TEXT("C") };
+	Row->DefaultValue = TEXT("A");
+	Row->SelectedIndex = 0;
+	Component->Settings.Add(Row);
+	Row->SetOptionLocked(TEXT("C"), true);
+	TestTrue(TEXT("Authority can stage a world change"), Component->RequestPendingChange(Toggle, TEXT("B")));
+	TestFalse(TEXT("Locked replacement is refused"), Component->UpdateSettingValue(Toggle, TEXT("C")));
+	TestTrue(TEXT("The first change is still valid"), Component->HasPendingChanges() && Component->ValidatePendingChanges());
+	TestEqual(TEXT("The draft is still shown"), Row->GetShownValue(), FString(TEXT("B")));
+	Row->SetOptionLocked(TEXT("B"), true);
+	TestFalse(TEXT("Validation detects locks acquired since staging"), Component->ValidatePendingChanges());
+	Component->ApplyPendingChanges();
+	TestTrue(TEXT("A lock during apply leaves the draft available for retry"), Component->HasPendingChanges());
+	Row->SetOptionLocked(TEXT("B"), false);
+	Component->ApplyPendingChanges();
+	TestEqual(TEXT("Apply takes the original draft"), Row->GetValueAsString(), FString(TEXT("B")));
+	TestFalse(TEXT("No world changes pending"), Component->HasPendingChanges());
+	Actor->SetRole(ROLE_SimulatedProxy);
+	TestFalse(TEXT("Clients cannot edit the world"), Component->CanEditSettings());
+	TestFalse(TEXT("Client draft rejected"), Component->RequestPendingChange(Toggle, TEXT("A")));
 	return true;
 }
 

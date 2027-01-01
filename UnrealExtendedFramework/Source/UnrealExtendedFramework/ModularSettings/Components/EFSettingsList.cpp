@@ -107,15 +107,31 @@ bool FEFPendingSettingChanges::Request(UEFModularSettingsBase& Setting, FString 
 	return true;
 }
 
+bool FEFPendingSettingChanges::Validate(TFunctionRef<UEFModularSettingsBase*(const FGameplayTag&)> FindSetting) const
+{
+	// A refresh in CanChangeTo may broadcast and alter the waiting map.
+	const TMap<FGameplayTag, FString> Snapshot = Waiting;
+	for (const auto& Change : Snapshot)
+	{
+		auto* Row = FindSetting(Change.Key);
+		if (!Row || !Row->CanChangeTo(Change.Value)) return false;
+	}
+	return Snapshot.OrderIndependentCompareEqual(Waiting);
+}
+
 void FEFPendingSettingChanges::Apply(TFunctionRef<UEFModularSettingsBase*(const FGameplayTag&)> FindSetting, TFunctionRef<bool(const FGameplayTag&, const FString&)> Update)
 {
-	// Moved out first: a listener that hears of one change may ask for another.
-	const TMap<FGameplayTag, FString> Changes = MoveTemp(Waiting);
-	Waiting.Reset();
+	if (bApplying || Waiting.IsEmpty()) return;
+	TGuardValue<bool> Guard(bApplying, true);
+	// A callback may replace, cancel or invalidate a later draft. Apply only the
+	// entries that still match the batch. Update forgets a draft on acceptance.
+	const TMap<FGameplayTag, FString> Changes = Waiting;
 
 	TMap<FGameplayTag, FString> Replaced;
 	for (const TPair<FGameplayTag, FString>& Change : Changes)
 	{
+		const FString* Current = Waiting.Find(Change.Key);
+		if (!Current || *Current != Change.Value) continue;
 		const UEFModularSettingsBase* Setting = FindSetting(Change.Key);
 		const FString Before = Setting ? Setting->GetValueAsString() : FString();
 		if (Setting && Update(Change.Key, Change.Value))
@@ -123,7 +139,7 @@ void FEFPendingSettingChanges::Apply(TFunctionRef<UEFModularSettingsBase*(const 
 			Replaced.Add(Change.Key, Before);
 		}
 	}
-	Previous = MoveTemp(Replaced);
+	if (!Replaced.IsEmpty()) Previous = MoveTemp(Replaced);
 }
 
 TArray<FGameplayTag> FEFPendingSettingChanges::Revert()

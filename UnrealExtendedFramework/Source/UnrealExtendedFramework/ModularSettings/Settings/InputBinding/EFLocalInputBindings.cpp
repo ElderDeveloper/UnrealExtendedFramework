@@ -47,6 +47,7 @@ struct FEFLocalBindingState
     int32 UserId = INDEX_NONE;
     bool bChordsDirty = false;
     bool bChordLoadFailed = false;
+    bool bSaveFailed = false;
 
     FString Slot() const { return FString::Printf(TEXT("EFInputChords_%d"), UserId); }
 
@@ -59,6 +60,7 @@ struct FEFLocalBindingState
         Chords.Reset();
         bChordsDirty = false;
         bChordLoadFailed = false;
+        bSaveFailed = false;
         UserId = Next;
         if (UserId == INDEX_NONE || !UGameplayStatics::DoesSaveGameExist(Slot(), UserId)) return true;
         const auto* Save = Cast<UEFInputChordSave>(UGameplayStatics::LoadGameFromSlot(Slot(), UserId));
@@ -145,13 +147,8 @@ struct FEFLocalBindingState
     bool Commit(UEFLocalInputBindings& Owner, UEnhancedInputUserSettings* User, const TArray<FRow>& Before,
         const TArray<FRow>& After, bool bSave, bool bApply = false)
     {
-        if (!User || Before.Num() != After.Num()) return false;
-        for (int32 I = 0; I < Before.Num(); ++I)
-        {
-            if (Before[I].Key == After[I].Key && Before[I].Modifiers == After[I].Modifiers) continue;
-            if (Owner.IsReservedKey(Before[I].Key) || Owner.IsReservedKey(After[I].Key)) return false;
-            if (After[I].Modifiers && (!After[I].bChordAware || UserId == INDEX_NONE)) return false;
-        }
+        if (!User || !EFInputBinding::CanCommit(Before, After, UserId,
+            [&Owner](FKey Key) { return Owner.IsReservedKey(Key); })) return false;
         if (!bApply && !EditingProfile.IsEmpty())
         {
             Draft = After;
@@ -246,7 +243,9 @@ bool UEFLocalInputBindings::SaveBindingData(bool bAsync)
 {
     auto* User = Settings();
     // Do not persist new base keys if their required modifiers could not be written.
-    if (!User || IsEditingBindings() || !State->Save()) return false;
+    if (!User || IsEditingBindings()) return false;
+    State->bSaveFailed = !State->Save();
+    if (State->bSaveFailed) return false;
     if (bAsync) User->AsyncSaveSettings();
     else User->SaveSettings();
     return true;
@@ -363,6 +362,7 @@ bool UEFLocalInputBindings::BeginBindingEdit()
     State->Original = State->Read(User, Profile);
     State->Draft = State->Original;
     State->EditingProfile = Profile;
+    ++BindingEditId;
     ++BindingRevision;
     Pending = {};
     return true;
@@ -383,12 +383,53 @@ void UEFLocalInputBindings::DiscardBindingEdit()
 
 bool UEFLocalInputBindings::ApplyBindingEdit(bool bSaveImmediately)
 {
+    const auto Result = ApplyBindingEditDetailed(bSaveImmediately);
+    return Result == EEFBindingEditResult::Applied || Result == EEFBindingEditResult::SaveRequested;
+}
+
+bool UEFLocalInputBindings::HasBindingChanges() const
+{
+    return IsEditingBindings() && !EFInputBinding::SameSnapshot(State->Original, State->Draft);
+}
+
+TArray<FEFInputBindingChange> UEFLocalInputBindings::GetBindingChanges() const
+{
+    return IsEditingBindings() ? EFInputBinding::Changes(State->Original, State->Draft) : TArray<FEFInputBindingChange>();
+}
+
+bool UEFLocalInputBindings::HasBindingSaveFailure() const
+{
+    if (!State || !State->bSaveFailed) return false;
+    const auto User = GetLocalPlayer()->GetPlatformUserId();
+    return User.IsValid() && User.GetInternalId() == State->UserId;
+}
+
+EEFBindingEditResult UEFLocalInputBindings::ValidateBindingEdit() const
+{
+    if (bWriting || !IsEditingBindings()) return EEFBindingEditResult::Rejected;
     auto* User = Settings();
-    if (bWriting || !User || !IsEditingBindings() || State->EditingProfile != User->GetActiveKeyProfileId()) return false;
+    if (!User || !IsEditingBindings() || State->EditingProfile != User->GetActiveKeyProfileId())
+        return EEFBindingEditResult::ProfileChanged;
+    if (Pending.Id.IsValid()) return EEFBindingEditResult::ConflictPending;
     const auto Live = State->Read(User, State->EditingProfile, true);
-    if (!EFInputBinding::SameSnapshot(Live, State->Original)) return false;
+    if (!EFInputBinding::SameSnapshot(Live, State->Original)) return EEFBindingEditResult::ProfileChanged;
+    return EFInputBinding::CanCommit(Live, State->Draft, State->UserId, [this](FKey Key) { return IsReservedKey(Key); })
+        ? EEFBindingEditResult::Ready : EEFBindingEditResult::Rejected;
+}
+
+EEFBindingEditResult UEFLocalInputBindings::ApplyBindingEditDetailed(bool bSaveImmediately)
+{
+    const auto Check = ValidateBindingEdit();
+    if (Check != EEFBindingEditResult::Ready) return Check;
+    auto* User = Settings();
+    if (!User || !IsEditingBindings()) return EEFBindingEditResult::ProfileChanged;
     TGuardValue<bool> Guard(bWriting, true);
-    return State->Commit(*this, User, Live, State->Draft, bSaveImmediately, true);
+    // A failed mapping keeps the edit open. Only after mapping succeeds can a chord write fail.
+    const auto Current = State;
+    if (!Current->Commit(*this, User, Current->Original, Current->Draft, bSaveImmediately, true))
+        return Current->bSaveFailed && Current->EditingProfile.IsEmpty()
+            ? EEFBindingEditResult::AppliedSaveFailed : EEFBindingEditResult::Rejected;
+    return bSaveImmediately ? EEFBindingEditResult::SaveRequested : EEFBindingEditResult::Applied;
 }
 
 void UEFLocalInputBindings::SetReservedKeys(const TArray<FKey>& Keys)

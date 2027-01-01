@@ -110,7 +110,7 @@ bool UEFAudioMixProfile::Install(UEFModularSettingsSubsystem& Owner)
 		Row->ConfigCategory = TEXT("Audio");
 		Row->SettingTag = Tag;
 		Row->DisplayName = Label.IsEmpty() ? FText::FromName(Tag.GetTagName()) : MoveTemp(Label);
-		Owner.RegisterSetting(Row);
+		Owner.RegisterSetting(Row, Owner.InstalledAudioProfile.Get());
 	};
 	for (const auto& Channel : Channels)
 	{

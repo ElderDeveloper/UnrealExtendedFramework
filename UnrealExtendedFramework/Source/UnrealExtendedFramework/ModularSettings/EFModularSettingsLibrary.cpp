@@ -2,6 +2,7 @@
 
 
 #include "EFModularSettingsLibrary.h"
+#include "EFSettingCommits.h"
 #include "Engine/GameInstance.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/PlayerController.h"
@@ -141,6 +142,8 @@ namespace
 				: WorldComp->RequestPendingChange(Setting->SettingTag, NewValue);
 		}
 
+		FEFSettingCommits Commits;
+		if (bApplyImmediately) Commits.TrackInstant(Setting);
 		if (!Setting->RequestChange(NewValue))
 		{
 			return false;
@@ -163,6 +166,7 @@ namespace
 				if (bApplyImmediately)
 				{
 					Subsystem->SaveConfirmedToDiskAsync();
+					Commits.Publish(Subsystem);
 				}
 			}
 		}

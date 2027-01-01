@@ -220,8 +220,8 @@ void UEFPlayerSettingsComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
   if (UWorld* World = GetWorld())
   {
     World->GetTimerManager().ClearTimer(OwnerRetryTimer);
-    World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
   }
+  CancelSaveTicker();
 
   EFSettingsList::EndPlay(GetAllSettings(), EndPlayReason);
   Super::EndPlay(EndPlayReason);
@@ -295,15 +295,42 @@ TArray<UEFModularSettingsBase*> UEFPlayerSettingsComponent::GetSettingsByCategor
   return EFSettingsList::GetByCategory(Settings, LocalSettings, Category);
 }
 
+bool UEFPlayerSettingsComponent::CanEditSettings() const
+{
+  return GetOwnerRole() == ROLE_Authority || IsLocalPlayerComponent();
+}
+
+bool UEFPlayerSettingsComponent::ValidatePendingChanges()
+{
+  return !HasPendingChanges() || (CanEditSettings() && PendingChanges.Validate(
+    [this](const FGameplayTag& Tag) { return GetSettingByTag(Tag); }));
+}
+
+#if WITH_EDITOR
+FString UEFPlayerSettingsComponent::GetSourceAsset(FGameplayTag Tag) const
+{
+  const auto* Def = EFPlayerSettingsPrivate::FindDefinition(SettingDefinitions, Tag);
+  return Def ? Def->Template.ToSoftObjectPath().GetAssetPath().ToString() : FString();
+}
+
+bool UEFPlayerSettingsComponent::GetPersistedValue(FGameplayTag Tag, FString& OutValue) const
+{
+  const auto* Value = OwnsLoadedSettings() ? PersistedValues.Find(Tag) : nullptr;
+  OutValue = Value ? *Value : FString();
+  return Value != nullptr;
+}
+#endif
+
 bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FString &InValue, bool bFromLoad)
 {
+  if (!CanEditSettings()) return false;
+
   // A copy, because the caller may hand over an entry of the option list, which RequestChange can rebuild.
   const FString NewValue = InValue;
 
   if (!bFromLoad)
   {
     ReadSavedValuesOnce();
-    PendingChanges.Forget(Tag);
   }
 
   UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
@@ -316,6 +343,7 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
       return false;
     }
 
+    if (!bFromLoad) PendingChanges.Forget(Tag);
     FinishChange(*Setting, bFromLoad);
     return true;
   }
@@ -331,6 +359,9 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
     // the server might accept against stale lock state.
     return false;
   }
+
+  // Rejected immediate edits must leave an earlier, valid draft intact.
+  if (Setting && !bFromLoad) PendingChanges.Forget(Tag);
 
   // Numbered, so the owner can tell the answer to this change from the answer
   // to an earlier one (ShouldTakeServerValue).
@@ -362,7 +393,7 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
 
 bool UEFPlayerSettingsComponent::RequestPendingChange(FGameplayTag Tag, const FString &NewValue)
 {
-  UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
+  UEFModularSettingsBase *Setting = CanEditSettings() ? GetSettingByTag(Tag) : nullptr;
   if (!Setting || !PendingChanges.Request(*Setting, NewValue))
   {
     return false;
@@ -383,7 +414,7 @@ void UEFPlayerSettingsComponent::ApplyPendingChanges()
       {
         return true;
       }
-      // Refused by now (an option that has been locked since): the row goes back to the value in effect.
+      // The option may have been locked since staging. Refresh the row and keep its draft.
       OnSettingChanged.Broadcast(GetSettingByTag(Tag));
       return false;
     });
@@ -422,8 +453,8 @@ void UEFPlayerSettingsComponent::FinishChange(UEFModularSettingsBase &Setting, b
     UpdateDefinitionCurrentValue(Setting.SettingTag, Setting.GetValueAsString());
   }
 
-  // Only save on explicit user changes, NOT during load
-  if (!bFromLoad)
+  // Only the local player can persist a choice.
+  if (!bFromLoad && IsLocalPlayerComponent())
   {
     RequestSave();
   }
@@ -489,6 +520,7 @@ bool UEFPlayerSettingsComponent::KeepOwnValue(UEFModularSettingsBase &Setting)
 
 void UEFPlayerSettingsComponent::RequestSetOptionLocked(FGameplayTag Tag, const FString &OptionValue, bool bLocked)
 {
+  if (!CanEditSettings()) return;
   // SetOptionLocked applies locally and forwards to the server off-authority.
   if (UEFModularSettingsMultiSelect *Setting = Cast<UEFModularSettingsMultiSelect>(GetSettingByTag(Tag)))
   {
@@ -926,26 +958,41 @@ FString UEFPlayerSettingsComponent::GetPlayerSettingsSaveSlotName() const
 // Save Coalescing
 // ============================================================================
 
+void UEFPlayerSettingsComponent::CancelSaveTicker()
+{
+  if (SaveTicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(SaveTicker);
+  SaveTicker.Reset();
+}
+
 void UEFPlayerSettingsComponent::RequestSave()
 {
+  CancelSaveTicker();
   if (!OwnsLoadedSettings())
   {
     // A change made under a different account must not reach this file if the original
     // user comes back. Require a fresh load before any later write.
     bSlotReadable = false;
     bSavePending = false;
+    SaveStatus = EEFSettingsSaveStatus::Failed;
     return;
   }
   bSavePending = true;
+  SaveStatus = EEFSettingsSaveStatus::Queued;
 
-  // Reset the coalescing timer — actual save happens after 0.5s of inactivity
-  if (UWorld* World = GetWorld())
+  // An open menu may pause the world. Coalesce slider movement in real time.
+  SaveTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
   {
-    World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
-    World->GetTimerManager().SetTimer(
-      SaveCoalesceTimer, this, &UEFPlayerSettingsComponent::ExecutePendingSave,
-      0.5f, false);
-  }
+    SaveTicker.Reset();
+    ExecutePendingSave();
+    return false;
+  }), 0.5f);
+}
+
+bool UEFPlayerSettingsComponent::RetryPlayerSettingsSave()
+{
+  if (SaveStatus != EEFSettingsSaveStatus::Failed || !bReadSavedValues || !IsLocalPlayerComponent()) return false;
+  WritePlayerSettings();
+  return SaveStatus == EEFSettingsSaveStatus::Saved || SaveStatus == EEFSettingsSaveStatus::Queued;
 }
 
 void UEFPlayerSettingsComponent::ExecutePendingSave()
@@ -961,8 +1008,9 @@ void UEFPlayerSettingsComponent::ExecutePendingSave()
 void UEFPlayerSettingsComponent::SavePlayerSettings() 
 {
   // Only save for local player
-  if (!IsLocalPlayerComponent()) 
+  if (!IsLocalPlayerComponent())
   {
+    if (bSavePending) SaveStatus = EEFSettingsSaveStatus::Failed;
     return;
   }
 
@@ -972,30 +1020,37 @@ void UEFPlayerSettingsComponent::SavePlayerSettings()
 
 void UEFPlayerSettingsComponent::WritePlayerSettings(bool bEndingPlay)
 {
-  if (UWorld* World = GetWorld())
+  if (bWritingSave)
   {
-    World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
+    if (!bEndingPlay) RequestSave();
+    return;
   }
+  TGuardValue<bool> WritingGuard(bWritingSave, true);
+  CancelSaveTicker();
 
   // Check again after the coalescing delay. The controller or platform user may have changed.
   const int32 User = ResolveLocalUserIndex(bEndingPlay);
   bSavePending = false;
   if (User == INDEX_NONE || User != LoadedUserIndex)
   {
+    SaveStatus = EEFSettingsSaveStatus::Failed;
     return;
   }
 
   // Backup retries are allowed only for the owner. A successful copy does not unlock the slot.
   if (!SlotGuard.CanWrite(SaveSlotName, LoadedUserIndex) || !bSlotReadable)
   {
+    SaveStatus = EEFSettingsSaveStatus::Failed;
     return;
   }
+  SaveStatus = EEFSettingsSaveStatus::Saving;
   bSavePending = true;
 
   UEFSettingsSaveGame* SaveGameInstance = Cast<UEFSettingsSaveGame>(UGameplayStatics::CreateSaveGameObject(UEFSettingsSaveGame::StaticClass()));
 
   if (!SaveGameInstance) 
   {
+    SaveStatus = EEFSettingsSaveStatus::Failed;
     UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent] Failed to create save game object."));
     return;
   }
@@ -1020,14 +1075,24 @@ void UEFPlayerSettingsComponent::WritePlayerSettings(bool bEndingPlay)
     SaveGameInstance->PlayerSettings.Add(Pending.Key, Pending.Value);
   }
 
-  // Write to disk using the dedicated player settings slot
+  // GetValueToSave can invoke game logic. Do not write across an account change.
+  if (!bSlotReadable || User != ResolveLocalUserIndex(bEndingPlay))
+  {
+    SaveStatus = EEFSettingsSaveStatus::Failed;
+    return;
+  }
   if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, LoadedUserIndex))
   {
+#if WITH_EDITOR
+    PersistedValues = SaveGameInstance->PlayerSettings;
+#endif
+    if (SaveStatus == EEFSettingsSaveStatus::Saving) SaveStatus = EEFSettingsSaveStatus::Saved;
     UE_LOG(LogTemp, Log,TEXT("[UEFPlayerSettingsComponent] Saved %d player settings to ""slot: %s"),SaveGameInstance->PlayerSettings.Num(),*SaveSlotName);
   } 
   else 
   {
     bSavePending = true;
+    SaveStatus = EEFSettingsSaveStatus::Failed;
     UE_LOG(LogTemp, Error,TEXT("[UEFPlayerSettingsComponent] Failed to save player settings to slot: %s"),*SaveSlotName);
   }
 }
@@ -1063,8 +1128,14 @@ bool UEFPlayerSettingsComponent::TryMigrateFromOldSaveFormat()
 void UEFPlayerSettingsComponent::LoadPlayerSettings() 
 {
   const int32 User = ResolveLocalUserIndex();
-  if (User == INDEX_NONE || (bReadSavedValues && LoadedUserIndex != User)) return;
+  if (bWritingSave || User == INDEX_NONE || (bReadSavedValues && LoadedUserIndex != User)) return;
 
+  CancelSaveTicker();
+  bSavePending = false;
+  SaveStatus = EEFSettingsSaveStatus::Idle;
+#if WITH_EDITOR
+  PersistedValues.Reset();
+#endif
   LoadedUserIndex = User;
   LoadedPlayer = GetLocalController()->GetLocalPlayer();
   SaveSlotName = GetPlayerSettingsSaveSlotName();
@@ -1077,6 +1148,9 @@ void UEFPlayerSettingsComponent::LoadPlayerSettings()
   if (LoadedGame)
   {
     PendingLoadedValues = LoadedGame->PlayerSettings;
+#if WITH_EDITOR
+    PersistedValues = LoadedGame->PlayerSettings;
+#endif
   }
   else if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, LoadedUserIndex))
   {

@@ -7,7 +7,10 @@
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "EFSettingsTestAccess.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerState.h"
 #include "Engine/World.h"
 #include "ModularSettings/Async/EFWaitModularSettingsChange.h"
 #include "ModularSettings/Async/EFWaitModularSettingsPendingChanges.h"
@@ -169,6 +172,55 @@ bool FEFSettingsUnconfirmedChangeTest::RunTest(const FString&)
 	Fixture.Subsystem->ApplyAllChanges();
 	TestEqual(TEXT("until it is confirmed"), Fixture.ReadLocal(Choice), FString(TEXT("C")));
 	TestEqual(TEXT("in effect"), Setting->GetValueAsString(), FString(TEXT("C")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsRowSourcesTest, "UnrealExtendedFramework.ModularSettings.RowSources",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsRowSourcesTest::RunTest(const FString&)
+{
+	using namespace EFSettingsRowTest;
+	FEFSettingsFixture Fixture;
+	auto* Local = AddChoice(Fixture);
+	FEFSettingsTestAccess::LoadAndApply(*Fixture.Subsystem);
+	auto* World = Fixture.Game.GetWorld();
+	auto* Controller = World->SpawnActor<APlayerController>();
+	Controller->SetAsLocalPlayerController();
+	auto* Player = NewObject<ULocalPlayer>(GEngine);
+	Player->SwitchController(Controller);
+	auto* Row = MakeRow(Fixture, Choice);
+	Row->SetOwningPlayer(Controller);
+	Row->NativeConstruct();
+	TestTrue(TEXT("Auto starts with the Local fallback"), Row->ShownSetting.Get() == Local);
+
+	// The controller and widget survive replacement of their player's replicated settings.
+	auto AttachPlayerState = [&](int32 Index)
+	{
+		auto* State = World->SpawnActor<APlayerState>();
+		auto* Component = FEFSettingsTestAccess::AddPlayerComponent(*State, false);
+		Component->AddMultiSelectSetting(Choice, FText(), TEXT("Test"), Local->Values, {}, 0, Index);
+		Controller->PlayerState = State;
+		return Component;
+	};
+	auto* First = AttachPlayerState(1);
+	// Drive exactly the real-time callback, without advancing the world's timers.
+	Row->CheckSettingSource();
+	TestEqual(TEXT("A late Player row supersedes Local"), Row->ValueText->GetText().ToString(), FString(TEXT("B")));
+	auto* Second = AttachPlayerState(2);
+	First->OnSettingChanged.Broadcast(First->GetSettingByTag(Choice));
+	Row->NextButton->OnClicked.Broadcast();
+	TestFalse(TEXT("Input from a stale row cannot edit the new player"), Second->HasPendingChanges());
+	TestEqual(TEXT("The replacement is shown"), Row->ValueText->GetText().ToString(), FString(TEXT("C")));
+	Second->RequestPendingChange(Choice, TEXT("B"));
+	TestEqual(TEXT("The new component is bound"), Row->ValueText->GetText().ToString(), FString(TEXT("B")));
+	Controller->PlayerState = nullptr;
+	Row->CheckSettingSource();
+	TestEqual(TEXT("Auto returns to Local"), Row->ValueText->GetText().ToString(), FString(TEXT("A")));
+	Row->NativeDestruct();
+	TestFalse(TEXT("No further polling"), Row->SourceWatch.IsValid());
+	Controller->Player = nullptr;
+	Player->PlayerController = nullptr;
 	return true;
 }
 

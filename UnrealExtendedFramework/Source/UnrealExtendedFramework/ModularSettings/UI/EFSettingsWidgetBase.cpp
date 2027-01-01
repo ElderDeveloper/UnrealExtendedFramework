@@ -2,6 +2,7 @@
 
 #include "EFSettingsWidgetBase.h"
 #include "../EFModularSettingsSubsystem.h"
+#include "../EFSettingsSources.h"
 #include "../Components/EFWorldSettingsComponent.h"
 #include "../Components/EFPlayerSettingsComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -11,7 +12,6 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Internationalization/StringTableRegistry.h"
-#include "TimerManager.h"
 
 void UEFSettingsWidgetBase::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
 {
@@ -33,20 +33,23 @@ void UEFSettingsWidgetBase::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SettingsPreConstruct();
-	
+	if (!SourceWatch.IsValid())
+	{
+		SourceWatch = EFSettingsSources::Watch(FSimpleMulticastDelegate::FDelegate::CreateUObject(this, &ThisClass::CheckSettingSource));
+	}
 	TryBindToSettingsSources();
 }
 
 void UEFSettingsWidgetBase::NativeDestruct()
 {
+	EFSettingsSources::StopWatching(SourceWatch);
 	UnbindSettingsSources();
 	Super::NativeDestruct();
 }
 
 void UEFSettingsWidgetBase::UnbindSettingsSources()
 {
-	if (auto* World = BindingWorld.Get())
-		World->GetTimerManager().ClearTimer(BindingRetryTimer);
+	ShownSetting.Reset();
 	if (auto* Subsystem = BoundLocal.Get())
 	{
 		Subsystem->OnSettingsChanged.RemoveDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
@@ -96,8 +99,12 @@ void UEFSettingsWidgetBase::TryBindToSettingsSources()
 
 	if (auto* Setting = GetTrackedSetting())
 		ShowSetting(*Setting);
-	else if (SettingsSource != EEFSettingsSource::Local)
-		World->GetTimerManager().SetTimer(BindingRetryTimer, this, &UEFSettingsWidgetBase::TryBindToSettingsSources, 0.5f, false);
+	else if (GetIsEnabled())
+	{
+		// The old controller may have gone away before its replacement is ready.
+		bDisabledBySetting = true;
+		SetIsEnabled(false);
+	}
 }
 
 UEFModularSettingsBase* UEFSettingsWidgetBase::GetTrackedSetting() const
@@ -105,9 +112,28 @@ UEFModularSettingsBase* UEFSettingsWidgetBase::GetTrackedSetting() const
 	return UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource);
 }
 
+void UEFSettingsWidgetBase::CheckSettingSource()
+{
+	// Auto may have already resolved a fallback when a more specific row arrives.
+	// Compare the actual object too, as the component may outlive a replicated row.
+	if (!SourceWatch.IsValid() || bIsRefreshing) return;
+	UWorld* World = GetWorld();
+	if (!World || World->bIsTearingDown)
+	{
+		EFSettingsSources::StopWatching(SourceWatch);
+		UnbindSettingsSources();
+		return;
+	}
+	if (World != BindingWorld.Get() || ShownSetting.IsStale() || ShownSetting.Get() != GetTrackedSetting())
+		TryBindToSettingsSources();
+}
+
 void UEFSettingsWidgetBase::RefreshFromSetting()
 {
-	if (auto* Setting = GetTrackedSetting())
+	auto* Setting = GetTrackedSetting();
+	if (SourceWatch.IsValid() && (ShownSetting.IsStale() || ShownSetting.Get() != Setting))
+		TryBindToSettingsSources();
+	else if (Setting)
 		ShowSetting(*Setting);
 }
 
@@ -115,12 +141,13 @@ void UEFSettingsWidgetBase::OnSettingChanged(UEFModularSettingsBase* ChangedSett
 {
 	// Identical tags are allowed in different scopes. Only the resolved owner can update the control.
 	if (ChangedSetting && ChangedSetting->SettingTag == SettingsTag && ChangedSetting == GetTrackedSetting())
-		ShowSetting(*ChangedSetting);
+		RefreshFromSetting();
 }
 
 void UEFSettingsWidgetBase::ShowSetting(UEFModularSettingsBase& Setting)
 {
 	TGuardValue<bool> Refreshing(bIsRefreshing, true);
+	ShownSetting = &Setting;
 	ShowAvailability(Setting);
 	OnTrackedSettingsChanged(&Setting);
 }
@@ -142,9 +169,10 @@ void UEFSettingsWidgetBase::ShowAvailability(const UEFModularSettingsBase& Setti
 		VisibilityWhenShown.Reset();
 	}
 
-	// Only the server changes the world's settings.
-	const UEFWorldSettingsComponent* WorldSettings = Setting.GetTypedOuter<UEFWorldSettingsComponent>();
-	if (!Setting.IsEditableOnThisDevice() || (WorldSettings && WorldSettings->GetOwnerRole() != ROLE_Authority))
+	const auto* WorldSettings = Setting.GetTypedOuter<UEFWorldSettingsComponent>();
+	const auto* PlayerSettings = Setting.GetTypedOuter<UEFPlayerSettingsComponent>();
+	if (!Setting.IsEditableOnThisDevice() || (WorldSettings && !WorldSettings->CanEditSettings()) ||
+		(PlayerSettings && !PlayerSettings->CanEditSettings()))
 	{
 		if (GetIsEnabled())
 		{
@@ -166,6 +194,12 @@ void UEFSettingsWidgetBase::ChangeSetting(TFunctionRef<void(bool bApplyImmediate
 		return;
 	}
 
+	// Never send input from the old row to a different scope between two polls.
+	if (!ShownSetting.IsValid() || ShownSetting.Get() != GetTrackedSetting())
+	{
+		CheckSettingSource();
+		return;
+	}
 	Change(ConfirmationType == EEFSettingConfirmationType::Instant);
 	RefreshFromSetting();
 }

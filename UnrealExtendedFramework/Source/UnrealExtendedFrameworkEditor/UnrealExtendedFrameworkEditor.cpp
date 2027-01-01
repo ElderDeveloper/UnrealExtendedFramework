@@ -19,6 +19,7 @@
 #include "Input/SEFInputInspector.h"
 #include "Audio/SEFAudioInspector.h"
 #include "Rendering/SEFRenderInspector.h"
+#include "Settings/SEFSettingsInspector.h"
 #include "Framework/Docking/TabManager.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "ToolMenu.h"
@@ -109,6 +110,7 @@ void FUnrealExtendedFrameworkEditorModule::ShutdownModule()
 #if WITH_EDITOR
 namespace EFSettingsInspectors
 {
+    static const FName Modular(TEXT("EF.ModularSettingsInspector"));
     static const FName Input(TEXT("EF.InputInspector"));
     static const FName Audio(TEXT("EF.AudioInspector"));
     static const FName Render(TEXT("EF.RenderInspector"));
@@ -145,6 +147,10 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
     LogViewerFeature = MakeUnique<FEELogViewerFeature>();
     LogViewerFeature->Register();
 
+    EFSettingsInspectors::Register(EFSettingsInspectors::Modular,
+        LOCTEXT("SettingsTitle", "Modular Settings Inspector"),
+        LOCTEXT("SettingsTip", "Compare applied, pending and saved values by scope, player and device profile in PIE."),
+        []() -> TSharedRef<SWidget> { return SNew(SEFSettingsInspector); });
     EFSettingsInspectors::Register(EFSettingsInspectors::Input,
         LOCTEXT("InputTitle", "Input Inspector"), LOCTEXT("InputTip", "Inspect local players, contexts, bindings and modifier samples in PIE."),
         []() -> TSharedRef<SWidget> { return SNew(SEFInputInspector); });
@@ -156,12 +162,13 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
         []() -> TSharedRef<SWidget> { return SNew(SEFRenderInspector); });
 
     FEFEditorMenu::Register(this, TEXT("Framework"), LOCTEXT("Framework", "Framework"),
-        LOCTEXT("FrameworkTip", "Open localization, logging, input, audio and rendering tools."),
+        LOCTEXT("FrameworkTip", "Open localization, logging, settings, input, audio and rendering tools."),
         FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
         {
             FToolMenuSection& Tools = Menu->AddSection(TEXT("Tools"));
             FEFEditorMenu::AddTab(Tools, FEELocalizationWorkbenchFeature::TabId);
             FEFEditorMenu::AddTab(Tools, FEELogViewerFeature::TabId);
+            FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Modular);
             FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Input);
             FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Audio);
             FEFEditorMenu::AddTab(Tools, EFSettingsInspectors::Render);
@@ -174,6 +181,7 @@ void FUnrealExtendedFrameworkEditorModule::UnregisterEditorFeatures()
     FEFEditorMenu::Unregister(this);
     if (FSlateApplication::IsInitialized() && LogViewerFeature)
     {
+        EFSettingsInspectors::Unregister(EFSettingsInspectors::Modular);
         EFSettingsInspectors::Unregister(EFSettingsInspectors::Input);
         EFSettingsInspectors::Unregister(EFSettingsInspectors::Audio);
         EFSettingsInspectors::Unregister(EFSettingsInspectors::Render);

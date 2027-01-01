@@ -4,6 +4,7 @@
 
 #include "Components/ActorComponent.h"
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "GameplayTagContainer.h"
 #include "UnrealExtendedFramework/ModularSettings/Components/EFSettingsList.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
@@ -147,6 +148,21 @@ public:
   UFUNCTION(BlueprintCallable, Category = "Modular Settings")
   TArray<UEFModularSettingsBase *> GetSettingsByCategory(FName Category) const;
 
+  UFUNCTION(BlueprintPure, Category = "Modular Settings")
+  TArray<UEFModularSettingsBase*> GetAllSettings() const;
+
+  /** Only the authority or the player owning this copy may change it. */
+  UFUNCTION(BlueprintPure, Category = "Modular Settings")
+  bool CanEditSettings() const;
+
+  UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+  bool ValidatePendingChanges();
+
+#if WITH_EDITOR
+  FString GetSourceAsset(FGameplayTag Tag) const;
+  bool GetPersistedValue(FGameplayTag Tag, FString& OutValue) const;
+#endif
+
   // Creates and adds a new Bool setting at runtime.
   // Returns the created setting, or existing setting if Tag already exists
   // (null when that one is not a Bool; the same goes for the two below).
@@ -261,6 +277,13 @@ public:
   // batch rapid changes into a single write.
   UFUNCTION(BlueprintCallable, Category = "Modular Settings|Persistence")
   void SavePlayerSettings();
+
+  UFUNCTION(BlueprintPure, Category = "Modular Settings|Persistence")
+  EEFSettingsSaveStatus GetPlayerSaveStatus() const { return SaveStatus; }
+
+  /** Retry a failed local write. Never reapply settings or send a second update. */
+  UFUNCTION(BlueprintCallable, Category = "Modular Settings|Persistence")
+  bool RetryPlayerSettingsSave();
 
   // Load settings from disk into PendingLoadedValues (local player only).
   UFUNCTION(BlueprintCallable, Category = "Modular Settings|Persistence")
@@ -392,9 +415,6 @@ private:
   // What follows an accepted change on the machine that made it.
   void FinishChange(UEFModularSettingsBase &Setting, bool bFromLoad);
 
-  // ---- Settings lists ----
-  TArray<UEFModularSettingsBase *> GetAllSettings() const;
-
   // Takes a new setting into the list this machine may add to.
   void AddNewSetting(UEFModularSettingsBase &NewSetting);
 
@@ -406,7 +426,13 @@ private:
   UEFModularSettingsBase *AddRuntimeSetting(FEFRuntimeSettingDefinition Def);
 
   // ---- Save coalescing ----
-  FTimerHandle SaveCoalesceTimer;
+  FTSTicker::FDelegateHandle SaveTicker;
+  void CancelSaveTicker();
+  EEFSettingsSaveStatus SaveStatus = EEFSettingsSaveStatus::Idle;
+  bool bWritingSave = false;
+#if WITH_EDITOR
+  TMap<FGameplayTag, FString> PersistedValues;
+#endif
   bool bSavePending = false;
   void RequestSave();       // Starts/restarts a 0.5s coalescing timer
   void ExecutePendingSave(); // Actually writes to disk

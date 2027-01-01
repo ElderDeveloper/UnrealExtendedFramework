@@ -30,6 +30,41 @@ namespace
 	}
 }
 
+namespace EFSettingsSources
+{
+	static FSimpleMulticastDelegate Watchers;
+	static FTSTicker::FDelegateHandle Poll;
+	static bool bPolling = false;
+
+	FDelegateHandle Watch(FSimpleMulticastDelegate::FDelegate Refresh)
+	{
+		if (!Poll.IsValid())
+		{
+			Poll = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
+			{
+				TGuardValue<bool> Polling(bPolling, true);
+				Watchers.Broadcast();
+				if (Watchers.IsBound()) return true;
+				Poll.Reset();
+				return false;
+			}), 0.5f);
+		}
+		return Watchers.Add(MoveTemp(Refresh));
+	}
+
+	void StopWatching(FDelegateHandle& Handle)
+	{
+		if (!Handle.IsValid()) return;
+		Watchers.Remove(Handle);
+		Handle.Reset();
+		if (!bPolling && !Watchers.IsBound() && Poll.IsValid())
+		{
+			FTSTicker::GetCoreTicker().RemoveTicker(Poll);
+			Poll.Reset();
+		}
+	}
+}
+
 void UEFSettingsListener::Activate()
 {
 	if (ListeningWorld.IsValid()) return;
@@ -51,17 +86,15 @@ void UEFSettingsListener::Activate()
 
 	// Controllers and replicated components may arrive late or be replaced. The menu
 	// can pause the world, so retry on the core ticker. Ordinary edits are event-driven.
-	RefreshHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
+	RefreshHandle = EFSettingsSources::Watch(FSimpleMulticastDelegate::FDelegate::CreateWeakLambda(this, [this]()
 	{
 		if (!ListeningWorld.IsValid() || !WorldContextObject.IsValid() || !LocalSettings.IsValid())
 		{
-			RefreshHandle.Reset();
 			SetReadyToDestroy();
-			return false;
+			return;
 		}
 		RefreshSources();
-		return RefreshHandle.IsValid();
-	}), 0.5f);
+	}));
 	RefreshSources(/*bInitial*/ true);
 }
 
@@ -130,8 +163,7 @@ void UEFSettingsListener::OnWorldCleanup(UWorld* World, bool, bool)
 
 void UEFSettingsListener::SetReadyToDestroy()
 {
-	if (RefreshHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(RefreshHandle);
-	RefreshHandle.Reset();
+	EFSettingsSources::StopWatching(RefreshHandle);
 	FWorldDelegates::OnWorldCleanup.Remove(CleanupHandle);
 	CleanupHandle.Reset();
 	if (LocalSettings.IsValid()) LocalSettings->OnSettingsChanged.RemoveDynamic(this, &ThisClass::OnSettingChanged);

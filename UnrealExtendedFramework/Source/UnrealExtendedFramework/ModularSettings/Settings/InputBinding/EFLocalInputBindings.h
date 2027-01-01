@@ -46,6 +46,29 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFInputRebindConflict
     UPROPERTY(Transient) FGuid Id;
 };
 
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFInputBindingChange
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category = "Input") FEFInputBindingTarget Target;
+    UPROPERTY(BlueprintReadOnly, Category = "Input") FInputChord Original;
+    UPROPERTY(BlueprintReadOnly, Category = "Input") FInputChord Draft;
+};
+
+/** SaveRequested means Enhanced Input received the request. It exposes no result for the platform write. */
+UENUM(BlueprintType)
+enum class EEFBindingEditResult : uint8
+{
+    Rejected,
+    ProfileChanged,
+    ConflictPending,
+    Ready,
+    Applied,
+    SaveRequested,
+    AppliedSaveFailed
+};
+
 struct FEFLocalBindingState;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEFLocalBindingsChanged);
 
@@ -81,6 +104,25 @@ public:
 
     UFUNCTION(BlueprintCallable, Category = "Input|Editing")
     bool ApplyBindingEdit(bool bSaveImmediately = true);
+
+    UFUNCTION(BlueprintCallable, Category = "Input|Editing")
+    EEFBindingEditResult ApplyBindingEditDetailed(bool bSaveImmediately = true);
+
+    UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Input|Editing")
+    EEFBindingEditResult ValidateBindingEdit() const;
+
+    UFUNCTION(BlueprintPure, Category = "Input|Editing")
+    TArray<FEFInputBindingChange> GetBindingChanges() const;
+
+    UFUNCTION(BlueprintPure, Category = "Input|Editing")
+    bool HasBindingChanges() const;
+
+    /** A failed chord write may be retried with SaveBindings, without applying the profile again. */
+    UFUNCTION(BlueprintPure, Category = "Input|Editing")
+    bool HasBindingSaveFailure() const;
+
+    /** Stable during edits. Discard followed by Begin must never transfer draft ownership. */
+    uint64 GetBindingEditId() const { return IsEditingBindings() ? BindingEditId : 0; }
 
     UFUNCTION(BlueprintCallable, Category = "Input|Editing")
     void DiscardBindingEdit();
@@ -153,6 +195,7 @@ private:
     UPROPERTY(Transient) TSet<FKey> ReservedKeys;
     bool bWriting = false;
     uint32 BindingRevision = 0;
+    uint64 BindingEditId = 0;
     FString PendingProfile;
     int32 PendingUserId = INDEX_NONE;
     UPROPERTY(Transient) FEFInputRebindConflict Pending;

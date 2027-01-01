@@ -23,6 +23,8 @@
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
+#include "ModularSettings/EFModularSettingsSubsystem.h"
+#include "ModularSettings/EFSettingsSession.h"
 #include "NativeGameplayTags.h"
 #include "PlayInEditorDataTypes.h"
 #include "Settings/LevelEditorPlaySettings.h"
@@ -302,6 +304,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlanTrialNetworkMessages, "PlanTrial.Messages.
 namespace PlanTrialNetwork
 {
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(SplitJoined, "Game.PlanTrial.SplitJoined");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(MenuToggle, "Game.PlanTrial.Settings.MenuToggle");
 
 	struct FSession
 	{
@@ -428,6 +431,33 @@ bool FPlanTrialNetworkMessages::RunTest(const FString&)
 		if (!TestTrue(TEXT("Separate instances, shared bus only for split players"), Local && Local->IsLocalController() &&
 			HostBus && ClientBus && HostBus != ClientBus && UEFMessageSubsystem::Get(Primary) == ClientBus &&
 			UEFMessageSubsystem::Get(Other) != ClientBus && UEFMessageSubsystem::Get(Other) != HostBus)) return true;
+
+		// Real split players share machine settings. A different PIE instance can
+		// edit the same scope independently. Keep this probe entirely off disk.
+		auto* SharedSettings = Primary->GetGameInstance()->GetSubsystem<UEFModularSettingsSubsystem>();
+		if (!TestTrue(TEXT("Both client controllers have local players"), Primary->GetLocalPlayer() && Other->GetLocalPlayer())) return true;
+		auto* FirstMenu = Primary->GetLocalPlayer()->GetSubsystem<UEFSettingsSession>();
+		auto* SplitMenu = Trial->Split->GetSubsystem<UEFSettingsSession>();
+		auto* OtherMenu = Other->GetLocalPlayer()->GetSubsystem<UEFSettingsSession>();
+		if (!TestTrue(TEXT("Each local player has its own settings session"),
+			SharedSettings && FirstMenu && SplitMenu && OtherMenu && FirstMenu != SplitMenu && SplitMenu != OtherMenu && FirstMenu != OtherMenu)) return true;
+		auto* Toggle = NewObject<UEFModularSettingsBool>(SharedSettings);
+		Toggle->SettingTag = MenuToggle;
+		Toggle->SetValue(false);
+		Toggle->SaveCurrentValue();
+		SharedSettings->RegisterSetting(Toggle);
+		const FEFSettingsSessionOptions Machine;
+		TestTrue(TEXT("Primary player opens the machine page"), FirstMenu->BeginSettingsSession(Machine));
+		TestFalse(TEXT("Split player cannot take over that page"), SplitMenu->BeginSettingsSession(Machine));
+		TestTrue(TEXT("Second client is independent"), OtherMenu->BeginSettingsSession(Machine));
+		TestTrue(TEXT("First client stages a change"), Toggle->RequestChange(TEXT("true")));
+		TestTrue(TEXT("Draft is private to this game instance"), FirstMenu->HasPendingChanges() &&
+			FirstMenu->GetSettingsDiff().Num() == 1 && !OtherMenu->HasPendingChanges());
+		TestTrue(TEXT("Cancel releases the page and clears the draft"), FirstMenu->DiscardChanges() && !Toggle->Value);
+		TestTrue(TEXT("Second local player can now open the page"), SplitMenu->BeginSettingsSession(Machine));
+		TestTrue(TEXT("Close the split page"), SplitMenu->DiscardChanges());
+		TestTrue(TEXT("Close the other game instance's page"), OtherMenu->DiscardChanges());
+		SharedSettings->Settings.Remove(MenuToggle);
 
 		FEFGameplayAction Action;
 		Action.ActionTag = SplitJoined;

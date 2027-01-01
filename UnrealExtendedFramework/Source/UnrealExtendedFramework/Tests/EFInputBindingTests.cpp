@@ -61,6 +61,34 @@ bool FEFInputBindingIdentityTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFInputBindingDraftTest, "UnrealExtendedFramework.Input.BindingDraft",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFInputBindingDraftTest::RunTest(const FString&)
+{
+    using namespace EFInputBindingTests;
+    TArray<EFInputBinding::FRow> Original{ Make(TEXT("Use"), EPlayerMappableKeySlot::Second, EKeys::K) };
+    Original[0].bChordAware = true;
+    auto Draft = Original;
+    const auto NoLocks = [](FKey) { return false; };
+    TestTrue(TEXT("Opening a binding page is not a change"), EFInputBinding::Changes(Original, Draft).IsEmpty());
+    Draft[0].Modifiers = 2;
+    const auto Changes = EFInputBinding::Changes(Original, Draft);
+    TestTrue(TEXT("Only the modifier changed"), Changes.Num() == 1 && Changes[0].Target == Original[0].Target &&
+        !Changes[0].Original.bCtrl && Changes[0].Draft.bCtrl && Changes[0].Draft.Key == EKeys::K);
+    TestTrue(TEXT("The chord can be applied"), EFInputBinding::CanCommit(Original, Draft, 0, NoLocks));
+    TestFalse(TEXT("No platform account for the chord"), EFInputBinding::CanCommit(Original, Draft, INDEX_NONE, NoLocks));
+    TestFalse(TEXT("A newly reserved key blocks Apply"), EFInputBinding::CanCommit(Original, Draft, 0,
+        [](FKey Key) { return Key == EKeys::K; }));
+    Draft[0].Target.ProfileId = TEXT("PlayerB");
+    TestFalse(TEXT("Profile identity is checked even at the same index"), EFInputBinding::CanCommit(Original, Draft, 0, NoLocks));
+    Draft = Original;
+    Draft[0].Key = FKey();
+    const auto Cleared = EFInputBinding::Changes(Original, Draft);
+    TestTrue(TEXT("Unbinding stays visible in a diff"), Cleared.Num() == 1 && !Cleared[0].Draft.Key.IsValid());
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFInputBindingConflictTest, "UnrealExtendedFramework.Input.BindingConflicts",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

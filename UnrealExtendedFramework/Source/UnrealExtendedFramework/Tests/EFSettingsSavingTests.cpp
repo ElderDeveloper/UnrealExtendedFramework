@@ -5,6 +5,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EFSettingsTestAccess.h"
+#include "ModularSettings/EFModularSettingsLibrary.h"
+#include "Engine/World.h"
 #include "ModularSettings/Settings/InputBinding/EFInputTriggerBindingChord.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
 #include "NativeGameplayTags.h"
@@ -54,11 +56,95 @@ bool FEFSettingMessageTest::RunTest(const FString&)
 	Fixture.Subsystem->ApplyAllChanges();
 	Fixture.Subsystem->RevertToPreviousSettings();
 	Fixture.Subsystem->ApplyAllChanges();
-	Listener.Unregister();
 	TestTrue(TEXT("One confirmed change and one undo, no message on no-op"), Seen == TArray<FString>{TEXT("B"), TEXT("A")});
+	const int64 BeforeInstant = Fixture.Subsystem->GetLastChangeSerial(Row->SettingTag);
+	auto SetInstant = [&Fixture, Row]()
+	{
+		return UEFModularSettingsLibrary::SetModularSelectedIndex(Fixture.Game.GetWorld(), Row->SettingTag, 1, EEFSettingsSource::Local);
+	};
+	TestTrue(TEXT("Instant edit"), SetInstant());
+	SetInstant();
+	Listener.Unregister();
+	TestTrue(TEXT("Instant emits just once"), Seen == TArray<FString>{TEXT("B"), TEXT("A"), TEXT("B")});
+	TestTrue(TEXT("Inspector tracks the confirmed edit"), Fixture.Subsystem->GetLastChangeSerial(Row->SettingTag) == BeforeInstant + 1);
 	return true;
 }
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsWritesTest, "UnrealExtendedFramework.ModularSettings.WriteQueue",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsWritesTest::RunTest(const FString&)
+{
+	using namespace EFSettingsSavingTest;
+	using Status = EEFSettingsSaveStatus;
+	FEFSettingsFixture Fixture;
+	auto& Owner = *Fixture.Subsystem;
+	auto* Row = MakeChoice(Fixture, { TEXT("A"), TEXT("B"), TEXT("C") });
+	Owner.RegisterSetting(Row);
+	Owner.LoadFromDisk();
+	const auto Queue = FEFSettingsWrites::ForSlot(FEFSettingsTestAccess::LocalSlot, 0);
+	TArray<FString> Written;
+	TArray<TFunction<void(bool)>> Replies;
+	Queue->TestWriter = [&](UEFSettingsSaveGame* Image, TFunction<void(bool)> Reply)
+	{
+		Written.Add(Image->StoredSettings.FindRef(Choice));
+		Replies.Add(MoveTemp(Reply));
+	};
+	auto Finish = [&](int32 Index, bool bSuccess)
+	{
+		if (TestTrue(TEXT("Expected a platform request"), Replies.IsValidIndex(Index)))
+		{
+			auto Reply = Replies[Index];
+			Reply(bSuccess);
+		}
+	};
+	auto Change = [&](const TCHAR* Value)
+	{
+		Row->RequestChange(Value);
+		Row->SaveCurrentValue();
+		Owner.SaveConfirmedToDiskAsync();
+	};
+	Change(TEXT("B"));
+	TestTrue(TEXT("A slider write waits for the coalescing window"), Written.IsEmpty() && Owner.GetSaveStatus() == Status::Queued);
+	Queue->Flush();
+	TestTrue(TEXT("In flight"), Owner.GetSaveStatus() == Status::Saving);
+	for (int32 I = 0; I < 10; ++I) Change(I % 2 == 0 ? TEXT("B") : TEXT("C"));
+	TestTrue(TEXT("No concurrent write"), Written.Num() == 1 && Owner.GetSaveStatus() == Status::Queued);
+	Finish(0, true);
+	FString Durable;
+	TestTrue(TEXT("First write persisted but newer one still saving"), Owner.GetSaveStatus() == Status::Saving &&
+		Owner.GetPersistedValue(Choice, Durable) && Durable == TEXT("B"));
+	TestTrue(TEXT("Only newest automatic image follows"), Written == TArray<FString>{TEXT("B"), TEXT("C")});
+	Finish(0, false);
+	TestTrue(TEXT("Late duplicate reply ignored"), Owner.GetSaveStatus() == Status::Saving);
+	AddExpectedMessage(TEXT("Failed to save modular settings asynchronously"), ELogVerbosity::Error, EAutomationExpectedMessageFlags::Contains, 1, false);
+	Finish(1, false);
+	TestTrue(TEXT("A failed image is not durable"), Owner.GetSaveStatus() == Status::Failed &&
+		Owner.GetPersistedValue(Choice, Durable) && Durable == TEXT("B"));
+	Row->RequestChange(TEXT("A"));
+	TestTrue(TEXT("Retry without applying the new draft"), Owner.RetrySave() && Row->HasUnappliedChange());
+	Finish(2, true);
+	TestTrue(TEXT("Only the failed image retried"), Written.Num() == 3 && Written.Last() == TEXT("C") &&
+		Owner.GetSaveStatus() == Status::Saved && Owner.GetPersistedValue(Choice, Durable) && Durable == TEXT("C"));
+	TestFalse(TEXT("No failed write left to retry"), Owner.RetrySave());
+	Owner.SaveToDiskAsync();
+	Owner.LoadFromDisk();
+	TestTrue(TEXT("A reload waits for the platform"), Row->HasUnappliedChange());
+	Finish(3, true);
+	TestTrue(TEXT("The test disk was empty when read"), !Row->HasUnappliedChange() && Owner.GetSaveStatus() == Status::Idle);
+	// A different game instance must not start writing while a platform read owns the slot.
+	TFunction<void()> FinishRead;
+	Queue->AfterWrites([&](TFunction<void()> Done) { FinishRead = MoveTemp(Done); });
+	Owner.SaveToDisk();
+	TestTrue(TEXT("Platform read excludes writes"), Written.Num() == 4 && Owner.GetSaveStatus() == Status::Queued);
+	if (TestTrue(TEXT("Read started"), !!FinishRead)) FinishRead();
+	Finish(4, true);
+	TestTrue(TEXT("The queued synchronous write completes"), Owner.GetSaveStatus() == Status::Saved);
+	Queue->TestWriter = nullptr;
+	return true;
+}
+
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsWithoutDefaultTest, "UnrealExtendedFramework.ModularSettings.WithoutDefault",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

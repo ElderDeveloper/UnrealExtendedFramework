@@ -139,6 +139,8 @@ public:
 	static void Install(UEFModularSettingsSubsystem& Settings, bool bEnable);
 	static void Shutdown(UEFModularSettingsSubsystem& Settings);
 	static bool IsManaged(const UEFModularSettingsSubsystem* Settings);
+	/** A menu can guard Apply without probing hardware or creating a render session. */
+	static bool HasActivePreview(const UEFModularSettingsSubsystem* Settings);
 	static bool QueueApply(const UEFModularSettingsBase* Setting);
 	static FString ActiveUpscaler(const UEFModularSettingsSubsystem* Settings);
 	static bool SupportsTSR();

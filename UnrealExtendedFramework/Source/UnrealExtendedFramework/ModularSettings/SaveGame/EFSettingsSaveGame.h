@@ -7,6 +7,17 @@
 #include "GameplayTagContainer.h"
 #include "EFSettingsSaveGame.generated.h"
 
+/** The last requested write, independent of what has been applied in memory. */
+UENUM(BlueprintType)
+enum class EEFSettingsSaveStatus : uint8
+{
+  Idle,
+  Queued,
+  Saving,
+  Saved,
+  Failed
+};
+
 /** One device family's device-scoped values (graphics, display) that differ from that family's defaults. */
 USTRUCT()
 struct UNREALEXTENDEDFRAMEWORK_API FEFDeviceScopedValues

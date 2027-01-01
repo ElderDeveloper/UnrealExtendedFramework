@@ -21,6 +21,7 @@ class UEFAudioMixProfile;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSettingsSaved);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSettingsLoaded);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEFSettingsSaveStatusChanged, EEFSettingsSaveStatus, Status, int64, RequestId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSettingsChanged, UEFModularSettingsBase*, Setting);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDeviceRulesChanged);
 
@@ -93,6 +94,28 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase&) override;
 	virtual void Deinitialize() override;
 
+	/** Local operations for an opt-in menu. These never commit another player's draft. */
+	TArray<UEFModularSettingsBase*> GetSettingsInApplyOrder() const;
+	void ApplyLocalChanges(FGameplayTag Category = FGameplayTag(), bool bRemovedHeldValue = false);
+	void RevertLocalChanges();
+	bool HasPendingLocalChanges() const;
+
+	/** Data for the inspector. A sparse save omits settings at their default. */
+	bool GetPersistedValue(FGameplayTag Tag, FString& OutValue) const;
+	bool GetHeldValue(FGameplayTag Tag, FString& OutValue) const;
+	FString GetSourceAsset(FGameplayTag Tag) const { return SourceAssets.FindRef(Tag); }
+	int64 GetLastChangeSerial(FGameplayTag Tag) const { return LastChanges.FindRef(Tag); }
+
+	UFUNCTION(BlueprintPure, Category = "Modular Settings|Saving")
+	EEFSettingsSaveStatus GetSaveStatus() const { return SaveStatus; }
+
+	/** Resubmit the failed snapshot without applying the settings twice. */
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings|Saving")
+	bool RetrySave();
+
+	UPROPERTY(BlueprintAssignable, Category = "Modular Settings|Saving")
+	FOnEFSettingsSaveStatusChanged OnSaveStatusChanged;
+
 	// ---- Confirming changes ----
 	// These four cover the changes that were requested without applying them, in every scope: the local settings, the
 	// local players' and, on the server, the world's.
@@ -148,7 +171,7 @@ public:
 	bool HasLocalSetting(FGameplayTag Tag) const { return Settings.Contains(Tag); }
 
 	// Register setting (called by registry)
-	void RegisterSetting(UEFModularSettingsBase* Setting);
+	void RegisterSetting(UEFModularSettingsBase* Setting, const UObject* SourceAsset = nullptr);
 
 	// Get setting by category
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
@@ -263,6 +286,23 @@ public:
 
 private:
 	friend class UEFRenderSettingsLibrary;
+	friend class FEFSettingCommits;
+	TMap<FGameplayTag, FString> SourceAssets;
+	TMap<FGameplayTag, int64> LastChanges;
+	int64 ChangeSerial = 0;
+
+	// Keep the durable image separate from the working values used to build successive writes.
+	UPROPERTY(Transient)
+	TObjectPtr<UEFSettingsSaveGame> PersistedSnapshot;
+	UPROPERTY(Transient)
+	TObjectPtr<UEFSettingsSaveGame> FailedSnapshot;
+	EEFSettingsSaveStatus SaveStatus = EEFSettingsSaveStatus::Idle;
+	int64 WriteSequence = 0;
+	bool bStopping = false;
+	void SetSaveStatus(EEFSettingsSaveStatus Status, int64 Request);
+	void WriteSettings(bool bConfirmedOnly, bool bAsync, UEFSettingsSaveGame* Retry = nullptr);
+	void FinishWrite(int64 Request, UEFSettingsSaveGame* Image, bool bAsync, bool bSuccess);
+	void RequestLoad(bool bAsync, bool bNotify = true);
 	friend struct FEFRenderSession;
 	TSharedPtr<struct FEFRenderSession> RenderSession;
 
@@ -289,9 +329,6 @@ private:
 	/** Keeps a saved value in the save file while the setting holds something else (the value it has now). */
 	void HoldValue(const UEFModularSettingsBase& Setting, const FString& SavedValue);
 
-	/** A category reset must leave edits on other pages unconfirmed. */
-	void ApplyLocalChanges(FGameplayTag Category = FGameplayTag(), bool bRemovedHeldValue = false);
-
 	/** Remembers a setting's value as the saved one and applies it. */
 	void CommitAndApply(UEFModularSettingsBase& Setting);
 
@@ -300,7 +337,6 @@ private:
 
 	/** Takes a save read from disk (or none): migrates version 1, remembers every bucket, applies values. */
 	void ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame, bool bNotify = true);
-	void HandleAsyncSaveComplete(const FString& SlotName, int32 UserIndex, bool bSuccess);
 	void HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, class USaveGame* LoadedGame, uint64 Request);
 
 	/** Keeps the version 1 file as <slot>_v1, then keeps the user-scoped values that are still valid. */
@@ -310,7 +346,6 @@ private:
 	UEFSettingsSaveGame* BuildSaveGame(bool bConfirmedOnly);
 
 	void SaveLocalSettings(bool bConfirmedOnly);
-	void StartAsyncSave(bool bConfirmedOnly);
 
 	/** What to write for a setting: false when nothing should be written (the value is the default). */
 	bool DetermineValueToWrite(const UEFModularSettingsBase* Setting, FString& OutValue);
@@ -323,7 +358,6 @@ private:
 	void ResolveSettingDefaults();
 	void ApplyStoredValues();
 	void ApplyAllSettingsInOrder();
-	TArray<UEFModularSettingsBase*> GetSettingsInApplyOrder() const;
 
 	/** Re-resolve after a device profile switch or once machine capabilities are known. */
 	void ReapplyDeviceRules(const TCHAR* Reason, bool bSaveCurrentFamilyFirst);
@@ -341,10 +375,10 @@ private:
 	/** Resolved device rules for the active device profile. */
 	FEFResolvedDeviceRules DeviceRules;
 
-	/** User-scoped values as last read from or written to disk. */
+	/** User preferences as last loaded or staged for writing. */
 	TMap<FGameplayTag, FString> LoadedUserValues;
 
-	/** Every device family's device-scoped values as last read from or written to disk. */
+	/** Device preferences as last loaded or staged for writing. */
 	TMap<FString, TMap<FGameplayTag, FString>> LoadedDeviceBuckets;
 
 	/**

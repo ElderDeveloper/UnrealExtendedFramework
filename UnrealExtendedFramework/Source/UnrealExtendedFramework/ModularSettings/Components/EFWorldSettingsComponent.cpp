@@ -158,6 +158,28 @@ TArray<UEFModularSettingsBase*> UEFWorldSettingsComponent::GetSettingsByCategory
 }
 
 
+TArray<UEFModularSettingsBase*> UEFWorldSettingsComponent::GetAllSettings() const
+{
+	return EFSettingsList::GetAll(Settings, LocalSettings);
+}
+
+bool UEFWorldSettingsComponent::ValidatePendingChanges()
+{
+	return !HasPendingChanges() || (CanEditSettings() && PendingChanges.Validate(
+		[this](const FGameplayTag& Tag) { return GetSettingByTag(Tag); }));
+}
+
+#if WITH_EDITOR
+FString UEFWorldSettingsComponent::GetSourceAsset(FGameplayTag Tag) const
+{
+	for (const auto& Def : SettingDefinitions)
+	{
+		if (Def.Tag == Tag) return Def.Template.ToSoftObjectPath().GetAssetPath().ToString();
+	}
+	return {};
+}
+#endif
+
 int32 UEFWorldSettingsComponent::FindSettingIndex(FGameplayTag Tag) const
 {
 	for (int32 i = 0; i < Settings.Num(); ++i)
@@ -173,9 +195,7 @@ int32 UEFWorldSettingsComponent::FindSettingIndex(FGameplayTag Tag) const
 
 bool UEFWorldSettingsComponent::UpdateSettingValue(FGameplayTag Tag, const FString& NewValue)
 {
-	if (GetOwnerRole() != ROLE_Authority) return false;
-
-	PendingChanges.Forget(Tag);
+	if (!CanEditSettings()) return false;
 
 	UEFModularSettingsBase* Setting = GetSettingByTag(Tag);
 	if (!Setting || !Setting->RequestChange(NewValue))
@@ -183,6 +203,7 @@ bool UEFWorldSettingsComponent::UpdateSettingValue(FGameplayTag Tag, const FStri
 		return false;
 	}
 
+	PendingChanges.Forget(Tag);
 	Setting->RefreshAndApply();
 	Setting->SaveCurrentValue();
 	UpdateDefinitionCurrentValue(Tag, Setting->GetValueAsString());
@@ -193,7 +214,7 @@ bool UEFWorldSettingsComponent::UpdateSettingValue(FGameplayTag Tag, const FStri
 
 bool UEFWorldSettingsComponent::RequestPendingChange(FGameplayTag Tag, const FString& NewValue)
 {
-	UEFModularSettingsBase* Setting = GetOwnerRole() == ROLE_Authority ? GetSettingByTag(Tag) : nullptr;
+	UEFModularSettingsBase* Setting = CanEditSettings() ? GetSettingByTag(Tag) : nullptr;
 	if (!Setting || !PendingChanges.Request(*Setting, NewValue))
 	{
 		return false;
@@ -215,7 +236,7 @@ void UEFWorldSettingsComponent::ApplyPendingChanges()
 			{
 				return true;
 			}
-			// Refused by now (an option that has been locked since): the row goes back to the value in effect.
+			// The option may have been locked since staging. Refresh the row and keep its draft.
 			OnSettingChanged.Broadcast(GetSettingByTag(Tag));
 			return false;
 		});

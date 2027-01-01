@@ -34,7 +34,7 @@ SUITES = {
     ),
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History Messages",
     "UnrealExtendedFramework.Input": (
-        "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
+        "Defaults BindingIdentity BindingConflicts BindingChords BindingDraft Prompts ModifierAxes ModifierShape ModifierTime "
         "Preferences Calibration Devices DeviceProfileSave PlayerStorage ControlsPerformance EditorValidation InspectorReflection"
     ),
     "UnrealExtendedFramework.Rendering": "ResolutionMath Recommendations ModePolicy ModularRows Inspector",
@@ -42,7 +42,8 @@ SUITES = {
     "UnrealExtendedFramework.ModularSettings": (
         "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row LocalBeforeWorld "
         "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm PlayerProfile FieldOfView UIScale Language "
-        "MonitorModes LocalPersistence LocalEdits Listeners CommitMessages"
+        "MonitorModes LocalPersistence LocalEdits Listeners CommitMessages "
+        "WorldConfirm RowSources WriteQueue Session EditorValidation Inspector"
     ),
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (
@@ -488,7 +489,7 @@ def main(argv=None):
     parser.add_argument("--editor-timeout", type=positive, default=1200)
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--controls", action="store_true", help="Audit configured input and audio assets")
+    parser.add_argument("--controls", action="store_true", help="Audit all configured Modular Settings scopes, device rules, input and audio assets")
     parser.add_argument("--require-controls", action="store_true", help="Require an active audio profile and input modifiers")
     parser.add_argument("--package-controls", action="store_true", help="Cook and archive both configurations in an isolated trial")
     parser.add_argument("--input-budget-us", type=positive, help="p95 batch mean per modifier chain")
@@ -585,7 +586,7 @@ def main(argv=None):
             steps.append(dict(name="asset-report", evidence=str(evidence), command=command,
                               status="skipped", reason="earlier interruption"))
         if args.controls or args.require_controls or args.package_controls:
-            command = base + ["-run=EFValidateControls"]
+            command = base + ["-run=EFValidateControls", "-AllSettings"]
             if args.require_controls or trial_controls:
                 command += ["-RequireInput", "-RequireAudio"]
             steps.append(dict(name="controls", trial_controls=trial_controls, status="skipped", reason="earlier interruption", command=command))

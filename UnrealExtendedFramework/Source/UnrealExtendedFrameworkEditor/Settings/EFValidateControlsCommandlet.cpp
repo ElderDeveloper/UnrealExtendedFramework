@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Settings/EFValidateControlsCommandlet.h"
+#include "Settings/EFSettingsValidation.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Curves/CurveFloat.h"
@@ -31,6 +32,20 @@ namespace EFValidateControls
 			Row.SettingTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio"), false));
 	}
 
+	// One registry per scope. A Player row may intentionally shadow a Local row.
+	static FString RegisterRow(EFSettingsValidation::FRows& Registered, UEFModularSettingsBase& Row, const TCHAR* Scope, bool bAll)
+	{
+		const FGameplayTag Tag = Row.SettingTag;
+		if (!Tag.IsValid())
+			return bAll || IsControlRow(Row) ? FString::Printf(TEXT("Missing %s setting tag."), Scope) : FString();
+
+		const auto Previous = Registered.FindRef(Tag);
+		// Runtime uses the last registered row, including for the mix profile check.
+		Registered.Add(Tag, &Row);
+		if (!Previous || !(bAll || IsControlRow(Row) || IsControlRow(*Previous))) return {};
+		return FString::Printf(TEXT("%s tag %s already registered by %s"), Scope, *Tag.ToString(), *Previous->GetPathName());
+	}
+
 	static bool IsScanRoot(const FString& Root)
 	{
 		// Long package names include a leaf. Append a dummy leaf so "/Game" itself is valid.
@@ -44,6 +59,16 @@ UEFValidateControlsCommandlet::UEFValidateControlsCommandlet(const FObjectInitia
 {
 	IsClient = IsServer = false;
 	IsEditor = LogToConsole = true;
+}
+
+UEFValidateSettingsCommandlet::UEFValidateSettingsCommandlet(const FObjectInitializer& Initializer)
+	: Super(Initializer)
+{
+}
+
+int32 UEFValidateSettingsCommandlet::Main(const FString& Params)
+{
+	return Super::Main(Params + TEXT(" -AllSettings"));
 }
 
 int32 UEFValidateControlsCommandlet::Main(const FString& Params)
@@ -63,6 +88,14 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 		UE_LOG(LogEFValidateControls, Error, TEXT("%s  %s"), *GetPathNameSafe(Object), *Problem);
 	};
 
+	const bool bAll = FParse::Param(*Params, TEXT("AllSettings"));
+	const bool bRequireLocalization = FParse::Param(*Params, TEXT("RequireLocalization"));
+	auto MissingText = [&](const UObject* Object, const FString& Problem)
+	{
+		if (bRequireLocalization) Error(Object, Problem);
+		else UE_LOG(LogEFValidateControls, Warning, TEXT("%s  %s"), *GetPathNameSafe(Object), *Problem);
+	};
+
 	const auto* Project = GetDefault<UEFModularProjectSettings>();
 	const auto* Profile = Project->AudioMixProfile.LoadSynchronous();
 	if (!Profile && (!Project->AudioMixProfile.IsNull() || FParse::Param(*Params, TEXT("RequireAudio"))))
@@ -73,7 +106,7 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 	TSet<const UEFAudioMixProfile*> Profiles;
 	if (Profile) Profiles.Add(Profile);
 	TMap<FGameplayTag, TObjectPtr<UEFModularSettingsBase>> LocalRows;
-	auto InspectContainers = [&](const TArray<TSoftObjectPtr<UEFModularSettingsContainer>>& Containers, bool bLocal)
+	auto InspectContainers = [&](const TArray<TSoftObjectPtr<UEFModularSettingsContainer>>& Containers, const TCHAR* Scope, bool bLocal)
 	{
 		TMap<FGameplayTag, TObjectPtr<UEFModularSettingsBase>> Registered;
 		for (const auto& Ref : Containers)
@@ -87,20 +120,12 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 			for (const auto& Row : Container->Settings)
 			{
 				if (!Row) { Error(Container, TEXT("Null setting")); continue; }
-				const auto Tag = Row->SettingTag;
-				const bool bControl = EFValidateControls::IsControlRow(*Row);
-				if (Tag.IsValid())
-				{
-					const auto* Previous = Registered.Find(Tag);
-					if (Previous && (bControl || EFValidateControls::IsControlRow(**Previous)))
-						Error(Row.Get(), TEXT("Repeated controls or audio tag ") + Tag.ToString());
-					// Runtime registration uses the last row for a tag, regardless of its category.
-					Registered.Add(Tag, Row);
-				}
-				if (!bControl) continue;
+				const FString Issue = EFValidateControls::RegisterRow(Registered, *Row, Scope, bAll);
+				if (!Issue.IsEmpty()) Error(Row.Get(), Issue);
+				if (!bAll && !EFValidateControls::IsControlRow(*Row)) continue;
 				++Rows;
-				if (!Tag.IsValid()) Error(Row.Get(), TEXT("Missing controls or audio tag."));
-				if (const auto* Float = Cast<UEFModularSettingsFloat>(Row.Get()))
+				if (bAll) EFSettingsValidation::CheckRow(*Row, Error, MissingText);
+				else if (const auto* Float = Cast<UEFModularSettingsFloat>(Row.Get()))
 				{
 					if (!FMath::IsWithinInclusive(Float->DefaultValue, Float->Min, Float->Max))
 						Error(Float, TEXT("Default is outside its slider range."));
@@ -133,9 +158,10 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 		}
 		if (bLocal) LocalRows = MoveTemp(Registered);
 	};
-	InspectContainers(Project->LocalSettingsContainers, true);
-	InspectContainers(Project->PlayerSettingsContainers, false);
-	InspectContainers(Project->WorldSettingsContainers, false);
+	InspectContainers(Project->LocalSettingsContainers, TEXT("Local"), true);
+	InspectContainers(Project->PlayerSettingsContainers, TEXT("Player"), false);
+	InspectContainers(Project->WorldSettingsContainers, TEXT("World"), false);
+	if (bAll && Project->bApplyDeviceRules) EFSettingsValidation::CheckProfiles(LocalRows, Error);
 
 	auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 	Registry.SearchAllAssets(true);
@@ -239,6 +265,15 @@ bool FEFControlsEditorValidationTest::RunTest(const FString&)
 	TestTrue(TEXT("Tag checked even after category rename"), IsControlRow(*Row));
 	Row->SettingTag = FGameplayTag();
 	TestFalse(TEXT("Unrelated settings ignored"), IsControlRow(*Row));
+	EFSettingsValidation::FRows Local, Player;
+	TestFalse(TEXT("Full validation catches an untagged custom row"), RegisterRow(Local, *Row, TEXT("Local"), true).IsEmpty());
+	Row->SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.MuteWhenUnfocused"));
+	auto* Other = NewObject<UEFModularSettingsFloat>();
+	Other->SettingTag = Row->SettingTag;
+	TestTrue(TEXT("First local definition"), RegisterRow(Local, *Row, TEXT("Local"), true).IsEmpty());
+	TestTrue(TEXT("Tag can exist in a separate player scope"), RegisterRow(Player, *Other, TEXT("Player"), true).IsEmpty());
+	TestTrue(TEXT("Collision identifies previous definition"), RegisterRow(Local, *Other, TEXT("Local"), true).Contains(Row->GetPathName()));
+	TestTrue(TEXT("Resolution matches runtime order"), Local.FindRef(Row->SettingTag).Get() == Other);
 	return true;
 }
 #endif

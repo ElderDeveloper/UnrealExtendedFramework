@@ -1,10 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFModularSettingsSubsystem.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "ModularSettings/EFSettingCommits.h"
-#endif
 #include "Assets/EFAssetLoading.h"
 #include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFModularSettingsLibrary.h"
@@ -23,6 +20,7 @@
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "SaveGame/EFSettingsSaveGame.h"
+#include "SaveGame/EFSettingsWrites.h"
 #include "Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "Settings/EFModularSettingsBase.h"
 #include "Settings/Examples/EFGraphicsSettings.h"
@@ -228,7 +226,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 					if (SettingTemplate)
 					{
 						UEFModularSettingsBase* RuntimeSetting = DuplicateObject<UEFModularSettingsBase>(SettingTemplate, this);
-						RegisterSetting(RuntimeSetting);
+						RegisterSetting(RuntimeSetting, Container);
 					}
 				}
 			}
@@ -265,7 +263,7 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 	ResolveDeviceRules();
 	ApplyDeviceRulesToSettings();
 
-	ProcessLoadedSave(SlotGuard.Load(SaveSlotName, SettingsUserIndex), /*bNotify*/ false);
+	RequestLoad(/*bAsync*/ false, /*bNotify*/ false);
 
 	// UGameUserSettings leaves the quality levels alone until the engine has finished starting, and in a game this
 	// subsystem starts before that: the levels above are saved and shown while the picture keeps the last run's, or Epic
@@ -304,8 +302,10 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 
 void UEFModularSettingsSubsystem::Deinitialize()
 {
+	bStopping = true;
 	++LoadSequence;
 	bAwaitingAsyncLoad = false;
+	FEFSettingsWrites::ForSlot(SaveSlotName, SettingsUserIndex)->Flush();
 	UEFRenderSettingsLibrary::Shutdown(*this);
 	if (DeviceProfileChangedHandle.IsValid() && UDeviceProfileManager::DeviceProfileManagerSingleton)
 	{
@@ -659,6 +659,17 @@ void UEFModularSettingsSubsystem::ApplyAlone(UEFModularSettingsBase& Setting)
 	else
 	{
 		Setting.RefreshAndApply();
+	}
+}
+
+
+void FEFSettingCommits::TrackInstant(const UEFModularSettingsBase* Row)
+{
+	Track(Row);
+	if (IsValid(Row) && Row->IsA<UEFOverallQualitySetting>() && Row->ModularSettingsSubsystem)
+	{
+		for (const auto& Tag : UEFOverallQualitySetting::GetGraphicsSettingTags())
+			Track(Row->ModularSettingsSubsystem->GetLocalSettingByTag(Tag));
 	}
 }
 
@@ -1171,10 +1182,8 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 		CanonicalValue = FString::SanitizeFloat(ParsedValue);
 	}
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	FEFSettingCommits Commits;
-	Commits.Track(Setting);
-#endif
+	Commits.TrackInstant(Setting);
 	if (!Setting->RequestChange(CanonicalValue))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s rejected value '%s' for '%s'"), CommandLabel, *TrimmedValue, *Tag.ToString());
@@ -1187,9 +1196,7 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 	OnSettingsChanged.Broadcast(Setting);
 	SaveLocalSettings(/*bConfirmedOnly*/ true);
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Commits.Publish(this);
-#endif
 	UE_LOG(LogTemp, Log, TEXT("%s set %s to %s"), CommandLabel, *Tag.ToString(), *Setting->GetValueAsString());
 	return true;
 }
@@ -1266,9 +1273,7 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 
 void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool bRemovedHeldValue)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	FEFSettingCommits Commits;
-#endif
 	const auto Ordered = GetSettingsInApplyOrder();
 	// Resetting just the preset stages its child rows as well. Custom has no preset levels.
 	const bool bPreset = Category.IsValid() && Ordered.ContainsByPredicate([Category](const UEFModularSettingsBase* Row)
@@ -1284,9 +1289,7 @@ void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool 
 		if (Setting->IsDirty() && (!Category.IsValid() || Setting->SettingTag.MatchesTag(Category) ||
 			(bPreset && UEFOverallQualitySetting::GetGraphicsSettingTags().Contains(Setting->SettingTag))))
 		{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			Commits.Track(Setting);
-#endif
 			Snapshot.Add(Setting->SettingTag, Setting->GetSavedValueAsString());
 		}
 	}
@@ -1314,15 +1317,20 @@ void UEFModularSettingsSubsystem::ApplyLocalChanges(FGameplayTag Category, bool 
 	if (!Snapshot.IsEmpty() || bRemovedHeldValue)
 	{
 		SaveLocalSettings(/*bConfirmedOnly*/ true);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		Commits.Publish(this);
-#endif
-		UE_LOG(LogTemp, Log, TEXT("Applied and saved changed settings. Snapshot created."));
+		UE_LOG(LogTemp, Log, TEXT("Applied changed settings. Snapshot created."));
 	}
 }
 
 
 void UEFModularSettingsSubsystem::RevertPendingChanges()
+{
+	RevertLocalChanges();
+	ForEachSettingsComponent(*this, [](auto& Component) { Component.RevertPendingChanges(); });
+}
+
+
+void UEFModularSettingsSubsystem::RevertLocalChanges()
 {
 	// In apply order, so Overall Quality's preset never lands on top of a quality setting that was put back.
 	int32 RevertedCount = 0;
@@ -1347,8 +1355,6 @@ void UEFModularSettingsSubsystem::RevertPendingChanges()
 	}
     
 	UE_LOG(LogTemp, Log, TEXT("Reverted %d unapplied setting(s) to saved values."), RevertedCount);
-
-	ForEachSettingsComponent(*this, [](auto& Component) { Component.RevertPendingChanges(); });
 }
 
 
@@ -1360,9 +1366,7 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 	const TMap<FGameplayTag, FString> Snapshot = MoveTemp(PreviousSettingsSnapshot);
 	PreviousSettingsSnapshot.Reset();
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	FEFSettingCommits Commits;
-#endif
 	// In apply order, so Overall Quality's preset never lands on top of the quality settings.
 	bool bOverallRestored = false;
 	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
@@ -1383,9 +1387,7 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 				Overall->SetSubSettingSyncSuppressed(true);
 				bOverallRestored = true;
 			}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			Commits.Track(Setting);
-#endif
 			Setting->SetValueFromString(*SnapshotValue);
 			// ApplyAlone also releases the preset's suppression.
 			CommitAndApply(*Setting);
@@ -1400,9 +1402,7 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 	}
 	
 	SaveLocalSettings(/*bConfirmedOnly*/ true);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Commits.Publish(this);
-#endif
 	UE_LOG(LogTemp, Log, TEXT("Reverted to previous settings snapshot and saved."));
 }
 
@@ -1417,7 +1417,7 @@ void UEFModularSettingsSubsystem::RefreshAllSettings()
 }
 
 
-bool UEFModularSettingsSubsystem::HasPendingChanges() const
+bool UEFModularSettingsSubsystem::HasPendingLocalChanges() const
 {
 	for (const auto& SettingPair : Settings)
 	{
@@ -1428,6 +1428,13 @@ bool UEFModularSettingsSubsystem::HasPendingChanges() const
 		}
 	}
 
+	return false;
+}
+
+
+bool UEFModularSettingsSubsystem::HasPendingChanges() const
+{
+	if (HasPendingLocalChanges()) return true;
 	bool bPending = false;
 	ForEachSettingsComponent(*this, [&bPending](const auto& Component) { bPending |= Component.HasPendingChanges(); });
 	return bPending;
@@ -1465,41 +1472,116 @@ void UEFModularSettingsSubsystem::SaveToDisk()
 
 void UEFModularSettingsSubsystem::SaveLocalSettings(bool bConfirmedOnly)
 {
+	WriteSettings(bConfirmedOnly, /*bAsync*/ false);
+}
+
+
+bool UEFModularSettingsSubsystem::GetPersistedValue(FGameplayTag Tag, FString& OutValue) const
+{
+	OutValue.Reset();
+	const auto* Setting = GetLocalSettingByTag(Tag);
+	if (!PersistedSnapshot || !Setting || !Setting->IsPersisted()) return false;
+	const auto* Family = PersistedSnapshot->DeviceScopedSettings.Find(DeviceRules.DeviceFamily);
+	const FString* Value = IsDeviceScoped(Setting) ? (Family ? Family->Values.Find(Tag) : nullptr)
+		: PersistedSnapshot->StoredSettings.Find(Tag);
+	if (Value) OutValue = *Value;
+	return Value != nullptr;
+}
+
+
+bool UEFModularSettingsSubsystem::GetHeldValue(FGameplayTag Tag, FString& OutValue) const
+{
+	const FHeldValue* Held = HeldValues.Find(Tag);
+	OutValue = Held ? Held->Value : FString();
+	return Held != nullptr;
+}
+
+
+void UEFModularSettingsSubsystem::SetSaveStatus(EEFSettingsSaveStatus Status, int64 Request)
+{
+	if (bStopping || Request != WriteSequence) return;
+	SaveStatus = Status;
+	OnSaveStatusChanged.Broadcast(Status, Request);
+}
+
+
+void UEFModularSettingsSubsystem::WriteSettings(bool bConfirmedOnly, bool bAsync, UEFSettingsSaveGame* Retry)
+{
 	if (!IsInGameThread())
 	{
 		TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis, bConfirmedOnly]()
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, bConfirmedOnly, bAsync]()
 		{
-			if (UEFModularSettingsSubsystem* Subsystem = WeakThis.Get())
-			{
-				Subsystem->SaveLocalSettings(bConfirmedOnly);
-			}
+			if (auto* Owner = WeakThis.Get()) Owner->WriteSettings(bConfirmedOnly, bAsync);
 		});
 		return;
 	}
+	if (bStopping || bApplyingStoredValues) return;
 
-	if (bApplyingStoredValues)
+	const int64 Request = ++WriteSequence;
+	UEFSettingsSaveGame* Image = bAwaitingAsyncLoad ? nullptr : (Retry ? Retry : BuildSaveGame(bConfirmedOnly));
+	if (!Image || !SlotGuard.CanWrite(SaveSlotName, SettingsUserIndex))
 	{
-		UE_LOG(LogEFDeviceSettings, Verbose, TEXT("Save skipped: saved values are still being applied"));
+		FinishWrite(Request, Image, bAsync, false);
 		return;
 	}
 
-	if (bAwaitingAsyncLoad || !SlotGuard.CanWrite(SaveSlotName, SettingsUserIndex))
+	FEFSettingsWrites::FWrite Work;
+	Work.Owner = this;
+	Work.Image.Reset(Image);
+	Work.bAsync = bAsync;
+	Work.bAutomatic = bConfirmedOnly && !Retry;
+	FailedSnapshot = nullptr;
+	TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
+	Work.Started = [WeakThis, Request]()
 	{
-		return;
-	}
+		if (auto* Owner = WeakThis.Get()) Owner->SetSaveStatus(EEFSettingsSaveStatus::Saving, Request);
+	};
+	Work.Finished = [WeakThis, Request, bAsync](UEFSettingsSaveGame* Written, bool bSuccess)
+	{
+		if (auto* Owner = WeakThis.Get()) Owner->FinishWrite(Request, Written, bAsync, bSuccess);
+	};
+	// Publish Queued only if the request is still waiting. A synchronous write may
+	// already have completed (and its listener may have submitted a newer request).
+	SaveStatus = EEFSettingsSaveStatus::Queued;
+	FEFSettingsWrites::ForSlot(SaveSlotName, SettingsUserIndex)->Submit(MoveTemp(Work));
+	if (SaveStatus == EEFSettingsSaveStatus::Queued) SetSaveStatus(SaveStatus, Request);
+}
 
-	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(bConfirmedOnly))
+
+void UEFModularSettingsSubsystem::FinishWrite(int64 Request, UEFSettingsSaveGame* Image, bool bAsync, bool bSuccess)
+{
+	if (bStopping) return;
+	// Earlier completions update the durable image but cannot claim a newer edit succeeded.
+	if (bSuccess) PersistedSnapshot = Image;
+	if (Request == WriteSequence) FailedSnapshot = bSuccess ? nullptr : Image;
+	if (!bSuccess)
 	{
-		if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, SettingsUserIndex))
+		if (bAsync)
 		{
-			UE_LOG(LogTemp, Log, TEXT("Modular settings saved to slot: %s"), *SaveSlotName);
+			UE_LOG(LogEFDeviceSettings, Error, TEXT("Failed to save modular settings asynchronously to slot: %s"), *SaveSlotName);
 		}
 		else
 		{
-			UE_LOG(LogTemp, Error, TEXT("Failed to save modular settings to slot: %s (user %d)"), *SaveSlotName, SettingsUserIndex);
+			UE_LOG(LogEFDeviceSettings, Warning, TEXT("Modular settings write blocked or failed in slot %s"), *SaveSlotName);
 		}
 	}
+	SetSaveStatus(bSuccess ? EEFSettingsSaveStatus::Saved : EEFSettingsSaveStatus::Failed, Request);
+	// Keep the completion contract for each dispatched async write, including earlier snapshots.
+	if (bAsync && !bStopping)
+	{
+		if (bSuccess) OnSettingsSaved.Broadcast();
+		else OnSettingsSaveFailed.Broadcast();
+	}
+}
+
+
+bool UEFModularSettingsSubsystem::RetrySave()
+{
+	if (!IsInGameThread() || bStopping || bApplyingStoredValues || bAwaitingAsyncLoad ||
+		SaveStatus != EEFSettingsSaveStatus::Failed || !FailedSnapshot) return false;
+	WriteSettings(true, true, FailedSnapshot);
+	return SaveStatus != EEFSettingsSaveStatus::Failed;
 }
 
 
@@ -1620,74 +1702,19 @@ UEFSettingsSaveGame* UEFModularSettingsSubsystem::BuildSaveGame(bool bConfirmedO
 
 void UEFModularSettingsSubsystem::LoadFromDisk()
 {
-	if (!IsInGameThread())
-	{
-		TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis]()
-		{
-			if (UEFModularSettingsSubsystem* Subsystem = WeakThis.Get())
-			{
-				Subsystem->LoadFromDisk();
-			}
-		});
-		return;
-	}
-
-	// A synchronous load supersedes any pending asynchronous read.
-	++LoadSequence;
-	bAwaitingAsyncLoad = false;
-	ProcessLoadedSave(SlotGuard.Load(SaveSlotName, SettingsUserIndex));
+	RequestLoad(false);
 }
 
 
 void UEFModularSettingsSubsystem::SaveToDiskAsync()
 {
-	StartAsyncSave(/*bConfirmedOnly*/ false);
+	WriteSettings(/*bConfirmedOnly*/ false, /*bAsync*/ true);
 }
 
 
 void UEFModularSettingsSubsystem::SaveConfirmedToDiskAsync()
 {
-	StartAsyncSave(/*bConfirmedOnly*/ true);
-}
-
-
-void UEFModularSettingsSubsystem::StartAsyncSave(bool bConfirmedOnly)
-{
-	if (!IsInGameThread())
-	{
-		TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis, bConfirmedOnly]()
-		{
-			if (UEFModularSettingsSubsystem* Subsystem = WeakThis.Get())
-			{
-				Subsystem->StartAsyncSave(bConfirmedOnly);
-			}
-		});
-		return;
-	}
-
-	if (bApplyingStoredValues)
-	{
-		UE_LOG(LogEFDeviceSettings, Verbose, TEXT("Async save skipped: saved values are still being applied"));
-		return;
-	}
-
-	const bool bCanSave = !bAwaitingAsyncLoad && SlotGuard.CanWrite(SaveSlotName, SettingsUserIndex);
-	UEFSettingsSaveGame* SaveGameInstance = bCanSave ? BuildSaveGame(bConfirmedOnly) : nullptr;
-	if (!SaveGameInstance)
-	{
-		HandleAsyncSaveComplete(SaveSlotName, SettingsUserIndex, false);
-		return;
-	}
-
-	// AsyncSaveGameToSlot serializes the UObject immediately on the game thread,
-	// then dispatches only the platform file write.
-	UGameplayStatics::AsyncSaveGameToSlot(
-		SaveGameInstance,
-		SaveSlotName,
-		SettingsUserIndex,
-		FAsyncSaveGameToSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncSaveComplete));
+	WriteSettings(/*bConfirmedOnly*/ true, /*bAsync*/ true);
 }
 
 
@@ -1700,25 +1727,48 @@ uint64 UEFModularSettingsSubsystem::BeginAsyncLoad()
 
 void UEFModularSettingsSubsystem::LoadFromDiskAsync()
 {
+	RequestLoad(true);
+}
+
+
+void UEFModularSettingsSubsystem::RequestLoad(bool bAsync, bool bNotify)
+{
+	TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
 	if (!IsInGameThread())
 	{
-		TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis]()
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, bAsync, bNotify]()
 		{
-			if (UEFModularSettingsSubsystem* Subsystem = WeakThis.Get())
-			{
-				Subsystem->LoadFromDiskAsync();
-			}
+			if (auto* Owner = WeakThis.Get()) Owner->RequestLoad(bAsync, bNotify);
 		});
 		return;
 	}
-
-	// The engine performs the platform read asynchronously and constructs the
-	// SaveGame UObject on the game thread before invoking this delegate.
-	UGameplayStatics::AsyncLoadGameFromSlot(
-		SaveSlotName,
-		SettingsUserIndex,
-		FAsyncLoadGameFromSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncLoadComplete, BeginAsyncLoad()));
+	if (bStopping) return;
+	const uint64 Request = BeginAsyncLoad();
+	// A load must see the last write, even when a slider update is still queued.
+	FEFSettingsWrites::ForSlot(SaveSlotName, SettingsUserIndex)->AfterWrites(
+		[WeakThis, Request, bAsync, bNotify](TFunction<void()> Done)
+	{
+		auto* Owner = WeakThis.Get();
+		if (!Owner || Owner->bStopping || Request != Owner->LoadSequence)
+		{
+			Done();
+			return;
+		}
+		if (bAsync)
+		{
+			UGameplayStatics::AsyncLoadGameFromSlot(Owner->SaveSlotName, SettingsUserIndex,
+				FAsyncLoadGameFromSlotDelegate::CreateLambda([WeakThis, Request, Done = MoveTemp(Done)](
+					const FString& Slot, int32 User, USaveGame* Loaded)
+				{
+					if (auto* Target = WeakThis.Get()) Target->HandleAsyncLoadComplete(Slot, User, Loaded, Request);
+					Done();
+				}));
+			return;
+		}
+		Owner->bAwaitingAsyncLoad = false;
+		Owner->ProcessLoadedSave(Owner->SlotGuard.Load(Owner->SaveSlotName, SettingsUserIndex), bNotify);
+		Done();
+	});
 }
 
 
@@ -1731,6 +1781,10 @@ UEFModularSettingsSubsystem::FOnStoredValuesLoaded& UEFModularSettingsSubsystem:
 
 void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame, bool bNotify)
 {
+	PersistedSnapshot = LoadedGame;
+	FailedSnapshot = nullptr;
+	++WriteSequence;
+	SaveStatus = EEFSettingsSaveStatus::Idle;
 	LoadedUserValues.Reset();
 	LoadedDeviceBuckets.Reset();
 
@@ -1822,21 +1876,6 @@ void UEFModularSettingsSubsystem::MigrateVersion1Save(const UEFSettingsSaveGame&
 }
 
 
-void UEFModularSettingsSubsystem::HandleAsyncSaveComplete(const FString& SlotName, int32 UserIndex, bool bSuccess)
-{
-	if (bSuccess)
-	{
-		UE_LOG(LogTemp, Log, TEXT("Modular settings saved asynchronously to slot: %s"), *SlotName);
-		OnSettingsSaved.Broadcast();
-	}
-	else
-	{
-		UE_LOG(LogTemp, Error, TEXT("Failed to save modular settings asynchronously to slot: %s (user %d)"), *SlotName, UserIndex);
-		OnSettingsSaveFailed.Broadcast();
-	}
-}
-
-
 void UEFModularSettingsSubsystem::HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, USaveGame* LoadedGame, uint64 Request)
 {
 	if (!bAwaitingAsyncLoad || Request != LoadSequence || SlotName != SaveSlotName || UserIndex != SettingsUserIndex)
@@ -1869,10 +1908,12 @@ UEFModularSettingsBase* UEFModularSettingsSubsystem::GetSettingByTag(FGameplayTa
 }
 
 
-void UEFModularSettingsSubsystem::RegisterSetting(UEFModularSettingsBase* Setting)
+void UEFModularSettingsSubsystem::RegisterSetting(UEFModularSettingsBase* Setting, const UObject* SourceAsset)
 {
 	if (Setting && Setting->SettingTag.IsValid())
 	{
+		if (SourceAsset) SourceAssets.Add(Setting->SettingTag, SourceAsset->GetPathName());
+		else SourceAssets.Remove(Setting->SettingTag);
 		Settings.Add(Setting->SettingTag, Setting);
 		Setting->ModularSettingsSubsystem = this;
 		Setting->OnRegistered();
@@ -2171,6 +2212,9 @@ void UEFModularSettingsSubsystem::HandleDisplayTestAspectCommand(const TArray<FS
 		return;
 	}
 
+	FEFSettingCommits Commits;
+	Commits.Track(GetLocalSettingByTag(EFModularSettingsConsole::MakeTag(TEXT("Settings.Display.DisplayMode"))));
+	Commits.Track(GetLocalSettingByTag(EFModularSettingsConsole::MakeTag(TEXT("Settings.Graphics.Resolution"))));
 	UserSettings->SetFullscreenMode(WindowMode);
 	UserSettings->SetScreenResolution(TargetResolution);
 	UserSettings->ApplySettings(false);
@@ -2208,6 +2252,7 @@ void UEFModularSettingsSubsystem::HandleDisplayTestAspectCommand(const TArray<FS
 	}
 
 	SaveConfirmedToDiskAsync();
+	Commits.Publish(this);
 
 	UE_LOG(LogTemp, Log, TEXT("Settings.Display.TestAspect applied %s as %s on monitor %dx%d using %s mode."),
 		*AspectLabel,

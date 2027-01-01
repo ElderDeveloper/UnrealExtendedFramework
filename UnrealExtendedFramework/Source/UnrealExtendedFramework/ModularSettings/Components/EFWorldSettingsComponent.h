@@ -50,6 +50,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	TArray<UEFModularSettingsBase*> GetSettingsByCategory(FName Category) const;
 
+	UFUNCTION(BlueprintPure, Category = "Modular Settings")
+	TArray<UEFModularSettingsBase*> GetAllSettings() const;
+
+	UFUNCTION(BlueprintPure, Category = "Modular Settings")
+	bool CanEditSettings() const { return GetOwnerRole() == ROLE_Authority; }
+
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+	bool ValidatePendingChanges();
+
+#if WITH_EDITOR
+	FString GetSourceAsset(FGameplayTag Tag) const;
+#endif
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -111,6 +124,9 @@ public:
 	void UpdateDefinitionLockedOptions(FGameplayTag Tag, const TArray<FString>& InLockedOptions);
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFSettingsWorldConfirmTest;
+#endif
 	FEFPendingSettingChanges PendingChanges;
 
 	UFUNCTION()

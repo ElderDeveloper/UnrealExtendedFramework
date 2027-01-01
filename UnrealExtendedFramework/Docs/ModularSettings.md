@@ -34,7 +34,7 @@ Nothing has to be loaded by hand. [UEFModularSettingsSubsystem](../Source/Unreal
 
 A tag may exist in more than one scope. **Auto** looks for it in the order Player, World, Local.
 
-A player's own change shows at once and is sent to the server. If the server refuses it, the player keeps seeing their choice and nobody else does.
+Only the owning player or the server can change a player setting. Other clients can read it. A rejected instant change preserves an earlier draft. A player's own change shows at once and is sent to the server. If the server refuses it, the player keeps seeing their choice and nobody else does.
 
 ## Changing a value
 
@@ -42,8 +42,8 @@ The [Blueprint library](../Source/UnrealExtendedFramework/ModularSettings/EFModu
 
 **Apply Immediately** decides what happens to a change:
 
-- **On**: the change takes effect and is saved.
-- **Off**: it waits for the player to confirm it.
+- **On** applies the change immediately and requests a save.
+- **Off** waits for the player to confirm the change.
 
 These functions of the settings subsystem handle waiting changes in every scope at once:
 
@@ -62,6 +62,18 @@ A change that waits does not reach the file when another setting is applied and 
 
 Local undo restores the rows changed in the last batch once. Loading settings or reapplying device rules establishes a new baseline. If a saved option becomes unavailable while the menu is open, cancelling a draft keeps the original preference for when that option returns.
 
+## One Apply button for a menu
+
+Get [UEFSettingsSession](../Source/UnrealExtendedFramework/ModularSettings/EFSettingsSession.h) from the **owning Local Player**. This optional session is useful for a menu with deferred settings and key bindings.
+
+1. Call **Begin Settings Session** before editing. Choose the scopes your page handles. Only Local is enabled by default. Player and Bindings belong to this player. World requires authority. A machine can have a single owner for Local and a single owner for World. Begin refuses existing drafts in the selected scopes.
+2. Use **On Confirm** rows or set **Apply Immediately** to false. Instant edits take effect independently and survive Discard. With Bindings enabled the session opens the input editor. Use the normal binding and conflict nodes inside it.
+3. Bind the button to the session's **Has Pending Changes**. **Get Settings Diff** lists the applied and proposed values by tag and scope. **Get Pending Changes** adds binding differences, unresolved conflicts and the live preview flag.
+4. Call **Validate Changes**. Resolve any binding conflict or invalid value before applying. If the profile or player changed, discard the old session and rebuild the page. Finish the [display preview](RenderSettings.md) explicitly with **Confirm Render Preview** or **Cancel Render Preview**. The timeout still restores the old display. Both Apply and Discard wait for this decision.
+5. **Apply Changes** runs validation again, applies bindings first and then the selected setting scopes. **Discard Changes** drops those drafts. A successful Apply or Discard ends the session. Open a new session for another round of edits. Discard an open session when closing a reusable widget.
+
+The session owns entire selected scopes. Avoid calling the older global apply and revert functions or opening a second binding editor on top of it. Apply can return `Interrupted` when a callback changes the owner or starts a preview. Inspect each scope and check whether the session is still active before resuming. A lock acquired during Apply leaves the rejected draft available for correction. The stores commit independently. `Applied` confirms the runtime operation. Storage can still be pending and the server can still respond to a player's change.
+
 ## Menu rows
 
 The row widgets are in [ModularSettings/UI](../Source/UnrealExtendedFramework/ModularSettings/UI). Make a Widget Blueprint with one of them as its parent, add the widgets that the Blueprint compiler asks for, and set **Settings Tag**, **Settings Source** and **Confirmation Type**.
@@ -79,7 +91,7 @@ A row looks after itself:
 - It is collapsed where the device hides the setting, and disabled where the player may not change it: the device locks it, or it is a world setting on a client.
 - It lists only the options the device offers.
 - It goes back to the real value when a change is refused.
-- It finds a setting that arrives late, as player and world settings do on a client.
+- It follows late player and world components, even while paused. Auto rechecks the selected scope and ignores clicks intended for an old source.
 
 For a row of your own, derive from [UEFSettingsWidgetBase](../Source/UnrealExtendedFramework/ModularSettings/UI/EFSettingsWidgetBase.h) and draw the value in `OnTrackedSettingsChanged`.
 
@@ -100,7 +112,20 @@ The save also keeps what cannot be used right now, and hands it back once it can
 
 Automatic local saves keep the last confirmed values of rows awaiting a decision. The explicit **Save to Disk** and **Save to Disk Async** nodes include edits still on screen. Use **Apply All Changes** to confirm a menu.
 
-Both `LoadFromDisk` and `LoadFromDiskAsync` apply the imported values before notifying rows and firing `OnSettingsLoaded`. A new load supersedes any older asynchronous load. Wait for the latest load to finish before saving. A write requested while a read is pending is refused. An asynchronous save reports success via `OnSettingsSaved` and failure via `OnSettingsSaveFailed`. Bind both if your UI waits for completion.
+**Get Save Status** reports the most recent local request. Bind **On Save Status Changed** for status and request ID. Player components expose **Get Player Save Status**. A session can report both and any binding save failure after Apply.
+
+| State | How the UI should respond |
+|---|---|
+| Idle | No write to report since loading |
+| Queued / Saving | Show progress. A newer queued snapshot can supersede a slider update |
+| Saved | The platform completed the write |
+| Failed | Show a retry action. **Retry Save** reuses the failed local snapshot without applying any rows again |
+
+Local automatic saves batch slider changes for up to 150 ms before starting a write. A local slot has at most one write in flight. A synchronous save or reload can wait in the queue behind an active platform write. Wait for the status or load event before assuming the file has changed. A new write request or a reload supersedes the retry image. A blocked write during a pending load has no retry image. Resolve the load before editing.
+
+The Foundation 1.16 event `Extended.Settings.Committed` announces an applied local value change, including an instant edit, Apply, Undo and render confirmation. Drafts, cancellations and unchanged values are silent. Observe save status separately. Enhanced Input reports that a write was requested. Its API does not confirm the final file write.
+
+Both `LoadFromDisk` and `LoadFromDiskAsync` apply the imported values before notifying rows and firing `OnSettingsLoaded`. A new load supersedes any older asynchronous load. Wait for the latest load to finish before saving. A write requested while a read is pending is refused. An asynchronous save reports success via `OnSettingsSaved` and failure via `OnSettingsSaveFailed`. These callbacks describe individual writes. For a menu that can submit several requests, use the status and request ID to display progress for the latest one.
 
 When a file cannot be read, the loader attempts a backup in `<slot>_unreadable`. Local settings also keep the original version 1 file in `<slot>_v1` when migrating it. If a backup cannot be written and read back byte for byte, later saves retry the backup before replacing a local file.
 
@@ -261,8 +286,20 @@ What to know:
 | `Settings.Render Preview <width>x<height> [seconds]` | Preview a scene render size while keeping the output unchanged. Use `Settings.Render Status`, `Settings.Render Confirm` or `Settings.Render Cancel`. |
 | `Settings.Display.TestAspect <Aspect> [Mode]` | Sets the largest resolution of that shape that fits the screen. The aspect is `16:9`, `19:9`, `21:9`, `32:9` or `Native`, the mode `Windowed`, `Fullscreen` or `Borderless` |
 
+## Authoring checks and live inspection
+
+Run `UnrealEditor-Cmd.exe MyGame.uproject -run=EFValidateSettings -unattended -nop4` before packaging. The equivalent controls command is `-run=EFValidateControls -AllSettings`. The original controls-only invocation remains available.
+
+The validator checks tags within each scope, numeric ranges, fixed options and defaults, configured containers, direct soft references, input mappings, audio profiles and device rule conflicts. Dynamic device lists can be empty at authoring time. A tag can intentionally exist once in each scope. Blank labels or unavailable string table entries warn by default. Pass `-RequireLocalization` to treat these as errors. This check covers authored labels. Use the Localization Workbench to review translated cultures.
+
+In PIE open **Framework → Modular Settings Inspector**. Select the instance and player, search by tag or value and filter to pending changes. Select a row to inspect its source, access, held preference, profile and change order. **Saved** reads the latest successful local image. **Default** means the sparse file has no override. The display countdown is read-only. Use the linked Input, Audio and Render inspectors for device-specific details.
+
 ## Tests
 
-All 14 settings tests passed in the [UE 5.6.1 and 5.8.4 PlanTrial runs](../../Tests/PluginPlans/Verification.md). The player fixture explicitly marks its controller as local because UE 5.8 no longer infers this from standalone mode without a net driver. The trial copies the gameplay tags from [ExtendedSettingTags.csv](../Source/UnrealExtendedFramework/ModularSettings/Tags/ExtendedSettingTags.csv) into the project before the first editor launch. On a new host, check that `Config/Tags/ExtendedSettingsTags.ini` is present before running commandlets. The first cold launch can construct setting defaults before the module writes the file.
+The original 14 settings tests passed in the [UE 5.6.1 and 5.8.4 PlanTrial runs](../../Tests/PluginPlans/Verification.md). The player fixture explicitly marks its controller as local because UE 5.8 no longer infers this from standalone mode without a net driver. The trial copies the gameplay tags from [ExtendedSettingTags.csv](../Source/UnrealExtendedFramework/ModularSettings/Tags/ExtendedSettingTags.csv) into the project before the first editor launch. On a new host, check that `Config/Tags/ExtendedSettingsTags.ini` is present before running commandlets. The first cold launch can construct setting defaults before the module writes the file.
 
 The automation tests are under `UnrealExtendedFramework.ModularSettings`, in the plugin's [Tests](../Source/UnrealExtendedFramework/Tests) folder. They run in the editor and write to files of their own, never to the project's settings. The [validation script](../../Tests/PluginPlans/README.md) builds a trial project and runs them too.
+
+The extended suite includes `WorldConfirm`, `RowSources`, `WriteQueue`, `Session`, `CommitMessages`, `EditorValidation`, `Inspector` and `UnrealExtendedFramework.Input.BindingDraft`. The [network PIE trial](../../Tests/PluginPlans/Placement/PlanTrialPlacement.cpp) also checks that split players cannot both own Local, while a second client can open its own menu. Run it in the [integrated trial](../../Tests/IntegratedVerification.md) with `Automation RunTests PlanTrial.Messages.NetworkPIE`.
+
+For a manual acceptance pass, drag a volume slider while paused and check the final value after restart. Change a key with a modifier and cancel the session. Open a timed render preview, check that ordinary Apply cannot confirm it, and let it expire. Repeat with a monitor mode that the active GPU and screen offer. Close the last meter and verify audio analysis stops. Repeat the menu test with a newly joined player while the first player's page is open.
