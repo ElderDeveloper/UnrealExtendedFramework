@@ -115,7 +115,21 @@ bool FEAStudioActionOwnerTest::RunTest(const FString&)
         Studio->GetActionOwner(TEXT("resource_sink/gold/shop")) == EOwner::Conflict &&
         Studio->GetActionOwner(TEXT("attempt/intro")) == EOwner::Conflict &&
         Studio->GetActionOwner(TEXT("attempt/missing")) == EOwner::Conflict);
+    class FTestMetaSink final : public IEFAnalyticsSink
+    {
+    public:
+        FName GetSinkName() const override { return TEXT("MetaAppEvents"); }
+        void SendEvents(const TArray<FEFAnalyticsEvent>&) override {}
+    };
+    TGuardValue<TArray<FName>> Disabled(Policy.Settings->DisabledSinks, TArray<FName>());
+    Stream->AddSink(MakeShared<FTestMetaSink>());
     const FString Summary = Studio->GetDestinationSummary();
+    TestTrue(TEXT("The Meta sink is identified"), Summary.Contains(TEXT("MetaAppEvents")));
+    Stream->RemoveSink(TEXT("MetaAppEvents"));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+    TestTrue(TEXT("Two configured channels share one active root"),
+        Summary.Contains(TEXT("forwarded channels=2")) && Summary.Contains(TEXT("Active forwarding roots=1")));
+#endif
     TestTrue(TEXT("Warning counts without arbitrary identifiers"), Summary.Contains(Conflicts) &&
         Summary.Contains(TEXT("Warning")) && !Summary.Contains(TEXT("zoom")) && !Summary.Contains(TEXT("harbor")));
     TestFalse(TEXT("No grant through overlap"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("win")));

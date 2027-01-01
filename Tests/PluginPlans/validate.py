@@ -28,7 +28,7 @@ SUITES = {
         "Diagnostics Inspector Audit Scheduling Estimates Metrics TraceIdentity Report"
     ),
     "ExtendedFoundation.Platform": (
-        "AlsoSendTo QueuedWrites QueuedWriteAccounts CloudFileAtOnce Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
+        "MessageLifecycle WorkerCompletion AlsoSendTo QueuedWrites QueuedWriteAccounts CloudFileAtOnce Lobbies.Rules Lobbies.CreateFindJoin Lobbies.Access Lobbies.KickAndPromote "
         "Lobbies.KickAndPromoteWithoutStoreHelp Lobbies.ClosesWithOwner Lobbies.AnnounceServer Lobbies.Invites "
         "Lobbies.OverlappingCalls Lobbies.GameEndsInLobby Lobbies.Nodes"
     ),

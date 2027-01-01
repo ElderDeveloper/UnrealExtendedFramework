@@ -2,6 +2,28 @@
 
 [Geçiş kılavuzu](MessageMigration.md) · [Kabul listesi](UnifiedEventSystem.md) · [Ölçüm tablosu](MessageBenchmark.csv)
 
+## Foundation 1.17
+
+Ana daldaki `51cec171` üzerine uygulanan geçişte 19 eklenti ve 72 modül tarandı.
+[Envanter](../../Tests/PluginPlans/events.txt) 65 tipli mesaj, iki boş sinyal ve 171 kaynak kaydı içeriyor.
+[PlanTrial](../../Tests/PluginPlans/integration.py) 19 eklentiyi tek projede hazırladı.
+[Canlı katalog testi](../../Tests/PluginPlans/PlanTrialCatalog.cpp) 67 kayıt için etiket, sahip,
+yansıtılmış veri tipi, yetki ve Analytics alanlarını çalışma anında sınayacak.
+
+- `python -B -m unittest discover -s Tests/PluginPlans` ile 64 çevrimdışı test geçti.
+  Bu sayı envanterin altı testini içerir. Eksik sonuç yerine adı benzer bir alt testin geçmesi de reddedilir.
+- `python -B Tests/PluginPlans/validate.py --asset-checks` ile Foundation, PerfSentinel ve Debug için
+  sırasıyla 29, 36 ve 13 test geçti.
+- Geçici C++20 denemelerinde üretim yöntemleri motor bağımlılıklarının yerine test nesneleriyle çalıştı.
+  ASan ve UBSan altında aynı mağaza yanıtının on iş parçacığından gelmesi, iptal, profil ve sağlayıcı
+  değişimi, kapanış, görev kapsamı, yükleme geçişleri ve oyun sonuçlarının yeniden giriş davranışı sınandı.
+- Analytics ve Meta çevrimdışı doğrulayıcıları geçti. Steam ve EOS arayüz geçişleri yerel test nesneleriyle sınandı.
+
+Bu ortamda Unreal Engine yok. UHT, editör otomasyonu, PIE, paketli hedefler ve canlı SDK oturumları için
+aşağıdaki kabul sonuçları bekleniyor. Önceki performans ölçümleri yalnızca 1.16 sürümünü kapsıyor.
+
+## Foundation 1.16 arşivi
+
 Foundation 1.16.0 hedefleniyor. Önceki dağıtıcı için `95ab77d6`, ana daldaki Save ve platform güncellemeleri için `086c4bfa`, modüler ayar değişiklikleri için `0e25daeb` kullanıldı. Bu kayıtta motor derlemesi, gerçek sağlayıcı oturumu veya cihaz doğrulaması bulunmuyor. Önceki sürümlerin başarı sonuçları bu sürüme aktarılmadı.
 
 <a id="offline"></a>
@@ -50,23 +72,23 @@ Aşağıdaki testler Unreal çalıştırıcısına aittir. Her satırın son sü
 
 | Eklenti | Ortak yayın ve yerel kalan yol | Kabul testi |
 |---|---|---|
-| Foundation | Lobi ve platform sonucu ile takipli yüklemenin son özeti. Öğe listesi ve kira sahibinde kalır. | `ExtendedFoundation.Messages`, `ExtendedFoundation.Platform.Lobbies.CreateFindJoin`, `ExtendedFoundation.GameplayTrace` |
-| Framework | Yükleme durumu, bitiş, kesinleşen ayar ve yerel sunum sonucu. UI bağları ve her kare ölçümü yerel. | `UnrealExtendedFramework.LoadingScreen.Messages`, `UnrealExtendedFramework.ModularSettings.CommitMessages` |
-| Gameplay | Yetkili etkileşim ve yerleştirme eylemi. Önizleme ve oturum aşamaları ödül sayılmaz. | `UnrealExtendedGameplay.Placement.TrackedPreview`, `UnrealExtendedGameplay.InteractionSystem.Regression` |
-| GAS | Yetenek kesinleşince tek eylem. Tahmin ve bitiş geri çağrıları GAS'a ait. | `UnrealExtendedGAS.Actions.AbilityCommitted` |
-| Quest | İlk eşleşen kural ve kesinleşen görev revizyonu. Kopyalanan durumdan eylem üretilmez. | `QuestPlugin.Actions.Routing`, `QuestPlugin.Actions.Trace` |
-| Animation | İşaret ve son durum oynatma kimliğiyle gönderilir. Her adım yerel kalır. | `UnrealExtendedAnimation.Runtime.Messages` |
+| Foundation | Sağlayıcı, arayüz, lobi, birincil yazım ve takipli yükleme sonuçları. Öğe listesi ve kira sahibinde kalır. | `PlanTrial.Messages.Catalog`, `ExtendedFoundation.Messages`, `ExtendedFoundation.Platform.MessageLifecycle`, `ExtendedFoundation.Platform.WorkerCompletion`, `ExtendedFoundation.Platform.Lobbies.CreateFindJoin`, `ExtendedFoundation.GameplayTrace` |
+| Framework | Yükleme durumunu okuyan sunum, altyazı bitişi ve kesinleşen ayar. UI bağları ve her kare ölçümü yerel. | `UnrealExtendedFramework.LoadingScreen.PlayerNotices`, `UnrealExtendedFramework.Subtitle.Routing`, `UnrealExtendedFramework.LoadingScreen.Messages`, `UnrealExtendedFramework.ModularSettings.CommitMessages` |
+| Gameplay | Yetkili etkileşim, yerleştirme eylemi ve satranç sonucu. Önizleme ve oturum aşamaları ödül sayılmaz. | `UnrealExtendedGameplay.Actions.ChessGameEnded`, `UnrealExtendedGameplay.Placement.TrackedPreview`, `UnrealExtendedGameplay.InteractionSystem.Regression` |
+| GAS | Yetenek verildiğinde bildirim, kesinleşince tek eylem. Tahmin ve bitiş geri çağrıları GAS'a ait. | `UnrealExtendedGAS.Actions.AbilityCommitted` |
+| Quest | İlk eşleşen kural ve kesinleşen görev revizyonu. Kopyalanan durumdan eylem üretilmez. | `QuestPlugin.Actions.FactMessages`, `QuestPlugin.Actions.Routing`, `QuestPlugin.Actions.Trace` |
+| Animation | Başlangıç, işaret ve son durum oynatma kimliğiyle gönderilir. Her adım yerel kalır. | `UnrealExtendedAnimation.Runtime.Messages` |
 | SQL | Oturum açılışı ve kapanışı. Kalıcı imleç yalnız okuyucunun onayıyla ilerler. | `UnrealExtendedSQL.Stress.Events.Messages` |
-| SQLGameplay | Profil bazlı alarm, ilk ödül ve envanter sonucu. İstek, makbuz ve tekrar yönetimi SQL'de. | `UnrealExtendedSQLGameplay.Rules.AlarmMessages`, `UnrealExtendedSQLGameplay.Rules.CommitMessages`, `PlanTrial.Chest.SingleReward` |
+| SQLGameplay | Profil bazlı alarm, ilk ödül, envanter, görev ve diyalog sonucu. İstek, makbuz ve tekrar yönetimi SQL'de. | `UnrealExtendedSQLGameplay.Rules.AlarmMessages`, `UnrealExtendedSQLGameplay.Rules.CommitMessages`, `PlanTrial.Chest.SingleReward` |
 | Save | Dört mevcut kanala Foundation sözleşmesi. Dosya ve eşitleme kodu değişmedi. Başarısızlık ve yedek işaretleri örnek mesajlarla sınanır. | `PlanTrial.Chest.EventCompatibility` |
-| Steam | Ana sağlayıcı sonucu Foundation tarafından bir kez yayımlanır. Ek hedef kendi sonucunu ortak akışa yazmaz. | `ExtendedFoundation.Platform.AlsoSendTo`, `UnrealExtendedSteam.Platform` |
-| EOS | Kabul ve giriş ayrı kalır. SDK geri çağrısı Foundation lobi katmanına gider. | `ExtendedFoundation.Platform.Lobbies.Invites`, `UnrealExtendedEOS.Lobbies` |
-| Discord | Katılma isteği tek olaydır. Sır yalnız mevcut teslim veya bekleyen davet API'sinde kalır. | `UnrealExtendedDiscord.Protocol.Messages` |
-| Meta | Geçerli durum değişimi. Eski delege uyumluluk için kalır. | `UnrealExtendedMeta.Runtime.Lifecycle`, `UnrealExtendedMeta.Runtime.Trace` |
-| Firebase | 11 kanal. Remote Config güncellemesi ve etkinleştirmesi ayrı. İleti içeriği Analytics'e aktarılmaz. | `UnrealExtendedFirebase.Client.RealtimeRemoteConfig`, `UnrealExtendedFirebase.Blueprints.RemoteConfigUpdates` |
-| PlayFab | Oturum değişimi ve Foundation Analytics hedefi. Yeniden denemede aynı olay kimliği korunur. | `UnrealExtendedPlayFab.AnalyticsSink.AccountRetry`, `UnrealExtendedPlayFab.Session` |
+| Steam | Ana sağlayıcı sonucu Foundation tarafından bir kez yayımlanır. Ek hedef kendi sonucunu ortak akışa yazmaz. | `UnrealExtendedSteam.Messages.Lifecycle`, `ExtendedFoundation.Platform.AlsoSendTo`, `UnrealExtendedSteam.Platform` |
+| EOS | Kabul ve giriş ayrı kalır. SDK geri çağrısı Foundation lobi katmanına gider. | `UnrealExtendedEOS.Messages.Lifecycle`, `ExtendedFoundation.Platform.Lobbies.Invites`, `UnrealExtendedEOS.Lobbies` |
+| Discord | Bağlantı değişimi, katılma talebi ve davetle katılım ayrıdır. Sır yalnız mevcut teslim veya bekleyen davet API'sinde kalır. | `UnrealExtendedDiscord.Subsystem.ReentrantConnect`, `UnrealExtendedDiscord.Subsystem.OnAndOff`, `UnrealExtendedDiscord.Subsystem.Invites` |
+| Meta | Geçerli durum değişimi. Eski delege uyumluluk için kalır. | `UnrealExtendedMeta.Analytics.PermissionWindow`, `UnrealExtendedMeta.Runtime.Lifecycle`, `UnrealExtendedMeta.Runtime.Trace` |
+| Firebase | 11 kanal. Remote Config güncellemesi ve etkinleştirmesi ayrı. İleti içeriği Analytics'e aktarılmaz. | `UnrealExtendedFirebase.Blueprints.ListenersAndLibrary`, `UnrealExtendedFirebase.Client.RealtimeRemoteConfig`, `UnrealExtendedFirebase.Blueprints.RemoteConfigUpdates` |
+| PlayFab | Oturum değişimi ve Foundation Analytics hedefi. Yeniden denemede aynı olay kimliği korunur. | `UnrealExtendedPlayFab.AnalyticsSink.LoginOwnership`, `UnrealExtendedPlayFab.AnalyticsSink.AccountRetry`, `UnrealExtendedPlayFab.Session` |
 | Analytics | Yönlendirme kökleri birleştirilir. Hesap ve kayıt izni yerel kapsamda tutulur. | `ExtendedFoundation.Analytics.ForwardedMessages`, `UnrealExtendedAnalytics.Runtime.ActionOwners` |
-| Debug | F10 ve isteğe bağlı oyun izi aynı örneği okur. Varlık izi ayrı kalır. | `UnrealExtendedDebug.GameplayTrace`, `UnrealExtendedDebug.AssetTrace` |
+| Debug | F10 ve isteğe bağlı oyun izi aynı örneği okur. Varlık izi ayrı kalır. | `UnrealExtendedDebug.Cheats`, `UnrealExtendedDebug.Runner`, `UnrealExtendedDebug.GameplayTrace`, `UnrealExtendedDebug.AssetTrace` |
 | PerfSentinel | Kayıt ve analiz süreç kapsamındadır. Kare verisi yerel. | `PerfSentinel.Analysis.ProcessEvents` |
 | Atlassian | İstek ve bağlantı sonucu editör veya süreç kapsamındadır. Kimlik ve içerik gönderilmez. | `ExtendedAtlassian.Client.RetryAfterThenSuccess` |
 
@@ -82,4 +104,4 @@ $networkEditor = "$engine/Binaries/Win64/UnrealEditor.exe"
 python -B Tests/PluginPlans/integration.py check-network "$trial/Reports/Network/index.json"
 ```
 
-4. Paketlenmiş denemede `check_shipping.py` tek yerel teslim, etkin viewport ve kapalı geliştirici araçları arar. Genişletilmiş projeye dahil olmayan eklentileri kendi test projelerinde çalıştır. Sahte sağlayıcı, gerçek SDK ve cihaz sonuçlarını ayrı kaydet. Her hedef için test listesi, rapor, iz ve ölçüm dosyalarını aynı commit altında tut.
+4. Paketlenmiş denemede `check_shipping.py` tek yerel teslim, etkin viewport ve kapalı geliştirici araçları arar. Genişletilmiş seçim dışındaki senaryoları ilgili eklentinin test projesinde çalıştır. Sahte sağlayıcı, gerçek SDK ve cihaz sonuçlarını ayrı kaydet. Her hedef için test listesi, rapor, iz ve ölçüm dosyalarını aynı commit altında tut.

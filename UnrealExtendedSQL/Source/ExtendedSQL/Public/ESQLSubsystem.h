@@ -6,12 +6,13 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "ESQLSubsystem.generated.h"
 
-USTRUCT()
+/** Shared by Extended.SQL.Ready and Extended.SQL.Closed. Query the subsystem for the current session. */
+USTRUCT(BlueprintType)
 struct EXTENDEDSQL_API FESQLSessionEvent
 {
 	GENERATED_BODY()
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly, Category = "Extended SQL")
 	FString ProfileId;
 };
 

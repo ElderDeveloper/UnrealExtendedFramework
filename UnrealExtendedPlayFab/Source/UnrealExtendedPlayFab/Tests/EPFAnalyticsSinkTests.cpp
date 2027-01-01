@@ -264,12 +264,9 @@ bool FEPFAnalyticsSinkDeliveryTest::RunTest(const FString& Parameters)
 }
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFAnalyticsSinkAccountRetryTest, "UnrealExtendedPlayFab.AnalyticsSink.AccountRetry",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-
-bool FEPFAnalyticsSinkAccountRetryTest::RunTest(const FString&)
+namespace EPFAnalyticsSinkTest
 {
-	struct FState
+	struct FConfiguredSession
 	{
 		UEFAnalyticsSettings* Settings = GetMutableDefault<UEFAnalyticsSettings>();
 		TGuardValue<bool> Enabled{ Settings->bEnabled, true };
@@ -282,13 +279,95 @@ bool FEPFAnalyticsSinkAccountRetryTest::RunTest(const FString&)
 		TGuardValue<int32> BatchSize{ Settings->MaxBatchSize, 20 };
 		TGuardValue<TArray<FName>> Disabled{ Settings->DisabledSinks, TArray<FName>() };
 		TGuardValue<TArray<FGameplayTag>> Channels{ Settings->ForwardedMessageChannels, TArray<FGameplayTag>() };
+		UEPFSettings* Provider = GetMutableDefault<UEPFSettings>();
+		TGuardValue<bool> TrackLogin{ Provider->AutoAnalyticsConfig.bTrackLogin, true };
+		TGuardValue<bool> DeviceInfo{ Provider->AutoAnalyticsConfig.bTrackDeviceInfo, false };
+		TGuardValue<bool> FrameRate{ Provider->AutoAnalyticsConfig.bTrackFrameRate, false };
 		FEPFSharedAuthTestScope Title;
 		FEFScopedHttpMock Mock;
 		TSharedPtr<EFTest::FScopedGameInstance> Game;
 		TSharedPtr<FEPFAnalyticsSink> Sink;
 		FString OriginalId;
 	};
-	const auto State = MakeShared<FState>();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFLoginOwnershipTest, "UnrealExtendedPlayFab.AnalyticsSink.LoginOwnership",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEPFLoginOwnershipTest::RunTest(const FString&)
+{
+	const auto State = MakeShared<EPFAnalyticsSinkTest::FConfiguredSession>();
+	State->Title.ConfigureTitle(TEXT("EPFTEST"), TEXT("https://epf.test"));
+	State->Provider->bSendAnalyticsEvents = true;
+	State->Settings->ForwardedMessageChannels = { FGameplayTag::RequestGameplayTag(TEXT("Extended.PlayFab")) };
+	State->Mock->AddResponse(EEFHttpVerb::Post, TEXT("/Event/WriteTelemetryEvents"), 200,
+		TEXT(R"({"code":200,"data":{"AssignedEventIds":["evt-1"]}})"));
+	State->Game = MakeShared<EFTest::FScopedGameInstance>();
+	auto* Stream = State->Game->GetSubsystem<UEFAnalyticsSubsystem>();
+	auto* Analytics = State->Game->GetSubsystem<UEPFAnalyticsSubsystem>();
+	auto* Auth = State->Game->GetSubsystem<UEPFAuthSubsystem>();
+	if (!Stream || !Analytics || !Auth || !Stream->HasSink(TEXT("PlayFab"))) return false;
+	for (const auto& Other : Stream->GetSinks())
+		if (Other->GetSinkName() != TEXT("PlayFab")) Stream->RemoveSink(Other->GetSinkName());
+
+	Analytics->SetAutoAnalyticsEnabled(true);
+	const auto Login = [Auth](const TCHAR* Player)
+	{
+		auto Response = MakeShared<FJsonObject>();
+		Response->SetStringField(TEXT("SessionTicket"), TEXT("synthetic-ticket"));
+		Response->SetStringField(TEXT("PlayFabId"), Player);
+		Response->SetBoolField(TEXT("NewlyCreated"), false);
+		auto Token = MakeShared<FJsonObject>();
+		Token->SetStringField(TEXT("EntityToken"), TEXT("synthetic-token"));
+		Response->SetObjectField(TEXT("EntityToken"), Token);
+		const auto Attempt = Auth->BeginLogin();
+		Auth->HandleLoginResponse(FEPFResult::Success(), Response, FEPFLoginCredentials{}, Attempt);
+	};
+	Login(TEXT("old-private-player"));
+	Login(TEXT("old-private-player")); // Token refresh is not a second session.
+	Stream->Flush();
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Forwarded login"), [State]()
+	{
+		return State->Game->GetSubsystem<UEPFAnalyticsSubsystem>()->GetEventsLoggedCount() == 1;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Stream, Login]()
+	{
+		TestEqual(TEXT("One forwarded login"), State->Mock->CountRequests(TEXT("/Event/WriteTelemetryEvents")), 1);
+		for (const auto& Request : State->Mock->GetRequests())
+			if (Request.Url.Contains(TEXT("/Event/WriteTelemetryEvents")))
+				TestTrue(TEXT("Foundation owns login without an account field"),
+					Request.Body.Contains(TEXT("Extended_PlayFab_SessionChanged")) &&
+					!Request.Body.Contains(TEXT("old-private-player")) && !Request.Body.Contains(TEXT("player_login")));
+		State->Mock->Reset();
+		State->Mock->AddResponse(EEFHttpVerb::Post, TEXT("/Event/WriteTelemetryEvents"), 200,
+			TEXT(R"({"code":200,"data":{"AssignedEventIds":["evt-2"]}})"));
+		Stream->RemoveSink(TEXT("PlayFab"));
+		Login(TEXT("new-private-player"));
+		Login(TEXT("new-private-player"));
+		Stream->Flush();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Automatic login"), [State]()
+	{
+		return State->Game->GetSubsystem<UEPFAnalyticsSubsystem>()->GetEventsLoggedCount() == 2;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Analytics]()
+	{
+		Analytics->SetAutoAnalyticsEnabled(false);
+		TestEqual(TEXT("One automatic login after removing the sink"), State->Mock->CountRequests(TEXT("/Event/WriteTelemetryEvents")), 1);
+		for (const auto& Request : State->Mock->GetRequests())
+			if (Request.Url.Contains(TEXT("/Event/WriteTelemetryEvents")))
+				TestTrue(TEXT("No account field in the automatic event"),
+					Request.Body.Contains(TEXT("player_login")) && !Request.Body.Contains(TEXT("new-private-player")));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFAnalyticsSinkAccountRetryTest, "UnrealExtendedPlayFab.AnalyticsSink.AccountRetry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEPFAnalyticsSinkAccountRetryTest::RunTest(const FString&)
+{
+	const auto State = MakeShared<EPFAnalyticsSinkTest::FConfiguredSession>();
 	State->Title.ConfigureTitle(TEXT("EPFTEST"), TEXT("https://epf.test"));
 	GetMutableDefault<UEPFSettings>()->bSendAnalyticsEvents = true;
 	State->Game = MakeShared<EFTest::FScopedGameInstance>();

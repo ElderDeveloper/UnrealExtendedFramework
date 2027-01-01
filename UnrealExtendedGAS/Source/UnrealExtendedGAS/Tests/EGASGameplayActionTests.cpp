@@ -5,6 +5,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EGASAbilitySystemComponent.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EGASMessages.h"
+#endif
 #include "EGASTaggedActionTestAbility.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -60,6 +64,20 @@ bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The server-only path also handles one event"), Events, 2);
 	ASC->RemoveGameplayEventTagContainerDelegate(EventTags, EventHandle);
 	TestEqual(TEXT("Raw gameplay events produce no action"), Actions.Num(), 0);
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	TArray<FEGASAbilityGrantedMessage> Grants;
+	auto GrantListener = Messages->RegisterListener<FEGASAbilityGrantedMessage>(EGASMessages::AbilityGranted,
+		[&](FGameplayTag, const FEGASAbilityGrantedMessage& Grant) { Grants.Add(Grant); });
+	TestFalse(TEXT("An empty grant is rejected"), ASC->GrantAbility(nullptr).IsValid());
+	const auto Granted = ASC->GrantAbility(UEGASTaggedActionTestAbility::StaticClass(), 3);
+	TestTrue(TEXT("Granted a live spec"), Granted.IsValid() && ASC->FindAbilitySpecFromHandle(Granted));
+	ASC->RevokeAbility(Granted);
+	GrantListener.Unregister();
+	TestTrue(TEXT("One authoritative grant with spec metadata"), Grants.Num() == 1 && Grants[0].Owner == Owner &&
+		Grants[0].Level == 3 && Grants[0].AssetTags.Num() == 2 && Grants[0].Handle == Granted);
+	TestEqual(TEXT("Granting or revoking does not commit"), Actions.Num(), 0);
+#endif
 
 	// A predicted commit on a proxy is not authoritative even with valid asset tags.
 	UGameplayAbility* Ability = GetMutableDefault<UEGASTaggedActionTestAbility>();

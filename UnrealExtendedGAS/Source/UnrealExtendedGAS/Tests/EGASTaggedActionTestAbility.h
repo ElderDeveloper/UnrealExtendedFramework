@@ -7,7 +7,7 @@
 #include "EGASTaggedActionTestAbility.generated.h"
 
 /** Constructor-only asset tags for commit/end automation. Never mutate a project ability CDO. */
-UCLASS(Abstract, Transient, NotBlueprintable, HideDropdown)
+UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UEGASTaggedActionTestAbility : public UEGASGameplayAbility
 {
 	GENERATED_BODY()

@@ -21,11 +21,20 @@ void FExtendedFoundationModule::StartupModule()
 {
 	// PostConfigInit can run before native tags or UObjects are ready. Resolve types lazily.
 	const FName Module(TEXT("ExtendedFoundation"));
+	EFMessages::RegisterSignal(TEXT("Extended.Analytics.ConsentChanged"), Module);
 	EFMessages::Register<FEFPlayerNotice>(TEXT("Extended.Message.PlayerNotice"), Module);
 	EFMessages::Register<FEFGameplayAction>(TEXT("Extended.Message.GameplayAction"), Module, true,
 		{TEXT("ActionTag"), TEXT("Magnitude")});
 	EFMessages::Register<FEFAssetCompletedMessage>(TEXT("Extended.Assets.Completed"), Module, false,
 		{TEXT("bSuccess"), TEXT("OptionalFailures")});
+	EFMessages::Register<FEFPlatformProviderMessage>(TEXT("Extended.Platform.ProvidersChanged"), Module);
+	EFMessages::Register<FEFPlatformOverlayMessage>(TEXT("Extended.Platform.OverlayChanged"), Module);
+	EFMessages::Register<FEFStatsSubmittedMessage>(TEXT("Extended.Platform.StatsSubmitted"), Module);
+	EFMessages::Register<FEFAchievementProgressMessage>(TEXT("Extended.Platform.AchievementProgressSubmitted"), Module);
+	EFMessages::Register<FEFLobbyMemberMessage>(TEXT("Extended.Platform.Lobby.OwnerChanged"), Module);
+	EFMessages::Register<FEFLobbyMemberMessage>(TEXT("Extended.Platform.Lobby.MemberUpdated"), Module);
+	EFMessages::Register<FEFLobbyUpdatedMessage>(TEXT("Extended.Platform.Lobby.Updated"), Module);
+	EFMessages::Register<FEFLobbyInviteMessage>(TEXT("Extended.Platform.Lobby.InviteReceived"), Module);
 	EFMessages::Register<FEFAchievementUnlockedMessage>(TEXT("Extended.Platform.AchievementUnlocked"), Module, false, {TEXT("Provider")});
 	EFMessages::Register<FEFScoreSubmittedMessage>(TEXT("Extended.Platform.ScoreSubmitted"), Module, false, {TEXT("Provider"), TEXT("Score")});
 	EFMessages::Register<FEFLobbyEnteredMessage>(TEXT("Extended.Platform.Lobby.Entered"), Module);

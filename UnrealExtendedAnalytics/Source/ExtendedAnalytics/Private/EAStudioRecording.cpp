@@ -607,15 +607,19 @@ FString UEAStudioSubsystem::GetDestinationSummary() const
         if (Name == TEXT("LocalAnalytics")) Local = TEXT("name collision");
         // Never print untrusted third-party names or configuration values to status logs.
         if (Name == TEXT("File") || Name == TEXT("Http") || Name == TEXT("Log") ||
-            Name == TEXT("PlayFab") || Name == TEXT("Meta") || Name == TEXT("Firebase"))
+            Name == TEXT("PlayFab") || Name == TEXT("Meta") || Name == TEXT("MetaAppEvents") || Name == TEXT("Firebase"))
             Names += TEXT(" ") + Name.ToString();
         else ++Unknown;
     }
     const auto* S = UEFAnalyticsSettings::Get();
-    return FString::Printf(TEXT("LocalAnalytics %s. Foundation other sinks %d%s (%d unknown). Configured File=%d Http=%d Log=%d forwarded channels=%d. ")
+    FString ActiveRoots;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+    ActiveRoots = FString::Printf(TEXT("Active forwarding roots=%d. "), Stream->GetForwardedMessageRootCount());
+#endif
+    return FString::Printf(TEXT("LocalAnalytics %s. Foundation other sinks %d%s (%d unknown). Configured File=%d Http=%d Log=%d forwarded channels=%d. %s")
         TEXT("Review independent copies, SDK collection and duplicate forwarding before authorizing. External SDK state unknown."),
         Local, Other, *Names, Unknown, S->bFileSink ? 1 : 0, S->HttpEndpoint.IsEmpty() ? 0 : 1,
-        S->bLogSink ? 1 : 0, S->ForwardedMessageChannels.Num()) + TEXT(" ") + OwnershipSummary;
+        S->bLogSink ? 1 : 0, S->ForwardedMessageChannels.Num(), *ActiveRoots) + TEXT(" ") + OwnershipSummary;
 }
 
 namespace EAStudio

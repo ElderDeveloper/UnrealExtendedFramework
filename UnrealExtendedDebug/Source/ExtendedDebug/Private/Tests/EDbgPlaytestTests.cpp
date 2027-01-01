@@ -16,6 +16,10 @@
 #include "HAL/PlatformTime.h"
 #include "Json/EFJsonTypes.h"
 #include "Messages/EFGameplayAction.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "Misc/ScopeExit.h"
+#endif
 #include "Misc/Paths.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -79,6 +83,26 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 		auto Session = Debug->GetPlaytest();
 		Session->TestMap = TEXT("L_DepotTest");
 		const FEDbgScenario Draft = Session->EditDraft();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+		if (!Bus) return false;
+		TGuardValue<bool> Strict(Bus->bRequireRegisteredChannels, true);
+		TArray<FEDbgPlaytestFinished> Reports;
+		auto Listener = Bus->RegisterListener<FEDbgPlaytestFinished>(EDbgMessages::PlaytestFinished,
+			[&](FGameplayTag, const FEDbgPlaytestFinished& Summary)
+			{
+				TestFalse(TEXT("Result is final before notification"), Session->IsRunning());
+				TestTrue(TEXT("Final write status matches the runner"), Summary.bReportWritten == Session->GetResult().bReportWritten);
+				Reports.Add(Summary);
+			});
+		TArray<FEFGameplayTraceEntry> Trace;
+		const auto Observer = EFGameplayTrace::OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Row)
+		{
+			if (Owner == Game.Get() && (Row.Stage == TEXT("Playtest.Finish") ||
+				Row.Origin.Channel == TEXT("Extended.Debug.PlaytestFinished"))) Trace.Add(Row);
+		});
+		ON_SCOPE_EXIT { Listener.Unregister(); EFGameplayTrace::OnRecord().Remove(Observer); };
+#endif
 		if (!TestTrue(TEXT("Start depot test"), Session->Start(Draft, 0, Error))) return false;
 		const FString OriginalId = Session->Result.RunId;
 		TestFalse(TEXT("Reject concurrent run"), Session->Start(Draft, 0, Error));
@@ -108,6 +132,24 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("No automatic asset export"), Result.bAssetTraceWritten || Root->HasField(TEXT("asset_trace")));
 		TestFalse(TEXT("Never overwrite a run"), Session->Start(Draft, 0, Error, OriginalId));
 		TestFalse(TEXT("No path traversal"), Session->Start(Draft, 0, Error, TEXT("../wrong")));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		TestTrue(TEXT("One aggregate event covers all attempts and rejected starts are silent"),
+			Reports.Num() == 1 && Reports[0].Outcome == Result.Outcome && Reports[0].Attempts == 3 &&
+			Reports[0].FailedAttempts == Result.FailedAttempts && Reports[0].bReportWritten);
+		TestTrue(TEXT("Live delivery retains its run and terminal marker"), Trace.Num() == 2 &&
+			Trace[1].Stage == TEXT("Bus") && Trace[1].Playtest == OriginalId && Trace[1].Origin.ChainId == Trace[0].Id);
+		if (!bFault)
+		{
+			// Reserve this test's fresh output after startup, before the report writer runs.
+			if (!Session->Start(Draft, 0, Error)) return false;
+			const FString CollisionId = Session->GetResult().RunId;
+			if (!EDbgRun::Publish(EDbgRun::EFile::Result, CollisionId, TEXT("{}"), Error)) return false;
+			Outputs.Runs.Add(CollisionId);
+			for (int32 Frame = 0; Frame < 24 && Session->IsRunning(); ++Frame) Session->Tick(FPlatformTime::Seconds());
+			TestTrue(TEXT("Failed output cannot publish a passing result"), Reports.Num() == 2 &&
+				Reports.Last().Outcome == EEDbgOutcome::WriteError && !Reports.Last().bReportWritten);
+		}
+#endif
 		const FString CopyId = TEXT("Copy_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
 		if (!TestTrue(TEXT("Save a new draft"), Session->SaveCopy(Draft, CopyId, Error))) return false;
 		Outputs.Copies.Add(CopyId);

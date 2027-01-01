@@ -193,6 +193,10 @@ void UEFBMessagingSubsystem::DispatchIncomingMessage(const FEFBRemoteMessage& Me
 
 void UEFBMessagingSubsystem::NotifyRegistrationChanged(bool bRegistered)
 {
+	// Retrieving or rotating the installation ID does not change registration availability.
+	if (!IsInGameThread() || !ServiceCore || !ServiceCore->IsAlive() ||
+		(RegistrationState.IsSet() && RegistrationState.GetValue() == bRegistered)) return;
+	RegistrationState = bRegistered;
 	FEFBMessagingRegisteredMessage BusMsg;
 	BusMsg.bRegistered = bRegistered;
 	BroadcastFirebaseMessage(EFBTags::MessagingRegistered, BusMsg);

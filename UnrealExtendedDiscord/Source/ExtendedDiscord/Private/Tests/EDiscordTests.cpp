@@ -629,6 +629,13 @@ bool FEDiscordOnAndOffTest::RunTest(const FString& Parameters)
 	using EDiscordTestPrivate::FTestGame;
 	const TSharedRef<FTestGame> Test = MakeShared<FTestGame>(/*bDiscordRunning*/ true);
 	UEDiscordSubsystem* Discord = Test->Get();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const auto States = MakeShared<TArray<EEDiscordState>>();
+	auto* Bus = Test->Game->GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Discord message bus"), Bus)) return false;
+	Bus->RegisterListener<FEDiscordConnectionChangedMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.Discord.ConnectionChanged")),
+		[States](FGameplayTag, const FEDiscordConnectionChangedMessage& Change) { States->Add(Change.State); });
+#endif
 	Discord->SetActivityText(TEXT("On the roofs"), FString());
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the activity"), [Test, Discord]() { return Test->Shows(TEXT("On the roofs")) && Discord->IsConnected(); }));
@@ -688,8 +695,45 @@ bool FEDiscordOnAndOffTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("it stays off"), Discord->GetState() == EEDiscordState::Off);
 		Discord->SetActivityText(TEXT("A"), TEXT("B"));
 	}));
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, States]()
+	{
+		using EState = EEDiscordState;
+		const TArray<EState> Expected = { EState::Connected, EState::Off, EState::Searching,
+			EState::Connected, EState::Searching, EState::Off, EState::Searching, EState::Refused, EState::Off };
+		TestTrue(TEXT("Reconnect and refusal produce one notice per transition"), *States == Expected);
+	}));
+#endif
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDiscordReentrantConnectTest, "UnrealExtendedDiscord.Subsystem.ReentrantConnect",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEDiscordReentrantConnectTest::RunTest(const FString&)
+{
+	EDiscordTestPrivate::FTestGame Test(false);
+	auto* Discord = Test.Get();
+	auto* Bus = Test.Game->GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Discord message bus"), Bus)) return false;
+	Discord->Disconnect();
+	TArray<EEDiscordState> States;
+	auto Listener = Bus->RegisterListener<FEDiscordConnectionChangedMessage>(
+		FGameplayTag::RequestGameplayTag(TEXT("Extended.Discord.ConnectionChanged")),
+		[&States, Discord](FGameplayTag, const FEDiscordConnectionChangedMessage& Change)
+		{
+			States.Add(Change.State);
+			if (Change.State == EEDiscordState::Searching) Discord->Disconnect();
+		});
+	Discord->Connect();
+	Listener.Unregister();
+	TestTrue(TEXT("Disconnect while starting takes precedence"),
+		Discord->GetState() == EEDiscordState::Off && States.Num() == 2 &&
+		States[0] == EEDiscordState::Searching && States[1] == EEDiscordState::Off);
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDiscordInvitesTest, "UnrealExtendedDiscord.Subsystem.Invites",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -704,8 +748,11 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const auto Notices = MakeShared<TArray<bool>>();
 	const auto Entries = MakeShared<int32>(0);
+	const auto Requests = MakeShared<int32>(0);
 	auto* Bus = Test->Game->GetSubsystem<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Discord message bus"), Bus)) return false;
+	Bus->RegisterListener(FGameplayTag::RequestGameplayTag(TEXT("Extended.Discord.JoinRequestReceived")),
+		[Requests](FGameplayTag, const FInstancedStruct& Payload) { if (!Payload.IsValid()) ++*Requests; });
 	Bus->RegisterListener<FEDiscordJoinRequestedMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.Discord.JoinRequested")),
 		[Notices](FGameplayTag, const FEDiscordJoinRequestedMessage& Notice) { Notices->Add(Notice.bPending); });
 	Bus->RegisterListener<FEFLobbyEnteredMessage>(EFPlatformMessages::LobbyEntered,
@@ -745,10 +792,11 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 		Discord->AnswerJoinRequest(Bob, true);
 	}));
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
-	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Notices, Entries]()
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Notices, Entries, Requests]()
 	{
 		TestTrue(TEXT("Pending and direct delivery each announced once"),
 			Notices->Num() == 2 && (*Notices)[0] && !(*Notices)[1]);
+		TestEqual(TEXT("No user data in the separate Ada and Bob requests"), *Requests, 2);
 		TestEqual(TEXT("Neither invite enters a lobby"), *Entries, 0);
 	}));
 #endif

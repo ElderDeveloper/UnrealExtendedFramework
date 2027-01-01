@@ -23,6 +23,11 @@
 #include "Subsystems/EFSubsystems.h"
 #include "UObject/UnrealType.h"
 
+namespace EFAnalyticsMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ConsentChanged, "Extended.Analytics.ConsentChanged", "Local consent policy changed. No data or forwarding.");
+}
+
 namespace EFAnalyticsPrivate
 {
 	constexpr int32 MaxRecentEvents = 100;
@@ -519,6 +524,7 @@ void UEFAnalyticsSubsystem::SetConsent(EEFAnalyticsConsent NewConsent)
 	{
 		return;
 	}
+	const uint64 Revision = ++ConsentRevision;
 	Consent = NewConsent;
 	UE_LOG(LogExtendedFoundation, Log, TEXT("Analytics: consent is now %s."), EFAnalyticsPrivate::ConsentToString(Consent));
 
@@ -554,8 +560,13 @@ void UEFAnalyticsSubsystem::SetConsent(EEFAnalyticsConsent NewConsent)
 		DeliverBatch(false);
 	}
 
+	// A sink may have changed the decision while discarding or delivering its queue.
+	if (Revision != ConsentRevision) return;
 	SaveConsent();
 	OnConsentChanged.Broadcast(Consent);
+	if (Revision != ConsentRevision) return;
+	if (auto* Bus = UEFMessageSubsystem::Get(this))
+		Bus->PublishFrom(this, EFAnalyticsMessages::ConsentChanged, FInstancedStruct());
 }
 
 void UEFAnalyticsSubsystem::LoadConsent()
@@ -630,7 +641,8 @@ void UEFAnalyticsSubsystem::SetGlobalAttribute(const FString& Key, const FString
 
 bool UEFAnalyticsSubsystem::IsMessageForwarded(FGameplayTag Channel) const
 {
-	return ForwardedMessageRoots.ContainsByPredicate([Channel](FGameplayTag Root) { return Channel.MatchesTag(Root); });
+	return Channel != EFAnalyticsMessages::ConsentChanged.GetTag() &&
+		ForwardedMessageRoots.ContainsByPredicate([Channel](FGameplayTag Root) { return Channel.MatchesTag(Root); });
 }
 
 void UEFAnalyticsSubsystem::BindForwardedMessages()
@@ -644,7 +656,7 @@ void UEFAnalyticsSubsystem::BindForwardedMessages()
 	// Collapse the subscriptions, never the events. Adding a parent after a child must work too.
 	for (FGameplayTag Channel : UEFAnalyticsSettings::Get()->ForwardedMessageChannels)
 	{
-		if (!Channel.IsValid() || IsMessageForwarded(Channel)) continue;
+		if (!Channel.IsValid() || Channel == EFAnalyticsMessages::ConsentChanged.GetTag() || IsMessageForwarded(Channel)) continue;
 		ForwardedMessageRoots.RemoveAll([Channel](FGameplayTag Root) { return Root.MatchesTag(Channel); });
 		ForwardedMessageRoots.Add(Channel);
 	}
@@ -664,6 +676,8 @@ void UEFAnalyticsSubsystem::BindForwardedMessages()
 
 void UEFAnalyticsSubsystem::HandleForwardedMessage(FGameplayTag Channel, const FInstancedStruct& Payload)
 {
+	// An ancestor subscription must never export a permission change.
+	if (Channel == EFAnalyticsMessages::ConsentChanged.GetTag()) return;
 	// An observer or a sink can synchronously post diagnostic messages. Never feed these back.
 	if (bEmittingAnalytics) return;
 	TGuardValue<bool> Guard(bEmittingAnalytics, true);

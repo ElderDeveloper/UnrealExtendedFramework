@@ -56,6 +56,41 @@ class EventInventory(unittest.TestCase):
                 self.code.write_text(edit)
                 events.scan(self.root)
 
+    def test_bridge_calls_and_embedded_test_code(self):
+        self.code.write_text(self.sample + """
+            #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+            #if WITH_EDITOR
+            Bus->PublishFrom(this, Tag, TestOnly);
+            #endif
+            #else
+            Publish(ESGMessages::QuestChanged);
+            #endif
+            EFLoadingTransitions::Publish(this, EFFrameworkMessages::LoadingFinished, Done);
+        """)
+        rows = events.scan(self.root)
+        self.assertFalse(any("TestOnly" in row for row in rows))
+        self.assertTrue(any("QuestChanged" in row for row in rows))
+        self.assertTrue(any("LoadingFinished" in row for row in rows))
+
+    def test_signals_aliases_and_platform_bridges(self):
+        signal = self.sample.replace("Register<FProgress>", "RegisterSignal").replace(", Progress);", ", FInstancedStruct());")
+        self.code.write_text(signal + """
+            Platform->NotifyOverlayChanged(TEXT("Example"), true);
+            EFPlatformPrivate::SendOnBus(*this, Platform::Channel,
+                FPayload{ Name, Value });
+        """)
+        rows = events.scan(self.root)
+        self.assertIn("channel Extended.Example.Progress ExampleRuntime Signal", rows)
+        self.assertTrue(any("NotifyOverlayChanged(" in row for row in rows))
+        self.assertTrue(any("SendOnBus(*this,Platform::Channel,FPayload{" in row for row in rows))
+        for edit in (signal + self.sample, signal + self.sample.replace("Example.Progress", "Example.PROGRESS"),
+                     signal.replace('TEXT("Extended.Example.Progress")', "Dynamic"),
+                     signal + 'UE_DEFINE_GAMEPLAY_TAG_STATIC(Alias, "Extended.Example.Progress");',
+                     signal + "class UEventHub : public UObject {};"):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                self.code.write_text(edit)
+                events.scan(self.root)
+
     def test_version_and_shipping_boundary(self):
         foundation = events.ROOT / "UnrealExtendedFoundation"
         plugin = json.loads((foundation / "UnrealExtendedFoundation.uplugin").read_text())

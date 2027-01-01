@@ -5,6 +5,13 @@
 #include "Shared/ESteamSDK.h"
 #include "Misc/StringBuilder.h"
 #include "Async/EFCallContext.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESteamConnectionChanged, "Extended.Steam.ConnectionChanged");
+#endif
 
 #if WITH_EXTENDEDSTEAM_SDK
 THIRD_PARTY_INCLUDES_START
@@ -149,7 +156,7 @@ private:
 	{
 		if (UESteamUserSubsystem* Subsystem = Owner.Get())
 		{
-			Subsystem->OnSteamServersConnected.Broadcast();
+			Subsystem->HandleServerConnection(UESteamUserSubsystem::EConnectionEvent::Connected);
 		}
 	}
 
@@ -157,7 +164,7 @@ private:
 	{
 		if (UESteamUserSubsystem* Subsystem = Owner.Get())
 		{
-			Subsystem->OnSteamServersDisconnected.Broadcast(static_cast<int32>(Data->m_eResult));
+			Subsystem->HandleServerConnection(UESteamUserSubsystem::EConnectionEvent::Disconnected, static_cast<int32>(Data->m_eResult));
 		}
 	}
 
@@ -165,7 +172,7 @@ private:
 	{
 		if (UESteamUserSubsystem* Subsystem = Owner.Get())
 		{
-			Subsystem->OnSteamServerConnectFailure.Broadcast(static_cast<int32>(Data->m_eResult), Data->m_bStillRetrying);
+			Subsystem->HandleServerConnection(UESteamUserSubsystem::EConnectionEvent::Failure, static_cast<int32>(Data->m_eResult), Data->m_bStillRetrying);
 		}
 	}
 
@@ -289,6 +296,7 @@ class FESteamUserCallbacks
 
 void UESteamUserSubsystem::Deinitialize()
 {
+	bStopping = true;
 	Super::Deinitialize();
 	Callbacks.Reset();
 }
@@ -305,7 +313,36 @@ void UESteamUserSubsystem::HandleSteamClientInitialized()
 
 void UESteamUserSubsystem::HandleSteamClientShutdown()
 {
+	++ConnectionRevision;
 	Callbacks.Reset();
+	if (ServerConnection.Get(false)) PublishConnection(false);
+}
+
+void UESteamUserSubsystem::HandleServerConnection(EConnectionEvent Event, int32 Code, bool bRetrying)
+{
+	// Legacy delegates still receive all raw callbacks. A nested change or client teardown wins.
+	const uint64 Revision = ++ConnectionRevision;
+	switch (Event)
+	{
+	case EConnectionEvent::Connected: OnSteamServersConnected.Broadcast(); break;
+	case EConnectionEvent::Disconnected: OnSteamServersDisconnected.Broadcast(Code); break;
+	case EConnectionEvent::Failure: OnSteamServerConnectFailure.Broadcast(Code, bRetrying); break;
+	}
+	if (Revision == ConnectionRevision && !bRetrying) PublishConnection(Event == EConnectionEvent::Connected);
+}
+
+void UESteamUserSubsystem::PublishConnection(bool bConnected)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (bStopping || !IsInGameThread() || (ServerConnection.IsSet() && ServerConnection.GetValue() == bConnected)) return;
+	if (auto* Messages = UEFMessageSubsystem::Get(this))
+	{
+		ServerConnection = bConnected;
+		FESteamConnectionChangedMessage Change;
+		Change.bConnected = bConnected;
+		Messages->PublishFrom(this, TAG_ESteamConnectionChanged, Change);
+	}
+#endif
 }
 
 FESteamId UESteamUserSubsystem::GetLocalSteamId() const

@@ -49,8 +49,9 @@ BeginPlay. The cheat goes away when the object that owns the event is destroyed.
 - **Run On Server** cheats travel from a client to the server through `UEDbgCheatComponent`. The
   plugin adds that component to every player controller when the player logs in. Register these
   cheats on the server too.
-- Every cheat that runs records a `debug_cheat` analytics event, so playtest data from sessions
-  that used cheats can be filtered out.
+- By default each execution records one `debug_cheat` analytics event. On Foundation 1.16 or later,
+  forwarding `Extended.Debug.CheatExecuted` or a parent channel gives Analytics ownership of that
+  event and suppresses the compatibility event.
 
 **Built in** (category Extended):
 
@@ -62,6 +63,21 @@ BeginPlay. The cheat goes away when the object that owns the event is destroyed.
 | `AnalyticsConsent` | Granted, Denied or Unknown | Sets analytics consent. |
 | `ToggleWatches` | none | Shows or hides the watch overlay. |
 
+### Development notifications
+
+With Foundation 1.16 or later, use **Listen For Message** with the types in
+[EDbgMessages.h](Source/ExtendedDebug/Public/EDbgMessages.h). Each notification stays in the
+game instance that performed the work. A client requesting a server command does not emit a second copy.
+
+| Channel | Payload | Published when |
+|---|---|---|
+| `Extended.Debug.CheatExecuted` | `FEDbgCheatExecuted` | The command handler returns. The only field is the server-command flag. A downstream request can still fail. |
+| `Extended.Debug.PlaytestFinished` | `FEDbgPlaytestFinished` | The final report write succeeds or fails. The payload contains the outcome, attempt count, failed attempts and write status. |
+
+These payloads exclude command names and arguments, scenario identifiers, report paths, mismatches and
+player references. Use local playtest bindings for full reports. Observe command results without calling
+back into the command executor during delivery. Shutdown drops pending game notifications.
+
 ## Debug menu
 
 Open it with F10, both thumbsticks or `Extended.Debug.Menu`. Use **Player** to cycle local players.
@@ -69,7 +85,7 @@ Open it with F10, both thumbsticks or `Extended.Debug.Menu`. Use **Player** to c
 - **Cheats**
 - **Status**: every Extended service, refreshed live.
 - **Messages**: the latest message bus traffic.
-- **Analytics**: the session, consent and the latest events.
+- **Analytics** shows consent and recent event names with attribute counts.
 - **Watches**
 - **Scenarios** for running a scenario, editing a draft and recording inputs.
 - **Inspect** for [read-only diagnostics and visual checks](Docs/Inspection.md).

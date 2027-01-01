@@ -104,6 +104,11 @@ int main()
     Analytics.Collecting = false;
     send();
     Analytics.Collecting = true;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+    Analytics.Invalidating = true;
+    send();
+    Analytics.Invalidating = false;
+#endif
     UEFAnalyticsSettings::Get()->DisabledSinks.Add("MetaAppEvents");
     send();
     UEFAnalyticsSettings::Get()->DisabledSinks.Reset();

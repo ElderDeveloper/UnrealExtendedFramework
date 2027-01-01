@@ -342,6 +342,15 @@ bool FEFLobbyFlowTest::RunTest(const FString& Parameters)
 	const auto Deliveries = MakeShared<FString>();
 	auto* Bus = Session->Ada().Game->GetSubsystem<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Ada's bus"), Bus)) return false;
+	const auto Updates = MakeShared<int32>(0);
+	const auto Members = MakeShared<int32>(0);
+	const auto Owners = MakeShared<int32>(0);
+	Bus->RegisterListener<FEFLobbyUpdatedMessage>(EFPlatformMessages::LobbyUpdated,
+		[Updates](FGameplayTag, const FEFLobbyUpdatedMessage&) { ++*Updates; });
+	Bus->RegisterListener<FEFLobbyMemberMessage>(EFPlatformMessages::LobbyMemberUpdated,
+		[Members](FGameplayTag, const FEFLobbyMemberMessage&) { ++*Members; });
+	Session->Ben().Game->GetSubsystem<UEFMessageSubsystem>()->RegisterListener<FEFLobbyMemberMessage>(
+		EFPlatformMessages::LobbyOwnerChanged, [Owners](FGameplayTag, const FEFLobbyMemberMessage&) { ++*Owners; });
 	const auto Joined = EFPlatformMessages::LobbyMemberJoined.GetTag();
 	Bus->RegisterListener<FEFLobbyMemberMessage>(Joined,
 		[Deliveries](FGameplayTag, const FEFLobbyMemberMessage&) { *Deliveries += TEXT("exact "); });
@@ -420,8 +429,10 @@ bool FEFLobbyFlowTest::RunTest(const FString& Parameters)
 		S.Ada().Lobbies->SetLobbyAttributes(Changes, S.OnResult(TEXT("map")));
 		S.Ben().Lobbies->SetLobbyAttributes(EFLobbyTestPrivate::One(TEXT("map"), TEXT("Mine")), S.OnResult(TEXT("not his")));
 	});
-	FSession::Then(Session, TEXT("leaving"), [this, Deliveries](FSession& S)
+	FSession::Then(Session, TEXT("leaving"), [this, Deliveries, Members, Updates](FSession& S)
 	{
+		TestEqual(TEXT("One member change on the bus"), *Members, 1);
+		TestEqual(TEXT("One settings change on the bus"), *Updates, 1);
 		TestEqual(TEXT("Refreshing the same membership cannot announce another join"), *Deliveries, TEXT("exact parent any"));
 		TestTrue(TEXT("writes succeed"), S[TEXT("ready")].Succeeded() && S[TEXT("map")].Succeeded());
 		TestTrue(TEXT("only the owner changes the lobby"), S[TEXT("not his")].FailedWith(EFPlatformResultCodes::NotLobbyOwner));
@@ -446,8 +457,9 @@ bool FEFLobbyFlowTest::RunTest(const FString& Parameters)
 		S.Ben().Events();
 		S.Ada().Lobbies->LeaveLobby(S.OnResult(TEXT("leave")));
 	});
-	FSession::Then(Session, TEXT("the others leaving"), [this](FSession& S)
+	FSession::Then(Session, TEXT("the others leaving"), [this, Owners](FSession& S)
 	{
+		TestEqual(TEXT("One change of owner on the bus"), *Owners, 1);
 		TestTrue(TEXT("leaving succeeds"), S[TEXT("leave")].Succeeded() && !S.Ada().Lobbies->IsInLobby());
 		TestEqual(TEXT("Ada's own event"), S.Ada().Events(), TEXT("out Left"));
 		TestEqual(TEXT("Ben hears that Ada left and that he is the owner now"), S.Ben().Events(), TEXT("-Ada Left, owner Ben"));
@@ -819,6 +831,9 @@ bool FEFLobbyInviteTest::RunTest(const FString& Parameters)
 	const auto Events = MakeShared<FString>();
 	auto* Bus = Session->Ben().Game->GetSubsystem<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Ben's bus"), Bus)) return false;
+	const auto Receipts = MakeShared<int32>(0);
+	Bus->RegisterListener<FEFLobbyInviteMessage>(EFPlatformMessages::LobbyInviteReceived,
+		[Receipts](FGameplayTag, const FEFLobbyInviteMessage&) { ++*Receipts; });
 	Bus->RegisterListener<FEFLobbyInviteMessage>(EFPlatformMessages::LobbyInviteAccepted,
 		[Events](FGameplayTag, const FEFLobbyInviteMessage&) { *Events += TEXT("accepted "); });
 	Bus->RegisterListener<FEFLobbyEnteredMessage>(EFPlatformMessages::LobbyEntered,
@@ -849,8 +864,9 @@ bool FEFLobbyInviteTest::RunTest(const FString& Parameters)
 		S.Ben().Lobbies->InviteUser(S.Cem().UserId(), S.OnResult(TEXT("invite without a lobby")));
 		S.Ben().Lobbies->JoinAcceptedInvite(S.OnLobby(TEXT("no invite")));
 	});
-	FSession::Then(Session, TEXT("accepting in the store"), [this, Events](FSession& S)
+	FSession::Then(Session, TEXT("accepting in the store"), [this, Events, Receipts](FSession& S)
 	{
+		TestEqual(TEXT("One receipt before acceptance"), *Receipts, 1);
 		TestTrue(TEXT("inviting succeeds"), S[TEXT("invite")].Succeeded());
 		TestTrue(TEXT("a player who is not there cannot be invited"), S[TEXT("invite nobody")].FailedWith(EFPlatformResultCodes::NotFound));
 		TestTrue(TEXT("nor one who is in"), S[TEXT("invite herself")].FailedWith(EFResultCodes::InvalidArgument));

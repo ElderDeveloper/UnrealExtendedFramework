@@ -12,6 +12,14 @@
 
 namespace EFPlatformMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ProvidersChanged, "Extended.Platform.ProvidersChanged", "A provider joined or left the registry.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OverlayChanged, "Extended.Platform.OverlayChanged", "A store overlay opened or closed on this game instance.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(StatsSubmitted, "Extended.Platform.StatsSubmitted", "The primary provider accepted a batch of stat updates.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AchievementProgressSubmitted, "Extended.Platform.AchievementProgressSubmitted", "The primary provider accepted progress below the unlock threshold.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyOwnerChanged, "Extended.Platform.Lobby.OwnerChanged", "The current lobby transferred ownership.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyMemberUpdated, "Extended.Platform.Lobby.MemberUpdated", "A current member changed their name or attributes.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyUpdated, "Extended.Platform.Lobby.Updated", "The current lobby settings changed.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyInviteReceived, "Extended.Platform.Lobby.InviteReceived", "A valid invitation arrived for another lobby.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AchievementUnlocked, "Extended.Platform.AchievementUnlocked", "An achievement was unlocked through the Extended platform layer.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ScoreSubmitted, "Extended.Platform.ScoreSubmitted", "A leaderboard score was submitted through the Extended platform layer.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyEntered, "Extended.Platform.Lobby.Entered", "The local user created or joined a lobby.");

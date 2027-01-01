@@ -54,7 +54,7 @@ UEFPlatformSubsystem::Get(this)->SubmitScore(TEXT("HighScore"), Score, [](const 
 
 ## Message bus
 
-[Foundation 1.16 migration guide](Docs/MessageMigration.md) · [Implementation and acceptance checks](Docs/UnifiedEventSystem.md)
+[Foundation 1.17 migration guide](Docs/MessageMigration.md) · [Implementation and acceptance checks](Docs/UnifiedEventSystem.md)
 
 Each channel can declare a payload, authority rule and analytics fields. Use `EFMessages::Register<T>`
 at module startup and `Bus->PublishFrom(this, Tag, Value)` on the game thread. A result of
@@ -113,7 +113,8 @@ uses these native APIs to keep its opt-in recorder separate from Foundation's ot
 
 **Message bus forwarding:** channels listed in `ForwardedMessageChannels` become events
 automatically. Overlapping roots share one subscription. Registered messages export only the
-contract's allowed fields. Unregistered project channels retain legacy conversion when selected.
+contract's allowed fields. The local `Extended.Analytics.ConsentChanged` signal is excluded
+even when a parent channel is selected. Use `GetConsent()` to read the current policy. Unregistered project channels retain legacy conversion when selected.
 
 ## Platform layer
 
@@ -141,6 +142,14 @@ Framework → Extended Platform**.
   serves the feature. Cloud files always stay with one provider.
 
 **Ids:** a **Platform Catalog** data asset maps the game's ids (`FirstBlood`) to each store's ids.
+
+**Shared platform events.** Enable `bBroadcastMessages` to observe provider registration,
+Steam and EOS overlays, successful writes and [lobby changes](Docs/Lobbies.md) under
+`Extended.Platform`. Each accepted batch produces one `StatsSubmitted` with project stat IDs.
+`AchievementProgressSubmitted` reports progress below 1. Reaching 1 produces
+`AchievementUnlocked`. Each write is announced by the serving store once. Copies under
+`AlsoSendTo`, repeated SDK callbacks, cancelled writes and invalidated accounts cannot
+announce a second result. See [platform payloads](Source/ExtendedFoundation/Public/Platform/EFPlatformMessages.h).
 
 **Queued writes.** Achievement, stat and score writes wait when no store is ready. Before sign-in
 they go to the first available provider under the usual routing rules. Foundation 1.8 binds a

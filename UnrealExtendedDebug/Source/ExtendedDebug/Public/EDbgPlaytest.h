@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "EDbgScenario.h"
+#include "EDbgMessages.h"
 
 #if EXTENDED_DEBUG_ENABLED
 
@@ -73,8 +74,6 @@ struct FEDbgTestBindings
 	/** Capture tracked asset events for this game instance in an independent local file. */
 	bool bCaptureAssetEvents = false;
 };
-
-enum class EEDbgOutcome : uint8 { Idle, Running, Passed, Mismatch, Timeout, Rejected, Cancelled, SetupError, CleanupError, WriteError };
 
 struct FEDbgRunResult
 {

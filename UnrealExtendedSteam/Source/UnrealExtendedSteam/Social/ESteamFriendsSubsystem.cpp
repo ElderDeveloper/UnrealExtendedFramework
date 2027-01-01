@@ -6,6 +6,10 @@
 #include "Engine/Texture2D.h"
 #include "Containers/Queue.h"
 #include "Async/EFCallContext.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#include "Platform/EFPlatformSubsystem.h"
+#endif
 
 #if WITH_EXTENDEDSTEAM_SDK
 THIRD_PARTY_INCLUDES_START
@@ -128,7 +132,7 @@ private:
 	{
 		if (UESteamFriendsSubsystem* Subsystem = Owner.Get())
 		{
-			Subsystem->OnOverlayActivated.Broadcast(Data->m_bActive != 0);
+			Subsystem->HandleOverlayChange(Data->m_bActive != 0);
 		}
 	}
 
@@ -494,6 +498,7 @@ class FESteamFriendsCallbacks
 
 void UESteamFriendsSubsystem::Deinitialize()
 {
+	bStopping = true;
 	Super::Deinitialize();
 	Callbacks.Reset();
 }
@@ -510,7 +515,28 @@ void UESteamFriendsSubsystem::HandleSteamClientInitialized()
 
 void UESteamFriendsSubsystem::HandleSteamClientShutdown()
 {
+	++OverlayRevision;
 	Callbacks.Reset();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	if (!bStopping && IsInGameThread())
+	{
+		if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("Steam"), false);
+	}
+#endif
+}
+
+void UESteamFriendsSubsystem::HandleOverlayChange(bool bActive)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	const uint64 Revision = ++OverlayRevision;
+#endif
+	OnOverlayActivated.Broadcast(bActive);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	if (!bStopping && Revision == OverlayRevision && IsInGameThread())
+	{
+		if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("Steam"), bActive);
+	}
+#endif
 }
 
 FString UESteamFriendsSubsystem::GetPersonaName() const

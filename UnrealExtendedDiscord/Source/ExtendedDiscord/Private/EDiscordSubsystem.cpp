@@ -24,6 +24,8 @@
 namespace EDiscordSubsystemPrivate
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(ConnectionChanged, "Extended.Discord.ConnectionChanged");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(JoinRequestReceived, "Extended.Discord.JoinRequestReceived");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(JoinRequested, "Extended.Discord.JoinRequested");
 #endif
 	const FName Source(TEXT("Discord"));
@@ -101,12 +103,14 @@ void UEDiscordSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UEDiscordSubsystem::Deinitialize()
 {
+	bStopping = true;
 	FEFServiceStatusRegistry::Unregister(StatusHandle);
 	StatusHandle = 0;
 
 	// Callers may be tearing down too; answer them, with a clear Cancelled.
 	StopWorker();
 	AnswerCalls(SentVersion, FEFResult::Cancelled(EDiscordSubsystemPrivate::Source));
+	++StateRevision;
 	State = EEDiscordState::Off;
 	Super::Deinitialize();
 }
@@ -151,7 +155,7 @@ FString UEDiscordSubsystem::DescribeOff() const
 
 void UEDiscordSubsystem::Connect()
 {
-	if (Worker.IsValid())
+	if (bStopping || Worker.IsValid())
 	{
 		return;
 	}
@@ -170,18 +174,18 @@ void UEDiscordSubsystem::Connect()
 
 	Worker = MakeShared<FEDiscordWorker>(EDiscordSubsystemPrivate::GetApplicationId(), EDiscordPipe::Create());
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UEDiscordSubsystem::Tick), EDiscordSubsystemPrivate::TickSeconds);
-	SetState(EEDiscordState::Searching);
-
-	// The new connection has no activity yet.
+	// A Searching listener may already send the first activity or close this connection.
 	SentActivity.Reset();
-	SendActivity();
+	SetState(EEDiscordState::Searching);
+	if (Worker.IsValid()) SendActivity();
 }
 
 void UEDiscordSubsystem::Disconnect()
 {
 	StopWorker();
 	AnswerCalls(SentVersion, FEFResult::Cancelled(EDiscordSubsystemPrivate::Source));
-	SetState(EEDiscordState::Off);
+	// A completion can reconnect synchronously.
+	if (!Worker.IsValid() && !bStopping) SetState(EEDiscordState::Off);
 }
 
 void UEDiscordSubsystem::StopWorker()
@@ -202,16 +206,25 @@ void UEDiscordSubsystem::SetState(EEDiscordState NewState)
 	}
 	const bool bWasConnected = IsConnected();
 	State = NewState;
-	if (IsConnected())
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const uint64 Revision = ++StateRevision;
+#endif
+	if (IsConnected()) OnConnected.Broadcast(User);
+	else
 	{
-		OnConnected.Broadcast(User);
-		return;
+		User = FEDiscordUser();
+		if (bWasConnected) OnDisconnected.Broadcast();
 	}
-	User = FEDiscordUser();
-	if (bWasConnected)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// A legacy listener may already have disconnected, reconnected or torn down this instance.
+	if (Revision != StateRevision) return;
+	if (auto* Messages = UEFMessageSubsystem::Get(this))
 	{
-		OnDisconnected.Broadcast();
+		FEDiscordConnectionChangedMessage Change;
+		Change.State = NewState;
+		Messages->PublishFrom(this, EDiscordSubsystemPrivate::ConnectionChanged, Change);
 	}
+#endif
 }
 
 bool UEDiscordSubsystem::Tick(float DeltaSeconds)
@@ -246,8 +259,9 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 		if (IsConnected())
 		{
 			UE_LOG(LogExtendedDiscord, Log, TEXT("The connection to Discord is gone: %s."), *Item.Text);
+			const int64 LostVersion = SentVersion;
 			SetState(EEDiscordState::Searching);
-			AnswerCalls(SentVersion, EDiscordSubsystemPrivate::NotRunning());
+			AnswerCalls(LostVersion, EDiscordSubsystemPrivate::NotRunning());
 		}
 		else
 		{
@@ -296,6 +310,11 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 	case FEDiscordNews::EKind::JoinRequest:
 		UE_LOG(LogExtendedDiscord, Log, TEXT("A player asks to join through Discord."));
 		OnJoinRequest.Broadcast(Item.User);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		// Someone else asks to join. This is separate from accepting an invitation (ACTIVITY_JOIN).
+		if (auto* Messages = UEFMessageSubsystem::Get(this))
+			Messages->PublishFrom(this, EDiscordSubsystemPrivate::JoinRequestReceived, FInstancedStruct());
+#endif
 		break;
 	}
 }

@@ -44,9 +44,13 @@ namespace ESG
 		if (!bCommit) return;
 
 		const FCommitEvents Events(Result);
-		for (const auto& Summary : Events.Summaries)
-			if (Summary.Count) Trace.Emit(Summary.bReward ? TEXT("SQL.Reward") : TEXT("SQL.Inventory"), EEFTraceOutcome::Changed,
-				FString::Printf(TEXT("%s  Events=%d"), Summary.Event, Summary.Count));
+		for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(FCommitEvents::Kinds)); ++Index)
+		{
+			if (!Events.Counts[Index]) continue;
+			const auto& Kind = FCommitEvents::Kinds[Index];
+			Trace.Emit(Kind.Stage, EEFTraceOutcome::Changed,
+				FString::Printf(TEXT("%s  Events=%d"), Kind.Event, Events.Counts[Index]));
+		}
 	}
 }
 #endif

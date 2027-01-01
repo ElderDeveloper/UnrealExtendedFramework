@@ -14,6 +14,30 @@
  */
 namespace EFPlatformMessages
 {
+	/** Payload FEFPlatformProviderMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ProvidersChanged);
+
+	/** Payload FEFPlatformOverlayMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OverlayChanged);
+
+	/** Payload FEFStatsSubmittedMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(StatsSubmitted);
+
+	/** Payload FEFAchievementProgressMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AchievementProgressSubmitted);
+
+	/** Payload FEFLobbyMemberMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LobbyOwnerChanged);
+
+	/** Payload FEFLobbyMemberMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LobbyMemberUpdated);
+
+	/** Payload FEFLobbyUpdatedMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LobbyUpdated);
+
+	/** Payload FEFLobbyInviteMessage. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LobbyInviteReceived);
+
 	/** Payload FEFAchievementUnlockedMessage. */
 	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AchievementUnlocked);
 
@@ -38,6 +62,60 @@ namespace EFPlatformMessages
 	/** Payload FEFLobbyInviteMessage. */
 	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LobbyInviteAccepted);
 }
+
+/** Registration is distinct from authentication or feature availability. */
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFPlatformProviderMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	FName Provider;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	bool bRegistered = false;
+};
+
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFPlatformOverlayMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	FName Provider;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	bool bActive = false;
+};
+
+/** One accepted batch. Query the provider for resulting values after increments and best-of writes. */
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFStatsSubmittedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	FName Provider;
+
+	/** Original project keys in request order, without SDK names or user data. */
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	TArray<FName> StatIds;
+};
+
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFAchievementProgressMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	FName Provider;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	FName AchievementId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Platform")
+	float Progress = 0.f;
+};
 
 USTRUCT(BlueprintType)
 struct EXTENDEDFOUNDATION_API FEFAchievementUnlockedMessage
@@ -75,6 +153,16 @@ struct EXTENDEDFOUNDATION_API FEFLobbyEnteredMessage
 
 	UPROPERTY(BlueprintReadOnly, Category = "Lobby")
 	FEFLobbyInfo Lobby;
+};
+
+/** Query the lobby subsystem for the latest attributes. The signal carries no attribute values. */
+USTRUCT(BlueprintType)
+struct EXTENDEDFOUNDATION_API FEFLobbyUpdatedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Lobby")
+	FEFLobbyId LobbyId;
 };
 
 USTRUCT(BlueprintType)

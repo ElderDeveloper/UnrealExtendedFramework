@@ -23,6 +23,7 @@
 #define MoveTemp(x) std::move(x)
 #define Forward std::forward
 using int32 = int;
+constexpr int32 INDEX_NONE = -1;
 using int64 = long long;
 using uint8 = unsigned char;
 using TCHAR = char;

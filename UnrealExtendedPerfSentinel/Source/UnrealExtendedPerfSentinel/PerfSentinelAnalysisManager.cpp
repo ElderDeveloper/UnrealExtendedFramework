@@ -71,12 +71,16 @@ void FPerfSentinelAnalysisManager::Shutdown()
 
 void FPerfSentinelAnalysisManager::CompleteOnGameThread(bool bSucceeded, FPerfSentinelProcessResult Result, FString Error)
 {
-	LastResult = MoveTemp(Result);
-	LastError = MoveTemp(Error);
+	if (!IsRunning()) return;
 	// Cancellation can arrive after the worker has posted success, before this game-thread callback.
 	const bool bCancelled = State == EPerfSentinelAnalysisState::Cancelling ||
 		(CancellationToken && CancellationToken->IsCancelled());
 	bSucceeded = bSucceeded && !bCancelled;
+	Result.bCancelled = bCancelled;
+	// A completion listener may immediately start the next job and reset the manager.
+	// Keep the completed values stable for the rest of the synchronous listeners.
+	LastResult = Result;
+	LastError = Error;
 	State = bSucceeded
 		? EPerfSentinelAnalysisState::Succeeded
 		: (bCancelled ? EPerfSentinelAnalysisState::Cancelled : EPerfSentinelAnalysisState::Failed);
@@ -98,7 +102,7 @@ void FPerfSentinelAnalysisManager::CompleteOnGameThread(bool bSucceeded, FPerfSe
 		TEXT("PerfSentinel.Analysis"), bCancelled ? EEFTraceOutcome::Skipped :
 		bSucceeded ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Rejected);
 #endif
-	CompletedEvent.Broadcast(bSucceeded, LastResult, LastError);
+	CompletedEvent.Broadcast(bSucceeded, Result, Error);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
@@ -130,11 +134,19 @@ bool FPerfSentinelProcessEventsTest::RunTest(const FString&)
 	Manager->State = EPerfSentinelAnalysisState::Running;
 	Manager->CancellationToken = MakeShared<FPerfSentinelCancellationToken, ESPMode::ThreadSafe>();
 	Manager->CancelAnalysis();
-	int32 Successes = 0;
-	Manager->OnCompleted().AddLambda([&](bool bOk, const FPerfSentinelProcessResult&, const FString&){ if (bOk) ++Successes; });
-	Manager->CompleteOnGameThread(true, {}, TEXT("private-test-path"));
-	TestTrue(TEXT("Queued success cannot win after cancellation"), !Successes &&
-		Manager->GetState() == EPerfSentinelAnalysisState::Cancelled);
+	int32 Completions = 0;
+	Manager->OnCompleted().AddLambda([&](bool bOk, const FPerfSentinelProcessResult& Result, const FString&)
+	{
+		++Completions;
+		TestTrue(TEXT("Cancellation survives the local callback"), !bOk && Result.bCancelled &&
+			!Result.Succeeded() && Result.ExitCode == 0);
+	});
+	FPerfSentinelProcessResult Queued;
+	Queued.ExitCode = 0;
+	Manager->CompleteOnGameThread(true, Queued, TEXT("private-test-path"));
+	Manager->CompleteOnGameThread(true, Queued, TEXT("duplicate"));
+	TestTrue(TEXT("Queued success cannot win after cancellation"), Completions == 1 &&
+		!Manager->GetLastResult().Succeeded() && Manager->GetState() == EPerfSentinelAnalysisState::Cancelled);
 	TestFalse(TEXT("Process observations never target either game"), bGameDelivery);
 	TestTrue(TEXT("One start, failed output and cancelled analysis"), Rows.Num() == 3 &&
 		Rows[0].Outcome == EEFTraceOutcome::Accepted && Rows[1].Outcome == EEFTraceOutcome::Rejected &&

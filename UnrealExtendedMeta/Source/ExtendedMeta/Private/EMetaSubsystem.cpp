@@ -110,7 +110,18 @@ void UEMetaSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     bStopping = false;
     Collection.InitializeDependency<UEFAnalyticsSubsystem>();
     Analytics = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
-    if (Analytics.IsValid()) Analytics->OnConsentChanged.AddDynamic(this, &UEMetaSubsystem::ConsentChanged);
+    if (Analytics.IsValid())
+    {
+        Analytics->OnConsentChanged.AddDynamic(this, &UEMetaSubsystem::ConsentChanged);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        // A local account switch is a permission boundary even if Foundation consent stays granted.
+        Analytics->OnCaptureInvalidated.AddWeakLambda(this, [this]()
+        {
+            bPermission = false;
+            StopMeasurement();
+        });
+#endif
+    }
     TWeakObjectPtr<UEMetaSubsystem> Weak(this);
     StatusHandle = FEFServiceStatusRegistry::Register(TEXT("Meta"), [Weak]()
     {
@@ -185,7 +196,16 @@ void UEMetaSubsystem::Receive(FName Kind)
     FEMetaStateChange Change;
     Change.Kind = Kind;
     Change.bReady = Kind != TEXT("Mobile.Error") && Kind != TEXT("Quest.Error") && Bridge->IsReady();
-    if (auto* Messages = UEFMessageSubsystem::Get(this))
+    // Ready/error are state edges. Join/leave are individual requests, even if their payloads match.
+    const bool bReadiness = Kind == TEXT("Mobile.Ready") || Kind == TEXT("Mobile.Error") ||
+        Kind == TEXT("Quest.Ready") || Kind == TEXT("Quest.Error");
+    const bool bDuplicate = bReadiness && LastReadiness == Kind && bLastReady == Change.bReady;
+    if (bReadiness)
+    {
+        LastReadiness = Kind;
+        bLastReady = Change.bReady;
+    }
+    if (auto* Messages = UEFMessageSubsystem::Get(this); Messages && !bDuplicate)
     {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
         Messages->PublishFrom(this, TAG_EMeta_State, Change);
@@ -302,6 +322,7 @@ void UEMetaSubsystem::InvalidateAccount()
 {
     TGuardValue<bool> Guard(bChangingAccount, true);
     ++Generation;
+    LastReadiness = NAME_None;
     bPermission = false;
     StopMeasurement();
     TArray<FGuid> Ids;
@@ -337,6 +358,9 @@ void UEMetaSubsystem::SetMeasurementAllowed(bool bAllowed, bool bAgePermits, boo
     bTrackingRequired = bRequiresTracking;
     bPermission = !bStopping && !bChangingAccount && !IdentityRequest.IsValid() && Bridge &&
         Analytics.IsValid() && Analytics->GetConsent() != EEFAnalyticsConsent::Denied &&
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        !Analytics->IsInvalidatingCapture() &&
+#endif
         EMetaPolicy::MayMeasure(bAllowed, bAgePermits, bRegionPermits, bRequiresTracking,
             bAllowed && bRequiresTracking && Bridge->TrackingPermitted());
     RefreshMeasurement();
@@ -395,7 +419,13 @@ void UEMetaSubsystem::Deinitialize()
     if (TickHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
     FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Remove(BackgroundHandle);
     FCoreDelegates::ApplicationHasEnteredForegroundDelegate.Remove(ForegroundHandle);
-    if (Analytics.IsValid()) Analytics->OnConsentChanged.RemoveDynamic(this, &UEMetaSubsystem::ConsentChanged);
+    if (Analytics.IsValid())
+    {
+        Analytics->OnConsentChanged.RemoveDynamic(this, &UEMetaSubsystem::ConsentChanged);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+        Analytics->OnCaptureInvalidated.RemoveAll(this);
+#endif
+    }
     InvalidateAccount();
     if (Bridge) Bridge->Stop();
     Bridge.Reset();

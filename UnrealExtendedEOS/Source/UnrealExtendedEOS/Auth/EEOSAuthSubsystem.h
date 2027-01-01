@@ -10,6 +10,20 @@
 #include "TimerManager.h"
 #include "EEOSAuthSubsystem.generated.h"
 
+/** Current availability, independent of account IDs, credentials, SDK results and login attempts. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDEOS_API FEEOSSessionChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Auth")
+	bool bIdentityLoggedIn = false;
+
+	/** Connect can be available without a native identity login and can lapse separately. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Auth")
+	bool bGameServicesConnected = false;
+};
+
 class FOnlineAccountCredentials;
 struct FEEOSConnectExpiryNotify;
 
@@ -280,6 +294,8 @@ private:
 	FTimerHandle AutoLoginTimer;
 	FTSTicker::FDelegateHandle IdentityTicker;
 	bool TickNativeIdentity(float DeltaTime);
+	void PublishSessionIfChanged();
+	FEEOSSessionChangedMessage LastReportedSession;
 
 	/** Cached Product User ID from EOS Connect login */
 	FString CachedProductUserId;

@@ -45,14 +45,7 @@ namespace ESG
 		if (!Source.IsValid()) return;
 
 		const FCommitEvents Events(Result);
-		bool bReward = false, bInventory = false;
-		for (const auto& Summary : Events.Summaries)
-		{
-			if (!Summary.Count) continue;
-			if (Summary.bReward) bReward = true;
-			else bInventory = true;
-		}
-		if (!bReward && !bInventory) return;
+		if (!Events.Changes) return;
 
 		FESGCommitMessage Message;
 		Message.ProfileId = Session->GetId();
@@ -65,8 +58,10 @@ namespace ESG
 			if (auto* Bus = UEFMessageSubsystem::Get(Source.Get()))
 				Bus->PublishFrom(Source.Get(), Channel, Message);
 		};
-		if (bReward) Publish(ESGMessages::RewardCommitted);
-		if (bInventory) Publish(ESGMessages::InventoryChanged);
+		if (Events.Changes & FCommitEvents::Reward) Publish(ESGMessages::RewardCommitted);
+		if (Events.Changes & FCommitEvents::Inventory) Publish(ESGMessages::InventoryChanged);
+		if (Events.Changes & FCommitEvents::Quest) Publish(ESGMessages::QuestChanged);
+		if (Events.Changes & FCommitEvents::Dialogue) Publish(ESGMessages::DialogueChanged);
 	}
 #endif
 

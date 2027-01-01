@@ -1,6 +1,41 @@
-# Foundation 1.16 message migration
+# Foundation 1.17 message migration
 
 [Verification and test names](MessageVerification.md) · [Implementation checklist](UnifiedEventSystem.md) · [Inspector](GameplayEventInspector.md)
+
+## Upgrading an existing project
+
+The [inventory](../../Tests/PluginPlans/events.txt) lists each exact channel, owner, payload and
+publication site. Foundation 1.17 brings the total from 45 to 67 channels across the 19-plugin
+integration host. A project loads only its enabled modules. Four existing Save contracts resolve
+lazily. The table lists the 22 additions. Each child belongs under the prefix in its row.
+
+| Prefix | New children | Consumer behavior |
+|---|---|---|
+| `Extended.Platform` | `ProvidersChanged`, `OverlayChanged` | Read provider name and state. Steam and EOS report overlay edges independently even when no write provider is active. |
+| `Extended.Platform` | `StatsSubmitted`, `AchievementProgressSubmitted` | One result per successful primary batch or partial progress update. Full progress still emits the existing unlock. |
+| `Extended.Platform.Lobby` | `InviteReceived`, `MemberUpdated`, `OwnerChanged`, `Updated` | Keep invitation receipt, acceptance and entry separate. Refresh lobby state by ID. |
+| `Extended.Analytics` | `ConsentChanged` | Empty signal for local UI. Read the subsystem's current decision. Forwarding always excludes this channel. |
+| `Extended.Steam`, `Extended.EOS` | `ConnectionChanged` on Steam, `SessionChanged` on EOS | Observe settled state without player identifiers or credentials. |
+| `Extended.Discord` | `ConnectionChanged`, `JoinRequestReceived` | A request from another user carries no payload. The existing `JoinRequested` covers joining via an invitation. |
+| `Extended.GAS`, `Extended.Chess`, `Extended.Quest` | `AbilityGranted`, `GameEnded`, `FactChanged` respectively | Only the authority publishes. A granted ability can be committed later. On a fact change, read the matching store and player scope. |
+| `Extended.SQLGameplay` | `QuestChanged`, `DialogueChanged` | Use the committed scope revision. Preview, replay and receipt-only calls stay silent. |
+| `Extended.Animation`, `Extended.Subtitle` | `Started` and `SequenceFinished` respectively | Match the playback or sequence. Per-frame values and subtitle text remain local. |
+| `Extended.Debug` | `CheatExecuted`, `PlaytestFinished` | Development diagnostics exclude command arguments, report paths and captured text. |
+
+### Replace consumer bindings
+
+- Player presentation now subscribes to the loading phase and completion channels. It checks
+  the producer's transition ID and phase before releasing input. Quest fact trackers bind once
+  on authority and keep client replication local. Both use a legacy binding if needed.
+- PlayFab observes the session channel for automatic login analytics. When Foundation already
+  forwards it to the same sink, remove any project login bridge. Analytics Studio shows both
+  the configured count and the number of active subscriptions.
+- Route store writes through Foundation. On sign-out call
+  `DiscardQueuedWritesForProvider(ProviderName, UserId)` before retiring the account. A late
+  SDK response still settles the original caller. It cannot publish into the next session.
+- Keep permission invalidation and request completion callbacks synchronous with their owners.
+  PerfSentinel process results and Atlassian editor operations use scoped Foundation traces.
+  They never select a game instance by inspecting the first open world.
 
 ## Publish one result
 
@@ -114,9 +149,9 @@ only the event name and normal Analytics envelope. Existing project channels wit
 retain the prior whole-struct conversion when explicitly forwarded. Register them before enabling
 a broad parent. Avoid tokens, user IDs and free-form strings in labels, tags and allowed fields.
 
-Install Foundation 1.16 first and rebuild dependent binaries. Existing plugin version floors remain
-in place. Optional integrations use `EF_FOUNDATION_VERSION_AT_LEAST(1, 16)`. The new node module,
-trial and projects using the new APIs directly need 1.16. Keep older Blueprint calls while testing.
+Install Foundation 1.17 first and rebuild dependent binaries. Existing plugin version floors remain
+in place. Use `EF_FOUNDATION_VERSION_AT_LEAST(1, 16)` for the catalog and `(1, 17)` for the overlay
+bridge and active forwarding root count. The complete integration trial uses 1.17. Keep older Blueprint calls while testing.
 Remove duplicate application-side bridges from delegates or provider callbacks before enabling
 their replacement. To roll back, disable optional notices, remove new subscriptions and restore the
 previous single producer. Preserve receipts, saved data and reader positions.

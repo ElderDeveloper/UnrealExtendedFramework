@@ -132,7 +132,7 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Lobbies")
 	bool bJoinAcceptedInvites = false;
 
-	/** Broadcasts Extended.Platform.* messages (achievement unlocked, score submitted, lobby entered) on the message bus. */
+	/** Broadcast provider, overlay, primary write and lobby results under Extended.Platform.*. */
 	UPROPERTY(config, EditAnywhere, Category = "Messages")
 	bool bBroadcastMessages = true;
 };

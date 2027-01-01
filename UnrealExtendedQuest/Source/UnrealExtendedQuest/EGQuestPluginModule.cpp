@@ -38,6 +38,7 @@
 
 namespace EGQuestMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(FactChanged, "Extended.Quest.FactChanged", "An authoritative fact changed. Read its current value from the scoped fact store.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RunChanged, "Extended.Quest.RunChanged", "An authority committed a new quest run revision.");
 }
 #endif
@@ -54,6 +55,7 @@ void FEGQuestPluginModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::Register<FEGQuestRunChangedMessage>(TEXT("Extended.Quest.RunChanged"), TEXT("UnrealExtendedQuest"), true);
+	EFMessages::Register<FEGQuestFactChangedMessage>(TEXT("Extended.Quest.FactChanged"), TEXT("UnrealExtendedQuest"), true);
 #endif
 	FEGQuestLogger::OnStart();
 

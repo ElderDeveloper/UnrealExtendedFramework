@@ -15,6 +15,7 @@ public class ExtendedEOSTesting : ModuleRules
 				"Core",
 				"CoreUObject",
 				"Engine",
+				"GameplayTags",
 				"EOSSDK",
 				"EOSShared",
 				"OnlineSubsystem",

@@ -54,6 +54,7 @@ public:
 	int64 KeepFinishedMs = 0;
 
 private:
+	friend class UESGAlarmSubsystem;
 	struct FLine
 	{
 		FESGAlarmSource Source;

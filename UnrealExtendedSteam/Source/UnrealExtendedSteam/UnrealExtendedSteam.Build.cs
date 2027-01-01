@@ -40,6 +40,7 @@ public class UnrealExtendedSteam : ModuleRules
 		PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{
+				"GameplayTags",
 				"AudioExtensions"
 			}
 		);

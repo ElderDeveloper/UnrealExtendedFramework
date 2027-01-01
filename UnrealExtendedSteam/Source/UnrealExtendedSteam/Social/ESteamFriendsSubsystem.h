@@ -368,5 +368,9 @@ protected:
 
 private:
 	friend class FESteamFriendsCallbacks;
+	friend class FESteamMessageTest;
+	void HandleOverlayChange(bool bActive);
+	uint64 OverlayRevision = 0;
+	bool bStopping = false;
 	TSharedPtr<class FESteamFriendsCallbacks> Callbacks;
 };

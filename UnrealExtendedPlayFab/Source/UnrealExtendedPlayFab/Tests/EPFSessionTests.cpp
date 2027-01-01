@@ -7,6 +7,8 @@
 #include "Analytics/EPFAnalyticsSubsystem.h"
 #include "Auth/EPFAuthSubsystem.h"
 #include "EFFoundationVersion.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #endif
@@ -282,6 +284,19 @@ bool FEPFAccountCacheTest::RunTest(const FString& Parameters)
 	Stats->OnStatsReceived.AddDynamic(Pins.Get(), &UEPFTestAsyncListener::HandleStats);
 	Board->OnLeaderboardReceived.AddDynamic(Pins.Get(), &UEPFTestAsyncListener::HandleBoard);
 	TestTrue(TEXT("anonymous events have no disk queue"), Events->GetQueueFilePath().IsEmpty());
+	{
+		TGuardValue<bool> Levels(GetMutableDefault<UEPFSettings>()->AutoAnalyticsConfig.bTrackLevelChange, true);
+		EFTest::FScopedGameInstance Other;
+		const auto* OtherContext = GEngine->GetWorldContextFromWorld(Other.GetWorld());
+		const auto* OwnContext = GEngine->GetWorldContextFromWorld(Game.GetWorld());
+		if (!TestNotNull(TEXT("Other context"), OtherContext) || !TestNotNull(TEXT("Own context"), OwnContext)) return false;
+		Events->OnPreLoadMap(*OtherContext, TEXT("/Game/Other"));
+		Events->OnPostLoadMap(Other.GetWorld());
+		TestEqual(TEXT("No travel telemetry from another game instance"), Events->GetOfflineQueueCount(), 0);
+		Events->OnPreLoadMap(*OwnContext, TEXT("/Game/Own?private-option"));
+		if (!TestEqual(TEXT("One local travel event"), Events->GetOfflineQueueCount(), 1)) return false;
+		TestEqual(TEXT("Travel options stay local"), Events->OfflineQueue[0].Body.FindRef(TEXT("MapName")), FString(TEXT("/Game/Own")));
+	}
 	Events->DispatchOrQueue(TEXT("startup"), {});
 	Title.SignIn(Game, TEXT("ticket-A"), TEXT("A"), TEXT("token-A"), TEXT("entity-A"));
 	const FString FirstQueue = Events->GetQueueFilePath();

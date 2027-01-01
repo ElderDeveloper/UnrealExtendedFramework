@@ -6,6 +6,9 @@ struct UEFAnalyticsSubsystem
 {
     EEFAnalyticsConsent Consent = EEFAnalyticsConsent::Granted;
     bool Collecting = true;
+    bool Invalidating = false;
+    bool IsInvalidatingCapture() const { return Invalidating; }
+    int64 GetLastSequence() const { return Recent.IsEmpty() ? 0 : Recent.Last().Sequence; }
     TArray<FEFAnalyticsEvent> Recent;
     EEFAnalyticsConsent GetConsent() const
     {

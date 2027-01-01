@@ -56,6 +56,7 @@ public class UnrealExtendedEOS : ModuleRules
 			new string[]
 			{
 				"CoreUObject",
+				"GameplayTags",
 				"Slate",
 				"SlateCore",
 				"Json",

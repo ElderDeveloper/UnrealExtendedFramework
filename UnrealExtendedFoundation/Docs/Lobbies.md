@@ -206,8 +206,21 @@ The READMEs of [Steam](../../UnrealExtendedSteam/README.md#platform-layer) and
 | `bJoinAcceptedInvites` | Joins as soon as the player accepts an invite in the store's window |
 | `bLocalProviderLobbies` | Lets the Local provider serve lobbies in the editor |
 
-Other plugins can listen on the message bus without knowing the subsystem: `Extended.Platform.Lobby.Entered`,
-`.Left`, `.MemberJoined`, `.MemberLeft`, `.ServerAnnounced` and `.InviteAccepted`.
+Listen on `Extended.Platform.Lobby` with **Partial Match** to observe all lobby events in the
+current game instance. Use **Exact Match** for a single child. The
+[payload definitions](../Source/ExtendedFoundation/Public/Platform/EFPlatformMessages.h)
+are available to Blueprint and C++.
+
+| Child | When to use it |
+|---|---|
+| `InviteReceived`, `InviteAccepted` | Distinguish a new invitation from the player's decision. Joining can still fail. |
+| `Entered`, `Left` | React to confirmed membership or loss of the lobby. |
+| `MemberJoined`, `MemberLeft`, `MemberUpdated`, `OwnerChanged` | Refresh the member list or owner controls. The member struct describes the change. |
+| `Updated` | Match the lobby ID, then read current settings from the subsystem. |
+| `ServerAnnounced` | Display the announced server after the lobby state has changed. |
+
+Each shared message follows its corresponding local delegate. Pick one route per consumer.
+Disabling `bBroadcastMessages` leaves local delegates and completion callbacks in place.
 
 ## What the server has to check
 

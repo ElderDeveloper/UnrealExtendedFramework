@@ -311,7 +311,8 @@ bool FEFAnalyticsForwardingTest::RunTest(const FString&)
 	Config->bRecordSessionEvents = false;
 	TGuardValue<int32> ConsentLimit(Config->MaxEventsAwaitingConsent, 20);
 	const FGameplayTag Channel = ForwardedPrivate.GetTag();
-	Config->ForwardedMessageChannels = { Channel, Forwarded.GetTag(), Channel, Forwarded.GetTag() };
+	const FGameplayTag ConsentSignal = EFAnalyticsMessages::ConsentChanged.GetTag();
+	Config->ForwardedMessageChannels = { Channel, Forwarded.GetTag(), Channel, Forwarded.GetTag(), ConsentSignal, ConsentSignal.RequestDirectParent() };
 	if (!TestTrue(TEXT("Register the synthetic contract"),
 		EFMessages::Register<FEFTestMessage>(Channel.GetTagName(), TEXT("EFAnalyticsTest"), false, { TEXT("Value") }))) return false;
 	ON_SCOPE_EXIT { EFMessages::UnregisterOwner(TEXT("EFAnalyticsTest")); };
@@ -321,6 +322,13 @@ bool FEFAnalyticsForwardingTest::RunTest(const FString&)
 	auto* Messages = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!Analytics || !Messages) return false;
 	Config->ForwardedMessageChannels.Reset();
+	TestEqual(TEXT("Only two distinct roots"), Analytics->GetForwardedMessageRootCount(), 2);
+	TestFalse(TEXT("Consent is excluded even under a selected parent"), Analytics->IsMessageForwarded(ConsentSignal));
+	const auto Signals = MakeShared<int32>(0);
+	auto SignalHandle = Messages->RegisterListener(ConsentSignal, [Signals](FGameplayTag, const FInstancedStruct& Payload)
+	{
+		if (!Payload.IsValid()) ++*Signals;
+	});
 	TestTrue(TEXT("Live policy is independent of subsequent settings edits"), Analytics->IsMessageForwarded(Channel));
 	TestFalse(TEXT("An invalid channel is never forwarded"), Analytics->IsMessageForwarded(FGameplayTag()));
 	const auto Sink = MakeShared<FTestSink>();
@@ -354,6 +362,11 @@ bool FEFAnalyticsForwardingTest::RunTest(const FString&)
 	}
 	Analytics->SetConsent(EEFAnalyticsConsent::Denied);
 	Messages->BroadcastMessage(Channel, Payload);
+	Analytics->SetConsent(EEFAnalyticsConsent::Denied);
+	TestEqual(TEXT("Only changes emit an empty signal"), *Signals, 2);
+	SignalHandle.Unregister();
+	TestFalse(TEXT("Consent changes stay out of local analytics"), Analytics->GetRecentEvents().ContainsByPredicate(
+		[ConsentSignal](const FEFAnalyticsEvent& Event) { return Event.Name == ConsentSignal.ToString(); }));
 	TestEqual(TEXT("Denied events still reach the local observer"), Observed, 3);
 	TestEqual(TEXT("Denied events never reach the sink"), Sink->Received.Num(), 2);
 	auto Unload = Messages->RegisterListener(Channel, [](FGameplayTag, const FInstancedStruct&)

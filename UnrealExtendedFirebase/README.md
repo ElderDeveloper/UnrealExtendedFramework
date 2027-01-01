@@ -145,6 +145,10 @@ On mobile, [Installations](Source/ExtendedFirebase/Public/EFBInstallationsSubsys
 
 Enable `Messaging` and `Installations`. Configure the Android notification permission and the iOS push capability, APNs credentials, signing profile and Unreal remote notification support. Call `RequestPermission` in response to a user action, then `Register` and handle its asynchronous result. The [messaging subsystem](Source/ExtendedFirebase/Public/EFBMessagingSubsystem.h) returns an installation ID. Associate it with the intended account on a trusted server. Keep it and notification data out of analytics and logs.
 
+When **Broadcast Messages** is enabled, `Extended.Firebase.Messaging.Registered` reports only
+the registration state (`FEFBMessagingRegisteredMessage.bRegistered`). Repeated installation
+callbacks with the same state produce no additional messages.
+
 Use `SetRegistrationOnInitEnabled` to control future registration, and `SubscribeToTopic` or `UnsubscribeFromTopic` for topic changes. On opt-out, disable automatic registration, unregister and remove the server association. Test direct delivery, notification taps, data-only messages and denied permission on devices.
 
 ### Crash reports

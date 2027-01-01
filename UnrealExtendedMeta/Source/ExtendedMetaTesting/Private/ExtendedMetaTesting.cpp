@@ -5,6 +5,7 @@ IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMetaTesting)
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "EMetaSubsystem.h"
+#include "EFFoundationVersion.h"
 #include "EMetaAsyncAction.h"
 #include "Engine/GameInstance.h"
 #include "Testing/EFTestHelpers.h"
@@ -212,6 +213,11 @@ bool FEMetaConsentTest::RunTest(const FString&)
     Fake->Notify(TEXT("unknown-notification"), PrivateData);
     TestTrue(TEXT("Only the recognized state was published, once"),
         States->Num() == 1 && (*States)[0] == TEXT("Quest.Join"));
+    Fake->Notify(TEXT("Quest.Ready"), PrivateData);
+    Fake->Notify(TEXT("Quest.Ready"), PrivateData);
+    Fake->Notify(TEXT("Quest.Join"), PrivateData);
+    TestTrue(TEXT("Readiness is a state, identical join requests are individual events"),
+        States->Num() == 3 && (*States)[1] == TEXT("Quest.Ready") && (*States)[2] == TEXT("Quest.Join"));
     const auto& Recent = Source->GetRecentEvents();
     if (!TestTrue(TEXT("Parent forwarding reached Analytics"), !Recent.IsEmpty() && Recent.Last().Name == TEXT("Extended.Meta.State")))
         return false;
@@ -273,6 +279,14 @@ bool FEMetaConsentTest::RunTest(const FString&)
     Source->RecordEvent(TEXT("tutorial_completed"), Tutorial);
     Source->Flush();
     TestEqual(TEXT("Reentrant flush stops old batch and skips gap"), Fake->Sent.Num(), 3);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
+    Source->RecordEvent(TEXT("tutorial_completed"), Tutorial);
+    Source->SetUserId(TEXT("new-local-account"));
+    TestFalse(TEXT("Foundation account changes close measurement immediately"), Fake->bAllowed);
+    Meta->SetMeasurementAllowed(true, true, true, false);
+    Source->Flush();
+    TestEqual(TEXT("A fresh grant never sends the prior account batch"), Fake->Sent.Num(), 3);
+#endif
     const FGuid Login = Meta->Execute(TEXT("Mobile.Login"),{},[](FEMetaReply){});
     TestFalse(TEXT("Login closes prior account window"), Fake->bAllowed);
     Meta->SetMeasurementAllowed(true, true, true, false);

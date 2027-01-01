@@ -714,6 +714,7 @@ void UEFLobbySubsystem::EnterLobby(UEFPlatformProviderSubsystem& Provider, const
 
 	const FEFLobbyInfo Lobby = Current;
 	OnLobbyEntered.Broadcast(Lobby);
+	if (!bReady || LobbySerial != Serial) return;
 	EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyEntered, FEFLobbyEnteredMessage{ Lobby });
 	if (LobbySerial == Serial)
 	{
@@ -753,7 +754,7 @@ void UEFLobbySubsystem::EndLobby(EEFLobbyLeaveReason Reason)
 	UE_LOG(LogExtendedFoundation, Log, TEXT("Lobby: out of %s (%s)."), *LobbyId.ToString(), EFLobby::ReasonToString(Reason));
 
 	OnLobbyLeft.Broadcast(LobbyId, Reason);
-	EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyLeft, FEFLobbyLeftMessage{ LobbyId, Reason });
+	if (bReady) EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyLeft, FEFLobbyLeftMessage{ LobbyId, Reason });
 	for (const FMemberWait& Wait : Waits)
 	{
 		Wait.OnDone(EFLobbyPrivate::NotInLobby());
@@ -1089,7 +1090,8 @@ void UEFLobbySubsystem::HoldBackNameless(const FEFLobbyInfo& Previous)
 
 void UEFLobbySubsystem::BroadcastChanges(const FEFLobbyInfo& Previous, bool bNewServer)
 {
-	// Work out what is new before telling anyone, and stop when a listener leaves the lobby.
+	// A legacy delegate or a bus listener can synchronously leave. Check the serial
+	// at each handoff so a stale delta cannot arrive after the corresponding Left.
 	const FEFLobbyInfo Lobby = Current;
 	const FString Kicked = EFLobbyData::Find(CurrentReserved, EFLobbyData::KickedKey);
 	const TMap<FString, EEFLobbyLeaveReason> Reasons = MoveTemp(LeaveReasons);
@@ -1103,6 +1105,7 @@ void UEFLobbySubsystem::BroadcastChanges(const FEFLobbyInfo& Previous, bool bNew
 			const EEFLobbyLeaveReason* Reported = Reasons.Find(Member.UserId);
 			const EEFLobbyLeaveReason Reason = EFLobbyData::IsKicked(Kicked, Member.UserId) ? EEFLobbyLeaveReason::Kicked : (Reported ? *Reported : EEFLobbyLeaveReason::Left);
 			OnMemberLeft.Broadcast(Member, Reason);
+			if (!bReady || LobbySerial != Serial) return;
 			EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyMemberLeft, FEFLobbyMemberMessage{ Lobby.Id, Member, Reason });
 			if (LobbySerial != Serial)
 			{
@@ -1115,6 +1118,7 @@ void UEFLobbySubsystem::BroadcastChanges(const FEFLobbyInfo& Previous, bool bNew
 		if (!Previous.FindMember(Member.UserId))
 		{
 			OnMemberJoined.Broadcast(Member);
+			if (!bReady || LobbySerial != Serial) return;
 			EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyMemberJoined, FEFLobbyMemberMessage{ Lobby.Id, Member });
 			if (LobbySerial != Serial)
 			{
@@ -1125,6 +1129,8 @@ void UEFLobbySubsystem::BroadcastChanges(const FEFLobbyInfo& Previous, bool bNew
 	if (const FEFLobbyMember* Owner = Lobby.OwnerId != Previous.OwnerId ? Lobby.FindMember(Lobby.OwnerId) : nullptr)
 	{
 		OnOwnerChanged.Broadcast(*Owner);
+		if (!bReady || LobbySerial != Serial) return;
+		EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyOwnerChanged, FEFLobbyMemberMessage{ Lobby.Id, *Owner });
 		if (LobbySerial != Serial)
 		{
 			return;
@@ -1136,6 +1142,8 @@ void UEFLobbySubsystem::BroadcastChanges(const FEFLobbyInfo& Previous, bool bNew
 		if (Before && (!EFLobbyData::IsSameText(Before->DisplayName, Member.DisplayName) || !EFLobbyData::AreSameAttributes(Before->Attributes, Member.Attributes)))
 		{
 			OnMemberUpdated.Broadcast(Member);
+			if (!bReady || LobbySerial != Serial) return;
+			EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyMemberUpdated, FEFLobbyMemberMessage{ Lobby.Id, Member });
 			if (LobbySerial != Serial)
 			{
 				return;
@@ -1145,6 +1153,8 @@ void UEFLobbySubsystem::BroadcastChanges(const FEFLobbyInfo& Previous, bool bNew
 	if (!EFLobbyData::IsSameLobbyState(Previous, Lobby))
 	{
 		OnLobbyUpdated.Broadcast(Lobby);
+		if (!bReady || LobbySerial != Serial) return;
+		EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyUpdated, FEFLobbyUpdatedMessage{ Lobby.Id });
 		if (LobbySerial != Serial)
 		{
 			return;
@@ -1187,7 +1197,9 @@ void UEFLobbySubsystem::AnnounceIfServer()
 	}
 	const FString Address = GetServerAddress();
 	const FEFLobbyId LobbyId = Current.Id;
+	const int32 Serial = LobbySerial;
 	OnServerAnnounced.Broadcast(Address);
+	if (!bReady || LobbySerial != Serial) return;
 	EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyServerAnnounced, FEFLobbyServerMessage{ LobbyId, Address });
 }
 
@@ -1285,6 +1297,7 @@ void UEFLobbySubsystem::HandleInviteReceived(const FEFLobbyInvite& Invite)
 	if (bReady && Invite.IsValid() && Invite.LobbyId != Current.Id)
 	{
 		OnInviteReceived.Broadcast(Invite);
+		if (bReady) EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyInviteReceived, FEFLobbyInviteMessage{ Invite });
 	}
 }
 
@@ -1298,7 +1311,7 @@ void UEFLobbySubsystem::HandleInviteAccepted(const FEFLobbyInvite& Invite)
 	bAutoJoinInvite = UEFPlatformSettings::Get()->bJoinAcceptedInvites;
 	EnsureTicker();
 	OnInviteAccepted.Broadcast(Invite);
-	EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyInviteAccepted, FEFLobbyInviteMessage{ Invite });
+	if (bReady) EFLobbyPrivate::SendOnBus(*this, EFPlatformMessages::LobbyInviteAccepted, FEFLobbyInviteMessage{ Invite });
 }
 
 void UEFLobbySubsystem::HandleProviderShutdown(UEFPlatformProviderSubsystem& Provider)

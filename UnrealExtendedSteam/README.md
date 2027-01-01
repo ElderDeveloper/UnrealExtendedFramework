@@ -4,6 +4,17 @@ Steamworks client and game server subsystems, the Extended Steam online subsyste
 the Steam Web API and publishing tools, for Win64, Linux and macOS. The
 [repository README](../README.md) has the full overview.
 
+## Foundation messages
+
+With Foundation 1.16 or newer, listen for `Extended.Steam.ConnectionChanged` on the game instance.
+`FESteamConnectionChangedMessage.bConnected` reports a connection, disconnect or final connection
+failure. Repeated status callbacks and retries produce no additional messages. The Steam User
+delegates still report individual attempts and SDK errors.
+
+Foundation 1.17 adds `Extended.Platform.OverlayChanged`. Filter `FEFPlatformOverlayMessage` by
+`Provider == "Steam"` and read `bActive`. Losing the Steam client closes an active overlay.
+The platform's **Broadcast Messages** setting controls this shared channel.
+
 ## Platform layer
 
 `UESteamPlatformProvider` (provider name `Steam`, in the `UnrealExtendedSteam` module) serves the

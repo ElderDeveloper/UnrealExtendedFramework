@@ -5,6 +5,7 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
+#include "UnrealExtendedGameplay/Systems/Minigames/Chess/Table/EGChessMatchTypes.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionTypes.h"
 #endif
 #include "Status/EFServiceStatus.h"
@@ -13,11 +14,19 @@
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedGameplay");
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+namespace EGChessMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameEnded, "Extended.Chess.GameEnded", "An authoritative chess match ended.");
+}
+#endif
+
 #define LOCTEXT_NAMESPACE "FUnrealExtendedGameplayModule"
 
 void FUnrealExtendedGameplayModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEGChessGameEndedMessage>(TEXT("Extended.Chess.GameEnded"), TEXT("UnrealExtendedGameplay"), true);
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.SessionStarted"), TEXT("UnrealExtendedGameplay"));
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.CommitDispatched"), TEXT("UnrealExtendedGameplay"));
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.Outcome"), TEXT("UnrealExtendedGameplay"));

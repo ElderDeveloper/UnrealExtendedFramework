@@ -1,6 +1,11 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGASAbilitySystemComponent.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EGASMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 
 #include "Abilities/GameplayAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -569,6 +574,23 @@ void UEGASAbilitySystemComponent::OnGiveAbility(FGameplayAbilitySpec& AbilitySpe
 	Super::OnGiveAbility(AbilitySpec);
 	OnGiveAbilityDelegate.Broadcast(AbilitySpec);
 	BindAbilityInput(AbilitySpec);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// The engine invokes this hook for direct grants and ability sets, also on replicated clients.
+	// GrantAbility's wrapper delegate is not a second publication point.
+	if (IsOwnerActorAuthoritative() && IsValid(GetOwnerActor()) && GetOwnerActor()->HasAuthority() &&
+		AbilitySpec.Handle.IsValid() && IsValid(AbilitySpec.Ability) && !AbilitySpec.PendingRemove)
+	{
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
+		{
+			FEGASAbilityGrantedMessage Message;
+			Message.Owner = GetOwnerActor();
+			Message.Handle = AbilitySpec.Handle;
+			Message.Level = AbilitySpec.Level;
+			Message.AssetTags = AbilitySpec.Ability->GetAssetTags();
+			Bus->PublishFrom(this, EGASMessages::AbilityGranted, Message);
+		}
+	}
+#endif
 }
 
 void UEGASAbilitySystemComponent::OnRemoveAbility(FGameplayAbilitySpec& AbilitySpec)

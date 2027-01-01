@@ -30,6 +30,16 @@ enum class EEDiscordState : uint8
 	Refused
 };
 
+/** Local Discord availability. Profile information and refusal details stay with the subsystem. */
+USTRUCT(BlueprintType)
+struct EXTENDEDDISCORD_API FEDiscordConnectionChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Extended Discord|Connection")
+	EEDiscordState State = EEDiscordState::Off;
+};
+
 /** The words in front of the game's name. */
 UENUM(BlueprintType)
 enum class EEDiscordActivityType : uint8

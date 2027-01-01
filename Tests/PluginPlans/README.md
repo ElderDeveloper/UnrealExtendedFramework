@@ -175,6 +175,23 @@ Yayın doğrulamasında Foundation’ı tek başına da derle. Asset Inspector�
 - `UnrealExtendedSQL.Assets`, `UnrealExtendedSQL.Stress.Assets` ve `UnrealExtendedSQL.Editor.CookPackages`
 - `UnrealExtendedAnimation.Motion.PageLifetimes` ve `UnrealExtendedMeta.Runtime.Catalog`
 
+## Ortak olayların bütünleştirme testi
+
+`integration.py prepare` komutu [envanterdeki](events.txt) 19 eklentiyi aynı deneme projesine kurar.
+`PlanTrial.Messages.Catalog` çalışma anındaki kanalları `Config/PlanTrialChannels.txt` ile karşılaştırır.
+Sahip modülü, yerel etiketi, veri tipini, yetki kuralını ve Analytics alanlarının yansıma bilgisini sınar.
+[Motor adımları](../IntegratedVerification.md) için yeni bir proje oluştur. `filter` ve `check`
+komutları eklenti geçiş testlerini de kapsar.
+
+```sh
+python -B Tests/PluginPlans/event_inventory.py --csv event-sites.csv
+python -B -m unittest discover -s Tests/PluginPlans
+```
+
+Yeni kanallar için `--candidate` ile ayrı bir dosya oluştur. Sahip, veri tipi, izinli alanlar ve çağrı
+yerlerindeki farkları inceledikten sonra envanteri güncelle. Yeni bir olay taşıyıcısı eklendiğinde
+tarayıcıya o çağrı biçimi için de bir test ekle.
+
 ## Render çözünürlüğü
 
 [Render Settings](../../UnrealExtendedFramework/Docs/RenderSettings.md) testleri, varsayılan otomasyon listesinde `UnrealExtendedFramework.Rendering` ve `UnrealExtendedFramework.ModularSettings.MonitorModes` altında çalışır. `--controls`, `--require-controls` ve `--package-controls` ile kurulan yeni PlanTrial projelerinde render modları etkinleştirilir. NullRHI testleri gerçek sahne boyutunu, sağlayıcı desteğini veya GPU maliyetini ölçmez. Bu kontrolleri Standalone Game ve hedef donanımda ayrıca çalıştır.

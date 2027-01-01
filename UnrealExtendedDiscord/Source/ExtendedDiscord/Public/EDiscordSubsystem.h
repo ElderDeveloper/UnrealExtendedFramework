@@ -185,6 +185,8 @@ private:
 	/** Calls OnDone on the next tick, never inside the call that asked. */
 	static void AnswerLater(FOnResult OnDone, const FEFResult& Result);
 
+	uint64 StateRevision = 0;
+	bool bStopping = false;
 	EEDiscordState State = EEDiscordState::Off;
 	FEDiscordUser User;
 

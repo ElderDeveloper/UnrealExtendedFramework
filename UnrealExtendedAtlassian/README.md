@@ -117,7 +117,12 @@ result names the failed attachment.
 - Cached data remains visible during refresh/offline periods and is marked stale.
 - Loading/error states do not replace the entire workspace or clear selections.
 - Routine polling and Inbox refreshes remain non-interrupting during PIE/build work.
-- Atlassian rate-limit `Retry-After` is honored; transient retries use the configured retry limit.
+- Atlassian rate limits respect `Retry-After` and the configured retry limit.
+- A site change or credential reload invalidates responses and queued retries from the previous session.
+  Callers receive `StaleAuthRequest` with no response content.
+- Foundation 1.16 or later records one local observation per completed operation. Discarded responses
+  appear as skipped. Authentication changes use separate observations. Both stay in the editor or
+  commandlet process and exclude identity, request bodies and errors.
 
 ## Configuration reference
 

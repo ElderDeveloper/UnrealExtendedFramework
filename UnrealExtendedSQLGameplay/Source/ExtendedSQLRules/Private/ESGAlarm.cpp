@@ -451,11 +451,17 @@ void UESGAlarmSubsystem::Deinitialize()
 bool UESGAlarmSubsystem::Attach(const FString& Key, const FESGAlarmBinding& Binding)
 {
 	if (const auto* World = GetWorld(); World && World->GetNetMode() == NM_Client) return false;
-	if (const auto Alarm = Alarms.FindRef(Key); Alarm && !Alarm->IsStopped()) return true;
 	const auto* Owner = GetGameInstance()->GetSubsystem<UESQLSubsystem>();
 	if (!Owner) return false;
 	const auto Session = Owner->FindSession(Binding.Profile);
-	if (!Session) return true; // Extended.SQL.Ready will attach it.
+	if (const auto Existing = Alarms.FindRef(Key))
+	{
+		// An earlier Closed listener may already have opened another session under this profile.
+		if (Session && Existing->Database.Pin() == Session && !Existing->IsStopped()) return true;
+		Alarms.Remove(Key);
+		Existing->Stop();
+	}
+	if (!Session || !Session->IsOpen()) return true; // Extended.SQL.Ready will attach it.
 	const auto Alarm = FESGAlarm::Start(Session.ToSharedRef(),Binding.Scope,Binding.Issuer,Binding.Catalog);
 	if (!Alarm) return false;
 	Alarm->KeepFinishedMs = Binding.KeepFinishedMs;
@@ -523,9 +529,15 @@ void UESGAlarmSubsystem::Ready(FGameplayTag, const FESQLSessionEvent& Event)
 
 void UESGAlarmSubsystem::Closed(FGameplayTag, const FESQLSessionEvent& Event)
 {
+	// A nested Ready can arrive before the rest of the original Closed dispatch.
+	// Never tear down the new scope in response to the old session's notice.
+	const auto* Owner = GetGameInstance()->GetSubsystem<UESQLSubsystem>();
+	const auto Current = Owner ? Owner->FindSession(Event.ProfileId) : nullptr;
 	for (const auto& Pair : Registered)
 	{
 		if (Pair.Value.Profile != Event.ProfileId) continue;
+		if (const auto Existing = Alarms.FindRef(Pair.Key); Current && Existing && Existing->Database.Pin() == Current)
+			continue;
 		// A callback can still hold the alarm. Do not wait for the last reference to stop it.
 		TSharedPtr<FESGAlarm> Retired;
 		if (Alarms.RemoveAndCopyValue(Pair.Key, Retired)) Retired->Stop();

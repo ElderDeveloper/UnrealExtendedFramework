@@ -15,10 +15,35 @@ try:
 finally:
     sys.path.pop(0)
 
-EXTRA_PLUGINS = ("UnrealExtendedGameplay", "UnrealExtendedSteam", "UnrealExtendedEOS", "UnrealExtendedFirebase")
+EXTRA_PLUGINS = (
+    "UnrealExtendedGameplay", "UnrealExtendedSteam", "UnrealExtendedEOS", "UnrealExtendedFirebase",
+    "UnrealExtendedAnalytics", "UnrealExtendedAnimation", "UnrealExtendedAtlassian", "UnrealExtendedDiscord",
+    "UnrealExtendedGAS", "UnrealExtendedMeta", "UnrealExtendedPlayFab",
+)
 FEATURES = ("attributes", "dialogue", "director", "dynamic_actions", "effects", "interactions",
             "progression", "quests", "scenarios", "simulation")
-GROUPS = (
+EVENT_CASES = (
+    "PlanTrial.Messages.Catalog",
+    "UnrealExtendedFramework.LoadingScreen.PlayerNotices",
+    "UnrealExtendedFramework.Subtitle.Routing",
+    "UnrealExtendedAnimation.Runtime.Messages",
+    "UnrealExtendedGAS.Actions.AbilityCommitted",
+    "UnrealExtendedGameplay.Actions.ChessGameEnded",
+    "UnrealExtendedDebug.Cheats",
+    "UnrealExtendedDebug.Runner",
+    "UnrealExtendedSteam.Messages.Lifecycle",
+    "UnrealExtendedEOS.Messages.Lifecycle",
+    "UnrealExtendedDiscord.Subsystem.OnAndOff",
+    "UnrealExtendedDiscord.Subsystem.ReentrantConnect",
+    "UnrealExtendedDiscord.Subsystem.Invites",
+    "UnrealExtendedMeta.Analytics.PermissionWindow",
+    "UnrealExtendedPlayFab.AnalyticsSink.LoginOwnership",
+    "UnrealExtendedPlayFab.Session.AccountCaches",
+    "UnrealExtendedAnalytics.Runtime.ActionOwners",
+    "PerfSentinel.Analysis.ProcessEvents",
+    "ExtendedAtlassian.Client.RetryAfterThenSuccess",
+)
+GROUPS = EVENT_CASES + (
     "UnrealExtendedGameplay.Placement",
     "UnrealExtendedGameplay.Assets",
     "ExtendedFoundation.Assets",
@@ -73,6 +98,9 @@ SAVE_TESTS = tuple(sorted(expected_save_tests(ROOT / "UnrealExtendedSave")))
 FOUNDATION_CASES = tuple(sorted(test for test in validate.EXPECTED if test.startswith(
     ("ExtendedFoundation.Assets.", "ExtendedFoundation.Messages.", "ExtendedFoundation.Analytics."))))
 REQUIRED = GROUPS + SAVE_TESTS + FOUNDATION_CASES + (
+    "ExtendedFoundation.Platform.MessageLifecycle",
+    "ExtendedFoundation.Platform.WorkerCompletion",
+    "QuestPlugin.Actions.FactMessages",
     "ExtendedFoundation.Platform.AlsoSendTo",
     "ExtendedFoundation.Platform.Lobbies.CreateFindJoin",
     "ExtendedFoundation.Platform.Lobbies.Invites",
@@ -117,6 +145,15 @@ def prepare(directory):
         shutil.copytree(ROOT / name, directory / "Plugins" / name, ignore=shutil.ignore_patterns(
             "Binaries", "Intermediate", "Saved", "DerivedDataCache", "*.pyc", "__pycache__", ".vs"))
         descriptor["Plugins"].append({"Name": name, "Enabled": True})
+    # Compare the reviewed catalog with what every runtime module actually registered in the editor.
+    inventory = Path(__file__).with_name("events.txt").read_text(encoding="utf-8").splitlines()
+    reviewed = {row.split()[1] for row in inventory if row.startswith("plugin ")}
+    enabled = {entry["Name"] for entry in descriptor["Plugins"] if entry["Enabled"]}
+    if reviewed != enabled:
+        raise ValueError(f"Trial plugin set differs from reviewed inventory: {sorted(reviewed ^ enabled)}")
+    channels = [row for row in inventory if row.startswith("channel ")]
+    (directory / "Config/PlanTrialChannels.txt").write_text("\n".join(channels) + "\n", encoding="utf-8")
+    shutil.copy2(Path(__file__).with_name("PlanTrialCatalog.cpp"), directory / "Source/PlanTrialEditor")
     project.write_text(json.dumps(descriptor, indent=2) + "\n", encoding="utf-8")
     shutil.copy2(Path(__file__).parent / "Placement/PlanTrialPlacement.cpp", directory / "Source/PlanTrialEditor")
     with (directory / "Config/DefaultGame.ini").open("a", encoding="utf-8") as config:
@@ -138,7 +175,8 @@ def verify(report, required):
     if any(report.get(field, 0) for field in ("failed", "notRun", "inProcess", "skipped")) or (
             report["succeeded"] + report["succeededWithWarnings"] != len(seen)):
         raise ValueError("Automation summary disagrees with successful tests")
-    missing = [key for key in required if key not in seen and (key in validate.EXPECTED or not any(n.startswith(key + ".") for n in seen))]
+    exact = validate.EXPECTED.union(EVENT_CASES, SAVE_TESTS, {"QuestPlugin.Actions.FactMessages"})
+    missing = [key for key in required if key not in seen and (key in exact or not any(n.startswith(key + ".") for n in seen))]
     if missing:
         raise ValueError(f"Missing integration tests {missing}")
     return len(seen)

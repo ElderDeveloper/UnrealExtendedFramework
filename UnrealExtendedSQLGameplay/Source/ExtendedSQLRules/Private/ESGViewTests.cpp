@@ -537,12 +537,13 @@ bool FESGCommitMessageTest::RunTest(const FString&)
 	Memory.Path.Reset();
 	if (!Owner->OpenSession(Memory, Fixture.Db).IsSuccess()) return false;
 	TArray<FGameplayTag> Seen;
+	int64 ExpectedRevision = 1;
 	auto Listener = Bus->RegisterListener<FESGCommitMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.SQLGameplay")),
 		[&](FGameplayTag Channel, const FESGCommitMessage& Message)
 		{
 			Seen.Add(Channel);
 			TestTrue(TEXT("Committed scope, profile and revision only"), Message.ProfileId == Fixture.Profile.Id &&
-				Message.Scope == TEXT("test_world") && Message.Revision == 1);
+				Message.Scope == TEXT("test_world") && Message.Revision == ExpectedRevision);
 		}, EEFMessageMatch::PartialMatch);
 	ON_SCOPE_EXIT
 	{
@@ -574,6 +575,21 @@ bool FESGCommitMessageTest::RunTest(const FString&)
 	Request.Request = TEXT("refused");
 	Request.ExpectedRevision = 0;
 	TestTrue(TEXT("A stale revision does not publish"), !Fixture.Run(Request).bAccepted && Seen.Num() == 2);
+	if (!ESG::OwnerOf(TEXT("quest_start")).IsEmpty() && !ESG::OwnerOf(TEXT("dialogue_start")).IsEmpty())
+	{
+		Seen.Reset();
+		Request.Request = TEXT("story");
+		Request.ExpectedRevision = 1;
+		ExpectedRevision = 2;
+		Request.Input = TEXT(R"({"do":[
+			{"do":"quest_start","quest_id":"freight","run":"one","steps":[{"quest_step_id":"a","event":"cargo","target":2}]},
+			{"do":"quest_start","quest_id":"second","run":"two","steps":[{"quest_step_id":"b","event":"cargo","target":3}]},
+			{"do":"dialogue_start","session":"road","membership":"ticket","nodes":{"start":{"type":"start","next":"l"},
+			"l":{"type":"line","text":"hello","next":"e"},"e":{"type":"end"}}}]})");
+		TestTrue(TEXT("One invalidation per domain across multiple changes"), Fixture.Run(Request).bAccepted &&
+			Seen == TArray<FGameplayTag>{ESGMessages::QuestChanged, ESGMessages::DialogueChanged});
+		TestTrue(TEXT("Replaying story progress cannot invalidate again"), Fixture.Run(Request).bReplay && Seen.Num() == 2);
+	}
 	return true;
 }
 
@@ -588,14 +604,14 @@ bool FESGAlarmMessageTest::RunTest(const FString&)
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!Alarms || !Owner || !Bus || !Game.GetWorld()) return false;
 	Game.GetWorld()->SetGameInstance(Game.Get());
-	const auto Open = [&](const FString& ProfileId)
+	const auto Open = [&](const FString& ProfileId, bool bWatch = true)
 	{
 		FESQLProfile Profile;
 		Profile.Id = ProfileId;
 		Profile.InitialSchema = ESG::Schema();
 		Profile.Tracked = {TEXT("rule_scope")};
 		TSharedPtr<FESQLSession> Session;
-		return Alarms->WatchGameplayScope(ProfileId, TEXT("camp")) && Owner->OpenSession(Profile, Session).IsSuccess();
+		return (!bWatch || Alarms->WatchGameplayScope(ProfileId, TEXT("camp"))) && Owner->OpenSession(Profile, Session).IsSuccess();
 	};
 	if (!Open(TEXT("alarm_a")) || !Open(TEXT("alarm_b"))) return false;
 	const auto A = Alarms->Alarms.FindRef(TEXT("alarm_a/camp"));
@@ -608,6 +624,22 @@ bool FESGAlarmMessageTest::RunTest(const FString&)
 	TestTrue(TEXT("Close A"), Owner->CloseSession(Ready.ProfileId).IsSuccess());
 	TestTrue(TEXT("A removed and stopped while B remains active"), !Alarms->Alarms.Contains(TEXT("alarm_a/camp")) &&
 		A->IsStopped() && Alarms->Alarms.FindRef(TEXT("alarm_b/camp")) == B && !B->IsStopped());
+	// Another observer can open a replacement under the same profile before the alarm sees Closed.
+	if (!Open(Ready.ProfileId, false)) return false;
+	const auto Previous = Alarms->Alarms.FindRef(TEXT("alarm_a/camp"));
+	const FGameplayTag Closed = FGameplayTag::RequestGameplayTag(TEXT("Extended.SQL.Closed"));
+	Alarms->ClosedListener.Unregister();
+	auto Earlier = Bus->RegisterListener<FESQLSessionEvent>(Closed, [&](FGameplayTag, const FESQLSessionEvent& Event)
+	{
+		if (Event.ProfileId == Ready.ProfileId) TestTrue(TEXT("Reopen inside Closed"), Open(Event.ProfileId, false));
+	});
+	Alarms->ClosedListener = Bus->RegisterListener<FESQLSessionEvent>(Closed, Alarms, &UESGAlarmSubsystem::Closed);
+	TestTrue(TEXT("Close before nested Ready"), Owner->CloseSession(Ready.ProfileId).IsSuccess());
+	Earlier.Unregister();
+	const auto Current = Alarms->Alarms.FindRef(TEXT("alarm_a/camp"));
+	TestTrue(TEXT("Only the previous alarm retired"), Previous && Current && Previous != Current &&
+		Previous->IsStopped() && !Current->IsStopped() && !B->IsStopped());
+	Owner->CloseSession(Ready.ProfileId);
 	Owner->CloseSession(TEXT("alarm_b"));
 	return true;
 }

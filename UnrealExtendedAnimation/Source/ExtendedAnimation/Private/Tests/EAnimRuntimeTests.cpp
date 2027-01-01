@@ -85,6 +85,9 @@ bool FEAnimMessageTest::RunTest(const FString&)
 	FEFResult Result;
 	const auto Handle = Runtime->Acquire(Program.Get(), EEAnimDriver::Program, Result);
 	if (!TestTrue(*Result.ToString(), Handle.IsSet())) return false;
+	TArray<FEAnimStartedMessage> Starts;
+	auto Start = Bus->RegisterListener<FEAnimStartedMessage>(EAnimMessages::Started,
+		[&](FGameplayTag, const FEAnimStartedMessage& Message) { Starts.Add(Message); });
 	const auto First = Runtime->Play(Handle, TEXT("reach"));
 	FEAnimToken Second;
 	TArray<FEAnimMarkerMessage> Markers;
@@ -107,6 +110,16 @@ bool FEAnimMessageTest::RunTest(const FString&)
 	TestTrue(TEXT("New serial still running in the same slot"), Second.Handle == Handle && Second.Serial != First.Serial &&
 		!Runtime->Stop(First) && Runtime->Stop(Second));
 	TestTrue(TEXT("One terminal for the new serial"), Terminals.Num() == 2 && Terminals[1].Token == Second);
+	TestTrue(TEXT("One start per accepted serial"), Starts.Num() == 2 &&
+		Starts[0].Token == First && Starts[0].State == FName(TEXT("reach")) &&
+		Starts[1].Token == Second && Starts[1].State == FName(TEXT("move")));
+	Start.Unregister();
+	auto StopAtStart = Bus->RegisterListener<FEAnimStartedMessage>(EAnimMessages::Started,
+		[&](FGameplayTag, const FEAnimStartedMessage& Message) { Runtime->Stop(Message.Token); });
+	const FEAnimToken Third = Runtime->Play(Handle, TEXT("reach"));
+	TestTrue(TEXT("A start listener can retire its token before initial markers"), Terminals.Num() == 3 &&
+		Terminals[2].Token == Third && Markers.Num() == 1 && !Runtime->Stop(Third));
+	StopAtStart.Unregister();
 	Marker.Unregister();
 	Terminal.Unregister();
 	Runtime->Release(Handle);

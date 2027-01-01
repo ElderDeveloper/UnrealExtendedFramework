@@ -5,6 +5,7 @@
 #include "EGQuestPredicate.h"
 #include "EGQuestTypes.h"
 #include "GameplayTagContainer.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "EGQuestTracker.generated.h"
 
 class AActor;
@@ -99,6 +100,8 @@ protected:
 	void OnActivated_Implementation(EEGQuestActivationReason Reason) override;
 	void OnDeactivated_Implementation(EEGQuestDeactivationReason Reason) override;
 	void OnPulse_Implementation() override;
+	void CheckFact(FGameplayTag Tag, EEGQuestFactScope ChangedScope, APlayerState* Player);
+	FEFMessageListenerHandle FactListener;
 	UFUNCTION() void HandleFactChanged(FGameplayTag Tag, int32 OldValue, int32 NewValue,
 		EEGQuestFactScope ChangedScope, APlayerState* Player, AActor* Instigator);
 };
@@ -181,6 +184,7 @@ protected:
 	void OnActivated_Implementation(EEGQuestActivationReason Reason) override;
 	void OnDeactivated_Implementation(EEGQuestDeactivationReason Reason) override;
 	void OnPulse_Implementation() override;
+	FEFMessageListenerHandle FactListener;
 	UFUNCTION() void HandleFactChanged(FGameplayTag Tag, int32 OldValue, int32 NewValue,
 		EEGQuestFactScope ChangedScope, APlayerState* Player, AActor* Instigator);
 private:

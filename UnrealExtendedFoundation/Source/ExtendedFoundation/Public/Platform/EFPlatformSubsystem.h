@@ -36,8 +36,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEFOnAchievementUnlocked, FName, Ac
  * - Achievement, stat and leaderboard writes made while no provider can take them are queued and
  *   sent once one can (bQueueWritesWhileUnavailable). Reads and cloud storage fail at once with
  *   NotAvailable instead.
- * - Successful unlocks and score submissions are broadcast on OnAchievementUnlocked and as
- *   Extended.Platform.* messages.
+ * - The serving store publishes accepted writes under Extended.Platform.*. Unlocks retain
+ *   the OnAchievementUnlocked compatibility delegate.
  * - Extended.Status shows which provider serves each feature.
  */
 UCLASS()
@@ -67,6 +67,9 @@ public:
 
 	/** Called by UEFPlatformProviderSubsystem::Deinitialize. */
 	void UnregisterProvider(UEFPlatformProviderSubsystem* Provider);
+
+	/** Providers report their own local overlay. Repeated state callbacks are coalesced per game. */
+	void NotifyOverlayChanged(FName Provider, bool bActive);
 
 	/** Registered providers in the order features are offered to them. */
 	TArray<UEFPlatformProviderSubsystem*> GetProviders() const;
@@ -138,7 +141,7 @@ public:
 	/** Retries queued writes. An account-bound write waits for its own provider. */
 	void FlushQueuedWrites();
 
-	/** Cancels one store account's writes on sign-out. NAME_None matches all providers. */
+	/** Cancels queued writes on sign-out and suppresses late announcements. In-flight calls still answer. NAME_None matches all providers. */
 	int32 DiscardQueuedWritesForProvider(FName ProviderName, const FString& UserId);
 
 	/** Discards writes tagged with UserId across all providers. For a store sign-out use DiscardQueuedWritesForProvider. */
@@ -166,8 +169,9 @@ public:
 	FOnProvidersChanged OnProvidersChanged;
 
 private:
-	/** Makes the call on Provider. bServes is false for an extra provider, whose success is not announced. */
-	using FWriteCall = TFunction<void(UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)>;
+	using FWriteCall = TFunction<void(UEFPlatformProviderSubsystem& Provider, FOnResult Done)>;
+	/** Only the serving provider can settle a write for the event stream. */
+	using FWriteSuccess = TFunction<void(UEFPlatformSubsystem& Platform, FName Provider)>;
 	// Public C++ calls have no owner and retain fire-and-forget semantics.
 	friend class UEFPlatformAsyncWriteBase;
 	friend class UEFAsyncUnlockAchievement;
@@ -195,11 +199,12 @@ private:
 		double Started = 0.;
 		FString Description;
 		FWriteCall Send;
+		FWriteSuccess Announce;
 		FOnResult OnDone;
 	};
 
 	/** Sends the write to Feature's provider and the extra ones, now or once they can take it. OnDone is answered asynchronously either way. */
-	void RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
+	void RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FWriteSuccess Announce, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
 
 	void SendOrQueue(FQueuedWrite&& Write);
 	void SendNow(UEFPlatformProviderSubsystem& Provider, FQueuedWrite&& Write);
@@ -214,12 +219,14 @@ private:
 	void AnswerLater(FOnResult OnDone, const FEFResult& Result);
 
 	void BroadcastAchievementUnlocked(FName AchievementId, FName ProviderName);
-	void BroadcastScoreSubmitted(FName LeaderboardId, int64 Score, FName ProviderName);
+
 	void EnsureQueueTicker();
 	void StopQueueTickerWhenIdle();
 	bool TickQueue(float DeltaTime);
 
 	TArray<TWeakObjectPtr<UEFPlatformProviderSubsystem>> Providers;
+	TSet<FName> ActiveOverlays;
+	bool bClosed = false;
 	TArray<FQueuedWrite> QueuedWrites;
 
 	/** One record per provider copy, from dispatch until completion or cancellation. */
@@ -228,6 +235,8 @@ private:
 		FName Provider;
 		double Started = 0.;
 		TSharedPtr<FEFPlatformWriteControl> Control;
+		FString UserId;
+		bool bMayAnnounce = true;
 	};
 	struct FWriteCounters
 	{
@@ -240,7 +249,7 @@ private:
 	uint64 NextWriteId = 0;
 	TMap<uint64, FDispatchedWrite> PendingWrites;
 	TMap<FName, FWriteCounters> WriteCounters;
-	FOnResult TrackWrite(FName Name, const FQueuedWrite& Write, FOnResult Done);
+	FOnResult TrackWrite(uint64 Id, FName Name, FOnResult Done);
 	void MarkAbandoned(const TSharedPtr<FEFPlatformWriteControl>& Control);
 	void RecordCancellation(FName ProviderName);
 	bool SkipCancelled(const FQueuedWrite& Write);

@@ -17,6 +17,8 @@ DEFINE_LOG_CATEGORY(LogExtendedDiscord);
 void FExtendedDiscordModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEDiscordConnectionChangedMessage>(TEXT("Extended.Discord.ConnectionChanged"), TEXT("ExtendedDiscord"));
+	EFMessages::RegisterSignal(TEXT("Extended.Discord.JoinRequestReceived"), TEXT("ExtendedDiscord"));
 	EFMessages::Register<FEDiscordJoinRequestedMessage>(TEXT("Extended.Discord.JoinRequested"), TEXT("ExtendedDiscord"));
 #endif
 }

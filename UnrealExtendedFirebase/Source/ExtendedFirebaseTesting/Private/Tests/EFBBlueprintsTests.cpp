@@ -10,6 +10,9 @@
 #include "EFBBlueprintLibrary.h"
 #include "EFBBlueprintTestHelper.h"
 #include "EFBMessagingSubsystem.h"
+#include "EFBMessages.h"
+#include "EFBTags.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "EFBSettings.h"
 #include "EFBTestHarness.h"
 #include "Http/EFHttpMock.h"
@@ -159,6 +162,27 @@ bool FEFBBlueprintsListenersAndLibraryTest::RunTest(const FString&)
 	FEFBTestGameInstance Env;
 	UEFBTestBlueprintReceiver* Recv = NewObject<UEFBTestBlueprintReceiver>(GetTransientPackage());
 	Recv->AddToRoot();
+
+	// A repeated installation callback should not wake game listeners a second time.
+	{
+		TGuardValue<bool> Enabled(GetMutableDefault<UEFBSettings>()->bBroadcastMessages, true);
+		auto* Messaging = Env.Get<UEFBMessagingSubsystem>();
+		auto* Bus = Env.Get<UEFMessageSubsystem>();
+		if (TestNotNull(TEXT("Messaging"), Messaging) && TestNotNull(TEXT("Bus"), Bus))
+		{
+			TArray<bool> States;
+			auto Handle = Bus->RegisterListener<FEFBMessagingRegisteredMessage>(EFBTags::MessagingRegistered,
+				[&States](FGameplayTag, const FEFBMessagingRegisteredMessage& Message) { States.Add(Message.bRegistered); });
+			Messaging->NotifyRegistrationChanged(true);
+			Messaging->NotifyRegistrationChanged(true);
+			Messaging->NotifyRegistrationChanged(false);
+			Messaging->NotifyRegistrationChanged(false);
+			GetMutableDefault<UEFBSettings>()->bBroadcastMessages = false;
+			Messaging->NotifyRegistrationChanged(true);
+			Handle.Unregister();
+			TestTrue(TEXT("Only real registration edges while enabled"), States == TArray<bool>({true, false}));
+		}
+	}
 
 	// 1. Listener node delivers events and stops silently on Cancel()
 	{

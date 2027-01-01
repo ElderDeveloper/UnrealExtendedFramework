@@ -5,7 +5,7 @@
 #include "Platform/EFPlatformProvider.h"
 #include "EFTestPlatformProvider.generated.h"
 
-/** A store or companion for the platform tests, which register it by hand. Answers at once. Never created by a game instance. */
+/** A store or companion for the platform tests, which register it by hand. Answers immediately unless a test holds its response. Never created by a game instance. */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UEFTestPlatformProvider final : public UEFPlatformProviderSubsystem
 {
@@ -35,6 +35,10 @@ public:
 	{
 		Unlocks.Add(AchievementId);
 		Answer(TEXT("Unlock ") + AchievementId, OnDone);
+	}
+	virtual void SetAchievementProgress(const FString& AchievementId, float Progress, FOnResult OnDone) override
+	{
+		Answer(TEXT("Progress ") + AchievementId, OnDone);
 	}
 	virtual void SubmitScore(const FString& LeaderboardId, int64 Score, FOnResult OnDone) override
 	{
@@ -74,12 +78,19 @@ public:
 	bool bCompanion = false;
 	bool bReady = false;
 	bool bFails = false;
+	bool bHold = false;
+	FOnResult PendingReply;
 	TArray<FString> Unlocks;
 
 private:
 	void Answer(const FString& Call, const FOnResult& OnDone)
 	{
 		Calls.Add(Call);
+		if (bHold)
+		{
+			PendingReply = OnDone;
+			return;
+		}
 		OnDone(bFails ? FEFResult::Failure(Store, EFResultCodes::Failed, TEXT("made to fail")) : FEFResult::Success(Store));
 	}
 

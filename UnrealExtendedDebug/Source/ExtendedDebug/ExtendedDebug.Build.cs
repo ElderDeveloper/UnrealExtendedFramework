@@ -24,6 +24,7 @@ public class ExtendedDebug : ModuleRules
 				"DeveloperSettings",
 				// EDbgSettings: the menu key is an FKey.
 				"InputCore",
+				"GameplayTags",
 				"ExtendedFoundation"
 			});
 

@@ -519,6 +519,7 @@ protected:
 private:
 	// Content
 	friend class FEGChessAssetTest;
+	friend class FEGChessMessageTest;
 	void RequestContent(const TArray<FSoftObjectPath>& Paths, bool bVisual);
 	void ResolveConfigLoads();
 	void OnVisualContentLoaded();
@@ -542,6 +543,7 @@ private:
 	void BeginStarting(bool bRematch);
 	void BeginPlaying();
 	void CommitMove(const FEGChessMove& Move);
+	bool bEndingGame = false;
 	void EndGame(const FEGChessResult& NewResult);
 	void ForfeitSeat(EEGChessSeat Seat);
 	void FreeSeat(EEGChessSeat Seat, bool bAnimatedExit, bool bImmediate);

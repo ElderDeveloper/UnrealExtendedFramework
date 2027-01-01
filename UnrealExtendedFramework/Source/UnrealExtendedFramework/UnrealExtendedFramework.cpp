@@ -15,6 +15,7 @@
 
 namespace EFFrameworkMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SubtitleSequenceFinished, "Extended.Subtitle.SequenceFinished", "The subtitle scheduler retired a completed sequence.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LoadingPhaseChanged, "Extended.Loading.PhaseChanged", "Loading transition phase or visibility changed.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LoadingFinished, "Extended.Loading.Finished", "A loading transition reached its terminal state.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SettingCommitted, "Extended.Settings.Committed", "An applied local setting changed its committed value.");
@@ -51,6 +52,7 @@ void FUnrealExtendedFrameworkModule::StartupModule()
 {
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.PhaseChanged"), TEXT("UnrealExtendedFramework"));
+	EFMessages::Register<FEFSubtitleSequenceMessage>(TEXT("Extended.Subtitle.SequenceFinished"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.Finished"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFSettingCommittedMessage>(TEXT("Extended.Settings.Committed"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFNoticeDeliveredMessage>(TEXT("Extended.Presentation.NoticeDelivered"), TEXT("UnrealExtendedFramework"));

@@ -95,6 +95,9 @@ public:
 
 private:
 
+	friend class FEEOSMessageTest;
+	void HandleOverlayChange(bool bVisible);
+	uint64 OverlayRevision = 0;
 	bool bOverlayVisible = false;
 	FDelegateHandle ExternalUIChangeHandle;
 	IOnlineExternalUIPtr BoundExternalUI;

@@ -14,6 +14,13 @@
 #include "Status/EFServiceStatus.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
+
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSSessionChanged, "Extended.EOS.SessionChanged");
+#endif
 
 #if WITH_EOS_SDK
 #include "IEOSSDKManager.h"
@@ -28,6 +35,9 @@
 void UEEOSAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Collection.InitializeDependency<UEFMessageSubsystem>();
+#endif
 
 	// Extended.Status: login and game-services state for this game instance. No tokens.
 	TWeakObjectPtr<UEEOSAuthSubsystem> WeakThis(this);
@@ -1034,6 +1044,7 @@ void UEEOSAuthSubsystem::SetConnectLoginResult(bool bSuccess, const FString& Pro
 	EFCallContext::FScope CallScope(CallContext);
 	OnConnectLoginComplete.Broadcast(bConnectedToGameServices, CachedProductUserId, Error);
 	OnOperationCompleted.Broadcast(Outcome);
+	PublishSessionIfChanged();
 }
 
 // ── Connect login keep-alive ─────────────────────────────────────────────────
@@ -1449,6 +1460,7 @@ void UEEOSAuthSubsystem::HandleLoginComplete(int32 LocalUserNum, bool bWasSucces
 	if (bShuttingDown) return;
 	if (bReady) AutoConnectLoginAfterAuth();
 	OnLoginStatusChanged.Broadcast(CurrentLoginStatus); OnLoginComplete.Broadcast(bReady, bReady ? Error : ResultMessage); OnOperationCompleted.Broadcast(Outcome);
+	if (bCurrent) PublishSessionIfChanged();
 }
 
 void UEEOSAuthSubsystem::HandleLogoutComplete(int32 LocalUserNum, bool bWasSuccessful)
@@ -1497,6 +1509,7 @@ void UEEOSAuthSubsystem::HandleLogoutComplete(int32 LocalUserNum, bool bWasSucce
 		OnPersistentAuthDeleted.Broadcast(bWasSuccessful && bCurrent);
 	}
 	OnOperationCompleted.Broadcast(Outcome);
+	if (bCurrent) PublishSessionIfChanged();
 }
 
 void UEEOSAuthSubsystem::AutoConnectLoginAfterAuth()
@@ -1559,6 +1572,7 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
 		EFCallContext::FScope CallScope(CallContext);
 		OnConnectLoginComplete.Broadcast(false, FString(), FString()); OnOperationCompleted.Broadcast(Outcome);
+		if (bShuttingDown) return false;
 	}
 	if (IdentityLease.IsValid() || ConnectLease.IsValid()) return true;
 	const auto Status = IsLoggedIn() ? EEOSLoginStatus::LoggedIn : EEOSLoginStatus::NotLoggedIn;
@@ -1571,6 +1585,7 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 		CurrentLoginStatus = Status;
 		if (Status == EEOSLoginStatus::NotLoggedIn) { CachedProductUserId.Empty(); bConnectedToGameServices = false; }
 		OnLoginStatusChanged.Broadcast(Status);
+		if (bShuttingDown || IdentityLease.IsValid() || ConnectLease.IsValid() || CurrentLoginStatus != Status) return !bShuttingDown;
 	}
 	// The SDK's own Connect status, not the identity's: a lapsed Connect login leaves the 5.6 identity LoggedIn.
 	const FString Puid = Status == EEOSLoginStatus::LoggedIn ? GetNativeProductUserId() : FString();
@@ -1580,5 +1595,26 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 		CachedProductUserId = bConnectLoggedIn ? Puid : FString(); bConnectedToGameServices = !CachedProductUserId.IsEmpty();
 	}
 	TickConnectKeepAlive(Puid, bConnectLoggedIn);
+	PublishSessionIfChanged();
 	return true;
+}
+
+void UEEOSAuthSubsystem::PublishSessionIfChanged()
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	// Raw Connect, adopted native sessions and the existing liveness check can all observe the
+	// same edge. Read the committed state after legacy callbacks, including any nested operation.
+	if (bShuttingDown || !IsInGameThread() || IdentityLease.IsValid() || ConnectLease.IsValid() ||
+		CurrentLoginStatus == EEOSLoginStatus::LoggingIn) return;
+	const bool bLoggedIn = CurrentLoginStatus == EEOSLoginStatus::LoggedIn;
+	if (LastReportedSession.bIdentityLoggedIn == bLoggedIn &&
+		LastReportedSession.bGameServicesConnected == bConnectedToGameServices) return;
+	if (auto* Messages = UEFMessageSubsystem::Get(this))
+	{
+		LastReportedSession.bIdentityLoggedIn = bLoggedIn;
+		LastReportedSession.bGameServicesConnected = bConnectedToGameServices;
+		EFCallContext::FScope NoContext(0);
+		Messages->PublishFrom(this, TAG_EEOSSessionChanged, LastReportedSession);
+	}
+#endif
 }

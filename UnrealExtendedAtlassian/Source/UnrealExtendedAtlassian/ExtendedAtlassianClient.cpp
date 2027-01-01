@@ -6,7 +6,6 @@
 #include "ExtendedAtlassianSettings.h"
 #include "ExtendedAtlassianUserCache.h"
 
-#include "Async/Async.h"
 #include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -31,6 +30,15 @@ struct FExtendedAtlassianPendingRequest
 	TMap<FString, FString> ExtraHeaders;
 	FExtendedAtlassianResponseDelegate OnComplete;
 	int32 Attempt = 0;
+	uint64 CredentialGeneration = 0;
+	FString Site;
+
+	bool IsCurrent(uint64 Generation) const
+	{
+		const auto* Settings = UExtendedAtlassianSettings::Get();
+		return Generation == CredentialGeneration && Settings &&
+			Settings->GetNormalizedSiteUrl().Equals(Site, ESearchCase::IgnoreCase);
+	}
 };
 
 namespace ExtendedAtlassianClientPrivate
@@ -47,10 +55,19 @@ namespace ExtendedAtlassianClientPrivate
 	static void Complete(const FExtendedAtlassianResponseDelegate& Callback, const FExtendedAtlassianResponse& Response)
 	{
 #if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		const bool bDiscarded = Response.Error.Code == TEXT("Cancelled") || Response.Error.Code == TEXT("StaleAuthRequest");
 		Observe(TEXT("Atlassian.Request"), Response.IsSuccess() ? EEFTraceOutcome::Accepted :
-			Response.Error.Code == TEXT("Cancelled") ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected);
+			bDiscarded ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected);
 #endif
 		Callback.ExecuteIfBound(Response);
+	}
+
+	static void DiscardStale(const FExtendedAtlassianPendingRequest& Pending)
+	{
+		FExtendedAtlassianResponse Response;
+		Response.Error.Code = TEXT("StaleAuthRequest");
+		Response.Error.Message = TEXT("The Atlassian site or credentials changed while the request was pending.");
+		Complete(Pending.OnComplete, Response);
 	}
 
 	/**
@@ -491,6 +508,8 @@ void FExtendedAtlassianClient::RequestRaw(
 	}
 
 	TSharedRef<FExtendedAtlassianPendingRequest> Pending = MakeShared<FExtendedAtlassianPendingRequest>();
+	Pending->CredentialGeneration = CredentialGeneration;
+	Pending->Site = Settings->GetNormalizedSiteUrl();
 	Pending->Verb = ParsedVerb;
 	Pending->Url = Url;
 	Pending->Body = MoveTemp(Body);
@@ -504,6 +523,14 @@ void FExtendedAtlassianClient::RequestRaw(
 void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingRequest> Pending)
 {
 	using namespace ExtendedAtlassianClientPrivate;
+
+	// A delayed retry belongs to the original account. Never rebuild its Authorization header
+	// with a replacement user's credentials or deliver a previous site's response as current.
+	if (Pending->Attempt > 0 && !Pending->IsCurrent(CredentialGeneration))
+	{
+		DiscardStale(*Pending);
+		return;
+	}
 
 	const UExtendedAtlassianSettings* Settings = UExtendedAtlassianSettings::Get();
 	const int32 TimeoutSeconds = Settings ? Settings->RequestTimeoutSeconds : 30;
@@ -549,6 +576,14 @@ void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingR
 	FEFHttpOperation::Start(HttpRequest,
 		[WeakClient, Pending, MaxRetries](const FEFHttpResponse& HttpResponse)
 		{
+			// FEFHttpOperation guarantees one game-thread completion. Discard stale responses
+			// before parsing any account data, scheduling another attempt or reporting success.
+			const auto Client = WeakClient.Pin();
+			if (!Client || !Pending->IsCurrent(Client->CredentialGeneration))
+			{
+				DiscardStale(*Pending);
+				return;
+			}
 			FExtendedAtlassianResponse Response;
 
 			// Success and HttpError carry a status; anything else means no response arrived.
@@ -589,10 +624,7 @@ void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingR
 				Response.Error.bRetryable = true;
 			}
 
-			TSharedPtr<FExtendedAtlassianClient> Client = WeakClient.Pin();
-
-			// Retry transient failures, but only while the client is still alive.
-			if (Client.IsValid() && Response.Error.bRetryable && Pending->Attempt < MaxRetries)
+			if (Response.Error.bRetryable && Pending->Attempt < MaxRetries)
 			{
 				const float Delay = ComputeRetryDelay(HttpResponse.Headers, Pending->Attempt);
 				Pending->Attempt++;
@@ -610,19 +642,7 @@ void FExtendedAtlassianClient::SendPending(TSharedRef<FExtendedAtlassianPendingR
 					EFHttp::VerbToString(Pending->Verb), *Response.Error.Code);
 			}
 
-			// FEFHttpOperation completes on the game thread; keep the guarantee explicit so Slate
-			// callers never have to care, whatever the transport does.
-			if (IsInGameThread())
-			{
-				ExtendedAtlassianClientPrivate::Complete(Pending->OnComplete, Response);
-			}
-			else
-			{
-				AsyncTask(ENamedThreads::GameThread, [Pending, Response = MoveTemp(Response)]()
-				{
-					ExtendedAtlassianClientPrivate::Complete(Pending->OnComplete, Response);
-				});
-			}
+			ExtendedAtlassianClientPrivate::Complete(Pending->OnComplete, Response);
 		});
 }
 

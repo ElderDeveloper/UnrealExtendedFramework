@@ -98,11 +98,57 @@ void UEFPlayerPresentationSubsystem::BindLoading()
 	UGameInstance* Game = GetLocalPlayer()->GetGameInstance();
 	if (auto* Screen = Game ? Game->GetSubsystem<UEFLoadingScreenSubsystem>() : nullptr)
 	{
-		Loading = Screen;
-		Screen->OnLoadingPhaseChangedNative.AddUObject(this, &UEFPlayerPresentationSubsystem::PhaseChanged);
-		Screen->OnLoadingTransitionFinishedNative.AddUObject(this, &UEFPlayerPresentationSubsystem::TransitionFinished);
-		PhaseChanged(Screen->GetActiveLoadingTransition());
+		ObserveLoading(*Screen);
 	}
+}
+
+void UEFPlayerPresentationSubsystem::ObserveLoading(UEFLoadingScreenSubsystem& Screen)
+{
+	StopObservingLoading();
+	Loading = &Screen;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (auto* Bus = UEFMessageSubsystem::Get(&Screen))
+	{
+		// Treat messages as invalidations. Read the producer's state to reject fabricated or
+		// superseded transitions and never let an old completion release a newer gate.
+		const auto Receive = [this](FGameplayTag Channel, const FEFLoadingMessage& Message)
+		{
+			if (bClosing || !Loading.IsValid()) return;
+			FEFLoadingTransition Snapshot;
+			if (!Loading->FindLoadingTransition(Message.TransitionId, Snapshot) || Message.Phase != Snapshot.Phase) return;
+			if (Channel == EFFrameworkMessages::LoadingFinished)
+			{
+				if (Snapshot.Phase == EEFLoadingPhase::Finished) TransitionFinished(Snapshot);
+			}
+			else PhaseChanged(Snapshot);
+		};
+		LoadingPhases = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingPhaseChanged,
+			Receive, EEFMessageMatch::ExactMatch, this);
+		LoadingFinished = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingFinished,
+			Receive, EEFMessageMatch::ExactMatch, this);
+	}
+#endif
+	if (!LoadingPhases.IsValid() || !LoadingFinished.IsValid())
+	{
+		LoadingPhases.Unregister();
+		LoadingFinished.Unregister();
+		Screen.OnLoadingPhaseChangedNative.AddUObject(this, &UEFPlayerPresentationSubsystem::PhaseChanged);
+		Screen.OnLoadingTransitionFinishedNative.AddUObject(this, &UEFPlayerPresentationSubsystem::TransitionFinished);
+	}
+	// A player may join in the middle of a transition.
+	PhaseChanged(Screen.GetActiveLoadingTransition());
+}
+
+void UEFPlayerPresentationSubsystem::StopObservingLoading()
+{
+	LoadingPhases.Unregister();
+	LoadingFinished.Unregister();
+	if (Loading.IsValid())
+	{
+		Loading->OnLoadingPhaseChangedNative.RemoveAll(this);
+		Loading->OnLoadingTransitionFinishedNative.RemoveAll(this);
+	}
+	Loading.Reset();
 }
 
 void UEFPlayerPresentationSubsystem::ConfigureTransitionUI(bool bOfferRetry, FEFInputMappingSpec ModalInput, USoundMix* MusicDuckMix)
@@ -416,11 +462,7 @@ bool UEFPlayerPresentationSubsystem::Deliver(float)
 void UEFPlayerPresentationSubsystem::Deinitialize()
 {
 	bClosing = true;
-	if (Loading.IsValid())
-	{
-		Loading->OnLoadingPhaseChangedNative.RemoveAll(this);
-		Loading->OnLoadingTransitionFinishedNative.RemoveAll(this);
-	}
+	StopObservingLoading();
 	if (DeliveryTicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(DeliveryTicker);
 	DeliveryTicker.Reset();
 	CloseWindows();

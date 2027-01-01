@@ -71,6 +71,7 @@ private:
 	void ChangeTopic(const FString& Topic, bool bSubscribe, FOnSimpleResult OnDone);
 	TSharedPtr<FEFBMessagingBridge> Bridge;
 	TOptional<bool> RegistrationPreference;
+	TOptional<bool> RegistrationState;
 	int64 NextListenerId = 0;
 	TArray<FMessageListenerEntry> Listeners;
 };

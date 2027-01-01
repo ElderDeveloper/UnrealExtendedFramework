@@ -133,7 +133,7 @@ bool FUnrealExtendedPerfSentinelEditorModule::OpenPlaytestReport(const FString& 
 void FUnrealExtendedPerfSentinelEditorModule::HandleAnalysisCompleted(bool bSucceeded, const FPerfSentinelProcessResult& Result, const FString& Error)
 {
 	(void)Error;
-	if (bSucceeded || Result.ExitCode == 10)
+	if (!Result.bCancelled && (bSucceeded || Result.ExitCode == 10))
 	{
 		// Refresh the catalog without replacing the session the user is inspecting.
 		if (const TSharedPtr<SPerfSentinelReportView> Existing = ReportView.Pin())

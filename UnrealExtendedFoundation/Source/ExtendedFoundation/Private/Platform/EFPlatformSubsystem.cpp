@@ -3,6 +3,7 @@
 #include "Platform/EFPlatformSubsystem.h"
 
 #include "Assets/EFAssetLoading.h"
+#include "Async/Async.h"
 #include "ExtendedFoundationModule.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/Optional.h"
@@ -19,6 +20,34 @@ namespace EFPlatformPrivate
 {
 	const TCHAR* const Source = TEXT("Platform");
 	constexpr int32 MaxLeaderboardEntries = 100;
+
+	template<typename T>
+	void SendOnBus(UEFPlatformSubsystem& Platform, FGameplayTag Channel, const T& Payload)
+	{
+		if (!UEFPlatformSettings::Get()->bBroadcastMessages) return;
+		if (auto* Messages = UEFMessageSubsystem::Get(&Platform))
+			Messages->PublishFrom(&Platform, Channel, Payload);
+	}
+
+	// Some providers copy their completion before handing it to an SDK. All copies share a
+	// single game-thread settlement, including when the provider answers from a worker.
+	UEFPlatformSubsystem::FOnResult OnceOnGameThread(UEFPlatformSubsystem::FOnResult Callback)
+	{
+		using FResultCallback = UEFPlatformSubsystem::FOnResult;
+		const auto Pending = MakeShared<FResultCallback, ESPMode::ThreadSafe>(MoveTemp(Callback));
+		auto Settle = [Pending](const FEFResult& Result)
+		{
+			if (!*Pending) return;
+			FResultCallback Call = MoveTemp(*Pending);
+			*Pending = nullptr;
+			Call(Result);
+		};
+		return [Settle](const FEFResult& Result)
+		{
+			if (IsInGameThread()) Settle(Result);
+			else AsyncTask(ENamedThreads::GameThread, [Settle, Result]() { Settle(Result); });
+		};
+	}
 
 	/**
 	 * The properties meant for Provider. "Discord:large_image" is for Discord alone, which gets it as
@@ -62,7 +91,8 @@ void UEFPlatformSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	// Unlock and score messages go out on the bus, so it must outlive this subsystem.
+	bClosed = false;
+	// Providers register during initialization, before a world necessarily exists.
 	Collection.InitializeDependency<UEFMessageSubsystem>();
 
 	// GetCatalog runs when a game first unlocks or submits something; have the catalog ready by then.
@@ -133,6 +163,8 @@ void UEFPlatformSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UEFPlatformSubsystem::Deinitialize()
 {
+	bClosed = true;
+	ActiveOverlays.Reset();
 	FEFServiceStatusRegistry::Unregister(StatusHandle);
 	StatusHandle = 0;
 
@@ -166,37 +198,50 @@ void UEFPlatformSubsystem::Deinitialize()
 
 void UEFPlatformSubsystem::RegisterProvider(UEFPlatformProviderSubsystem* Provider)
 {
-	if (!Provider)
+	if (bClosed || !IsValid(Provider) || Provider->GetGameInstance() != GetGameInstance()) return;
+	const FName Name = Provider->GetProviderName();
+	if (Name.IsNone()) return;
+	Providers.RemoveAll([](const TWeakObjectPtr<UEFPlatformProviderSubsystem>& Existing) { return !Existing.IsValid(); });
+	if (const auto* Existing = FindProvider(Name))
 	{
-		return;
-	}
-
-	Providers.RemoveAll([Provider](const TWeakObjectPtr<UEFPlatformProviderSubsystem>& Existing) { return !Existing.IsValid() || Existing.Get() == Provider; });
-	if (FindProvider(Provider->GetProviderName()))
-	{
+		if (Existing == Provider) return;
 		UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: two providers are named %s; %s is ignored."),
-			*Provider->GetProviderName().ToString(), *Provider->GetClass()->GetName());
+			*Name.ToString(), *Provider->GetClass()->GetName());
 		return;
 	}
 
 	Providers.Add(Provider);
-	UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: provider %s registered."), *Provider->GetProviderName().ToString());
+	UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: provider %s registered."), *Name.ToString());
+	EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::ProvidersChanged, FEFPlatformProviderMessage{ Name, true });
 	OnProvidersChanged.Broadcast();
 
 	// Providers often become available a moment after they register (SDK start, sign-in).
-	if (QueuedWrites.Num() > 0)
-	{
-		EnsureQueueTicker();
-	}
+	if (!bClosed && QueuedWrites.Num() > 0) EnsureQueueTicker();
 }
 
 void UEFPlatformSubsystem::UnregisterProvider(UEFPlatformProviderSubsystem* Provider)
 {
-	const int32 Removed = Providers.RemoveAll([Provider](const TWeakObjectPtr<UEFPlatformProviderSubsystem>& Existing) { return !Existing.IsValid() || Existing.Get() == Provider; });
-	if (Removed > 0)
+	if (!Provider || bClosed) return;
+	const FName Name = Provider->GetProviderName();
+	if (FindProvider(Name) != Provider) return;
+	Providers.RemoveAll([Provider](const TWeakObjectPtr<UEFPlatformProviderSubsystem>& Existing)
 	{
-		OnProvidersChanged.Broadcast();
-	}
+		return !Existing.IsValid() || Existing.Get() == Provider;
+	});
+	// A store can register again with exactly the same name, object and account.
+	for (auto& Pair : PendingWrites)
+		if (Pair.Value.Provider == Name) Pair.Value.bMayAnnounce = false;
+	EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::ProvidersChanged, FEFPlatformProviderMessage{ Name, false });
+	OnProvidersChanged.Broadcast();
+}
+
+void UEFPlatformSubsystem::NotifyOverlayChanged(FName Provider, bool bActive)
+{
+	// Standalone store UI can be present without a write provider.
+	if (!IsInGameThread() || bClosed || Provider.IsNone() || ActiveOverlays.Contains(Provider) == bActive) return;
+	if (bActive) ActiveOverlays.Add(Provider);
+	else ActiveOverlays.Remove(Provider);
+	EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::OverlayChanged, FEFPlatformOverlayMessage{ Provider, bActive });
 }
 
 TArray<UEFPlatformProviderSubsystem*> UEFPlatformSubsystem::GetProviders() const
@@ -372,13 +417,11 @@ FEFResult UEFPlatformSubsystem::NoProvider(EEFPlatformFeature Feature) const
 		EFPlatform::FeatureToString(Feature), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none")));
 }
 
-UEFPlatformSubsystem::FOnResult UEFPlatformSubsystem::TrackWrite(FName Name, const FQueuedWrite& Write, FOnResult Done)
+UEFPlatformSubsystem::FOnResult UEFPlatformSubsystem::TrackWrite(uint64 Id, FName Name, FOnResult Done)
 {
-	const uint64 Id = ++NextWriteId;
-	PendingWrites.Add(Id, FDispatchedWrite{ Name, Write.Started, Write.Control });
 	return [Weak = TWeakObjectPtr<UEFPlatformSubsystem>(this), Id, Name, Done = MoveTemp(Done)](const FEFResult& Result)
 	{
-		if (UEFPlatformSubsystem* Self = Weak.Get())
+		if (UEFPlatformSubsystem* Self = Weak.Get(); Self && !Self->bClosed)
 		{
 			FDispatchedWrite Sent;
 			FWriteCounters& Counts = Self->WriteCounters.FindOrAdd(Name);
@@ -422,6 +465,13 @@ void UEFPlatformSubsystem::RecordCancellation(FName ProviderName)
 
 bool UEFPlatformSubsystem::SkipCancelled(const FQueuedWrite& Write)
 {
+	// A synchronous observer can tear down the game while a batch is detached
+	// from QueuedWrites. Do not put remaining writes or mirrors back on its ticker.
+	if (bClosed)
+	{
+		if (Write.OnDone) AnswerLater(Write.OnDone, FEFResult::Cancelled(EFPlatformPrivate::Source));
+		return true;
+	}
 	if (Write.Control && !Write.Control->CanDispatch())
 	{
 		RecordCancellation(Write.ProviderName);
@@ -453,7 +503,7 @@ void UEFPlatformSubsystem::DescribeWrites(TMap<FString, FString>& Details) const
 	}
 }
 
-void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
+void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FWriteSuccess Announce, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
 {
 	if (QueuedWrites.ContainsByPredicate([Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature; }))
 	{
@@ -481,6 +531,8 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 		Copy.ProviderName = Extra->GetProviderName();
 	}
 
+	// Mirrors have no authority to announce the result of this operation.
+	Write.Announce = MoveTemp(Announce);
 	Write.OnDone = MoveTemp(OnDone);
 	SendOrQueue(MoveTemp(Write));
 	for (FQueuedWrite& Copy : Copies)
@@ -530,9 +582,34 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 			}
 		};
 	}
-	Done = TrackWrite(Name, Write, MoveTemp(Done));
+	const auto Account = Write.Announce ? Provider.GetLocalUser() : FEFPlatformUser();
+	const uint64 Id = ++NextWriteId;
+	PendingWrites.Add(Id, FDispatchedWrite{ Name, Write.Started, Write.Control, Account.UserId });
+	Done = TrackWrite(Id, Name, MoveTemp(Done));
 	const TSharedRef<bool> bReturned = MakeShared<bool>(false);
-	Write.Send(Provider, !Write.bExtra, Deferred<const FEFResult&>(MoveTemp(Done), bReturned));
+	auto Finish = Deferred<const FEFResult&>(MoveTemp(Done), bReturned);
+	if (Write.Announce)
+	{
+		Finish = [Weak = TWeakObjectPtr<UEFPlatformSubsystem>(this), Store = TWeakObjectPtr<UEFPlatformProviderSubsystem>(&Provider),
+			Name, Id, bSignedIn = Account.bSignedIn,
+			Announce = MoveTemp(Write.Announce), Complete = MoveTemp(Finish)](const FEFResult& Result)
+		{
+			auto* Self = Weak.Get();
+			const auto* Source = Store.Get();
+			// A late result still belongs to the caller. It is no longer a game event after
+			// cancellation, provider replacement (even the same object) or an account switch.
+			if (Result.IsSuccess() && Self && Source && !Self->bClosed && Self->FindProvider(Name) == Source)
+			{
+				const auto Current = Source->GetLocalUser();
+				const FDispatchedWrite* Sent = Self->PendingWrites.Find(Id);
+				if (Sent && Sent->bMayAnnounce && (!Sent->Control || Sent->Control->CanDispatch()) &&
+					Current.bSignedIn == bSignedIn && Current.UserId.Equals(Sent->UserId, ESearchCase::CaseSensitive))
+					Announce(*Self, Name);
+			}
+			Complete(Result);
+		};
+	}
+	Write.Send(Provider, EFPlatformPrivate::OnceOnGameThread(MoveTemp(Finish)));
 	*bReturned = true;
 }
 
@@ -644,10 +721,14 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, c
 {
 	// A copy for an extra provider names it before anyone signed in there. No account owns that copy yet.
 	const bool bNoAccount = !ProviderName.IsNone() && UserId.IsEmpty();
-	if (QueuedWrites.Num() == 0 || bNoAccount)
+	if (bNoAccount) return 0;
+	for (auto& Pair : PendingWrites)
 	{
-		return 0;
+		FDispatchedWrite& Sent = Pair.Value;
+		if ((ProviderName.IsNone() || Sent.Provider == ProviderName) && Sent.UserId.Equals(UserId, ESearchCase::CaseSensitive))
+			Sent.bMayAnnounce = false;
 	}
+	if (QueuedWrites.IsEmpty()) return 0;
 
 	TArray<FQueuedWrite> Discarded;
 	TArray<FQueuedWrite> Remaining;
@@ -746,7 +827,7 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 
 void UEFPlatformSubsystem::EnsureQueueTicker()
 {
-	if (!QueueTickerHandle.IsValid())
+	if (!bClosed && !QueueTickerHandle.IsValid())
 	{
 		QueueTickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UEFPlatformSubsystem::TickQueue),
 			FMath::Max(UEFPlatformSettings::Get()->QueueRetryIntervalSeconds, 0.5f));
@@ -776,31 +857,7 @@ bool UEFPlatformSubsystem::TickQueue(float DeltaTime)
 void UEFPlatformSubsystem::BroadcastAchievementUnlocked(FName AchievementId, FName ProviderName)
 {
 	OnAchievementUnlocked.Broadcast(AchievementId, ProviderName);
-	if (UEFPlatformSettings::Get()->bBroadcastMessages)
-	{
-		if (UEFMessageSubsystem* Messages = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFMessageSubsystem>() : nullptr)
-		{
-			FEFAchievementUnlockedMessage Message;
-			Message.AchievementId = AchievementId;
-			Message.Provider = ProviderName;
-			Messages->PublishFrom(this, EFPlatformMessages::AchievementUnlocked, Message);
-		}
-	}
-}
-
-void UEFPlatformSubsystem::BroadcastScoreSubmitted(FName LeaderboardId, int64 Score, FName ProviderName)
-{
-	if (UEFPlatformSettings::Get()->bBroadcastMessages)
-	{
-		if (UEFMessageSubsystem* Messages = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFMessageSubsystem>() : nullptr)
-		{
-			FEFScoreSubmittedMessage Message;
-			Message.LeaderboardId = LeaderboardId;
-			Message.Score = Score;
-			Message.Provider = ProviderName;
-			Messages->PublishFrom(this, EFPlatformMessages::ScoreSubmitted, Message);
-		}
-	}
+	if (!bClosed) EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::AchievementUnlocked, FEFAchievementUnlockedMessage{ AchievementId, ProviderName });
 }
 
 // Catalog
@@ -871,22 +928,16 @@ void UEFPlatformSubsystem::UnlockAchievementInternal(FName AchievementId, FOnRes
 
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Achievements, FString::Printf(TEXT("UnlockAchievement %s"), *AchievementId.ToString()),
-		[WeakThis, AchievementId](UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)
+		[WeakThis, AchievementId](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
 			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Achievement, AchievementId, ProviderName) : AchievementId.ToString();
-			Provider.UnlockAchievement(ProviderId, [WeakThis, AchievementId, ProviderName, bServes, Done = MoveTemp(Done)](const FEFResult& Result)
-			{
-				if (Result.IsSuccess() && bServes)
-				{
-					if (UEFPlatformSubsystem* Platform = WeakThis.Get())
-					{
-						Platform->BroadcastAchievementUnlocked(AchievementId, ProviderName);
-					}
-				}
-				Done(Result);
-			});
+			Provider.UnlockAchievement(ProviderId, MoveTemp(Done));
+		},
+		[AchievementId](UEFPlatformSubsystem& Platform, FName ProviderName)
+		{
+			Platform.BroadcastAchievementUnlocked(AchievementId, ProviderName);
 		}, MoveTemp(OnDone), Owner);
 }
 
@@ -912,22 +963,18 @@ void UEFPlatformSubsystem::SetAchievementProgressInternal(FName AchievementId, f
 	const float Clamped = FMath::Clamp(Progress, 0.f, 1.f);
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Achievements, FString::Printf(TEXT("SetAchievementProgress %s %.2f"), *AchievementId.ToString(), Clamped),
-		[WeakThis, AchievementId, Clamped](UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)
+		[WeakThis, AchievementId, Clamped](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
 			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Achievement, AchievementId, ProviderName) : AchievementId.ToString();
-			Provider.SetAchievementProgress(ProviderId, Clamped, [WeakThis, AchievementId, ProviderName, Clamped, bServes, Done = MoveTemp(Done)](const FEFResult& Result)
-			{
-				if (Result.IsSuccess() && Clamped >= 1.f && bServes)
-				{
-					if (UEFPlatformSubsystem* Platform = WeakThis.Get())
-					{
-						Platform->BroadcastAchievementUnlocked(AchievementId, ProviderName);
-					}
-				}
-				Done(Result);
-			});
+			Provider.SetAchievementProgress(ProviderId, Clamped, MoveTemp(Done));
+		},
+		[AchievementId, Clamped](UEFPlatformSubsystem& Platform, FName ProviderName)
+		{
+			if (Clamped >= 1.f) Platform.BroadcastAchievementUnlocked(AchievementId, ProviderName);
+			else EFPlatformPrivate::SendOnBus(Platform, EFPlatformMessages::AchievementProgressSubmitted,
+				FEFAchievementProgressMessage{ ProviderName, AchievementId, Clamped });
 		}, MoveTemp(OnDone), Owner);
 }
 
@@ -993,8 +1040,11 @@ void UEFPlatformSubsystem::UpdateStatsInternal(const TArray<FEFStatUpdate>& Upda
 	}
 
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
+	TArray<FName> StatIds;
+	StatIds.Reserve(Updates.Num());
+	for (const auto& Update : Updates) StatIds.Add(Update.Id);
 	RouteWrite(EEFPlatformFeature::Stats, FString::Printf(TEXT("UpdateStats (%d)"), Updates.Num()),
-		[WeakThis, Updates](UEFPlatformProviderSubsystem& Provider, bool, FOnResult Done)
+		[WeakThis, Updates](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
@@ -1004,6 +1054,10 @@ void UEFPlatformSubsystem::UpdateStatsInternal(const TArray<FEFStatUpdate>& Upda
 				Update.ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Stat, Update.Id, ProviderName) : Update.Id.ToString();
 			}
 			Provider.UpdateStats(Mapped, MoveTemp(Done));
+		},
+		[StatIds = MoveTemp(StatIds)](UEFPlatformSubsystem& Platform, FName ProviderName)
+		{
+			EFPlatformPrivate::SendOnBus(Platform, EFPlatformMessages::StatsSubmitted, FEFStatsSubmittedMessage{ ProviderName, StatIds });
 		}, MoveTemp(OnDone), Owner);
 }
 
@@ -1061,22 +1115,17 @@ void UEFPlatformSubsystem::SubmitScoreInternal(FName LeaderboardId, int64 Score,
 
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Leaderboards, FString::Printf(TEXT("SubmitScore %s %lld"), *LeaderboardId.ToString(), Score),
-		[WeakThis, LeaderboardId, Score](UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)
+		[WeakThis, LeaderboardId, Score](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
 			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Leaderboard, LeaderboardId, ProviderName) : LeaderboardId.ToString();
-			Provider.SubmitScore(ProviderId, Score, [WeakThis, LeaderboardId, Score, ProviderName, bServes, Done = MoveTemp(Done)](const FEFResult& Result)
-			{
-				if (Result.IsSuccess() && bServes)
-				{
-					if (UEFPlatformSubsystem* Platform = WeakThis.Get())
-					{
-						Platform->BroadcastScoreSubmitted(LeaderboardId, Score, ProviderName);
-					}
-				}
-				Done(Result);
-			});
+			Provider.SubmitScore(ProviderId, Score, MoveTemp(Done));
+		},
+		[LeaderboardId, Score](UEFPlatformSubsystem& Platform, FName ProviderName)
+		{
+			EFPlatformPrivate::SendOnBus(Platform, EFPlatformMessages::ScoreSubmitted,
+				FEFScoreSubmittedMessage{ LeaderboardId, Score, ProviderName });
 		}, MoveTemp(OnDone), Owner);
 }
 

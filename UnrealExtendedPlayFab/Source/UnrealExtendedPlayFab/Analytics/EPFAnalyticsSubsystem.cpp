@@ -5,8 +5,11 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Analytics/EFAnalyticsSubsystem.h"
-#include "Engine/GameInstance.h"
+#include "Analytics/EPFAnalyticsSinkSubsystem.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "Async/EFCallContext.h"
 #endif
+#include "Engine/GameInstance.h"
 #include "Auth/EPFAuthSubsystem.h"
 #include "Shared/EPFSettings.h"
 #include "Dom/JsonObject.h"
@@ -208,8 +211,36 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 		Auth->OnLoggingOut.AddUObject(this, &UEPFAnalyticsSubsystem::OnPlayFabLoggingOut);
 	}
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (auto* Messages = UEFMessageSubsystem::Get(this))
+	{
+		const auto Channel = FGameplayTag::RequestGameplayTag(TEXT("Extended.PlayFab.SessionChanged"));
+		auto Listener = Messages->RegisterListener<FEPFSessionChangedMessage>(Channel,
+			[this](FGameplayTag Tag, const FEPFSessionChangedMessage& Change)
+			{
+				if (!Change.bAuthenticated || !bAutoAnalyticsEnabled || !IsAuthenticated() ||
+					LastAutoLoginGeneration == GetSessionGeneration()) return;
+				const auto* Bus = UEFMessageSubsystem::Get(this);
+				const auto* Record = Bus ? Bus->GetCurrentMessage() : nullptr;
+				if (!Record || Record->SourceClass != UEPFAuthSubsystem::StaticClass()->GetFName()) return;
+				LastAutoLoginGeneration = GetSessionGeneration();
+				const auto* Config = GetSettings();
+				if (!Config || !Config->AutoAnalyticsConfig.bTrackLogin) return;
+				// If this destination already receives the session message, let Foundation own
+				// consent and batching. An unrelated sink must not disable automatic login tracking.
+				const auto* Stream = UEFAnalyticsSubsystem::Get(this);
+				const auto* Adapter = GetGameInstance()->GetSubsystem<UEPFAnalyticsSinkSubsystem>();
+				if (Stream && Stream->IsMessageForwarded(Tag) && Adapter && Adapter->GetSink() &&
+					Stream->HasSink(FEPFAnalyticsSink::StaticSinkName(), Adapter->GetSink().Get())) return;
+				EFCallContext::FScope AutoLoginWrite(EFCallContext::New());
+				DispatchOrQueue(TEXT("player_login"), {});
+			}, EEFMessageMatch::ExactMatch, this);
+		RemoveSessionListener = [Listener]() mutable { Listener.Unregister(); };
+	}
+#endif
+
 	// ── Level transitions ─────────────────────────────────────────────────────
-	PreLoadMapHandle  = FCoreUObjectDelegates::PreLoadMap.AddUObject(this,          &UEPFAnalyticsSubsystem::OnPreLoadMap);
+	PreLoadMapHandle  = FCoreUObjectDelegates::PreLoadMapWithContext.AddUObject(this,          &UEPFAnalyticsSubsystem::OnPreLoadMap);
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UEPFAnalyticsSubsystem::OnPostLoadMap);
 
 	// ── App focus ─────────────────────────────────────────────────────────────
@@ -220,14 +251,14 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 	if (Cfg.bTrackNetworkFailure && GEngine)
 	{
 		NetworkFailureHandle = GEngine->OnNetworkFailure().AddWeakLambda(this,
-			[this](UWorld* /*World*/, UNetDriver* /*Driver*/, ENetworkFailure::Type FailureType, const FString& ErrorString)
+			[this](UWorld* World, UNetDriver*, ENetworkFailure::Type FailureType, const FString&)
 			{
 				const UEPFSettings* S = GetSettings();
-				if (!bAutoAnalyticsEnabled || !S || !S->AutoAnalyticsConfig.bTrackNetworkFailure) return;
+				if (!bAutoAnalyticsEnabled || !S || !S->AutoAnalyticsConfig.bTrackNetworkFailure ||
+					!World || World->GetGameInstance() != GetGameInstance()) return;
 
 				TMap<FString, FString> Body;
 				Body.Add(TEXT("FailureType"), ENetworkFailure::ToString(FailureType));
-				Body.Add(TEXT("Error"),       ErrorString);
 				DispatchOrQueue(TEXT("network_failure"), Body);
 			});
 	}
@@ -266,31 +297,21 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 	if (Cfg.bTrackPlayerConnections)
 	{
 		PlayerJoinedHandle = FGameModeEvents::GameModePostLoginEvent.AddWeakLambda(this,
-			[this](AGameModeBase* /*GameMode*/, APlayerController* PC)
+			[this](AGameModeBase* GameMode, APlayerController*)
 			{
 				const UEPFSettings* S = GetSettings();
-				if (!bAutoAnalyticsEnabled || !S || !S->AutoAnalyticsConfig.bTrackPlayerConnections) return;
-
-				TMap<FString, FString> Body;
-				if (PC)
-				{
-					Body.Add(TEXT("PlayerName"), PC->GetName());
-				}
-				DispatchOrQueue(TEXT("player_joined"), Body);
+				if (!bAutoAnalyticsEnabled || !S || !S->AutoAnalyticsConfig.bTrackPlayerConnections ||
+					!GameMode || GameMode->GetGameInstance() != GetGameInstance()) return;
+				DispatchOrQueue(TEXT("player_joined"), {});
 			});
 
 		PlayerLeftHandle = FGameModeEvents::GameModeLogoutEvent.AddWeakLambda(this,
-			[this](AGameModeBase* /*GameMode*/, AController* Controller)
+			[this](AGameModeBase* GameMode, AController*)
 			{
 				const UEPFSettings* S = GetSettings();
-				if (!bAutoAnalyticsEnabled || !S || !S->AutoAnalyticsConfig.bTrackPlayerConnections) return;
-
-				TMap<FString, FString> Body;
-				if (Controller)
-				{
-					Body.Add(TEXT("PlayerName"), Controller->GetName());
-				}
-				DispatchOrQueue(TEXT("player_left"), Body);
+				if (!bAutoAnalyticsEnabled || !S || !S->AutoAnalyticsConfig.bTrackPlayerConnections ||
+					!GameMode || GameMode->GetGameInstance() != GetGameInstance()) return;
+				DispatchOrQueue(TEXT("player_left"), {});
 			});
 	}
 
@@ -341,6 +362,11 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 
 void UEPFAnalyticsSubsystem::UnregisterAutoTrackingHooks()
 {
+	if (RemoveSessionListener)
+	{
+		RemoveSessionListener();
+		RemoveSessionListener = nullptr;
+	}
 	// PlayFab auth — RemoveDynamic mirrors AddDynamic (no FDelegateHandle involved)
 	if (UEPFAuthSubsystem* Auth = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEPFAuthSubsystem>() : nullptr)
 	{
@@ -349,7 +375,7 @@ void UEPFAnalyticsSubsystem::UnregisterAutoTrackingHooks()
 	}
 
 	// Level transitions
-	FCoreUObjectDelegates::PreLoadMap.Remove(PreLoadMapHandle);
+	FCoreUObjectDelegates::PreLoadMapWithContext.Remove(PreLoadMapHandle);
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
 
 	// App focus
@@ -396,12 +422,13 @@ void UEPFAnalyticsSubsystem::OnPlayFabLoginCompleted(const FEPFResult& Result, c
 	const UEPFSettings* Settings = GetSettings();
 	if (!Settings) return;
 
-	if (Settings->AutoAnalyticsConfig.bTrackLogin)
+#if !EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	if (Settings->AutoAnalyticsConfig.bTrackLogin && LastAutoLoginGeneration != GetSessionGeneration())
 	{
-		TMap<FString, FString> Body;
-		Body.Add(TEXT("PlayFabId"), PlayFabId);
-		DispatchOrQueue(TEXT("player_login"), Body);
+		LastAutoLoginGeneration = GetSessionGeneration();
+		DispatchOrQueue(TEXT("player_login"), {});
 	}
+#endif
 
 	if (Settings->AutoAnalyticsConfig.bTrackDeviceInfo)
 	{
@@ -425,13 +452,16 @@ void UEPFAnalyticsSubsystem::OnPlayFabLoggingOut()
 	}
 }
 
-void UEPFAnalyticsSubsystem::OnPreLoadMap(const FString& MapName)
+void UEPFAnalyticsSubsystem::OnPreLoadMap(const FWorldContext& Context, const FString& MapName)
 {
+	if (Context.OwningGameInstance != GetGameInstance()) return;
 	const UEPFSettings* Settings = GetSettings();
 	if (Settings && Settings->AutoAnalyticsConfig.bTrackLevelChange)
 	{
 		TMap<FString, FString> Body;
-		Body.Add(TEXT("MapName"), MapName);
+		// Travel options can contain account-specific values.
+		int32 Options;
+		Body.Add(TEXT("MapName"), MapName.FindChar(TEXT('?'), Options) ? MapName.Left(Options) : MapName);
 		DispatchOrQueue(TEXT("level_change_started"), Body);
 	}
 }
@@ -439,7 +469,7 @@ void UEPFAnalyticsSubsystem::OnPreLoadMap(const FString& MapName)
 void UEPFAnalyticsSubsystem::OnPostLoadMap(UWorld* World)
 {
 	const UEPFSettings* Settings = GetSettings();
-	if (Settings && Settings->AutoAnalyticsConfig.bTrackLevelChange && World)
+	if (Settings && Settings->AutoAnalyticsConfig.bTrackLevelChange && World && World->GetGameInstance() == GetGameInstance())
 	{
 		TMap<FString, FString> Body;
 		Body.Add(TEXT("MapName"), World->GetMapName());

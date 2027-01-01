@@ -128,6 +128,7 @@ struct UEMetaSubsystem : UObject
     FGuid IdentityRequest;
     TSharedPtr<IEMetaBridge> Bridge;
     bool bStopping = false, bChangingAccount = false, bPermission = false, Sink = false;
+    FName LastReadiness;
     uint64 Generation = 0;
     TEFPendingCalls<FEMetaReply> Pending;
     FGuid Execute(FName, const FEMetaArgs &, FEMetaDone);

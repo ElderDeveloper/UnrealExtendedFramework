@@ -7,6 +7,7 @@
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "Systems/Input/EFInputMappingTypes.h"
 #include "Systems/Loading/Data/EFLoadingTransition.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "EFPlayerPresentationSubsystem.generated.h"
 
 class SWidget;
@@ -101,6 +102,8 @@ private:
 	};
 
 	void BindLoading();
+	void ObserveLoading(UEFLoadingScreenSubsystem& Screen);
+	void StopObservingLoading();
 	void PhaseChanged(const FEFLoadingTransition& Transition);
 	void TransitionFinished(const FEFLoadingTransition& Transition);
 	void UpdateAudio();
@@ -119,6 +122,7 @@ private:
 	TObjectPtr<USoundMix> DuckMix;
 
 	TWeakObjectPtr<UEFLoadingScreenSubsystem> Loading;
+	FEFMessageListenerHandle LoadingPhases, LoadingFinished;
 	TArray<FWindow> Windows;
 	TArray<FNotice> Pending;
 	TArray<FDelivered> Delivered;

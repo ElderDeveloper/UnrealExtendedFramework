@@ -7,8 +7,15 @@
 #include "Containers/Ticker.h"
 #include "GameplayTagContainer.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "NativeGameplayTags.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "EFAnalyticsSubsystem.generated.h"
+
+namespace EFAnalyticsMessages
+{
+	/** Local notification only. Read current policy from the subsystem. Never used for permission checks. */
+	EXTENDEDFOUNDATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ConsentChanged);
+}
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFOnAnalyticsConsentChanged, EEFAnalyticsConsent, Consent);
 
@@ -97,6 +104,9 @@ public:
 	/** Effective forwarding policy for this game instance, including descendants of selected channels. */
 	bool IsMessageForwarded(FGameplayTag Channel) const;
 
+	/** Effective subscriptions after removing duplicate channels and covered children. */
+	int32 GetForwardedMessageRootCount() const { return ForwardedMessageRoots.Num(); }
+
 	/** UTC timestamp when the current analytics session started (Foundation 1.4). */
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Analytics")
 	FDateTime GetSessionStartUtc() const { return SessionStartUtc; }
@@ -166,6 +176,7 @@ private:
 	bool bInvalidatingCapture = false;
 	double SessionStartSeconds = 0.0;
 	FDateTime SessionStartUtc;
+	uint64 ConsentRevision = 0;
 	EEFAnalyticsConsent Consent = EEFAnalyticsConsent::Unknown;
 	FTSTicker::FDelegateHandle FlushTickerHandle;
 	int32 StatusHandle = 0;

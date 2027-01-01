@@ -3,6 +3,10 @@
 #include "UnrealExtendedEOS.h"
 #include "Shared/EEOSSettings.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Messages/EFMessageCatalog.h"
+#include "Auth/EEOSAuthSubsystem.h"
+#endif
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 10)
 #include "Features/IModularFeatures.h"
 #include "Voice/EEOSVoiceRouteProvider.h"
@@ -17,6 +21,9 @@ EF_REQUIRE_FOUNDATION_VERSION(1, 12, "UnrealExtendedEOS");
 
 void FUnrealExtendedEOSModule::StartupModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::Register<FEEOSSessionChangedMessage>(TEXT("Extended.EOS.SessionChanged"), TEXT("UnrealExtendedEOS"));
+#endif
 	// Re-apply the configured log verbosity here, not only from UEEOSSettings::PostInitProperties:
 	// the settings CDO is constructed while ExtendedEOSShared loads (PreDefault), which can run
 	// before the engine processes -LogCmds / [Core.Log] and resets category verbosities. This
@@ -34,6 +41,9 @@ void FUnrealExtendedEOSModule::StartupModule()
 
 void FUnrealExtendedEOSModule::ShutdownModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFMessages::UnregisterOwner(TEXT("UnrealExtendedEOS"));
+#endif
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 10)
 	IModularFeatures::Get().UnregisterModularFeature(IEFVoiceRouteProvider::FeatureName(), &FEEOSVoiceRouteProvider::Get());
 #endif

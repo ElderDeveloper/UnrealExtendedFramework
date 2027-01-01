@@ -12,6 +12,12 @@
 #include "Systems/Input/EFInputMappingComponent.h"
 #include "Systems/Loading/Data/EFTransitionValidation.h"
 #include "Systems/UI/EFPlayerPresentationSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Systems/Loading/EFLoadingScreenSubsystem.h"
+#include "Testing/EFTestHelpers.h"
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPresentationQueueTest, "UnrealExtendedFramework.LoadingScreen.PlayerNotices",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -57,6 +63,38 @@ bool FEFPresentationQueueTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Late failure cannot re-arm the retry"), UI->PendingRetry, int64(0));
 	FTSTicker::GetCoreTicker().RemoveTicker(UI->DeliveryTicker);
 	UI->DeliveryTicker.Reset();
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	EFTest::FScopedGameInstance Game;
+	auto* Screen = Game.GetSubsystem<UEFLoadingScreenSubsystem>();
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Screen || !Bus) return false;
+	auto* Bound = NewObject<UEFPlayerPresentationSubsystem>(Player);
+	const int32 PhaseListeners = Bus->CountListeners(EFFrameworkMessages::LoadingPhaseChanged);
+	const int32 EndListeners = Bus->CountListeners(EFFrameworkMessages::LoadingFinished);
+	const int64 First = Screen->BeginLoadingTransition(TEXT("L_First"));
+	Bound->ObserveLoading(*Screen);
+	Bound->ObserveLoading(*Screen);
+	TestTrue(TEXT("Player joining mid-transition inherits its gate"), First > 0 && Bound->LoadingId == First);
+	TestEqual(TEXT("One phase subscription"), Bus->CountListeners(EFFrameworkMessages::LoadingPhaseChanged), PhaseListeners + 1);
+	TestEqual(TEXT("One completion subscription"), Bus->CountListeners(EFFrameworkMessages::LoadingFinished), EndListeners + 1);
+	TestFalse(TEXT("No duplicate native subscription"), Screen->OnLoadingPhaseChangedNative.IsBoundToObject(Bound)
+		|| Screen->OnLoadingTransitionFinishedNative.IsBoundToObject(Bound));
+	FEFLoadingMessage Late;
+	Late.TransitionId = First;
+	Late.Phase = EEFLoadingPhase::Finished;
+	Bus->BroadcastMessage(EFFrameworkMessages::LoadingFinished, Late);
+	TestEqual(TEXT("A message cannot complete a live transition"), Bound->LoadingId, First);
+	Screen->CancelLoadingTransition(First);
+	TestEqual(TEXT("Real cancellation releases the gate"), Bound->LoadingId, int64(0));
+	const int64 Second = Screen->BeginLoadingTransition(TEXT("L_Second"));
+	Bus->BroadcastMessage(EFFrameworkMessages::LoadingFinished, Late);
+	TestTrue(TEXT("Late completion cannot release a new gate"), Second > First && Bound->LoadingId == Second);
+	Bound->StopObservingLoading();
+	TestEqual(TEXT("Phase subscription released"), Bus->CountListeners(EFFrameworkMessages::LoadingPhaseChanged), PhaseListeners);
+	TestEqual(TEXT("Completion subscription released"), Bus->CountListeners(EFFrameworkMessages::LoadingFinished), EndListeners);
+	Screen->CancelLoadingTransition(Second);
+#endif
 	return true;
 }
 

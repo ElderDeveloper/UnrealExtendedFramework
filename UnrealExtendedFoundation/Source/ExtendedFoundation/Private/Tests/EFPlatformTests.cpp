@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/FileHelper.h"
@@ -639,6 +640,146 @@ bool FEFPlatformCancelCopiesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformMessageLifecycleTest, "ExtendedFoundation.Platform.MessageLifecycle",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformMessageLifecycleTest::RunTest(const FString& Parameters)
+{
+	TGuardValue<bool> Broadcast(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true);
+	EFPlatformTestPrivate::FTestPlatform Test;
+	auto* Platform = Test.Get();
+	auto* Bus = Test.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Message subsystem"), Bus)) return false;
+	Bus->bRequireRegisteredChannels = true;
+
+	const auto Changes = MakeShared<FString>();
+	Bus->RegisterListener<FEFPlatformProviderMessage>(EFPlatformMessages::ProvidersChanged,
+		[Changes](FGameplayTag, const FEFPlatformProviderMessage& Change)
+		{
+			*Changes += (Change.bRegistered ? TEXT("+") : TEXT("-")) + Change.Provider.ToString();
+		});
+	auto* Store = Test.Add(TEXT("Steam"), { EEFPlatformFeature::Stats, EEFPlatformFeature::Achievements });
+	Store->Account = TEXT("Player");
+	Platform->RegisterProvider(Store);
+	Platform->UnregisterProvider(Store);
+	Platform->UnregisterProvider(Store);
+	Platform->RegisterProvider(Store);
+	TestEqual(TEXT("Only actual transitions"), *Changes, TEXT("+Steam-Steam+Steam"));
+
+	const auto Overlays = MakeShared<FString>();
+	Bus->RegisterListener<FEFPlatformOverlayMessage>(EFPlatformMessages::OverlayChanged,
+		[Overlays](FGameplayTag, const FEFPlatformOverlayMessage& Event)
+		{
+			*Overlays += (Event.bActive ? TEXT("+") : TEXT("-")) + Event.Provider.ToString();
+		});
+	Platform->NotifyOverlayChanged(TEXT("Steam"), false);
+	Platform->NotifyOverlayChanged(TEXT("Steam"), true);
+	Platform->NotifyOverlayChanged(TEXT("Steam"), true);
+	Platform->NotifyOverlayChanged(TEXT("EOS"), true);
+	Platform->NotifyOverlayChanged(TEXT("Steam"), false);
+	{
+		TGuardValue<bool> Silent(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, false);
+		Platform->NotifyOverlayChanged(TEXT("EOS"), false);
+	}
+	Platform->NotifyOverlayChanged(TEXT("EOS"), false);
+	TestEqual(TEXT("Independent stores and no replay when re-enabled"), *Overlays, TEXT("+Steam+EOS-Steam"));
+
+	const auto Progress = MakeShared<TArray<float>>();
+	const auto Unlocks = MakeShared<int32>(0);
+	Bus->RegisterListener<FEFAchievementProgressMessage>(EFPlatformMessages::AchievementProgressSubmitted,
+		[Progress](FGameplayTag, const FEFAchievementProgressMessage& Event) { Progress->Add(Event.Progress); });
+	Bus->RegisterListener<FEFAchievementUnlockedMessage>(EFPlatformMessages::AchievementUnlocked,
+		[Unlocks](FGameplayTag, const FEFAchievementUnlockedMessage&) { ++*Unlocks; });
+	Platform->SetAchievementProgress(TEXT("Goal"), .5f);
+	Platform->SetAchievementProgress(TEXT("Goal"), 1.f);
+	TestTrue(TEXT("Full progress produces only the unlock"), *Unlocks == 1 && Progress->Num() == 1 && Progress->Last() == .5f);
+
+	const auto Batches = MakeShared<TArray<FEFStatsSubmittedMessage>>();
+	Bus->RegisterListener<FEFStatsSubmittedMessage>(EFPlatformMessages::StatsSubmitted,
+		[Batches](FGameplayTag, const FEFStatsSubmittedMessage& Batch) { Batches->Add(Batch); });
+	Store->bHold = true;
+	const auto OK = FEFResult::Success(Store->Store);
+	FEFStatUpdate One, Two;
+	One.Id = TEXT("XP");
+	Two.Id = TEXT("Kills");
+	Platform->UpdateStats({ One, Two }, Test.Record());
+	if (!TestTrue(TEXT("Store holds the response"), !!Store->PendingReply)) return false;
+	auto Copy = Store->PendingReply;
+	Store->PendingReply(OK);
+	Copy(OK);
+	TestTrue(TEXT("One batch of project identifiers"), Batches->Num() == 1 &&
+		Batches->Last().StatIds == TArray<FName>{ One.Id, Two.Id } && Batches->Last().Provider == Store->Store);
+	TestEqual(TEXT("Caller hears the first answer"), Test.Results->Last(), TEXT("Steam"));
+
+	Platform->UpdateStat(One.Id, 1);
+	Store->Account = TEXT("player");
+	Store->PendingReply(OK);
+	Platform->UpdateStat(One.Id, 2);
+	Store->Account.Reset();
+	TestEqual(TEXT("Sign-out invalidates in-flight announcements without cancelling sent calls"),
+		Platform->DiscardQueuedWritesForProvider(Store->Store, TEXT("player")), 0);
+	Store->Account = TEXT("player");
+	Store->PendingReply(OK);
+	Platform->UpdateStat(One.Id, 3);
+	Platform->UnregisterProvider(Store);
+	Platform->RegisterProvider(Store);
+	Store->PendingReply(OK);
+	auto* Cancelled = UEFAsyncUpdateStat::UpdateStat(Test.Game.Get(), One.Id, 4, EEFStatUpdateMode::Set);
+	if (!TestNotNull(TEXT("Async write"), Cancelled)) return false;
+	Cancelled->Activate();
+	Cancelled->Cancel();
+	Store->PendingReply(OK);
+	TestEqual(TEXT("Old account, old registration and cancelled replies stay silent"), Batches->Num(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformWorkerCompletionTest, "ExtendedFoundation.Platform.WorkerCompletion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformWorkerCompletionTest::RunTest(const FString&)
+{
+	struct FState
+	{
+		TGuardValue<bool> Broadcast{ GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true };
+		EFPlatformTestPrivate::FTestPlatform Test;
+	};
+	const auto State = MakeShared<FState>();
+	auto* Store = State->Test.Add(TEXT("Steam"), { EEFPlatformFeature::Stats });
+	Store->bHold = true;
+	const auto Order = MakeShared<FString>();
+	auto* Bus = State->Test.Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus) return false;
+	Bus->RegisterListener<FEFStatsSubmittedMessage>(EFPlatformMessages::StatsSubmitted,
+		[Order](FGameplayTag, const FEFStatsSubmittedMessage&)
+		{
+			if (IsInGameThread()) *Order += TEXT("batch ");
+		});
+	State->Test.Get()->UpdateStat(TEXT("Kills"), 1, EEFStatUpdateMode::Increment,
+		[Order](const FEFResult& Result)
+		{
+			if (IsInGameThread() && Result.IsSuccess()) *Order += TEXT("caller ");
+		});
+	if (!Store->PendingReply) return false;
+	// Copy only the provider callback and a value result to the worker. The marker follows
+	// both postings on the game-thread queue, including the duplicate reply.
+	const auto Drained = MakeShared<bool, ESPMode::ThreadSafe>(false);
+	AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,
+		[Reply = Store->PendingReply, OK = FEFResult::Success(Store->Store), Drained]()
+		{
+			const auto Copy = Reply;
+			Reply(OK);
+			Copy(OK);
+			AsyncTask(ENamedThreads::GameThread, [Drained]() { *Drained = true; });
+		});
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("both store responses"), [Drained]() { return *Drained; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Order]()
+	{
+		TestEqual(TEXT("One publication followed by one caller callback on the game thread"), *Order, TEXT("batch caller "));
+		TestEqual(TEXT("No retry queued"), State->Test.Get()->GetQueuedWriteCount(), 0);
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformAlsoSendToTest, "ExtendedFoundation.Platform.AlsoSendTo",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -692,6 +833,10 @@ bool FEFPlatformAlsoSendToTest::RunTest(const FString& Parameters)
 	Steam->TakeCalls();
 	Eos->TakeCalls();
 
+	const auto BatchStores = MakeShared<TArray<FName>>();
+	Test->Game.GetSubsystem<UEFMessageSubsystem>()->RegisterListener<FEFStatsSubmittedMessage>(EFPlatformMessages::StatsSubmitted,
+		[BatchStores](FGameplayTag, const FEFStatsSubmittedMessage& Event) { BatchStores->Add(Event.Provider); });
+
 	// The listed store is not ready: it gets every write later, in order.
 	Eos->bReady = false;
 	Platform->UpdateStat(TEXT("Kills"), 1, EEFStatUpdateMode::Increment, Test->Record());
@@ -714,6 +859,8 @@ bool FEFPlatformAlsoSendToTest::RunTest(const FString& Parameters)
 	Platform->UpdateStat(TEXT("Kills"), 5, EEFStatUpdateMode::Increment, Test->Record());
 	Steam->bReady = true;
 	Platform->FlushQueuedWrites();
+	TestTrue(TEXT("Each batch announced once by its serving provider"),
+		*BatchStores == TArray<FName>{ TEXT("Steam"), TEXT("Steam"), TEXT("Steam"), TEXT("EOS"), TEXT("EOS") });
 	TestEqual(TEXT("and once where it arrives late"), Steam->TakeCalls(), TEXT("Kills 4, Kills 5"));
 	TestEqual(TEXT("the queue is empty"), Platform->GetQueuedWriteCount(), 0);
 

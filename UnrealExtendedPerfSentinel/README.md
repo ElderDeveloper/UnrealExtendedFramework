@@ -38,6 +38,11 @@ PerfSentinel.AnalysisStatus
 
 SetCaptureProfile changes the current process settings without saving project configuration. Project Settings → Extended Framework → PerfSentinel controls persistent settings. MemoryLeak and HitchDiagnosis advertise launch requirements; use their dedicated launch workflow when allocation callstacks or platform scheduling are needed.
 
+Foundation 1.16 or later observes capture start, validated capture output and analysis completion once
+per process, including when several PIE games are open. Cancellation takes precedence over a queued
+success. The original process exit code remains available for diagnosis. A cancelled result never
+refreshes the report tab or returns true from `Succeeded()`.
+
 ### Transition bookmarks
 
 Use a fresh run ID for each capture. Keep the same prefix for one transition only. In this [Harbor example](../UnrealExtendedFramework/Docs/LoadingTransitions.md), `I1` identifies the game instance in this process, `A1` the attempt and `T7` the transition within that instance. Emit each bookmark when the corresponding event occurs. Custom profiles must enable the `bookmark` channel.

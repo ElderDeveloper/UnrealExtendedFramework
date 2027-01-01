@@ -7,6 +7,8 @@
 #include "Shared/EPFSubsystem.h"
 #include "EPFAnalyticsSubsystem.generated.h"
 
+struct FWorldContext;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEPFEventLogged, const FEPFResult&, Result);
 
 /** One event for UEPFAnalyticsSubsystem::WriteEvents. */
@@ -153,7 +155,9 @@ private:
 	TArray<FEPFQueuedEvent> OfflineQueue;
 
 	// ── Lifecycle Hook Handles ────────────────────────────────────────────────
-	// Login uses a Blueprint delegate. Logout runs while the departing token still exists.
+	// Keep request completion for queue flushing. Login telemetry follows session edges.
+	TFunction<void()> RemoveSessionListener;
+	uint64 LastAutoLoginGeneration = 0;
 
 	FDelegateHandle PreLoadMapHandle;
 	FDelegateHandle PostLoadMapHandle;
@@ -210,7 +214,7 @@ private:
 
 	void OnPlayFabLoggingOut();
 
-	void OnPreLoadMap(const FString& MapName);
+	void OnPreLoadMap(const FWorldContext& Context, const FString& MapName);
 	void OnPostLoadMap(UWorld* World);
 	void OnAppDeactivated();
 	void OnAppActivated();

@@ -106,6 +106,14 @@ entry on Linux, Discord's folder on macOS.
 Everyone who is let in gets the join secret. Use something that ends with the session, never a password or
 a token. The plugin keeps it out of the log and out of `Extended.Status`.
 
+## Foundation messages
+
+Foundation 1.16 or newer delivers three game instance notifications without user data or join secrets.
+
+- `Extended.Discord.ConnectionChanged` carries the latest `FEDiscordConnectionChangedMessage.State`.
+- `Extended.Discord.JoinRequestReceived` is an empty signal when someone asks to join. Use **On Join Request** to identify the requester and respond.
+- `Extended.Discord.JoinRequested` reports an accepted invitation. Check `FEDiscordJoinRequestedMessage.bPending` before calling **Take Pending Join**.
+
 ## Good to know
 
 - **Limits:** Discord takes five activities in 20 seconds. The plugin sends the latest one as soon as Discord

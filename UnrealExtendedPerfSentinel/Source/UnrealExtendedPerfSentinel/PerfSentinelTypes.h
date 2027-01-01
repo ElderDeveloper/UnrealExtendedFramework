@@ -243,9 +243,13 @@ struct UNREALEXTENDEDPERFSENTINEL_API FPerfSentinelProcessResult
 	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")
 	TArray<FString> GeneratedFiles;
 
+	/** The process may have exited before the game thread received a cancellation. */
+	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")
+	bool bCancelled = false;
+
 	bool Succeeded() const
 	{
-		return ExitCode == 0;
+		return !bCancelled && ExitCode == 0;
 	}
 };
 

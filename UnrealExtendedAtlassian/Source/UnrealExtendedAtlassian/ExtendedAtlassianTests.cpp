@@ -1345,6 +1345,8 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 		FExtendedAtlassianResponse GetResponse;
 		int32 PostCompletions = 0;
 		FExtendedAtlassianResponse PostResponse;
+		int32 StaleCompletions = 0;
+		bool bStaleContentExposed = false;
 #if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		FDelegateHandle Observer;
 		TArray<FEFGameplayTraceEntry> LocalRows;
@@ -1478,6 +1480,44 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 			}
 		}
 
+		// Swap the submitting account while both a successful and a retryable response are in flight.
+		// Only the sandbox credentials change. The shared mock owns every request.
+		(*State->Mock)->AddResponse(EEFHttpVerb::Get, TEXT("/ea-client-old-success"), 200, TEXT("{\"old\":true}"));
+		(*State->Mock)->AddResponse(EEFHttpVerb::Get, TEXT("/ea-client-old-retry"), 503);
+		const auto Stale = FExtendedAtlassianResponseDelegate::CreateLambda([State](const FExtendedAtlassianResponse& Received)
+		{
+			++State->StaleCompletions;
+			State->bStaleContentExposed |= Received.Error.Code != TEXT("StaleAuthRequest") ||
+				Received.IsSuccess() || !Received.Body.IsEmpty() || Received.Object.IsValid();
+		});
+		const auto Site = UExtendedAtlassianSettings::Get()->GetJiraApiBaseUrl();
+		State->Client->Get(Site + TEXT("/ea-client-old-success"), Stale);
+		State->Client->Get(Site + TEXT("/ea-client-old-retry"), Stale);
+		const FScopedCredentialSandbox Sandbox;
+		FExtendedAtlassianCredentials Replacement;
+		Replacement.Email = TEXT("replacement@example.com");
+		Replacement.ApiToken = TEXT("test-replacement-token");
+		TestTrue(TEXT("Change sandbox account"), FExtendedAtlassianCredentialStore::Save(Replacement));
+		State->Client->ReloadCredentials();
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		State->LocalRows.Reset();
+#endif
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the superseded Atlassian responses"), [State]()
+	{
+		return State->StaleCompletions >= 2;
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestEqual(TEXT("Each stale operation completes once"), State->StaleCompletions, 2);
+		TestFalse(TEXT("No prior account content reaches the replacement session"), State->bStaleContentExposed);
+		TestEqual(TEXT("No retry under replacement credentials"), (*State->Mock)->CountRequests(TEXT("/ea-client-old-retry")), 1);
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		TestTrue(TEXT("Discarded replies cannot report success"), State->LocalRows.Num() == 2 &&
+			State->LocalRows[0].Outcome == EEFTraceOutcome::Skipped && State->LocalRows[1].Outcome == EEFTraceOutcome::Skipped);
+#endif
 		if (UExtendedAtlassianSettings* Restored = UExtendedAtlassianSettings::GetMutable())
 		{
 			Restored->SiteUrl = State->PreviousSiteUrl;

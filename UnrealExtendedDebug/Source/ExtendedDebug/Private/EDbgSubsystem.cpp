@@ -6,7 +6,8 @@
 #include "CoreGlobals.h"
 #include "EFFoundationVersion.h"
 #if EXTENDED_DEBUG_ENABLED && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
-#include "Messages/EFGameplayTrace.h"
+#include "EDbgMessages.h"
+#include "Messages/EFMessageSubsystem.h"
 #endif
 #include "Debug/DebugDrawService.h"
 #include "EDbgCheatComponent.h"
@@ -243,6 +244,7 @@ bool UEDbgSubsystem::TickDevelopment(float DeltaSeconds)
 void UEDbgSubsystem::Deinitialize()
 {
 #if EXTENDED_DEBUG_ENABLED
+	bClosing = true;
 	FTSTicker::GetCoreTicker().RemoveTicker(DevelopmentTicker);
 	DevelopmentTicker.Reset();
 	if (Playtest) Playtest->Shutdown();
@@ -361,6 +363,8 @@ TArray<FEDbgCheatInfo> UEDbgSubsystem::GetCheats() const
 bool UEDbgSubsystem::RunCheat(APlayerController* Player, FName CheatName, const TArray<FString>& Arguments)
 {
 #if EXTENDED_DEBUG_ENABLED
+	if (!IsInGameThread() || bClosing || bReportingCheat ||
+		(Player && (!IsValid(Player) || Player->GetGameInstance() != GetGameInstance()))) return false;
 	const FCheatEntry* Entry = FindCheat(CheatName);
 	if (!Entry)
 	{
@@ -392,6 +396,8 @@ bool UEDbgSubsystem::RunCheat(APlayerController* Player, FName CheatName, const 
 bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName, const TArray<FString>& Arguments)
 {
 #if EXTENDED_DEBUG_ENABLED
+	if (!IsInGameThread() || bClosing || bReportingCheat ||
+		(Player && (!IsValid(Player) || Player->GetGameInstance() != GetGameInstance()))) return false;
 	PruneDeadCheats();
 	const FCheatEntry* Found = FindCheat(CheatName);
 	if (!Found)
@@ -404,8 +410,7 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 	const FCheatEntry Entry = *Found;
 	UE_LOG(LogExtendedDebug, Log, TEXT("Cheat %s (%d arguments)"), *CheatName.ToString(), Arguments.Num());
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
-	// Emit only from the executor. A client forwarding a server command never reaches this point.
-	EFGameplayTrace::Record(this, EFGameplayTrace::NewId(), TEXT("Debug.Cheat"), EEFTraceOutcome::Accepted, FString(), Player);
+	const TWeakObjectPtr<APlayerController> ExecutingPlayer(Player);
 #endif
 
 	if (Entry.Handler)
@@ -418,11 +423,29 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 	}
 	else
 	{
-		Entry.BlueprintHandler.ExecuteIfBound(Player, Arguments);
+		if (!Entry.BlueprintHandler.IsBound()) return false;
+		Entry.BlueprintHandler.Execute(Player, Arguments);
 	}
 
-	// Playtest data where cheats were used can then be filtered out.
-	if (UEFAnalyticsSubsystem* Analytics = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>() : nullptr)
+	// Only the executor publishes, after invoking the handler. A synchronous observer must not
+	// be able to feed its notification back into this instance's command or remote command path.
+	if (bClosing || !GetGameInstance()) return true;
+	TGuardValue<bool> Reporting(bReportingCheat, true);
+	UEFAnalyticsSubsystem* Analytics = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const bool bForwarded = Analytics && Analytics->IsMessageForwarded(EDbgMessages::CheatExecuted);
+	if (auto* Bus = GetGameInstance()->GetSubsystem<UEFMessageSubsystem>())
+	{
+		FEDbgCheatExecuted Event;
+		Event.bServerCommand = Entry.Info.bRunOnServer;
+		const UObject* Source = ExecutingPlayer.IsValid() && ExecutingPlayer->GetWorld() == GetWorld()
+			? static_cast<const UObject*>(ExecutingPlayer.Get()) : this;
+		Bus->PublishFrom(Source, EDbgMessages::CheatExecuted, Event);
+	}
+	if (bForwarded || bClosing) return true;
+#endif
+	// Preserve the existing analytics event for projects without a forwarded Debug channel.
+	if (IsValid(Analytics))
 	{
 		TMap<FString, FString> Attributes;
 		Attributes.Add(TEXT("cheat"), CheatName.ToString());

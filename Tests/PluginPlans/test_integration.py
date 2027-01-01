@@ -47,7 +47,10 @@ class IntegrationReport(unittest.TestCase):
                                    integration.REQUIRED)
 
     def test_old_or_skipped_message_tests_cannot_satisfy_suite(self):
-        for name in ("ExtendedFoundation.Messages.Contracts", "ExtendedFoundation.Messages.Reentrancy",
+        for name in ("PlanTrial.Messages.Catalog", "ExtendedFoundation.Platform.MessageLifecycle",
+                     "ExtendedFoundation.Platform.WorkerCompletion", "QuestPlugin.Actions.FactMessages", "UnrealExtendedEOS.Messages.Lifecycle",
+                     "UnrealExtendedSteam.Messages.Lifecycle", "UnrealExtendedPlayFab.AnalyticsSink.LoginOwnership",
+                     "ExtendedFoundation.Messages.Contracts", "ExtendedFoundation.Messages.Reentrancy",
                      "ExtendedFoundation.Messages.Routing", "ExtendedFoundation.GameplayTrace.Messages"):
             self.assertIn(name, integration.REQUIRED)
             for change in ({"fullTestPath": name + ".Other"}, {"state": "Skipped"}, {"errors": 1}):

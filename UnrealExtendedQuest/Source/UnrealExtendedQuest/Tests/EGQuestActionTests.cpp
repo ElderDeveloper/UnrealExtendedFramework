@@ -19,6 +19,7 @@
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "UnrealExtendedQuest/EGQuestMessages.h"
+#include "UnrealExtendedQuest/EGQuestPredicate.h"
 #endif
 #include "UnrealExtendedQuest/EGQuestEdge.h"
 #include "UnrealExtendedQuest/EGQuestGraph.h"
@@ -80,6 +81,67 @@ namespace
 			? View.ActiveObjectives[0].Count : INDEX_NONE;
 	}
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestFactMessageTest, "QuestPlugin.Actions.FactMessages",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGQuestFactMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	UWorld* World = Game.GetWorld();
+	if (!Bus || !World) return false;
+	World->SetGameInstance(Game.Get());
+	auto* Facts = World->GetSubsystem<UEGQuestFactsSubsystem>();
+	auto* Player = World->SpawnActor<APlayerState>();
+	auto* Other = World->SpawnActor<APlayerState>();
+	if (!Facts || !Player || !Other) return false;
+	Player->SetPlayerId(11);
+	Other->SetPlayerId(22);
+
+	auto* Graph = MakeActionTestGraph();
+	auto* Objective = CastChecked<UEGQuestNode_Objective>(Graph->GetNodes()[1]);
+	auto* Both = NewObject<UEGQuestTracker_Composite>(Objective);
+	auto* Fact = NewObject<UEGQuestTracker_Fact>(Both);
+	Fact->FactTag = TAG_EGQuestActionOre;
+	Fact->Scope = EEGQuestFactScope::Player;
+	auto* Condition = NewObject<UEGQuestTracker_Predicate>(Both);
+	auto* Step = NewObject<UEGQuestPredicate_Fact>(Condition);
+	Step->FactTag = TAG_EGQuestActionStep;
+	Condition->Predicate = Step;
+	Both->Children = {Fact, Condition};
+	Objective->SetTracker(Both);
+
+	auto* Personal = NewObject<UEGQuestComponent>(Player);
+	const int32 Before = Bus->CountListeners(EGQuestMessages::FactChanged);
+	const FGuid Id = Personal->StartPrivateQuest(Graph).RunId;
+	if (!TestTrue(TEXT("Started private quest"), Id.IsValid())) return false;
+	TestEqual(TEXT("Both tracker types subscribed"), Bus->CountListeners(EGQuestMessages::FactChanged), Before + 2);
+	TArray<FEGQuestFactChangedMessage> Writes;
+	int32 Completions = 0;
+	auto Changed = Bus->RegisterListener<FEGQuestFactChangedMessage>(EGQuestMessages::FactChanged,
+		[&](FGameplayTag, const FEGQuestFactChangedMessage& Message) { Writes.Add(Message); });
+	auto Completed = Bus->RegisterListener<FEGQuestRunChangedMessage>(EGQuestMessages::RunChanged,
+		[&](FGameplayTag, const FEGQuestRunChangedMessage& Message)
+		{
+			if (Message.RunId == Id && Message.LifecycleState == EEGQuestLifecycleState::Completed) ++Completions;
+		});
+	Facts->SetFact(TAG_EGQuestActionStep, 1);
+	Facts->SetFact(TAG_EGQuestActionOre, 1, EEGQuestFactScope::Player, Other);
+	Facts->SetFact(TAG_EGQuestActionOre, 1, EEGQuestFactScope::Player, Other);
+	TestEqual(TEXT("Another player cannot complete this quest"), Completions, 0);
+	Facts->SetFact(TAG_EGQuestActionOre, 1, EEGQuestFactScope::Player, Player);
+	Completed.Unregister();
+	Changed.Unregister();
+	TestTrue(TEXT("Exactly one invalidation per changed fact"), Writes.Num() == 3 && Writes[0].Store == Facts &&
+		Writes[0].Scope == EEGQuestFactScope::World && !Writes[0].Player && Writes[1].Player == Other &&
+		Writes[2].Scope == EEGQuestFactScope::Player && Writes[2].Player == Player && Writes[2].Tag == TAG_EGQuestActionOre);
+	TestEqual(TEXT("One completion from both facts"), Completions, 1);
+	TestEqual(TEXT("Completed trackers released their subscriptions"), Bus->CountListeners(EGQuestMessages::FactChanged), Before);
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestActionRoutingTest, "QuestPlugin.Actions.Routing",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

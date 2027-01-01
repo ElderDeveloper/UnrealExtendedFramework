@@ -174,7 +174,8 @@ bool FEFMessageBenchmarkTest::RunTest(const FString&)
 	TestFalse(TEXT("No surviving trace observer"), EFGameplayTrace::OnRecord().IsBound());
 	EFTest::FScopedGameInstance Next;
 	const auto* NextBus = Next.GetSubsystem<UEFMessageSubsystem>();
-	return TestTrue(TEXT("New game starts clean"), NextBus && !NextBus->CountListeners(Tag) && NextBus->GetRecentMessages().IsEmpty());
+	return TestTrue(TEXT("New game starts clean"), NextBus && !NextBus->CountListeners(Tag) && !NextBus->GetRecentMessages().ContainsByPredicate(
+		[Tag](const auto& Row) { return Row.Channel == Tag; }));
 }
 
 #endif

@@ -6,6 +6,10 @@
 #include "Interfaces/OnlineExternalUIInterface.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "UnrealExtendedEOS.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#include "Platform/EFPlatformSubsystem.h"
+#endif
 
 
 void UEEOSUISubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -19,18 +23,42 @@ bool UEEOSUISubsystem::TickExternalUI(float)
 	const auto Current = OSS ? OSS->GetExternalUIInterface() : IOnlineExternalUIPtr();
 	if (Current == BoundExternalUI && (!Current.IsValid() || IsEOSContextCurrent(ExternalUIContext, false))) return true;
 	if (BoundExternalUI.IsValid()) BoundExternalUI->OnExternalUIChangeDelegates.Remove(ExternalUIChangeHandle);
-	ExternalUIChangeHandle.Reset(); BoundExternalUI = Current; ExternalUIContext = CaptureEOSContext(); bOverlayVisible = false;
+	++OverlayRevision;
+	ExternalUIChangeHandle.Reset(); BoundExternalUI = Current; ExternalUIContext = CaptureEOSContext();
 	if (Current.IsValid()) ExternalUIChangeHandle = Current->OnExternalUIChangeDelegates.AddWeakLambda(this,
 		[this, Ownership = ExternalUIContext](bool bIsOpening)
 		{
 			if (!IsEOSContextCurrent(Ownership, false)) return;
-			bOverlayVisible = bIsOpening; OnOverlayStateChanged.Broadcast(bIsOpening);
+			HandleOverlayChange(bIsOpening);
 		});
+	// A replacement interface cannot close the previous owner's overlay for us.
+	if (bOverlayVisible)
+	{
+		bOverlayVisible = false;
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+		if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("EOS"), false);
+#endif
+	}
 	return true;
+}
+
+void UEEOSUISubsystem::HandleOverlayChange(bool bVisible)
+{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	const uint64 Revision = ++OverlayRevision;
+#endif
+	bOverlayVisible = bVisible;
+	OnOverlayStateChanged.Broadcast(bVisible);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+	if (Revision != OverlayRevision || !IsInGameThread() ||
+		(BoundExternalUI.IsValid() && !IsEOSContextCurrent(ExternalUIContext, false))) return;
+	if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("EOS"), bVisible);
+#endif
 }
 
 void UEEOSUISubsystem::Deinitialize()
 {
+	++OverlayRevision;
 	BeginEOSShutdown();
 	if (ExternalUITicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(ExternalUITicker);
 	ExternalUITicker.Reset();

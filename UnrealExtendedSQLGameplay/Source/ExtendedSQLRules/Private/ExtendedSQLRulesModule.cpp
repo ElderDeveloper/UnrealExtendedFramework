@@ -7,6 +7,8 @@
 
 namespace ESGMessages
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(DialogueChanged, "Extended.SQLGameplay.DialogueChanged", "A committed scope revision changed a dialogue session.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(QuestChanged, "Extended.SQLGameplay.QuestChanged", "A committed scope revision changed a SQL quest.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RewardCommitted, "Extended.SQLGameplay.RewardCommitted", "A committed transaction granted a reward.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InventoryChanged, "Extended.SQLGameplay.InventoryChanged", "A committed transaction changed inventory.");
 }
@@ -44,6 +46,8 @@ public:
 	{
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.RewardCommitted"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.DialogueChanged"), TEXT("ExtendedSQLRules"), true);
+		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.QuestChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.InventoryChanged"), TEXT("ExtendedSQLRules"), true);
 #endif
 		ESG::Storage::StartCleaner();

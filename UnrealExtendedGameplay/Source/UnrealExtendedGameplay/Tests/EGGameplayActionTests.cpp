@@ -3,6 +3,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "UnrealExtendedGameplay/Systems/Minigames/Chess/Table/EGChessTableActor.h"
+#endif
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -140,5 +144,46 @@ bool FEGPlacementActionTest::RunTest(const FString& Parameters)
 	}));
 	return true;
 }
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGChessMessageTest, "UnrealExtendedGameplay.Actions.ChessGameEnded",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGChessMessageTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	UWorld* World = Game.GetWorld();
+	if (!Bus || !World) return false;
+	World->SetGameInstance(Game.Get());
+	auto* Table = World->SpawnActor<AEGChessTableActor>();
+	if (!Table) return false;
+	Table->GameIndex = 12;
+	Table->Phase = EEGChessPhase::Playing;
+	TArray<FEGChessGameEndedMessage> Endings;
+	int32 Actions = 0;
+	auto Listener = Bus->RegisterListener<FEGChessGameEndedMessage>(EGChessMessages::GameEnded,
+		[&](FGameplayTag, const FEGChessGameEndedMessage& Message)
+		{
+			TestTrue(TEXT("Table already finished"), Table->GetPhase() == EEGChessPhase::GameOver);
+			Endings.Add(Message);
+		});
+	auto Action = Bus->RegisterListener<FEFGameplayAction>(EFGameplayActions::Channel,
+		[&](FGameplayTag, const FEFGameplayAction&) { ++Actions; });
+	FEGChessResult Draw;
+	Draw.Result = EEGChessGameResult::Draw;
+	Draw.Reason = EEGChessEndReason::Agreement;
+	Table->EndGame(Draw);
+	Table->OnRep_Result();
+	Table->EndGame(Draw);
+	Listener.Unregister();
+	Action.Unregister();
+	TestTrue(TEXT("Replication and redundant finish cannot duplicate a match outcome"), Endings.Num() == 1 &&
+		Endings[0].Table == Table && Endings[0].GameIndex == 12 && Endings[0].Plies == 0 &&
+		Endings[0].Result.IsDraw() && Endings[0].Result.Reason == EEGChessEndReason::Agreement);
+	TestEqual(TEXT("No synthetic player action"), Actions, 0);
+	return true;
+}
+#endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS

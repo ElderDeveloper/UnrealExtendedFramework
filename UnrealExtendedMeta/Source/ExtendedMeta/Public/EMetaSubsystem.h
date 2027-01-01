@@ -89,6 +89,8 @@ private:
     FDelegateHandle ForegroundHandle;
     int32 StatusHandle = INDEX_NONE;
     uint64 Generation = 0;
+    FName LastReadiness;
+    bool bLastReady = false;
     bool bStopping = false;
     bool bChangingAccount = false;
     bool bConfigured = true;

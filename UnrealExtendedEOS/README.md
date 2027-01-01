@@ -2,6 +2,17 @@
 
 Epic Online Services for Unreal: Auth and Connect login, sessions, lobbies, matchmaking, friends and presence, stats, achievements, leaderboards, player and title storage, voice, anti-cheat and e-commerce. Each service is a game instance subsystem deriving from `UEEOSSubsystem`; settings live under Project Settings → Extended Framework → Extended EOS.
 
+## Foundation messages
+
+With Foundation 1.16 or newer, listen for `Extended.EOS.SessionChanged` on the game instance.
+`FEEOSSessionChangedMessage` tracks `bIdentityLoggedIn` and `bGameServicesConnected` separately.
+A Connect-only player can reach Game Services while identity login is false. Use the EOS auth
+delegates when an individual login attempt needs a response.
+
+Foundation 1.17 adds `Extended.Platform.OverlayChanged`. Filter `FEFPlatformOverlayMessage` by
+`Provider == "EOS"` and read `bActive`. Replacing the external UI closes an active overlay.
+The platform's **Broadcast Messages** setting controls this shared channel.
+
 ## Platform layer
 
 `UEEOSPlatformProvider` (provider name `EOS`) serves the foundation's store-neutral platform layer, `UEFPlatformSubsystem`, through this plugin's subsystems. Ids reach it already mapped through the platform catalog, so a catalog entry's `EOS` id is the EOS achievement id, stat name or leaderboard id.

@@ -7,6 +7,16 @@
 #include "Shared/ESteamTypes.h"
 #include "ESteamUserSubsystem.generated.h"
 
+/** Local Steam client connection to the Steam backend. Never carries an SDK result or an account. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDSTEAM_API FESteamConnectionChangedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Steam|User")
+	bool bConnected = false;
+};
+
 /** Result of starting a server-side auth session (mirrors Steamworks EBeginAuthSessionResult + unavailable). */
 UENUM(BlueprintType)
 enum class EESteamBeginAuthResult : uint8
@@ -282,5 +292,12 @@ protected:
 
 private:
 	friend class FESteamUserCallbacks;
+	friend class FESteamMessageTest;
+	enum class EConnectionEvent : uint8 { Connected, Disconnected, Failure };
+	void HandleServerConnection(EConnectionEvent Event, int32 Code = 0, bool bRetrying = false);
+	void PublishConnection(bool bConnected);
+	TOptional<bool> ServerConnection;
+	uint64 ConnectionRevision = 0;
+	bool bStopping = false;
 	TSharedPtr<class FESteamUserCallbacks> Callbacks;
 };

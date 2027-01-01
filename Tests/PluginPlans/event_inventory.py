@@ -10,23 +10,47 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path(__file__).with_name("events.txt")
 NATIVE = re.compile(r'UE_DEFINE_GAMEPLAY_TAG(?:_STATIC|_COMMENT)?\s*\(\s*(\w+)\s*,\s*(?:TEXT\(\s*)?"([^"]+)"')
-REGISTER = re.compile(r'EFMessages::Register<(\w+)>\s*\(\s*TEXT\("([^"]+)"\)\s*,\s*(?:TEXT\("(\w+)"\)|Module\b)([^;]*)\);')
-CALL = re.compile(r'(?:->|\.|UEFMessageLibrary::)(?:PublishFrom|(?:Try)?BroadcastMessage)|'
-                  r'\bAction\.Publish\b|EFLobbyPrivate::SendOnBus|(?<!void )\bBroadcastFirebaseMessage|'
+REGISTER = re.compile(r'EFMessages::Register(?:<(\w+)>|Signal)\s*\(\s*TEXT\("([^"]+)"\)\s*,\s*(?:TEXT\("(\w+)"\)|Module\b)([^;]*)\);')
+CALL = re.compile(r'(?:->|\.|UEFMessageLibrary::)(?:PublishFrom|NotifyOverlayChanged|(?:Try)?BroadcastMessage)|'
+                  r'\b(?:Publish|Broadcast)(?=\s*\(\s*\w+Messages::)|EFLoadingTransitions::Publish|'
+                  r'\bAction\.Publish\b|EF(?:Lobby|Platform)Private::SendOnBus|(?<!void )\bBroadcastFirebaseMessage|'
                   r'(?<!::)\bBroadcastInternal|(?:->|\.)RegisterListener(?:<\w+>)?|'
-                  r'\bOnAnyMessage\.Add\w+|EFMessages::RegisterSignal|EFGameplayTrace::RecordLocal|EFGameplayTrace::OnRecord\(\)\.Add\w+')
+                  r'\bOnAnyMessage\.Add\w+|EFGameplayTrace::RecordLocal|EFGameplayTrace::OnRecord\(\)\.Add\w+')
 LOCAL = re.compile(r'\b(?:DECLARE_\w*DELEGATE\w*|[A-Za-z_]\w*\.(?:Broadcast|ExecuteIfBound|AddUObject|AddDynamic|'
                    r'AddRaw|AddWeakLambda|BindUObject|AddLambda|BindLambda|AddSP|AddUniqueDynamic)|'
                    r'On\w*(?:Callback|Received|Complete|Completed)|\w*RegisterCallback|'
                    r'\w*AddNotify\w+|\w*RequestCallback|Handle[A-Z]\w*)\s*\(')
 BUS = re.compile(r'\b(?:class|struct)\s+(?:\w+_API\s+)?\w*(?:MessageBus|EventBus|MessageSubsystem|'
-                 r'EventDispatcher|MessageDispatcher|EventRouter)\w*\s*(?:final\s*)?[:{]')
+                 r'EventDispatcher|MessageDispatcher|EventRouter|EventHub|MessageHub|EventSubsystem)\w*\s*(?:final\s*)?[:{]')
 COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
 SCOPE = {"Editor", "EditorNoCommandlet", "UncookedOnly"}
 
 
 def compact(value):
     return re.sub(r'\s+', '', value)
+
+
+def production_code(source):
+    """Omit embedded automation-only blocks, preserving line numbers for the CSV."""
+    code = COMMENT.sub(lambda m: "\n" * m[0].count("\n"), source)
+    if "WITH_DEV_AUTOMATION_TESTS" not in code:
+        return code
+    lines = code.splitlines(keepends=True)
+    hidden = 0
+    for i, line in enumerate(lines):
+        if hidden:
+            if re.match(r'^\s*#\s*if(?:n?def)?\b', line):
+                hidden += 1
+            elif re.match(r'^\s*#\s*endif\b', line):
+                hidden -= 1
+            elif hidden == 1 and re.match(r'^\s*#\s*(?:else|elif)\b', line):
+                hidden = 0
+        elif re.match(r'^\s*#\s*if\s+WITH_DEV_AUTOMATION_TESTS\s*(?:&&|$)', line):
+            hidden = 1
+        else:
+            continue
+        lines[i] = "\n"
+    return "".join(lines)
 
 
 def scan(root, sites=None):
@@ -52,25 +76,28 @@ def scan(root, sites=None):
                     continue
                 relative = path.relative_to(root).as_posix()
                 content = path.read_text(encoding="utf-8-sig")
-                code = COMMENT.sub(lambda m: "\n" * m[0].count("\n"), content)
+                code = production_code(content)
                 if path.name != "EFMessageSubsystem.h" and (BUS.search(code) or (
                         "FInstancedStruct" in code and "FGameplayTag" in code and
                         re.search(r'\b(?:void|bool)\s+(?:Dispatch|BroadcastMessage|DispatchEvent|PublishMessage)\s*\(', code)
                         and path.name != "EFMessageLibrary.h")):
                     raise ValueError(f"Review second dispatcher in {relative}")
-                native_tags = dict(NATIVE.findall(code))
-                tags.update(native_tags.values())
+                native_tags = NATIVE.findall(code)
+                tags.update(tag for _, tag in native_tags)
                 # Track symbol-to-tag changes as well as registration changes.
-                for symbol, tag in native_tags.items():
+                for symbol, tag in native_tags:
                     published.append((relative, symbol, tag))
-                for payload, tag, owner, options in REGISTER.findall(code):
+                declarations = REGISTER.findall(code)
+                if len(declarations) != len(re.findall(r'EFMessages::Register(?:<|Signal\s*\()', code)):
+                    raise ValueError(f"Unreviewed contract declaration in {relative}")
+                for payload, tag, owner, options in declarations:
                     if not owner and 'const FName Module(TEXT("ExtendedFoundation"));' in code:
                         owner = "ExtendedFoundation"
-                    if not owner or owner != module or tag in contracts:
+                    if not owner or owner != module or any(key.casefold() == tag.casefold() for key in contracts):
                         raise ValueError(f"Conflicting or missing owner of {tag} in {relative}")
                     if f'EFMessages::UnregisterOwner(TEXT("{owner}"))' not in code:
                         raise ValueError(f"No unload path for {owner}")
-                    contracts[tag] = (owner, payload + compact(options))
+                    contracts[tag] = (owner, (payload or "Signal") + compact(options))
                 if "EFMessages::RegisterContract(" in code:
                     if (module != "ExtendedFoundation" or path.name != "ExtendedFoundationModule.cpp" or
                             code.count("EFMessages::RegisterContract(") != 1 or
@@ -86,7 +113,9 @@ def scan(root, sites=None):
                     tail = code[match.start():match.start() + 280]
                     if not re.match(re.escape(match[0]) + r'\s*\(', tail):
                         continue
-                    signature = compact(re.split(r'[;\n]', tail, maxsplit=1)[0])
+                    # Include the concrete payload even when a platform publication wraps to a new line.
+                    boundary = r';' if match[0].endswith(('SendOnBus', 'PublishFrom', 'RecordLocal')) else r'[;\n]'
+                    signature = compact(re.split(boundary, tail, maxsplit=1)[0])
                     # Include the local payload declaration when the call passes a named value.
                     local = re.search(r',(\w+)\)\s*;?', signature)
                     if local:
@@ -106,8 +135,12 @@ def scan(root, sites=None):
                             thread = "SDK or owner callback" if "Callback" in line or "Notify" in line else "Caller"
                             sites.writerow((plugin, module, kind, scope, thread, relative, number,
                                             "local delegate or provider hook", line.strip()[:240]))
+    definitions = set()
     for relative, symbol, tag in published:
         if tag in contracts:
+            if tag in definitions:
+                raise ValueError(f"Duplicate native channel {tag} in {relative}")
+            definitions.add(tag)
             calls[relative, f"{symbol}={tag}"] += 1
     missing = sorted(set(contracts) - tags)
     if missing:

@@ -149,6 +149,8 @@ private:
 	TSharedPtr<FEDbgInspect> Inspector;
 	FTSTicker::FDelegateHandle DevelopmentTicker;
 	bool bInstallDepotExample = false;
+	bool bClosing = false;
+	bool bReportingCheat = false;
 #endif
 	FDelegateHandle PostLoginHandle;
 	FDelegateHandle DrawHandle;

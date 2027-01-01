@@ -11,6 +11,7 @@
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EFFrameworkMessages
 {
+	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SubtitleSequenceFinished);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LoadingPhaseChanged);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(LoadingFinished);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SettingCommitted);
@@ -49,4 +50,13 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFNoticeDeliveredMessage
 	UPROPERTY(BlueprintReadOnly, Category = "Presentation") int32 LocalPlayerIndex = INDEX_NONE;
 	UPROPERTY(BlueprintReadOnly, Category = "Presentation") FName Key;
 	UPROPERTY(BlueprintReadOnly, Category = "Presentation") int64 TransitionId = 0;
+};
+
+/** The scheduler retired this sequence. Client display timing is independent. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDFRAMEWORK_API FEFSubtitleSequenceMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Subtitles") int32 SequenceId = 0;
 };

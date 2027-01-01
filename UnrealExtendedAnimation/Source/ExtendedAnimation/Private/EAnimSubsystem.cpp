@@ -109,7 +109,21 @@ FEAnimToken UEAnimSubsystem::PlayWithReply(FEAnimHandle Handle, FName State, FRe
 		NotifyTerminal({Handle, Previous}, Result);
 	}
 	if (Find(Handle) && Slot->Serial == Token.Serial)
-		OnStarted.Broadcast(Token, State.IsNone() ? Slot->Playback.GetProgram()->Entry : State);
+	{
+		const FName InitialState = State.IsNone() ? Slot->Playback.GetProgram()->Entry : State;
+		OnStarted.Broadcast(Token, InitialState);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		// A local listener may have retired or replaced the slot synchronously.
+		if (!Find(Handle) || Slot->Serial != Token.Serial) return Token;
+		if (auto* Bus = UEFMessageSubsystem::Get(this))
+		{
+			FEAnimStartedMessage Message;
+			Message.Token = Token;
+			Message.State = InitialState;
+			Bus->PublishFrom(this, EAnimMessages::Started, Message);
+		}
+#endif
+	}
 	Dispatch(Token);
 	return Token;
 }

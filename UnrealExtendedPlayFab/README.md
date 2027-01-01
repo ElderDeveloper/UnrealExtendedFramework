@@ -67,6 +67,13 @@ PlayFab ID under `Saved/EPF/Analytics/`. Existing `Saved/EPF/AnalyticsQueue.json
 no account binding and are left untouched. A logout event is sent on a best-effort basis with
 the departing token. Events collected between logout and the next sign-in are discarded.
 
+With Foundation 1.16 or newer, automatic login tracking listens for
+`Extended.PlayFab.SessionChanged`. When Foundation forwards this channel to the PlayFab sink,
+the forwarded event owns the login. Otherwise Auto Analytics sends one `player_login` per
+account session. Refreshing the same player's token adds no login. Login telemetry omits
+the PlayFab ID. Travel, network failure and player connection hooks follow the owning game
+instance and omit travel options, error strings and controller names.
+
 ## Analytics sink
 
 With **Send Analytics Events** on (the default) and a Title ID set, `UEPFAnalyticsSinkSubsystem` adds

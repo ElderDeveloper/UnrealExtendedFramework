@@ -3,15 +3,37 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EFFoundationVersion.h"
+#include "NativeGameplayTags.h"
 #include "GameFramework/OnlineReplStructs.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Core/EGChessTypes.h"
 
 #include "EGChessMatchTypes.generated.h"
 
+class AEGChessTableActor;
 class APawn;
 class APlayerState;
 class UEGChessAIProfile;
 class UEGChessTimeControl;
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+namespace EGChessMessages
+{
+	UNREALEXTENDEDGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameEnded);
+}
+#endif
+
+/** One authoritative final result per game, scoped to a table. No seat identities or move text. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDGAMEPLAY_API FEGChessGameEndedMessage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Chess") TObjectPtr<AEGChessTableActor> Table = nullptr;
+	UPROPERTY(BlueprintReadOnly, Category = "Chess") int32 GameIndex = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Chess") int32 Plies = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Chess") FEGChessResult Result;
+};
 
 UENUM(BlueprintType)
 enum class EEGChessPhase : uint8

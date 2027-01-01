@@ -7,7 +7,12 @@
 #include "EDbgLibrary.h"
 #include "EFFoundationVersion.h"
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "Analytics/EFAnalyticsSettings.h"
+#include "Analytics/EFAnalyticsSubsystem.h"
+#include "EDbgMessages.h"
 #include "Messages/EFGameplayTrace.h"
+#include "Messages/EFMessageCatalog.h"
+#include "Messages/EFMessageSubsystem.h"
 #endif
 #include "EDbgMenu.h"
 #include "EDbgSettings.h"
@@ -66,6 +71,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgCheatTest, "UnrealExtendedDebug.Cheats",
 
 bool FEDbgCheatTest::RunTest(const FString& Parameters)
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	const FGameplayTag Channel = EDbgMessages::CheatExecuted;
+	auto* Policy = GetMutableDefault<UEFAnalyticsSettings>();
+	TGuardValue<bool> DisableDelivery(Policy->bEnabled, false);
+	TGuardValue<TArray<FGameplayTag>> Forward(Policy->ForwardedMessageChannels,
+		TArray<FGameplayTag>{Channel, Channel.RequestDirectParent(), Channel});
+#endif
 	EFTest::FScopedGameInstance Game;
 	UEDbgSubsystem* Debug = EDbgTests::RequireEnabledSubsystem(*this, Game);
 	if (!Debug)
@@ -97,20 +109,60 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("with its arguments"), Received.Num() == 1 && Received[0] == TEXT("500"));
 
 #if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	Policy->ForwardedMessageChannels.Reset();
+	EFTest::FScopedGameInstance Other;
+	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+	auto* OtherBus = Other.GetSubsystem<UEFMessageSubsystem>();
+	if (!Bus || !OtherBus) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	TGuardValue<bool> Strict(Bus->bRequireRegisteredChannels, true);
+	auto* Analytics = Game.GetSubsystem<UEFAnalyticsSubsystem>();
+	if (!Analytics) return false;
+	int32 Forwarded = 0, Duplicates = 0;
+	const auto Recorded = Analytics->OnEventRecorded.AddLambda([&](const FEFAnalyticsEvent& Event)
+	{
+		if (Event.Name == TEXT("debug_cheat")) ++Duplicates;
+		if (Event.Name != Channel.ToString()) return;
+		++Forwarded;
+		TestTrue(TEXT("Only the execution flag is projected"), !Event.Attributes.Contains(TEXT("cheat")) &&
+			Event.Attributes.Contains(TEXT("bServerCommand")));
+	});
+	const auto* Contract = EFMessages::Find(Channel.GetTagName());
+	TestTrue(TEXT("Registered minimal cheat schema"), Contract && Contract->Owner == TEXT("ExtendedDebug") &&
+		Contract->Accepts(FEDbgCheatExecuted::StaticStruct()) && !Contract->Accepts(FEDbgPlaytestFinished::StaticStruct()) &&
+		Contract->AnalyticsFields.Num() == 1 && Contract->AnalyticsFields.Contains(TEXT("bServerCommand")));
+	int32 Commands = 0, Notices = 0, Leaked = 0;
+	bool bReentered = false;
+	auto Local = Bus->RegisterListener<FEDbgCheatExecuted>(Channel, [&](FGameplayTag, const FEDbgCheatExecuted& Notice)
+	{
+		++Notices;
+		TestTrue(TEXT("Only completed handlers are reported"), Notice.bServerCommand && Commands == Notices);
+		if (Notices == 1) bReentered = Debug->RunCheat(nullptr, Info.Name, {});
+	});
+	auto Remote = OtherBus->RegisterListener<FEDbgCheatExecuted>(Channel, [&](FGameplayTag, const FEDbgCheatExecuted&) { ++Leaked; });
 	TArray<FEFGameplayTraceEntry> Observations;
 	const auto Observer = EFGameplayTrace::OnRecord().AddLambda(
 		[&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Entry)
 		{
-			if (Owner == Game.Get() && Entry.Stage == TEXT("Debug.Cheat")) Observations.Add(Entry);
+			if (Owner == Game.Get() && Entry.Origin.Channel == Channel.ToString()) Observations.Add(Entry);
 		});
 	Info.bRunOnServer = true;
 	Info.Name = TEXT("ServerTestCheat");
-	Debug->RegisterCheat(Info, [](const FEDbgCheatContext&) {});
+	Debug->RegisterCheat(Info, [&Commands](const FEDbgCheatContext&) { ++Commands; });
 	const bool bExecuted = Debug->RunCheat(nullptr, Info.Name, {TEXT("hidden-argument")});
 	Debug->UnregisterCheat(Info.Name);
+	TestFalse(TEXT("An unknown cheat does not publish"), Debug->RunCheat(nullptr, Info.Name, {}));
 	EFGameplayTrace::OnRecord().Remove(Observer);
-	TestTrue(TEXT("One authority execution, one observation"), bExecuted && Observations.Num() == 1);
-	TestFalse(TEXT("Command arguments stay private"), EFGameplayTrace::ToJson(Observations, 0).Contains(TEXT("hidden-argument")));
+	Analytics->OnEventRecorded.Remove(Recorded);
+	TestTrue(TEXT("One forwarded event replaces the compatibility event"), Forwarded == 1 && Duplicates == 0);
+	Local.Unregister();
+	Remote.Unregister();
+	TestTrue(TEXT("One authority execution, one observation"), bExecuted && Commands == 1 && Notices == 1 &&
+		!Leaked && !bReentered && Observations.Num() == 1 && Observations[0].Stage == TEXT("Bus") &&
+		Observations[0].Origin.PublicationId > 0 && Observations[0].Origin.OwnerModule == TEXT("ExtendedDebug"));
+	const auto Json = EFGameplayTrace::ToJson(Observations, 0);
+	TestFalse(TEXT("Command arguments and names stay out of the trace"),
+		Json.Contains(TEXT("hidden-argument")) || Json.Contains(Info.Name.ToString()));
 #endif
 	Debug->UnregisterCheat(TEXT("ExtendedTestCheat"));
 	TestFalse(TEXT("an unregistered cheat is gone"), Debug->RunCheat(nullptr, TEXT("ExtendedTestCheat"), {}));
@@ -135,6 +187,13 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 	int32 GlobalRuns = 0;
 	UEDbgSubsystem::RegisterGlobalCheat(GlobalInfo, [&GlobalRuns](const FEDbgCheatContext&) { ++GlobalRuns; });
 	TestTrue(TEXT("a global cheat runs"), Debug->RunCheat(nullptr, TEXT("ExtendedGlobalTestCheat"), {}) && GlobalRuns == 1);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+	auto* OtherDebug = Other.GetSubsystem<UEDbgSubsystem>();
+	auto* OtherAnalytics = Other.GetSubsystem<UEFAnalyticsSubsystem>();
+	TestTrue(TEXT("Compatibility event is retained without forwarding"), OtherDebug && OtherAnalytics &&
+		OtherDebug->RunCheat(nullptr, GlobalInfo.Name, {}) && !OtherAnalytics->GetRecentEvents().IsEmpty() &&
+		OtherAnalytics->GetRecentEvents().Last().Name == TEXT("debug_cheat"));
+#endif
 	UEDbgSubsystem::UnregisterGlobalCheat(TEXT("ExtendedGlobalTestCheat"));
 	TestFalse(TEXT("and is removed everywhere"), Debug->HasCheat(TEXT("ExtendedGlobalTestCheat")));
 

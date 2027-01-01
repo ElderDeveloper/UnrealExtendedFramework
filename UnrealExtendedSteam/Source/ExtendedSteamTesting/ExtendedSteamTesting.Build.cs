@@ -15,6 +15,7 @@ public class ExtendedSteamTesting : ModuleRules
 				"Core",
 				"CoreUObject",
 				"Engine",
+				"GameplayTags",
 				"Sockets",
 				"ExtendedFoundation",
 				"ExtendedSteamShared",

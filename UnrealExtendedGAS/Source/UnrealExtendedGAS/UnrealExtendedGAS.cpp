@@ -5,6 +5,10 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EGASMessages.h"
+#include "Messages/EFMessageCatalog.h"
+#endif
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
@@ -57,4 +61,29 @@ namespace UnrealExtendedGASConsole
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&DumpAbilitySystems));
 }
 
-IMPLEMENT_MODULE(FDefaultModuleImpl, UnrealExtendedGAS);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+namespace EGASMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityGranted, "Extended.GAS.AbilityGranted", "One authoritative ability spec was granted.");
+}
+#endif
+
+class FUnrealExtendedGASModule final : public IModuleInterface
+{
+public:
+	void StartupModule() override
+	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		EFMessages::Register<FEGASAbilityGrantedMessage>(TEXT("Extended.GAS.AbilityGranted"), TEXT("UnrealExtendedGAS"), true);
+#endif
+	}
+
+	void ShutdownModule() override
+	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+		EFMessages::UnregisterOwner(TEXT("UnrealExtendedGAS"));
+#endif
+	}
+};
+
+IMPLEMENT_MODULE(FUnrealExtendedGASModule, UnrealExtendedGAS);

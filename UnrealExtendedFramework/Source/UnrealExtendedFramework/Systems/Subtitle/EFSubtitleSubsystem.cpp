@@ -3,6 +3,11 @@
 // EFSubtitleSubsystem.cpp
 
 #include "EFSubtitleSubsystem.h"
+#include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#include "EFFrameworkMessages.h"
+#include "Messages/EFMessageSubsystem.h"
+#endif
 #include "Subsystem/EFSubtitleQueue.h"
 #include "Assets/EFAssetLoading.h"
 #include "UnrealExtendedFramework/Systems/Subtitle/Data/EFSubtitleProjectSettings.h"
@@ -256,6 +261,14 @@ void UEFSubtitleSubsystem::AdvanceSequence(int32 SequenceId)
 		{
 			CancelSubtitleSequence(SequenceId);
 			OnSubtitleSequenceFinished.Broadcast(SequenceId);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+			if (auto* Bus = UEFMessageSubsystem::Get(this))
+			{
+				FEFSubtitleSequenceMessage Message;
+				Message.SequenceId = SequenceId;
+				Bus->PublishFrom(this, EFFrameworkMessages::SubtitleSequenceFinished, Message);
+			}
+#endif
 			return;
 		}
 

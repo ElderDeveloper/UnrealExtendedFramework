@@ -4,7 +4,7 @@ Analytics Studio has two independent controls. Gameplay helpers forward events t
 
 ## Choose an owner for each event
 
-Before a playtest, inspect **Project Settings → Extended Framework → Extended Analytics**, `GetDestinationSummary()` and the host's SDK settings. Review the active sink list, the File and Http configuration, gameplay-tag forwarding, console logging and any unknown provider. The summary counts unrecognized sinks and configured message channels. It intentionally omits endpoint values, headers and unknown names. SDK collection outside Foundation is unknown.
+Before a playtest, inspect **Project Settings → Extended Framework → Extended Analytics**, `GetDestinationSummary()` and the host's SDK settings. Review the active sink list, the File and Http configuration, gameplay-tag forwarding, console logging and any unknown provider. The summary counts unrecognized sinks and configured message channels. With Foundation 1.17 or newer it also counts active forwarding roots. A selected parent and its child share one active root. It intentionally omits endpoint values, headers and unknown names. SDK collection outside Foundation is unknown.
 
 In **Project Settings → Extended Framework → Analytics Studio → Instrumentation → Action Owners**, enter one [action key](EventFormat.md#action-keys-for-recording) per action that has another recording path. Unlisted actions keep using helpers. Restart the game instance after changing either the rules or Foundation's forwarded channels.
 

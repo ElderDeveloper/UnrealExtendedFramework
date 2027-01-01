@@ -1,6 +1,6 @@
 # Foundation içinde merkezi olay sistemi
 
-**Durum** · Foundation 1.16 için ortak dağıtıcı ve eklenti geçişleri uygulandı. İşaretli kutuların yanında çalıştırılan kontrol yer alıyor. Unreal Engine, SDK, cihaz ve paket doğrulaması bekleyen kutular açık.
+**Durum** · Foundation 1.17 ile 19 eklenti incelendi. 65 tipli mesaj ve veri taşımayan iki sinyal ortak katalogda kayıtlı. İşaretli kutuların yanında çalıştırılan kontrol yer alıyor. Unreal Engine, SDK, cihaz ve paket doğrulaması bekleyen kutular açık.
 
 [Geçiş kılavuzu](MessageMigration.md) · [Doğrulama kaydı ve eklenti testleri](MessageVerification.md) · [Kanal envanteri](../../Tests/PluginPlans/events.txt)
 
@@ -114,6 +114,10 @@ Yeni kanal adları için `Extended.<Alan>.<Olay>`, proje içeriği için `Game.<
 <a id="eklenti-gecisi"></a>
 
 ### P4 · 19 eklentinin geçişi
+
+**1.17 uygulaması** · [22 yeni kanal](MessageMigration.md#upgrading-an-existing-project) ile birlikte oyuncu sunumu, yetkili görev izleyicileri ve PlayFab oturum analizi ortak olaylara bağlandı. Steam ve EOS arayüz bildirimleri Foundation üzerinden tek kanala gider. SQL Gameplay profil kapanışı sırasında açılan yeni oturumu korur. PerfSentinel ve Atlassian süreç kayıtlarını ortak izde tutar. Save mevcut dört kanalını kullanır.
+
+[PlanTrial katalog testi](../../Tests/PluginPlans/PlanTrialCatalog.cpp) tüm eklentileri aynı editörde denetler. Projeyi hazırlama adımı geçti. Aşağıdaki kabul kutuları için ilgili Unreal testinin veya cihaz kontrolünün sonucu gerekir.
 
 Önce Foundation ve mevcut yayıncılar, ardından oyun sistemleri, çevrimiçi sağlayıcılar ve araçlar taşınır. Her satırdaki örnek, ilgili eklenti için **asgari kabul testidir**. Kutuyu kapatmak için P0 envanterindeki bütün ortak olaylar taşınmış, tüketiciler tek yola bağlanmış ve kalan yerel çağrıların gerekçeleri incelenmiş olmalı.
 
