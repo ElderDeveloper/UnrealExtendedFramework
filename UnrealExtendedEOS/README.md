@@ -55,6 +55,8 @@ Players reach a host without an open port through the EOS net driver:
 
 Under `[/Script/Engine.GameEngine]` the same lines hold for the game only, and Play In Editor keeps its IP connections. The [lobby guide](../UnrealExtendedFoundation/Docs/Lobbies.md) covers the rest: creating a lobby, opening the map with `?listen`, announcing it and bringing the members along. Test with two machines and two accounts, because EOS takes one account for one player.
 
+**Dedicated servers** use sessions, because an EOS lobby belongs to a player. `CreateSession` and `CreateSessionAdvanced` work there without a login, and players find the server with `FindSessions`. Leave **Use Lobbies by Default** off. The server needs its own client with the `TrustedServer` policy. Put its artifact and `DefaultArtifactName` into `Config/DedicatedServerEngine.ini`, which only server builds get.
+
 ### 4. Voice
 
 Turn on **Enable Voice Chat** under **Extended Framework → Extended EOS**, create the lobby with `bVoiceChat`, and add an **EOS Voice Chat** component to the pawn. It follows the lobby's voice room.

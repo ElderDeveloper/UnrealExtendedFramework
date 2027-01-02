@@ -545,7 +545,8 @@ bool UEEOSSessionSubsystem::IsInNamedSession(const FString& SessionName) const
 	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
 	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
 	const auto* Native = Sessions.IsValid() ? Sessions->GetNamedSession(FName(*SessionName)) : nullptr;
-	if (!GetEOSReadiness().bNativeLoggedIn && !(Native && Native->SessionSettings.bIsLANMatch)) return false;
+	// A dedicated server's sessions have no player behind them.
+	if (!IsRunningDedicatedServer() && !GetEOSReadiness().bNativeLoggedIn && !(Native && Native->SessionSettings.bIsLANMatch)) return false;
 	return Native && Native->SessionInfo.IsValid() && Native->SessionInfo->IsValid()
 		&& Native->SessionState != EOnlineSessionState::NoSession && Native->SessionState != EOnlineSessionState::Creating
 		&& Native->SessionState != EOnlineSessionState::Destroying;
@@ -759,7 +760,8 @@ bool UEEOSSessionSubsystem::AdmitSessionOperation(FName Operation, FName Session
 	{
 		FinishSessionOperation(Operation, SessionName, false, EEOSOperationCode::UnsupportedCapability, TEXT("EOS session interface is unavailable.")); return false;
 	}
-	if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn)
+	// Nobody signs in on a dedicated server, and the engine runs its sessions there without a player.
+	if (!IsRunningDedicatedServer() && (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn))
 	{
 		FinishSessionOperation(Operation, SessionName, false, EEOSOperationCode::IdentityUnavailable, DescribeMissingEngineLogin()); return false;
 	}
@@ -773,11 +775,23 @@ bool UEEOSSessionSubsystem::AdmitSessionOperation(FName Operation, FName Session
 	TagOperationContext(Operation, Existing && Existing->SessionInfo.IsValid() ? Existing->GetSessionIdStr() : FString()); return true;
 }
 
-bool UEEOSSessionSubsystem::BeginCreateSession(const FOnlineSessionSettings& Settings, const FString& SessionName)
+bool UEEOSSessionSubsystem::BeginCreateSession(const FOnlineSessionSettings& Requested, const FString& SessionName)
 {
 	if (bShuttingDown || SessionLease.IsValid())
 	{
 		RejectOperation(TEXT("CreateSession"), EEOSOperationCode::Busy, TEXT("A named session operation is pending."), SessionName); return false;
+	}
+	FOnlineSessionSettings Settings = Requested;
+	if (IsRunningDedicatedServer())
+	{
+		if (Settings.bUseLobbiesIfAvailable)
+		{
+			FinishSessionOperation(TEXT("CreateSession"), FName(*SessionName), false, EEOSOperationCode::InvalidInput,
+				TEXT("An EOS lobby belongs to a player, so a dedicated server needs a session. Turn off bUseLobbiesIfAvailable, or Use Lobbies by Default.")); return false;
+		}
+		// Presence belongs to a player as well: EOS refuses it for a session without one.
+		Settings.bIsDedicated = true; Settings.bUsesPresence = false;
+		Settings.bAllowJoinViaPresence = false; Settings.bAllowJoinViaPresenceFriendsOnly = false;
 	}
 	int32 AdvertisedAttributes = 0;
 	for (const auto& Attribute : Settings.Settings)

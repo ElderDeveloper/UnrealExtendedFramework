@@ -43,7 +43,7 @@ public:
 
 	// ── Actions ──────────────────────────────────────────────────────────────
 
-	/** Create a new game session (basic).
+	/** Create a new game session (basic). On a dedicated server it needs no login and is created without presence.
 	 *  @return false if rejected (a create or destroy is already in flight — no legacy completion will
 	 *  fire) or failed pre-flight (EOS unavailable / interface missing — these DO broadcast
 	 *  OnSessionCreated(false)); true if the create started (OnSessionCreated fires once). */
@@ -208,7 +208,7 @@ private:
 	EEOSSessionBackend SearchBackend = EEOSSessionBackend::Unknown;
 	int64 SearchGeneration = 0;
 	bool AdmitSessionOperation(FName Operation, FName SessionName);
-	bool BeginCreateSession(const FOnlineSessionSettings& Settings, const FString& SessionName);
+	bool BeginCreateSession(const FOnlineSessionSettings& Requested, const FString& SessionName);
 	bool SubmitSessionCreation();
 	bool BeginJoinSession(const FOnlineSessionSearchResult& Result, const FString& SessionName);
 	void FinishSessionOperation(FName Operation, FName SessionName, bool bSuccess, EEOSOperationCode Code,
