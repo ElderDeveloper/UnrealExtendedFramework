@@ -92,6 +92,7 @@ GROUPS = EVENT_CASES + (
     "UnrealExtendedGameplay.Targeting.SwitchAndRelease",
     "ExtendedFoundation.GameplayTrace",
     "ExtendedFoundation.Platform",
+    "ExtendedFoundation.Http.CallbackLifetime",
     "UnrealExtendedSQL.Execution.Contracts",
     "UnrealExtendedSQL.Session",
     "UnrealExtendedSQL.Stress.Mapping",

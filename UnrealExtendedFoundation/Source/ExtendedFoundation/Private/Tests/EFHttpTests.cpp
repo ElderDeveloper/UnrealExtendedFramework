@@ -9,7 +9,10 @@
 #include "Http/EFHttpLibrary.h"
 #include "Http/EFHttpMock.h"
 #include "Http/EFHttpSubsystem.h"
+#include "HttpManager.h"
+#include "HttpModule.h"
 #include "Json/EFJsonLibrary.h"
+#include "Misc/ScopeExit.h"
 #include "Testing/EFTestHelpers.h"
 #include "UObject/Package.h"
 
@@ -451,6 +454,95 @@ bool FEFHttpFoundation14Test::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFHttpCallbackLifetimeTest, "ExtendedFoundation.Http.CallbackLifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFHttpCallbackLifetimeTest::RunTest(const FString& Parameters)
+{
+	// The mock replaces the engine's request, and with it the delegates that this is about. The engine's null
+	// implementation has them, and opens no connection either.
+	FHttpModule& Http = FHttpModule::Get();
+	const bool bWasNull = Http.IsNullHttpEnabled();
+	FHttpRequestPtr Sent;
+	Http.ToggleNullHttp(true);
+	Http.GetHttpManager().SetRequestAddedDelegate(FHttpManagerRequestAddedDelegate::CreateLambda([&Sent](const FHttpRequestRef& Added) { Sent = Added; }));
+	ON_SCOPE_EXIT
+	{
+		Http.GetHttpManager().SetRequestAddedDelegate(FHttpManagerRequestAddedDelegate());
+		Http.ToggleNullHttp(bWasNull);
+	};
+
+	const TSharedRef<TArray<FEFHttpResponse>> Answers = MakeShared<TArray<FEFHttpResponse>>();
+	const auto Record = [Answers](const FEFHttpResponse& Response) { Answers->Add(Response); };
+
+	// Nobody keeps this operation, so the delegates of its request hold the only references to it. Going over the
+	// limit unbinds both of them while one is running.
+	FEFHttpRequest Capped = UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/too-big"));
+	Capped.MaxResponseBytes = 8;
+	Capped.bLogFailuresAsWarnings = false;
+	FEFHttpOperation::Start(Capped, Record);
+	if (!TestTrue(TEXT("the engine got a request"), Sent.IsValid()))
+	{
+		return false;
+	}
+	Sent->OnRequestProgress64().ExecuteIfBound(Sent, 0, 8);
+	TestEqual(TEXT("as much as the limit is fine"), Answers->Num(), 0);
+	Sent->OnRequestProgress64().ExecuteIfBound(Sent, 0, 9);
+	if (TestEqual(TEXT("more than that fails the request, once"), Answers->Num(), 1))
+	{
+		TestTrue(TEXT("with the reason"), (*Answers)[0].Result == EEFHttpResult::HttpError && (*Answers)[0].ErrorMessage.Contains(TEXT("MaxResponseBytes")));
+		TestEqual(TEXT("and the address"), (*Answers)[0].Url, Capped.Url);
+	}
+	TestFalse(TEXT("nothing listens to the request any more"), Sent->OnRequestProgress64().IsBound() || Sent->OnProcessRequestComplete().IsBound());
+
+	// A callback that cancels its own request goes on with what it captured.
+	struct FState
+	{
+		TSharedPtr<FEFScopedHttpMock> Mock;
+		TSharedPtr<FEFHttpOperation> Operation;
+		FString Said;
+		int32 Chunks = 0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	const FString Words(TEXT("still there after the cancel"));
+	const auto CancelItself = [State, Words]()
+	{
+		const TSharedPtr<FEFHttpOperation> Operation = MoveTemp(State->Operation);
+		Operation->Cancel();
+		State->Said = Words;
+	};
+
+	FEFHttpOperation::FCallbacks Progress;
+	Progress.OnComplete = Record;
+	Progress.OnProgress = [CancelItself](uint64, uint64, int64) { CancelItself(); };
+	State->Operation = FEFHttpOperation::Start(UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/progress")), MoveTemp(Progress));
+	Sent->OnRequestProgress64().ExecuteIfBound(Sent, 0, 1);
+	TestTrue(TEXT("a progress callback can cancel"), Answers->Num() == 2 && Answers->Last().Result == EEFHttpResult::Cancelled);
+	TestEqual(TEXT("and runs to its end"), State->Said, Words);
+
+	State->Said.Reset();
+	State->Mock = MakeShared<FEFScopedHttpMock>();
+	State->Mock->Get().AddStreamResponse(EEFHttpVerb::Get, TEXT("/events"), 200, { TEXT("one"), TEXT("two") });
+	FEFHttpOperation::FCallbacks Stream;
+	Stream.OnComplete = Record;
+	Stream.OnStreamChunk = [State, CancelItself](const uint8*, int32)
+	{
+		++State->Chunks;
+		CancelItself();
+		return true;
+	};
+	State->Operation = FEFHttpOperation::Start(UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/events")), MoveTemp(Stream));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the cancelled stream"), [Answers] { return Answers->Num() == 3; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Answers, Words]()
+	{
+		TestTrue(TEXT("a chunk callback can cancel as well"), Answers->Last().Result == EEFHttpResult::Cancelled);
+		TestEqual(TEXT("and runs to its end too"), State->Said, Words);
+		TestEqual(TEXT("no chunk comes after that"), State->Chunks, 1);
+		State->Mock.Reset();
+	}));
 	return true;
 }
 

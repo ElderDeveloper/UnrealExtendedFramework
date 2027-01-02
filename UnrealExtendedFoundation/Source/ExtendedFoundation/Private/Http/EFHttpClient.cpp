@@ -63,10 +63,16 @@ void IEFHttpTransport::SendStreaming(
 FEFHttpOperation::FEFHttpOperation(const FEFHttpRequest& InRequest, FCallbacks InCallbacks)
 	: Request(InRequest)
 	, OnComplete(MoveTemp(InCallbacks.OnComplete))
-	, OnStreamChunk(MoveTemp(InCallbacks.OnStreamChunk))
-	, OnProgress(MoveTemp(InCallbacks.OnProgress))
 	, ShouldRetry(MoveTemp(InCallbacks.ShouldRetry))
 {
+	if (InCallbacks.OnStreamChunk)
+	{
+		OnStreamChunk = MakeShared<FOnStreamChunk>(MoveTemp(InCallbacks.OnStreamChunk));
+	}
+	if (InCallbacks.OnProgress)
+	{
+		OnProgress = MakeShared<FOnProgress>(MoveTemp(InCallbacks.OnProgress));
+	}
 }
 
 FEFHttpOperation::~FEFHttpOperation()
@@ -149,8 +155,8 @@ void FEFHttpOperation::Cancel(bool bNotify)
 		bFinished = true;
 		--EFHttpPrivate::ActiveOperationCount;
 		OnComplete = nullptr;
-		OnStreamChunk = nullptr;
-		OnProgress = nullptr;
+		OnStreamChunk.Reset();
+		OnProgress.Reset();
 		ShouldRetry = nullptr;
 		UE_LOG(LogEFHttp, Verbose, TEXT("%s %s cancelled."), *EFHttp::GetVerbString(Request), *GetLogUrl());
 		return;
@@ -200,7 +206,8 @@ void FEFHttpOperation::BeginAttempt()
 						Self->bExceededMaxResponseBytes.Store(true);
 						return false;
 					}
-					if (Self->OnStreamChunk && !Self->OnStreamChunk(Data, NumBytes))
+					const TSharedPtr<FOnStreamChunk> ChunkCallback = Self->OnStreamChunk;
+					if (ChunkCallback && !(*ChunkCallback)(Data, NumBytes))
 					{
 						Self->bStreamAbortedByCaller.Store(true);
 						return false;
@@ -292,9 +299,10 @@ void FEFHttpOperation::BeginAttempt()
 				{
 					if (TSharedPtr<FEFHttpOperation> GameOp = WeakOp.Pin())
 					{
-						if (!GameOp->bFinished && GameOp->AttemptCount == AttemptNumber && GameOp->OnStreamChunk)
+						const TSharedPtr<FOnStreamChunk> ChunkCallback = GameOp->OnStreamChunk;
+						if (!GameOp->bFinished && GameOp->AttemptCount == AttemptNumber && ChunkCallback)
 						{
-							if (!GameOp->OnStreamChunk(Chunk.GetData(), Chunk.Num()))
+							if (!(*ChunkCallback)(Chunk.GetData(), Chunk.Num()))
 							{
 								GameOp->bStreamAbortedByCaller.Store(true);
 								GameOp->Cancel(/*bNotify=*/true);
@@ -310,22 +318,25 @@ void FEFHttpOperation::BeginAttempt()
 		NewRequest->OnRequestProgress64().BindLambda(
 			[Self, AttemptNumber](FHttpRequestPtr ProgressRequest, uint64 BytesSent, uint64 BytesReceived)
 			{
-				if (Self->bFinished || AttemptNumber != Self->AttemptCount)
+				// Going over the limit unbinds this delegate, and so does a cancel from OnProgress. That destroys
+				// the lambda that is executing and its captures: from there on only locals may be used.
+				const TSharedRef<FEFHttpOperation> KeepAlive = Self;
+				if (KeepAlive->bFinished || AttemptNumber != KeepAlive->AttemptCount)
 				{
 					return;
 				}
-				if (Self->Request.MaxResponseBytes > 0 && static_cast<int64>(BytesReceived) > Self->Request.MaxResponseBytes)
+				if (KeepAlive->Request.MaxResponseBytes > 0 && static_cast<int64>(BytesReceived) > KeepAlive->Request.MaxResponseBytes)
 				{
-					Self->bExceededMaxResponseBytes.Store(true);
-					Self->ReleaseHttpRequest();
+					KeepAlive->bExceededMaxResponseBytes.Store(true);
+					KeepAlive->ReleaseHttpRequest();
 					FEFHttpResponse OverLimit;
 					OverLimit.Result = EEFHttpResult::HttpError;
-					OverLimit.Url = Self->FinalUrl;
-					OverLimit.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), Self->Request.MaxResponseBytes);
-					Self->Finish(MoveTemp(OverLimit));
+					OverLimit.Url = KeepAlive->FinalUrl;
+					OverLimit.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), KeepAlive->Request.MaxResponseBytes);
+					KeepAlive->Finish(MoveTemp(OverLimit));
 					return;
 				}
-				if (Self->OnProgress)
+				if (const TSharedPtr<FOnProgress> ProgressCallback = KeepAlive->OnProgress)
 				{
 					int64 TotalBytes = -1;
 					if (ProgressRequest.IsValid())
@@ -339,7 +350,7 @@ void FEFHttpOperation::BeginAttempt()
 							}
 						}
 					}
-					Self->OnProgress(BytesSent, BytesReceived, TotalBytes);
+					(*ProgressCallback)(BytesSent, BytesReceived, TotalBytes);
 				}
 			});
 	}
@@ -635,8 +646,8 @@ void FEFHttpOperation::Finish(FEFHttpResponse Response)
 	// Move the callback out first: it may release the last reference to this operation.
 	FOnComplete Callback = MoveTemp(OnComplete);
 	OnComplete = nullptr;
-	OnStreamChunk = nullptr;
-	OnProgress = nullptr;
+	OnStreamChunk.Reset();
+	OnProgress.Reset();
 	if (Callback)
 	{
 		Callback(Response);

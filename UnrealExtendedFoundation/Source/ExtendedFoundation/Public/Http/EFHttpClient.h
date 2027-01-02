@@ -83,7 +83,7 @@ public:
 	/**
 	 * Stops the request and any pending retry. With bNotify the callback runs now with a Cancelled
 	 * result (inside package loading: on the first tick after); without it the callback is dropped.
-	 * Does nothing once the operation has finished.
+	 * Does nothing once the operation has finished. The operation's own callbacks may call it.
 	 */
 	void Cancel(bool bNotify = true);
 
@@ -112,8 +112,9 @@ private:
 	FEFHttpRequest Request;
 	FString FinalUrl;
 	FOnComplete OnComplete;
-	FOnStreamChunk OnStreamChunk;
-	FOnProgress OnProgress;
+	// Shared: whoever calls one holds on to it, so a callback that cancels the operation outlives its own call.
+	TSharedPtr<FOnStreamChunk> OnStreamChunk;
+	TSharedPtr<FOnProgress> OnProgress;
 	FShouldRetry ShouldRetry;
 	FHttpRequestPtr HttpRequest;
 	FTSTicker::FDelegateHandle PendingTickerHandle;
