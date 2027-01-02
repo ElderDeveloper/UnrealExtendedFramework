@@ -65,6 +65,54 @@ bool FEEOSPlatformReadTimeoutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSPlatformUnlistedFilesTest,
+	"UnrealExtendedEOS.Platform.Provider.UnlistedFiles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEEOSPlatformUnlistedFilesTest::RunTest(const FString& Parameters)
+{
+	UEEOSPlatformProvider* Provider = NewObject<UEEOSPlatformProvider>(NewObject<UGameInstance>());
+
+	// A read, a delete and a listing that wait for the file list: the first two failed and ask whether the file exists.
+	FEFResult Read, Delete, List;
+	const auto AddWaitingCalls = [&]()
+	{
+		const auto AddWaiting = [Provider](EEOSPlatform::ECallKind Kind, TFunctionRef<void(EEOSPlatform::FCall&)> SetAnswer)
+		{
+			EEOSPlatform::FCall Call;
+			Call.Kind = Kind;
+			Call.Key = TEXT("Slot.sav");
+			Call.Step = 1;
+			Call.bStarted = true;
+			SetAnswer(Call);
+			Provider->AddCall(MoveTemp(Call));
+		};
+		AddWaiting(EEOSPlatform::ECallKind::ReadFile, [&Read](EEOSPlatform::FCall& Call) { Call.OnCloudFile = [&Read](const FEFResult& Result, const TArray<uint8>&) { Read = Result; }; });
+		AddWaiting(EEOSPlatform::ECallKind::DeleteFile, [&Delete](EEOSPlatform::FCall& Call) { Call.OnResult = [&Delete](const FEFResult& Result) { Delete = Result; }; });
+		AddWaiting(EEOSPlatform::ECallKind::ListFiles, [&List](EEOSPlatform::FCall& Call) { Call.OnCloudFiles = [&List](const FEFResult& Result, const TArray<FEFCloudFileInfo>&) { List = Result; }; });
+	};
+
+	AddWaitingCalls();
+	Provider->HandlePlayerFilesListed(false, {});
+	TestTrue(TEXT("an unknown file is not reported as missing, or a save would be uploaded over it"),
+		!Read.IsSuccess() && !Read.HasCode(EFPlatformResultCodes::NotFound) && Read.bRetryable);
+	TestTrue(TEXT("nor as deleted"), !Delete.IsSuccess() && Delete.bRetryable);
+	TestTrue(TEXT("nor the cloud as empty"), !List.IsSuccess() && List.bRetryable);
+	TestEqual(TEXT("every call is answered"), Provider->GetPendingCallCount(), 0);
+
+	AddWaitingCalls();
+	Provider->HandlePlayerFilesListed(true, { TEXT("Other.sav") });
+	TestTrue(TEXT("a listing without the file says that it is missing"), Read.HasCode(EFPlatformResultCodes::NotFound));
+	TestTrue(TEXT("deleting a missing file succeeds"), Delete.IsSuccess());
+	TestTrue(TEXT("the listing succeeds"), List.IsSuccess());
+
+	AddWaitingCalls();
+	Provider->HandlePlayerFilesListed(true, { TEXT("Slot.sav") });
+	TestTrue(TEXT("a file that is there could not be read or deleted"),
+		!Read.IsSuccess() && !Read.HasCode(EFPlatformResultCodes::NotFound) && !Delete.IsSuccess());
+	return true;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // The EOS platform provider without a running EOS platform
 // ═══════════════════════════════════════════════════════════════════════════

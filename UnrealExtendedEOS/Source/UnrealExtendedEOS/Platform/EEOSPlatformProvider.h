@@ -232,6 +232,7 @@ public:
 
 private:
 	friend class FEEOSPlatformReadTimeoutTest;
+	friend class FEEOSPlatformUnlistedFilesTest;
 	EEOSPlatform::EFeatureState GetFeatureState(EEFPlatformFeature Feature) const;
 	const UEEOSSubsystem* GetFeatureSubsystem(EEFPlatformFeature Feature) const;
 	FString GetLocalProductUserId() const;
@@ -292,7 +293,7 @@ private:
 	void HandlePlayerDataDeleted(bool bSuccess, const FString& FileName);
 
 	UFUNCTION()
-	void HandlePlayerFilesQueried(const TArray<FString>& FileNames);
+	void HandlePlayerFilesListed(bool bSuccess, const TArray<FString>& FileNames);
 
 	UFUNCTION()
 	void HandlePresenceOutcome(const FEEOSOperationOutcome& Outcome);

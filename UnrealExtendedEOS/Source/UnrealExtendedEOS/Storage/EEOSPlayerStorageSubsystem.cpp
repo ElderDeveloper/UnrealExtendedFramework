@@ -312,7 +312,7 @@ bool UEEOSPlayerStorageSubsystem::QueryPlayerFiles()
 	if (!IsEOSAvailable())
 	{
 		LogEOSUnavailable(TEXT("QueryPlayerFiles"));
-		OnPlayerFilesQueried.Broadcast(TArray<FString>());
+		AnswerFileQuery(false);
 		return false;
 	}
 
@@ -320,21 +320,21 @@ bool UEEOSPlayerStorageSubsystem::QueryPlayerFiles()
 	IOnlineUserCloudPtr CloudInterface = EOSSub->GetUserCloudInterface();
 	if (!CloudInterface.IsValid())
 	{
-		OnPlayerFilesQueried.Broadcast(TArray<FString>());
+		AnswerFileQuery(false);
 		return false;
 	}
 
 	IOnlineIdentityPtr IdentityInterface = EOSSub->GetIdentityInterface();
 	if (!IdentityInterface.IsValid())
 	{
-		OnPlayerFilesQueried.Broadcast(TArray<FString>());
+		AnswerFileQuery(false);
 		return false;
 	}
 
 	FUniqueNetIdPtr UserId = IdentityInterface->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
-		OnPlayerFilesQueried.Broadcast(TArray<FString>());
+		AnswerFileQuery(false);
 		return false;
 	}
 
@@ -347,7 +347,7 @@ bool UEEOSPlayerStorageSubsystem::QueryPlayerFiles()
 
 TArray<FString> UEEOSPlayerStorageSubsystem::GetPlayerFileList() const
 {
-	return CachedFileList;
+	return !FileListOwner.IsEmpty() && CaptureEOSContext().LocalId == FileListOwner ? CachedFileList : TArray<FString>();
 }
 
 // ── Callbacks ────────────────────────────────────────────────────────────────
@@ -414,26 +414,30 @@ void UEEOSPlayerStorageSubsystem::HandleEnumerateUserFilesComplete(bool bWasSucc
 	}
 	bEnumerateInFlight = false;
 
-	CachedFileList.Empty();
-
 	if (bWasSuccessful)
 	{
-		if (IOnlineSubsystem* EOSSub = GetExistingEOSOnlineSubsystem())
+		TArray<FCloudFileHeader> Headers;
+		BoundInterface->GetUserFileList(UserId, Headers);
+		CachedFileList.Reset();
+		FileListOwner = BindingContext.LocalId;
+		for (const auto& Header : Headers)
 		{
-			if (IOnlineUserCloudPtr Cloud = BoundInterface)
-			{
-				TArray<FCloudFileHeader> Headers;
-				Cloud->GetUserFileList(UserId, Headers);
-				for (const auto& Header : Headers)
-				{
-					CachedFileList.Add(Header.FileName);
-				}
-			}
+			CachedFileList.Add(Header.FileName);
 		}
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSPlayerStorageSubsystem: Enumerated %d player files"), CachedFileList.Num());
 	}
+	else
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem: The player files could not be enumerated"));
+	}
+	AnswerFileQuery(bWasSuccessful);
+}
 
-	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSPlayerStorageSubsystem: Enumerated %d player files"), CachedFileList.Num());
-	OnPlayerFilesQueried.Broadcast(CachedFileList);
+void UEEOSPlayerStorageSubsystem::AnswerFileQuery(bool bSuccess)
+{
+	const TArray<FString> FileNames = GetPlayerFileList();
+	OnPlayerFilesListed.Broadcast(bSuccess, FileNames);
+	OnPlayerFilesQueried.Broadcast(FileNames);
 }
 
 void UEEOSPlayerStorageSubsystem::HandleDeleteUserFileComplete(bool bWasSuccessful, const FUniqueNetId& UserId, const FString& FileName)

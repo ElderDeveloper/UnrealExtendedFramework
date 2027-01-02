@@ -163,7 +163,7 @@ void UEEOSPlatformProvider::Initialize(FSubsystemCollectionBase& Collection)
 		Storage->OnPlayerDataWritten.AddDynamic(this, &UEEOSPlatformProvider::HandlePlayerDataWritten);
 		Storage->OnPlayerDataRead.AddDynamic(this, &UEEOSPlatformProvider::HandlePlayerDataRead);
 		Storage->OnPlayerDataDeleted.AddDynamic(this, &UEEOSPlatformProvider::HandlePlayerDataDeleted);
-		Storage->OnPlayerFilesQueried.AddDynamic(this, &UEEOSPlatformProvider::HandlePlayerFilesQueried);
+		Storage->OnPlayerFilesListed.AddDynamic(this, &UEEOSPlatformProvider::HandlePlayerFilesListed);
 	}
 	if (UEEOSPresenceSubsystem* Presence = Collection.InitializeDependency<UEEOSPresenceSubsystem>())
 	{
@@ -211,7 +211,7 @@ void UEEOSPlatformProvider::Deinitialize()
 		Storage->OnPlayerDataWritten.RemoveDynamic(this, &UEEOSPlatformProvider::HandlePlayerDataWritten);
 		Storage->OnPlayerDataRead.RemoveDynamic(this, &UEEOSPlatformProvider::HandlePlayerDataRead);
 		Storage->OnPlayerDataDeleted.RemoveDynamic(this, &UEEOSPlatformProvider::HandlePlayerDataDeleted);
-		Storage->OnPlayerFilesQueried.RemoveDynamic(this, &UEEOSPlatformProvider::HandlePlayerFilesQueried);
+		Storage->OnPlayerFilesListed.RemoveDynamic(this, &UEEOSPlatformProvider::HandlePlayerFilesListed);
 	}
 	if (UEEOSPresenceSubsystem* Presence = PresenceSubsystem.Get())
 	{
@@ -1596,17 +1596,16 @@ void UEEOSPlatformProvider::HandlePlayerDataDeleted(bool bSuccess, const FString
 	}
 }
 
-void UEEOSPlatformProvider::HandlePlayerFilesQueried(const TArray<FString>& FileNames)
+void UEEOSPlatformProvider::HandlePlayerFilesListed(bool bSuccess, const TArray<FString>& FileNames)
 {
-	// Inside one of our own starts this is a failure found before listing began, reported as an
-	// empty list. Otherwise it is a finished listing, which the subsystem shares with everyone
-	// waiting for one.
+	// Inside one of our own starts this is a failure found before listing began. Otherwise it is
+	// a finished listing, which the subsystem shares with everyone waiting for one.
 	const int64 ActiveCallId = EFCallContext::GetActive();
 	if (const EEOSPlatform::FCall* Starting = Calls.Find(ActiveCallId))
 	{
 		if (Starting->bStarting && IsFileListStep(*Starting))
 		{
-			FinishFileListStep(ActiveCallId, FileNames, false);
+			FinishFileListStep(ActiveCallId, FileNames, bSuccess);
 			return;
 		}
 	}
@@ -1625,7 +1624,7 @@ void UEEOSPlatformProvider::HandlePlayerFilesQueried(const TArray<FString>& File
 		const EEOSPlatform::FCall* Call = Calls.Find(CallId);
 		if (Call && Call->bStarted && IsFileListStep(*Call))
 		{
-			FinishFileListStep(CallId, FileNames, true);
+			FinishFileListStep(CallId, FileNames, bSuccess);
 		}
 	}
 }
@@ -1639,13 +1638,21 @@ void UEEOSPlatformProvider::FinishFileListStep(int64 CallId, const TArray<FStrin
 	}
 
 	EFCallContext::FScope NoContext(0);
+	if (!bListed)
+	{
+		// Nobody knows now whether the file is there. NotFound would be a claim, and Extended Save acts on it: it
+		// uploads the local save, over a newer one from another machine. A later try can answer.
+		FEFResult Unknown = Failed(Call.Kind == EEOSPlatform::ECallKind::ListFiles
+			? FString(TEXT("EOS could not list the cloud files"))
+			: FString::Printf(TEXT("EOS could not %s %s, and could not list the cloud files either"),
+				Call.Kind == EEOSPlatform::ECallKind::ReadFile ? TEXT("read") : TEXT("delete"), *Call.Key));
+		Unknown.bRetryable = true;
+		AnswerFailure(Call, Unknown);
+		return;
+	}
+
 	if (Call.Kind == EEOSPlatform::ECallKind::ListFiles)
 	{
-		if (!bListed)
-		{
-			AnswerFailure(Call, Failed(TEXT("EOS could not list the cloud files")));
-			return;
-		}
 		// The storage subsystem reports names only.
 		TArray<FEFCloudFileInfo> Files;
 		for (const FString& FileName : FileNames)
@@ -1659,7 +1666,7 @@ void UEEOSPlatformProvider::FinishFileListStep(int64 CallId, const TArray<FStrin
 		return;
 	}
 
-	const bool bFileExists = !bListed || FileNames.Contains(Call.Key);
+	const bool bFileExists = FileNames.Contains(Call.Key);
 	if (Call.Kind == EEOSPlatform::ECallKind::ReadFile)
 	{
 		AnswerFailure(Call, bFileExists

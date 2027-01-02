@@ -12,6 +12,7 @@ class IOnlineTitleFile;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnEOSTitleFileRead, bool, bSuccess, const FString&, FileName, const TArray<uint8>&, Data);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnEOSTitleFileReadAsString, bool, bSuccess, const FString&, FileName, const FString&, Content);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSTitleFilesQueried, const TArray<FString>&, FileNames);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSTitleFilesListed, bool, bSuccess, const TArray<FString>&, FileNames);
 
 /**
  * Manages game-wide read-only cloud data through EOS Title Storage.
@@ -52,16 +53,16 @@ public:
 	bool ReadTitleFileAsString(const FString& FileName);
 
 	/**
-	 * Query available title storage files. Returns true when an enumeration is running —
-	 * a call while one is already in flight coalesces onto it (its completion broadcasts
-	 * to all listeners) rather than being rejected.
+	 * Query available title storage files; OnTitleFilesListed answers. Returns true when an
+	 * enumeration is running — a call while one is already in flight coalesces onto it (its
+	 * completion broadcasts to all listeners) rather than being rejected.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|TitleStorage")
 	bool QueryTitleFiles();
 
 	// ── Queries ──────────────────────────────────────────────────────────────
 
-	/** Get the cached title file list */
+	/** The title files as of the last query that worked */
 	UFUNCTION(BlueprintPure, Category = "EOS|TitleStorage")
 	TArray<FString> GetTitleFileList() const;
 
@@ -78,6 +79,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "EOS|TitleStorage")
 	FOnEOSTitleFileReadAsString OnTitleFileReadAsString;
 
+	/**
+	 * The answer to QueryTitleFiles. With bSuccess false nobody knows which files exist: FileNames is then the last
+	 * good list, and a file that is missing from it may still be there.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "EOS|TitleStorage")
+	FOnEOSTitleFilesListed OnTitleFilesListed;
+
+	/** The same answer without bSuccess. Use OnTitleFilesListed to tell a failed query from an empty storage. */
 	UPROPERTY(BlueprintAssignable, Category = "EOS|TitleStorage")
 	FOnEOSTitleFilesQueried OnTitleFilesQueried;
 
@@ -99,6 +108,9 @@ private:
 
 	/** Whether an EnumerateFiles request is in flight */
 	bool bEnumerateInFlight = false;
+
+	/** Answers a file query through both events. */
+	void AnswerFileQuery(bool bSuccess);
 
 	/** Bind the interface-wide title-file completion delegates exactly once */
 	bool EnsureTitleFileDelegatesBound(IOnlineTitleFile& TitleFileInterface);

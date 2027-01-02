@@ -781,7 +781,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAsyncFriendsListReady, const TArr
 /**
  * Read (refresh) the friends list from EOS.
  * Returns the full friends list with online status and display names.
- * OnFailure fires if the read could not be started.
+ * OnFailure fires if the read could not be started or failed, for example for a player without an Epic account.
  */
 UCLASS(meta = (DisplayName = "EOS: Read Friends List"))
 class EXTENDEDEOSBLUEPRINTS_API UEOSAsyncReadFriendsList : public UEEOSAsyncActionBase
@@ -793,8 +793,7 @@ public:
 	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContext", DisplayName = "EOS: Read Friends List"), Category = "EOS|Async|Friends")
 	static UEOSAsyncReadFriendsList* ReadFriendsList(UObject* WorldContext);
 
-	/** Fires when the friends list is ready (an empty list may indicate a failed read — the
-	 *  subsystem broadcasts an empty list on failure). */
+	/** Fires when the friends list was read. An empty list means that the player has no friends on EOS. */
 	UPROPERTY(BlueprintAssignable) FOnAsyncFriendsListReady OnSuccess;
 
 protected:
@@ -804,7 +803,7 @@ protected:
 private:
 	TWeakObjectPtr<UEEOSFriendsSubsystem> Subsystem;
 
-	UFUNCTION() void HandleComplete(const TArray<FEEOSFriendInfo>& Friends);
+	UFUNCTION() void HandleComplete(bool bSuccess, const TArray<FEEOSFriendInfo>& Friends);
 };
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

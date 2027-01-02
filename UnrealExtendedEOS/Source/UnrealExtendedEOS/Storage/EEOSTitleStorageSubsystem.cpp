@@ -159,7 +159,7 @@ bool UEEOSTitleStorageSubsystem::QueryTitleFiles()
 	if (!IsEOSAvailable())
 	{
 		LogEOSUnavailable(TEXT("QueryTitleFiles"));
-		OnTitleFilesQueried.Broadcast(TArray<FString>());
+		AnswerFileQuery(false);
 		return false;
 	}
 
@@ -168,7 +168,7 @@ bool UEEOSTitleStorageSubsystem::QueryTitleFiles()
 	if (!TitleFileInterface.IsValid())
 	{
 		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("QueryTitleFiles"), TEXT("CapabilityUnavailable"));
-		OnTitleFilesQueried.Broadcast(TArray<FString>());
+		AnswerFileQuery(false);
 		return false;
 	}
 
@@ -182,7 +182,7 @@ bool UEEOSTitleStorageSubsystem::QueryTitleFiles()
 		{
 			bEnumerateInFlight = false;
 			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSTitleStorageSubsystem::QueryTitleFiles — EnumerateFiles failed to start"));
-			OnTitleFilesQueried.Broadcast(TArray<FString>());
+			AnswerFileQuery(false);
 		}
 		return false;
 	}
@@ -212,31 +212,30 @@ void UEEOSTitleStorageSubsystem::HandleEnumerateTitleFilesComplete(bool bWasSucc
 	}
 	bEnumerateInFlight = false;
 
-	CachedTitleFiles.Empty();
-
 	if (bWasSuccessful)
 	{
-		if (IOnlineSubsystem* EOSSub = GetExistingEOSOnlineSubsystem())
+		TArray<FCloudFileHeader> Headers;
+		BoundInterface->GetFileList(Headers);
+		CachedTitleFiles.Reset();
+		for (const auto& Header : Headers)
 		{
-			IOnlineTitleFilePtr TitleFileInterface = BoundInterface;
-			if (TitleFileInterface.IsValid())
-			{
-				TArray<FCloudFileHeader> Headers;
-				TitleFileInterface->GetFileList(Headers);
-				for (const auto& Header : Headers)
-				{
-					CachedTitleFiles.Add(Header.FileName);
-				}
-			}
+			CachedTitleFiles.Add(Header.FileName);
 		}
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSTitleStorageSubsystem: Enumerated %d title files"), CachedTitleFiles.Num());
 	}
 	else
 	{
 		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSTitleStorageSubsystem: Enumerate title files failed — %s"), *FEEOSNativeOperationLease::SafeField(Error));
 	}
 
-	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSTitleStorageSubsystem: Enumerated %d title files"), CachedTitleFiles.Num());
-	OnTitleFilesQueried.Broadcast(CachedTitleFiles);
+	AnswerFileQuery(bWasSuccessful);
+}
+
+void UEEOSTitleStorageSubsystem::AnswerFileQuery(bool bSuccess)
+{
+	const TArray<FString> FileNames = CachedTitleFiles;
+	OnTitleFilesListed.Broadcast(bSuccess, FileNames);
+	OnTitleFilesQueried.Broadcast(FileNames);
 }
 
 void UEEOSTitleStorageSubsystem::HandleReadTitleFileComplete(bool bWasSuccessful, const FString& FileName)

@@ -13,6 +13,7 @@ class IOnlineUserCloud;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSPlayerDataWritten, bool, bSuccess, const FString&, FileName);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnEOSPlayerDataRead, bool, bSuccess, const FString&, FileName, const TArray<uint8>&, Data);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSPlayerFilesQueried, const TArray<FString>&, FileNames);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSPlayerFilesListed, bool, bSuccess, const TArray<FString>&, FileNames);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnEOSSaveGameRead, bool, bSuccess, const FString&, FileName, USaveGame*, SaveGame);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSPlayerDataDeleted, bool, bSuccess, const FString&, FileName);
 
@@ -64,16 +65,16 @@ public:
 	bool DeletePlayerData(const FString& FileName);
 
 	/**
-	 * Query the list of available player files. Returns true when an enumeration is
-	 * running — a call while one is already in flight coalesces onto it (its completion
-	 * broadcasts to all listeners) rather than being rejected.
+	 * Query the list of available player files; OnPlayerFilesListed answers. Returns true when
+	 * an enumeration is running — a call while one is already in flight coalesces onto it (its
+	 * completion broadcasts to all listeners) rather than being rejected.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Storage")
 	bool QueryPlayerFiles();
 
 	// ── Queries ──────────────────────────────────────────────────────────────
 
-	/** Get the cached file list from the last query */
+	/** This player's files as of the last query that worked. Empty when none did, and after another login. */
 	UFUNCTION(BlueprintPure, Category = "EOS|Storage")
 	TArray<FString> GetPlayerFileList() const;
 
@@ -85,6 +86,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Storage")
 	FOnEOSPlayerDataRead OnPlayerDataRead;
 
+	/**
+	 * The answer to QueryPlayerFiles. With bSuccess false nobody knows which files exist, for example because the
+	 * connection dropped: FileNames is then the last good list, and a file that is missing from it may still be there.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "EOS|Storage")
+	FOnEOSPlayerFilesListed OnPlayerFilesListed;
+
+	/** The same answer without bSuccess. Use OnPlayerFilesListed to tell a failed query from an empty cloud. */
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Storage")
 	FOnEOSPlayerFilesQueried OnPlayerFilesQueried;
 
@@ -101,6 +110,8 @@ private:
 	FEEOSRequestContext BindingContext;
 
 	TArray<FString> CachedFileList;
+	/** Whose files CachedFileList names. */
+	FString FileListOwner;
 
 	/** Interface-wide cloud delegates bind lazily to an exact retained interface; idle context replacement rebinds them */
 	bool bCloudDelegatesBound = false;
@@ -118,6 +129,9 @@ private:
 
 	/** Whether an EnumerateUserFiles request is in flight */
 	bool bEnumerateInFlight = false;
+
+	/** Answers a file query through both events. */
+	void AnswerFileQuery(bool bSuccess);
 
 	/** Bind the four interface-wide cloud completion delegates exactly once */
 	bool EnsureCloudDelegatesBound(IOnlineUserCloud& CloudInterface);

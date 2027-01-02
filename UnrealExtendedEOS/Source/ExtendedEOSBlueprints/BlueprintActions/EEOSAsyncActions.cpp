@@ -1160,7 +1160,7 @@ void UEOSAsyncReadFriendsList::ExecuteAction()
 	if (!Sub) return;
 
 	Subsystem = Sub;
-	Sub->OnFriendsListReady.AddDynamic(this, &UEOSAsyncReadFriendsList::HandleComplete);
+	Sub->OnFriendsListRead.AddDynamic(this, &UEOSAsyncReadFriendsList::HandleComplete);
 	bool bStarted = false;
 	CallWithContext([&] { bStarted = Sub->ReadFriendsList(); });
 	if (!bStarted && !IsFinished())
@@ -1174,11 +1174,11 @@ void UEOSAsyncReadFriendsList::CancelWork()
 {
 	if (UEEOSFriendsSubsystem* Sub = Subsystem.Get())
 	{
-		Sub->OnFriendsListReady.RemoveDynamic(this, &UEOSAsyncReadFriendsList::HandleComplete);
+		Sub->OnFriendsListRead.RemoveDynamic(this, &UEOSAsyncReadFriendsList::HandleComplete);
 	}
 }
 
-void UEOSAsyncReadFriendsList::HandleComplete(const TArray<FEEOSFriendInfo>& Friends)
+void UEOSAsyncReadFriendsList::HandleComplete(bool bSuccess, const TArray<FEEOSFriendInfo>& Friends)
 {
 	// No request key in the delegate payload: the subsystem tags the completion with the call
 	// context of the read that started it. Untagged broadcasts are still accepted.
@@ -1186,9 +1186,10 @@ void UEOSAsyncReadFriendsList::HandleComplete(const TArray<FEEOSFriendInfo>& Fri
 	CancelWork();
 	if (!FinishAction()) return;
 
-	// The subsystem broadcasts on every completion path (empty list on failure), so a started
-	// read always completes this node here.
-	OnSuccess.Broadcast(Friends);
+	if (bSuccess)
+		OnSuccess.Broadcast(Friends);
+	else
+		OnFailure.Broadcast(TEXT("ReadFriendsList failed"));
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -8,6 +8,7 @@
 #include "EEOSFriendsSubsystem.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSFriendsListReady, const TArray<FEEOSFriendInfo>&, Friends);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSFriendsListRead, bool, bSuccess, const TArray<FEEOSFriendInfo>&, Friends);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnEOSFriendsListChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSFriendInviteSent, bool, bSuccess, const FString&, FriendUserId);
 
@@ -31,7 +32,8 @@ public:
 
 	// ── Actions ──────────────────────────────────────────────────────────────
 
-	/** Read (refresh) the friends list from EOS. Completion arrives on OnFriendsListReady. */
+	/** Read (refresh) the friends list from EOS. OnFriendsListRead answers. EOS friends belong to an Epic account, so
+	 *  the read fails for a player who signed in without one. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Friends")
 	bool ReadFriendsList();
 
@@ -52,7 +54,7 @@ public:
 
 	// ── Queries ──────────────────────────────────────────────────────────────
 
-	/** Get the cached friends list (call ReadFriendsList first) */
+	/** This player's friends as of the last read that worked. Empty when none did, and after another login. */
 	UFUNCTION(BlueprintPure, Category = "EOS|Friends")
 	TArray<FEEOSFriendInfo> GetFriendsList() const;
 
@@ -62,6 +64,14 @@ public:
 
 	// ── Delegates ────────────────────────────────────────────────────────────
 
+	/**
+	 * The answer to ReadFriendsList. With bSuccess false nobody knows who the friends are: Friends is then the last good
+	 * list. That is not the same as having no friends.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "EOS|Friends")
+	FOnEOSFriendsListRead OnFriendsListRead;
+
+	/** The same answer without bSuccess. Use OnFriendsListRead to tell a failed read from an empty list. */
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Friends")
 	FOnEOSFriendsListReady OnFriendsListReady;
 
@@ -74,6 +84,11 @@ public:
 private:
 
 	TArray<FEEOSFriendInfo> CachedFriends;
+	/** Whose friends CachedFriends names. */
+	FString FriendsOwner;
+
+	/** Answers a read through both events. */
+	void AnswerRead(bool bSuccess);
 
 	void HandleReadFriendsListComplete(int32 LocalUserNum, bool bWasSuccessful, const FString& ListName, const FString& ErrorStr, const IOnlineFriendsPtr& FriendsInterface);
 };

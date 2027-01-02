@@ -22,13 +22,12 @@ void UEEOSFriendsSubsystem::Deinitialize()
 
 bool UEEOSFriendsSubsystem::ReadFriendsList()
 {
-	// Every path must terminate observably: there is no failure-capable delegate on this
-	// subsystem, so failures broadcast OnFriendsListReady with an empty list (never a silent
-	// return — async waiters would hang). OnFriendsListChanged is NOT fired on failure.
+	// Every path must terminate observably (never a silent return — async waiters would hang).
+	// OnFriendsListChanged is NOT fired on failure.
 	if (!IsEOSAvailable())
 	{
 		LogEOSUnavailable(TEXT("ReadFriendsList"));
-		OnFriendsListReady.Broadcast(TArray<FEEOSFriendInfo>());
+		AnswerRead(false);
 		return false;
 	}
 
@@ -37,7 +36,16 @@ bool UEEOSFriendsSubsystem::ReadFriendsList()
 	if (!FriendsInterface.IsValid())
 	{
 		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("ReadFriendsList"), TEXT("CapabilityUnavailable"));
-		OnFriendsListReady.Broadcast(TArray<FEEOSFriendInfo>());
+		AnswerRead(false);
+		return false;
+	}
+
+	// Without a user the engine can drop its callback and then takes the read for running, so every
+	// later one would go unanswered too.
+	if (CaptureEOSContext().LocalId.IsEmpty())
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSFriendsSubsystem::ReadFriendsList — No logged-in user"));
+		AnswerRead(false);
 		return false;
 	}
 
@@ -51,7 +59,7 @@ bool UEEOSFriendsSubsystem::ReadFriendsList()
 		{
 			if (LocalUserNum != 0) return;
 			EFCallContext::FScope CallScope(CallContext);
-			if (!IsEOSContextCurrent(Ownership)) { OnFriendsListReady.Broadcast(TArray<FEEOSFriendInfo>()); return; }
+			if (!IsEOSContextCurrent(Ownership)) { AnswerRead(false); return; }
 			HandleReadFriendsListComplete(LocalUserNum, bWasSuccessful, ListName, ErrorStr, FriendsInterface);
 		}));
 
@@ -195,13 +203,13 @@ bool UEEOSFriendsSubsystem::RejectFriendInvite(const FString& FriendUserId)
 
 TArray<FEEOSFriendInfo> UEEOSFriendsSubsystem::GetFriendsList() const
 {
-	return CachedFriends;
+	return !FriendsOwner.IsEmpty() && CaptureEOSContext().LocalId == FriendsOwner ? CachedFriends : TArray<FEEOSFriendInfo>();
 }
 
 int32 UEEOSFriendsSubsystem::GetOnlineFriendCount() const
 {
 	int32 Count = 0;
-	for (const auto& Friend : CachedFriends)
+	for (const auto& Friend : GetFriendsList())
 	{
 		if (Friend.bIsOnline) Count++;
 	}
@@ -210,30 +218,24 @@ int32 UEEOSFriendsSubsystem::GetOnlineFriendCount() const
 
 void UEEOSFriendsSubsystem::HandleReadFriendsListComplete(int32 LocalUserNum, bool bWasSuccessful, const FString& ListName, const FString& ErrorStr, const IOnlineFriendsPtr& FriendsInterface)
 {
-	CachedFriends.Empty();
-
 	if (bWasSuccessful)
 	{
-		if (FriendsInterface.IsValid())
+		TArray<TSharedRef<FOnlineFriend>> Friends;
+		FriendsInterface->GetFriendsList(0, ListName, Friends);
+
+		CachedFriends.Reset();
+		FriendsOwner = CaptureEOSContext().LocalId;
+		for (const auto& Friend : Friends)
 		{
-			if (FriendsInterface.IsValid())
-			{
-				TArray<TSharedRef<FOnlineFriend>> Friends;
-				FriendsInterface->GetFriendsList(0, ListName, Friends);
+			FEEOSFriendInfo Info;
+			Info.UserId = Friend->GetUserId()->ToString();
+			Info.DisplayName = Friend->GetDisplayName();
+			const FOnlineUserPresence& Presence = Friend->GetPresence();
+			Info.PresenceStatus = Presence.Status.StatusStr;
+			Info.bIsOnline = Presence.bIsOnline;
+			Info.bIsPlayingThisGame = Presence.bIsPlayingThisGame;
 
-				for (const auto& Friend : Friends)
-				{
-					FEEOSFriendInfo Info;
-					Info.UserId = Friend->GetUserId()->ToString();
-					Info.DisplayName = Friend->GetDisplayName();
-					const FOnlineUserPresence& Presence = Friend->GetPresence();
-					Info.PresenceStatus = Presence.Status.StatusStr;
-					Info.bIsOnline = Presence.bIsOnline;
-					Info.bIsPlayingThisGame = Presence.bIsPlayingThisGame;
-
-					CachedFriends.Add(Info);
-				}
-			}
+			CachedFriends.Add(Info);
 		}
 		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSFriendsSubsystem: Friends list read — %d friends"), CachedFriends.Num());
 	}
@@ -242,11 +244,18 @@ void UEEOSFriendsSubsystem::HandleReadFriendsListComplete(int32 LocalUserNum, bo
 		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSFriendsSubsystem: Failed to read friends list — %s"), *FEEOSNativeOperationLease::SafeField(ErrorStr));
 	}
 
-	OnFriendsListReady.Broadcast(CachedFriends);
+	AnswerRead(bWasSuccessful);
 
 	// A failed read is not a list change — only signal Changed when the refresh succeeded
 	if (bWasSuccessful)
 	{
 		OnFriendsListChanged.Broadcast();
 	}
+}
+
+void UEEOSFriendsSubsystem::AnswerRead(bool bSuccess)
+{
+	const TArray<FEEOSFriendInfo> Friends = GetFriendsList();
+	OnFriendsListRead.Broadcast(bSuccess, Friends);
+	OnFriendsListReady.Broadcast(Friends);
 }
