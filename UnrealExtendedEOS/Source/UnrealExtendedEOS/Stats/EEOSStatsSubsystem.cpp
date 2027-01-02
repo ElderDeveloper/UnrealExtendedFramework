@@ -74,21 +74,11 @@ bool UEEOSStatsSubsystem::IngestStatsInternal(const TCHAR* FunctionName, const T
 		return false;
 	}
 
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	FUniqueNetIdPtr LocalUserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
-	if (!LocalUserId.IsValid())
-	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::%s — User not logged in"), FunctionName);
-		OnStatIngested.Broadcast(false);
-		return false;
-	}
-
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — the ingest needs the
-	// bare PUID, and EOS_ProductUserId_FromString performs NO validation, so guard the string.
-	const FString LocalPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
+	// EOS_ProductUserId_FromString performs NO validation, so guard the string.
+	const FString LocalPUIDStr = GetLocalProductUserId();
 	if (LocalPUIDStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::%s — Logged-in user has no Product User ID (no Connect session)"), FunctionName);
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::%s — Nobody is signed in with a Product User ID (no Connect session)"), FunctionName);
 		OnStatIngested.Broadcast(false);
 		return false;
 	}
@@ -217,7 +207,7 @@ bool UEEOSStatsSubsystem::QueryStats(const FString& UserId, const TArray<FString
 	const FUniqueNetIdPtr LocalUserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
 	if (!NetId.IsValid() || !LocalUserId.IsValid())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::QueryStats — Invalid user id or not logged in"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::QueryStats — %s"), LocalUserId.IsValid() ? TEXT("Invalid user id") : *DescribeMissingEngineLogin());
 		OnStatsQueried.Broadcast(false, TArray<FEEOSStat>());
 		return false;
 	}
@@ -293,7 +283,7 @@ bool UEEOSStatsSubsystem::QueryLocalStats(const TArray<FString>& StatNames)
 		return QueryStats(UserId->ToString(), StatNames);
 	}
 
-	UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::QueryLocalStats — User not logged in"));
+	UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSStatsSubsystem::QueryLocalStats — %s"), *DescribeMissingEngineLogin());
 	OnStatsQueried.Broadcast(false, TArray<FEEOSStat>());
 	return false;
 }

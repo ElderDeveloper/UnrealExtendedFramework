@@ -165,7 +165,7 @@ public:
 	bool CanReceiveNativeCallbacks() const { return !bShuttingDown && IsEOSContextCurrent(NotificationContext); }
 	uint64 GetNativeCallbackGeneration() const { return NativeCallbackGeneration; }
 #if WITH_EOS_SDK
-	bool IsNativeCallbackForLocalUser(EOS_ProductUserId User) const { return User && User == GetLocalProductUserId(); }
+	bool IsNativeCallbackForLocalUser(EOS_ProductUserId User) const { return User && User == GetConnectedLocalUser(); }
 #endif
 
 private:
@@ -201,7 +201,8 @@ private:
 	TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> NotificationPlatform;
 	EOS_ProductUserId NotificationLocalUser = nullptr;
 	EOS_HCustomInvites GetCustomInvitesHandle() const;
-	EOS_ProductUserId GetLocalProductUserId() const;
+	/** The local player's Product User ID as the SDK takes it, or nullptr while EOS has nobody logged in to Connect. */
+	EOS_ProductUserId GetConnectedLocalUser() const;
 	bool FinalizeInviteWithSdk(const FString& SenderId, const FString& CustomInviteId, EOS_EResult ProcessingResult);
 	uint64 NotifyCustomInviteReceivedId = 0;
 	uint64 NotifyCustomInviteAcceptedId = 0;

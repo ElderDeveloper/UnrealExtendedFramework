@@ -547,13 +547,13 @@ bool UEEOSLobbySubsystem::CreateLobbyWithOptions(const FEEOSLobbyOptions& Option
 	IOnlineSubsystem* OSS = GetEOSOnlineSubsystem();
 	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
 	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	if (MaxMembers < 1 || MaxMembers > EOS_LOBBY_MAX_LOBBY_MEMBERS || !Local.IsValid() || !Local->IsValid()
+	const bool bValidCapacity = MaxMembers >= 1 && MaxMembers <= EOS_LOBBY_MAX_LOBBY_MEMBERS;
+	if (!bValidCapacity || !Local.IsValid() || !Local->IsValid()
 		|| Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn
 		|| UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString()).IsEmpty())
 	{
-		const auto Outcome = CompleteOperation(TEXT("CreateLobby"), false,
-			MaxMembers < 1 || MaxMembers > EOS_LOBBY_MAX_LOBBY_MEMBERS ? EEOSOperationCode::InvalidInput : EEOSOperationCode::IdentityUnavailable,
-			TEXT("Lobby creation requires valid capacity and a logged-in Product User ID."), CurrentLobbyId);
+		const auto Outcome = CompleteOperation(TEXT("CreateLobby"), false, bValidCapacity ? EEOSOperationCode::IdentityUnavailable : EEOSOperationCode::InvalidInput,
+			bValidCapacity ? DescribeMissingEngineLogin() : FString::Printf(TEXT("A lobby takes 1 to %d members."), EOS_LOBBY_MAX_LOBBY_MEMBERS), CurrentLobbyId);
 		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
 		OnLobbyCreated.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome);
 		return false;
@@ -637,6 +637,7 @@ bool UEEOSLobbySubsystem::FindLobbiesFiltered(int32 MaxResults, const TMap<FStri
 	IOnlineSubsystem* OSS = GetEOSOnlineSubsystem();
 	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
 	if (!Sessions.IsValid()) return Fail(EEOSOperationCode::UnsupportedCapability, TEXT("EOS session search interface is unavailable."));
+	if (GetEOSReadiness().bOwnConnectLogin) return Fail(EEOSOperationCode::IdentityUnavailable, DescribeMissingEngineLogin());
 	if (!TryAcquireSearchSlot())
 	{
 		RejectOperation(TEXT("FindLobbies"), EEOSOperationCode::Busy, TEXT("The native search interface has another pending search."));
@@ -766,7 +767,7 @@ bool UEEOSLobbySubsystem::BeginJoinLobby(const FOnlineSessionSearchResult& Searc
 	if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn
 		|| UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString()).IsEmpty())
 	{
-		LastLobbyJoinError = TEXT("A logged-in Product User ID is required.");
+		LastLobbyJoinError = DescribeMissingEngineLogin();
 		BeginOperation(TEXT("JoinLobby"), SearchResult.GetSessionIdStr());
 		const auto Outcome = CompleteOperation(TEXT("JoinLobby"), false, EEOSOperationCode::IdentityUnavailable, LastLobbyJoinError, CurrentLobbyId);
 		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);

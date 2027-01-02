@@ -2,7 +2,9 @@
 
 #include "Misc/AutomationTest.h"
 #include "Auth/EEOSAuthSubsystem.h"
+#include "Auth/EEOSConnectSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Shared/EEOSSettings.h"
 
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -144,6 +146,74 @@ bool FEEOSAuthSetConnectLoginOverwriteTest::RunTest(const FString& Parameters)
 	AuthSub->SetConnectLoginResult(true, TEXT("user_002"), TEXT(""));
 	TestTrue(TEXT("Should still be connected"), AuthSub->IsConnectedToGameServices());
 	TestEqual(TEXT("PUID should be overwritten"), AuthSub->GetProductUserId(), FString(TEXT("user_002")));
+
+	return true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Logins outside the engine (without a live EOS backend)
+// ═══════════════════════════════════════════════════════════════════════════
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSAuthOwnLoginEndsTest,
+	"UnrealExtendedEOS.Auth.OwnLogin.EndsWithItsPlayer",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSAuthOwnLoginEndsTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* GI = NewObject<UGameInstance>();
+	UEEOSAuthSubsystem* AuthSub = NewObject<UEEOSAuthSubsystem>(GI);
+	AuthSub->SetConnectLoginResult(true, TEXT("user_001"), TEXT(""));
+
+	// What the Connect subsystem reports after unlinking an account.
+	AuthSub->ReplaceOwnConnectLogin(TEXT("user_002"), FString());
+	TestTrue(TEXT("The end of another player changes nothing"), AuthSub->IsConnectedToGameServices());
+	AuthSub->ReplaceOwnConnectLogin(TEXT("user_001"), FString());
+	TestFalse(TEXT("The login is over with its player"), AuthSub->IsConnectedToGameServices());
+	TestTrue(TEXT("Nobody is left"), AuthSub->GetProductUserId().IsEmpty());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSAuthConnectDefaultsTest,
+	"UnrealExtendedEOS.Auth.ConnectLoginWithDefaults.NamesWhatIsMissing",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSAuthConnectDefaultsTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* GI = NewObject<UGameInstance>();
+	UEEOSAuthSubsystem* AuthSub = NewObject<UEEOSAuthSubsystem>(GI);
+
+	// Nothing can fetch a Discord token but the game, so this fails on every machine, before it reaches EOS.
+	TGuardValue<EEOSConnectLoginType> Type(GetMutableDefault<UEEOSSettings>()->DefaultConnectLoginType, EEOSConnectLoginType::Discord);
+	AddExpectedMessage(TEXT("Default Connect Login Type is Discord"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	TestFalse(TEXT("A login without a token is not started"), AuthSub->ConnectLoginWithDefaults());
+	TestFalse(TEXT("Nobody is signed in"), AuthSub->IsConnectedToGameServices());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSConnectDeviceLoginTest,
+	"UnrealExtendedEOS.Connect.DeviceLogin.RunsThroughTheAuthSubsystem",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSConnectDeviceLoginTest::RunTest(const FString& Parameters)
+{
+	// A game instance without subsystems: the two Device ID logins must not ask the engine, which has no such login
+	// and would sign in the platform's player instead.
+	UEEOSConnectSubsystem* Connect = NewObject<UEEOSConnectSubsystem>(NewObject<UGameInstance>());
+	for (const FName Operation : { FName(TEXT("CreateDeviceId")), FName(TEXT("LoginWithDeviceId")) })
+	{
+		const bool bStarted = Operation == TEXT("CreateDeviceId") ? Connect->CreateDeviceId() : Connect->LoginWithDeviceId(TEXT("Guest"));
+		TestFalse(TEXT("Cannot start without the auth subsystem"), bStarted);
+		const FEEOSOperationOutcome Outcome = Connect->GetLastOperationOutcome(Operation);
+		TestTrue(TEXT("The failure says what is missing"), Outcome.RequestId != 0 && !Outcome.bSuccess && Outcome.Message.Contains(TEXT("auth subsystem")));
+	}
 
 	return true;
 }

@@ -430,7 +430,8 @@ void UEEOSVoiceSubsystem::ResolveVoiceUser()
 	FUniqueNetIdPtr UserId = Identity->GetUniquePlayerId(0);
 	if (!UserId.IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn)
 	{
-		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSVoiceSubsystem: Local identity not logged in yet — voice user resolves on login"));
+		if (GetEOSReadiness().bOwnConnectLogin) { UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSVoiceSubsystem: No voice user — %s"), *DescribeMissingEngineLogin()); }
+		else { UE_LOG(LogExtendedEOS, Log, TEXT("EEOSVoiceSubsystem: Local identity not logged in yet — voice user resolves on login")); }
 		return;
 	}
 
@@ -991,7 +992,8 @@ bool UEEOSVoiceSubsystem::JoinVoiceRoom(const FString& RoomName, const FString& 
 	if (RoomName.IsEmpty()) return Fail(TEXT("Room name is empty."));
 	if (Settings && !Settings->bEnableVoiceChat) return Fail(TEXT("Voice chat is disabled."));
 	if (!CachedVoiceChatUser) ResolveVoiceUser();
-	if (!CachedVoiceChatUser || !bVoiceUserLoggedIn) return Fail(TEXT("Voice user is not logged in."));
+	if (!CachedVoiceChatUser || !bVoiceUserLoggedIn)
+		return Fail(GetEOSReadiness().bOwnConnectLogin ? DescribeMissingEngineLogin() : FString(TEXT("Voice user is not logged in.")));
 	if (PendingLeaves.Contains(RoomName)) return Fail(TEXT("The room is still leaving."));
 	if (CachedVoiceChatUser->GetChannels().Contains(RoomName))
 	{

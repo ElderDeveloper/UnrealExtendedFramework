@@ -99,7 +99,7 @@ bool UEEOSPlayerStorageSubsystem::WritePlayerData(const FString& FileName, const
 	FUniqueNetIdPtr UserId = IdentityInterface->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::WritePlayerData — No logged-in user"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::WritePlayerData — %s"), *DescribeMissingEngineLogin());
 		OnPlayerDataWritten.Broadcast(false, FileName);
 		return false;
 	}
@@ -191,7 +191,7 @@ bool UEEOSPlayerStorageSubsystem::ReadPlayerData(const FString& FileName)
 	FUniqueNetIdPtr UserId = IdentityInterface->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::ReadPlayerData — No logged-in user"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::ReadPlayerData — %s"), *DescribeMissingEngineLogin());
 		OnPlayerDataRead.Broadcast(false, FileName, TArray<uint8>());
 		return false;
 	}
@@ -279,7 +279,7 @@ bool UEEOSPlayerStorageSubsystem::DeletePlayerData(const FString& FileName)
 	FUniqueNetIdPtr UserId = IdentityInterface->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::DeletePlayerData — No logged-in user"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::DeletePlayerData — %s"), *DescribeMissingEngineLogin());
 		OnPlayerDataDeleted.Broadcast(false, FileName);
 		return false;
 	}
@@ -334,6 +334,7 @@ bool UEEOSPlayerStorageSubsystem::QueryPlayerFiles()
 	FUniqueNetIdPtr UserId = IdentityInterface->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSPlayerStorageSubsystem::QueryPlayerFiles — %s"), *DescribeMissingEngineLogin());
 		AnswerFileQuery(false);
 		return false;
 	}

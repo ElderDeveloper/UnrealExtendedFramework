@@ -38,17 +38,25 @@ public:
 		meta = (DisplayName = "Default Login Type"))
 	EEOSLoginType DefaultLoginType = EEOSLoginType::AccountPortal;
 
-	/** If true, automatically attempt persistent auth login on subsystem initialization */
+	/** If true, call LoginWithDefaults when the game starts */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Auth",
 		meta = (DisplayName = "Auto Login on Start"))
 	bool bAutoLoginOnStart = false;
 
-	/** If true, automatically do EOS Connect login after successful Auth login (or on start for platform logins) */
+	/**
+	 * If true, a login through an engine setup without bUseEOSConnect is followed by a Connect login. Without Auto
+	 * Login on Start, the game starts with ConnectLoginWithDefaults instead, which reaches only some of the services
+	 * (see UEEOSAuthSubsystem).
+	 */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Auth",
 		meta = (DisplayName = "Auto Connect Login on Start"))
 	bool bAutoConnectLoginOnStart = false;
 
-	/** Default platform for EOS Connect login (Steam, PSN, Xbox, DeviceId, etc.) */
+	/**
+	 * What ConnectLoginWithDefaults signs in with: a Device ID for guests, the signed-in Epic account, or the platform
+	 * the game runs on. Any other type needs a token from the game (ConnectLogin). On Steam and consoles use
+	 * LoginWithDefaults, the engine's login, which reaches every service.
+	 */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Auth",
 		meta = (DisplayName = "Default Connect Login Type"))
 	EEOSConnectLoginType DefaultConnectLoginType = EEOSConnectLoginType::DeviceId;

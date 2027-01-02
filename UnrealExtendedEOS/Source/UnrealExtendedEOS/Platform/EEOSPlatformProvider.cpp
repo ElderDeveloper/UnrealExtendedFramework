@@ -348,9 +348,14 @@ FEFResult UEEOSPlatformProvider::CheckFeature(EEFPlatformFeature Feature) const
 	case EEOSPlatform::EFeatureState::NotRunning:
 		return FEFResult::NotAvailable(ProviderName, TEXT("the EOS platform is not running"));
 	case EEOSPlatform::EFeatureState::NotSignedIn:
+	{
+		const UEEOSSubsystem* Subsystem = GetFeatureSubsystem(Feature);
 		return FEFResult::Failure(ProviderName, EFPlatformResultCodes::NotSignedIn, Feature == EEFPlatformFeature::Presence
 			? FString(TEXT("Presence needs a logged-in Epic account"))
+			: Subsystem && Subsystem->GetEOSReadiness().bOwnConnectLogin
+			? FString::Printf(TEXT("%s are not available to this player. %s"), FeatureName, *Subsystem->DescribeMissingEngineLogin())
 			: FString::Printf(TEXT("%s need an EOS Connect login (a Product User ID)"), FeatureName));
+	}
 	case EEOSPlatform::EFeatureState::NoInterface:
 	default:
 		return FEFResult::NotAvailable(ProviderName, FString::Printf(TEXT("the EOS online subsystem has no %s interface"), FeatureName));
@@ -368,7 +373,7 @@ FEFPlatformUser UEEOSPlatformProvider::GetLocalUser() const
 	FEFPlatformUser User = Super::GetLocalUser();
 	const UEEOSAuthSubsystem* Auth = AuthSubsystem.Get();
 
-	// Connect reads the live Connect login; Auth also knows a Product User ID from its own Connect login.
+	// Connect reads the live Connect login; Auth still knows the engine's player while that login has lapsed.
 	User.UserId = GetLocalProductUserId();
 	if (User.UserId.IsEmpty() && Auth)
 	{

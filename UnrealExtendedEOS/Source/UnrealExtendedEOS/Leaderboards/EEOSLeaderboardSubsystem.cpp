@@ -235,6 +235,7 @@ bool UEEOSLeaderboardSubsystem::QueryLeaderboardAroundPlayer(const FString& Lead
 	FUniqueNetIdPtr UserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLeaderboardSubsystem::QueryLeaderboardAroundPlayer — %s"), *DescribeMissingEngineLogin());
 		OnLeaderboardQueried.Broadcast(false, TArray<FEEOSLeaderboardEntry>());
 		return false;
 	}
@@ -354,21 +355,11 @@ bool UEEOSLeaderboardSubsystem::UploadScore(const FString& LeaderboardId, int32 
 		return false;
 	}
 
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	FUniqueNetIdPtr LocalUserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
-	if (!LocalUserId.IsValid())
-	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLeaderboardSubsystem::UploadScore — User not logged in"));
-		OnScoreUploaded.Broadcast(false, LeaderboardId);
-		return false;
-	}
-
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — the ingest needs the
-	// bare PUID, and EOS_ProductUserId_FromString performs NO validation, so guard the string.
-	const FString LocalPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
+	// EOS_ProductUserId_FromString performs NO validation, so guard the string.
+	const FString LocalPUIDStr = GetLocalProductUserId();
 	if (LocalPUIDStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLeaderboardSubsystem::UploadScore — Logged-in user has no Product User ID (no Connect session)"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLeaderboardSubsystem::UploadScore — Nobody is signed in with a Product User ID (no Connect session)"));
 		OnScoreUploaded.Broadcast(false, LeaderboardId);
 		return false;
 	}

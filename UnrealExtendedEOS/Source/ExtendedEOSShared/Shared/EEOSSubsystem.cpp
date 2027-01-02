@@ -40,6 +40,29 @@ namespace
 		if (bFirstObserver) { UE_LOG(LogExtendedEOS, Log, TEXT("%s"), *Message); }
 		else { UE_LOG(LogExtendedEOS, Verbose, TEXT("%s"), *Message); }
 	}
+
+	/** The Product User ID in an engine net id ("<EpicAccountId>|<ProductUserId>"), or the id itself when it has no halves. */
+	FString ProductUserIdOf(const FString& NetId)
+	{
+		FString Epic, Product;
+		return NetId.Split(TEXT("|"), &Epic, &Product) ? Product : NetId;
+	}
+
+	/** Connect logins the plugin made itself, outside the engine's login, one per EOS platform. The auth subsystem writes
+	 *  them, and every other service of the game instance that owns the platform reads them. Game thread only. */
+	struct FOwnConnectLogin
+	{
+		TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> Platform;
+		FString ProductUserId;
+	};
+	TArray<FOwnConnectLogin> OwnConnectLogins;
+
+	FString FindOwnConnectLogin(const TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe>& Platform)
+	{
+		const FOwnConnectLogin* Login = Platform.IsValid()
+			? OwnConnectLogins.FindByPredicate([&Platform](const FOwnConnectLogin& Item) { return Item.Platform.Pin() == Platform; }) : nullptr;
+		return Login ? Login->ProductUserId : FString();
+	}
 }
 
 void UEEOSSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -59,7 +82,7 @@ void UEEOSSubsystem::Deinitialize()
 	if (ObservedContext.Identity.IsValid()) ObservedContext.Identity->ClearOnLoginStatusChangedDelegate_Handle(0, ContextStatusHandle);
 	ContextStatusHandle.Reset();
 	++ObservedContext.Generation; ++ObservedContext.PlatformGeneration;
-	ObservedContext.Identity.Reset(); ObservedContext.Platform.Reset(); ObservedContext.LocalId.Empty();
+	ObservedContext.Identity.Reset(); ObservedContext.Platform.Reset(); ObservedContext.LocalId.Empty(); ObservedContext.OwnProductUserId.Empty();
 	CachedEOSSubsystem = nullptr;
 	OperationStartTimes.Empty();
 	Super::Deinitialize();
@@ -135,17 +158,20 @@ FEEOSRequestContext UEEOSSubsystem::CaptureEOSContext() const
 	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
 	const auto Status = Identity.IsValid() ? Identity->GetLoginStatus(0) : ELoginStatus::NotLoggedIn;
 	const FString LocalId = Local.IsValid() && Local->IsValid() && Status == ELoginStatus::LoggedIn ? Local->ToString() : FString();
+	// The engine's player comes first: the plugin's own login counts only while the engine has no Product User ID.
+	const FString OwnProductUserId = ProductUserIdOf(LocalId).IsEmpty() ? FindOwnConnectLogin(Platform) : FString();
 	const FName Instance = GetOwningEOSInstanceName();
 	const bool bPlatformChanged = ObservedContext.Platform != Platform || ObservedContext.Instance != Instance || ObservedContext.Identity != Identity;
-	const bool bChanged = bPlatformChanged || ObservedContext.LocalId != LocalId || ObservedLoginStatus != Status;
+	const bool bIdentityChanged = ObservedContext.LocalId != LocalId || ObservedContext.OwnProductUserId != OwnProductUserId;
+	const bool bChanged = bPlatformChanged || bIdentityChanged || ObservedLoginStatus != Status;
 	if (bChanged)
 	{
 		// The state every observer of this instance converges on; Generation is per observer.
-		const FString ObservedState = FString::Printf(TEXT("%p/%p/%d/%s"), Platform.Get(), Identity.Get(), static_cast<int32>(Status), *LocalId);
+		const FString ObservedState = FString::Printf(TEXT("%p/%p/%d/%s/%s"), Platform.Get(), Identity.Get(), static_cast<int32>(Status), *LocalId, *OwnProductUserId);
 		LogObservation(IsFirstObserver(TEXT("EOSContext"), Instance, ObservedState),
-			FString::Printf(TEXT("EOSContext Instance=%s Generation=%lld PreviousPlatform=%d NewPlatform=%d PreviousLoggedIn=%d NewLoggedIn=%d IdentityChanged=%d Shutdown=%d"),
+			FString::Printf(TEXT("EOSContext Instance=%s Generation=%lld PreviousPlatform=%d NewPlatform=%d PreviousLoggedIn=%d NewLoggedIn=%d OwnConnectLogin=%d IdentityChanged=%d Shutdown=%d"),
 				*FEEOSNativeOperationLease::SafeField(Instance.ToString()), ObservedContext.Generation + 1, ObservedContext.Platform.IsValid(), Platform.IsValid(),
-				ObservedLoginStatus == ELoginStatus::LoggedIn, Status == ELoginStatus::LoggedIn, ObservedContext.LocalId != LocalId, bEOSShuttingDown));
+				ObservedLoginStatus == ELoginStatus::LoggedIn, Status == ELoginStatus::LoggedIn, !OwnProductUserId.IsEmpty(), bIdentityChanged, bEOSShuttingDown));
 		++ObservedContext.Generation;
 		if (bPlatformChanged) ++ObservedContext.PlatformGeneration;
 	}
@@ -164,8 +190,29 @@ FEEOSRequestContext UEEOSSubsystem::CaptureEOSContext() const
 		}
 	}
 	ObservedContext.Platform = Platform; ObservedContext.Identity = Identity; ObservedContext.Instance = Instance;
-	ObservedContext.LocalId = LocalId; ObservedLoginStatus = Status;
+	ObservedContext.LocalId = LocalId; ObservedContext.OwnProductUserId = OwnProductUserId; ObservedLoginStatus = Status;
 	return ObservedContext;
+}
+FString UEEOSSubsystem::GetLocalProductUserId() const
+{
+	const auto Context = CaptureEOSContext();
+	const FString Engine = ProductUserIdOf(Context.LocalId);
+	return Engine.IsEmpty() ? Context.OwnProductUserId : Engine;
+}
+FString UEEOSSubsystem::DescribeMissingEngineLogin() const
+{
+	const auto Context = CaptureEOSContext();
+	if (!Context.LocalId.IsEmpty()) return TEXT("The engine's EOS login has no Product User ID. It gets one with bUseEOSConnect=True.");
+	if (!Context.OwnProductUserId.IsEmpty()) return TEXT("This needs the engine's EOS login (LoginWithDefaults). A login made with ConnectLogin or a Device ID does not reach it.");
+	return TEXT("Nobody is signed in to EOS.");
+}
+void UEEOSSubsystem::SetOwnConnectLogin(const FString& ProductUserId)
+{
+	check(IsInGameThread());
+	const auto Platform = GetOwningEOSPlatform();
+	OwnConnectLogins.RemoveAll([&Platform](const FOwnConnectLogin& Login) { const auto Live = Login.Platform.Pin(); return !Live.IsValid() || Live == Platform; });
+	if (Platform.IsValid() && !ProductUserId.IsEmpty()) OwnConnectLogins.Add(FOwnConnectLogin{Platform, ProductUserId});
+	CaptureEOSContext();
 }
 void UEEOSSubsystem::HandleContextLoginStatusChanged(int32 User, ELoginStatus::Type Previous, ELoginStatus::Type Current)
 {
@@ -198,12 +245,15 @@ FEEOSReadinessSnapshot UEEOSSubsystem::GetEOSReadiness() const
 	if (!Context.LocalId.Split(TEXT("|"), &Epic, &Product)) Product = Context.LocalId;
 	Result.bHasEpicAccount = Result.bNativeLoggedIn && !Epic.IsEmpty() && EOS_EpicAccountId_IsValid(EOS_EpicAccountId_FromString(TCHAR_TO_UTF8(*Epic))) == EOS_TRUE;
 	Result.bHasProductUserId = Result.bNativeLoggedIn && !Product.IsEmpty() && EOS_ProductUserId_IsValid(EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*Product))) == EOS_TRUE;
-	if (Result.bHasProductUserId && Context.Platform.IsValid())
-	{
-		const EOS_HConnect Connect = EOS_Platform_GetConnectInterface(static_cast<EOS_HPlatform>(*Context.Platform));
-		Result.bConnectLoggedIn = Connect && EOS_Connect_GetLoginStatus(Connect, EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*Product))) == EOS_ELoginStatus::EOS_LS_LoggedIn;
-	}
+	Result.bConnectLoggedIn = Result.bHasProductUserId && IsProductUserConnected(Product);
+	Result.bOwnConnectLogin = !Context.OwnProductUserId.IsEmpty();
 	return Result;
+}
+bool UEEOSSubsystem::IsProductUserConnected(const FString& ProductUserId) const
+{
+	const EOS_HPlatform Platform = ProductUserId.IsEmpty() ? nullptr : GetPlatformHandle();
+	const EOS_HConnect Connect = Platform ? EOS_Platform_GetConnectInterface(Platform) : nullptr;
+	return Connect && EOS_Connect_GetLoginStatus(Connect, EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*ProductUserId))) == EOS_ELoginStatus::EOS_LS_LoggedIn;
 }
 bool UEEOSSubsystem::TickEOSContext(float)
 {

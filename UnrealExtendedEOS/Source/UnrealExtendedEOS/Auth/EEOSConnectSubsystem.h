@@ -10,6 +10,7 @@
 #include "EEOSConnectSubsystem.generated.h"
 
 struct FEEOSConnectCallbackContext;
+class UEEOSAuthSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSConnectLoginComplete, bool, bSuccess, const FString&, ProductUserId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSDeviceIdCreated, bool, bSuccess);
@@ -28,6 +29,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSDeviceIdAccountTransferred, b
  * Other preflight failures use the method's legacy failure delegate. Accepted work has
  * a detailed terminal outcome; teardown records it internally without gameplay events.
  * IsConnected reads the owning platform's live Connect status, not the last callback.
+ *
+ * UEEOSAuthSubsystem signs players in. The two Device ID logins here run through it.
  */
 UCLASS()
 class UNREALEXTENDEDEOS_API UEEOSConnectSubsystem : public UEEOSSubsystem
@@ -42,8 +45,8 @@ public:
 	// ── Actions ──────────────────────────────────────────────────────────────
 
 	/**
-	 * Login to the Connect interface (requires prior Auth login).
-	 * Synchronous: reads the existing Connect session off the identity interface.
+	 * Report the Connect login the local player already has, from either way of signing in (see UEEOSAuthSubsystem).
+	 * Synchronous: it signs nobody in.
 	 * @return true if an active Connect session (Product User ID) was found; false
 	 *         otherwise. OnConnectLoginComplete ALWAYS fires (this method has no
 	 *         in-flight state to poison).
@@ -52,10 +55,11 @@ public:
 	bool ConnectLogin();
 
 	/**
-	 * Create a Device ID for anonymous authentication.
+	 * Create a Device ID for anonymous authentication and sign in with it, under the name "Player".
+	 * The same login as UEEOSAuthSubsystem::ConnectLoginWithDeviceId, which takes a name.
 	 * @return true = started; OnDeviceIdCreated will fire. false = rejected/failed to
-	 *         start. If rejected because a device-id login/creation is already in
-	 *         flight, NO legacy completion fires for THIS call; other pre-flight failures
+	 *         start. If rejected because another login or logout is in flight, NO legacy
+	 *         completion fires for THIS call; other pre-flight failures
 	 *         broadcast OnDeviceIdCreated(false).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Connect")
@@ -71,9 +75,10 @@ public:
 
 	/**
 	 * Login with Device ID (creates if needed, then connects).
+	 * The same login as UEEOSAuthSubsystem::ConnectLoginWithDeviceId, which describes what a guest can use.
 	 * @return true = started; OnConnectLoginComplete will fire. false = rejected/failed
-	 *         to start. If rejected because a device-id login/creation is already in
-	 *         flight, NO legacy completion fires for THIS call; other pre-flight failures
+	 *         to start. If rejected because another login or logout is in flight, NO
+	 *         legacy completion fires for THIS call; other pre-flight failures
 	 *         broadcast OnConnectLoginComplete(false, "").
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Connect")
@@ -119,9 +124,8 @@ public:
 	 * Busy emits only a detailed rejection; shutdown suppresses gameplay delivery.
 	 *
 	 * Edge: if the transfer succeeds but the preserved PUID cannot be stringified,
-	 * success is still broadcast with an EMPTY PreservedProductUserId; the cached
-	 * Product User ID is cleared (the old value may describe the discarded user) and
-	 * IsConnected() still reads the live owning-platform status. A warning is logged.
+	 * success is still broadcast with an EMPTY PreservedProductUserId, and a warning is
+	 * logged. GetProductUserId() and IsConnected() read the live status either way.
 	 *
 	 * @return true = started; OnDeviceIdAccountTransferred will fire while the recipient is active.
 	 *         Busy emits only a detailed rejection; other preflight failures emit false.
@@ -131,7 +135,7 @@ public:
 
 	// ── Queries ──────────────────────────────────────────────────────────────
 
-	/** Get the current Product User ID as string */
+	/** Get the local player's Product User ID as string, while EOS has them logged in to Connect */
 	UFUNCTION(BlueprintPure, Category = "EOS|Connect")
 	FString GetProductUserId() const;
 
@@ -187,16 +191,15 @@ public:
 
 private:
 
-	FString CachedProductUserId;
-	FString CachedDeviceDisplayName;
-	bool bIsConnected = false;
+	/** The device login of ours that the auth subsystem is running: CreateDeviceId or LoginWithDeviceId, else none. */
+	FName ActiveDeviceLogin;
+	UEEOSAuthSubsystem* GetAuth() const;
+	bool StartDeviceLogin(FName Operation, const FString& DisplayName);
+	void FinishDeviceLogin(FName Operation, bool bSuccess, const FString& ProductUserId, const FString& Error);
+	UFUNCTION()
+	void HandleAuthConnectLoginComplete(bool bSuccess, const FString& ProductUserId, const FString& ErrorMessage);
 
-	/** Delegate handle for login complete — prevents accumulation on repeated calls */
-	FDelegateHandle LoginCompleteDelegateHandle;
-	FEEOSNativeOperationLease IdentityLease;
-	IOnlineIdentityPtr OperationIdentity;
 	bool bShuttingDown = false;
-	FEEOSRequestContext NativeLoginContext;
 	FEEOSNativeOperationLease SDKMutationLease;
 	int64 ActiveSDKMutation = 0;
 	FName ActiveSDKOperation;

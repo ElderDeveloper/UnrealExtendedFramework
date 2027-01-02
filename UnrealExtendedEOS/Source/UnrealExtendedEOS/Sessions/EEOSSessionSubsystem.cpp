@@ -287,6 +287,7 @@ bool UEEOSSessionSubsystem::FindSessionsForBackend(EEOSSessionBackend Backend, i
 	IOnlineSubsystem* OSS = GetEOSOnlineSubsystem();
 	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
 	if (!Sessions.IsValid()) return Fail(EEOSOperationCode::UnsupportedCapability, TEXT("EOS session interface is unavailable."));
+	if (GetEOSReadiness().bOwnConnectLogin) return Fail(EEOSOperationCode::IdentityUnavailable, DescribeMissingEngineLogin());
 	if (!TryAcquireSearchSlot())
 	{
 		RejectOperation(TEXT("FindSessions"), EEOSOperationCode::Busy, TEXT("Another native search is pending.")); return false;
@@ -754,9 +755,13 @@ bool UEEOSSessionSubsystem::AdmitSessionOperation(FName Operation, FName Session
 	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
 	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
 	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	if (!Sessions.IsValid() || !Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn)
+	if (!Sessions.IsValid())
 	{
-		FinishSessionOperation(Operation, SessionName, false, EEOSOperationCode::IdentityUnavailable, TEXT("EOS requires a valid logged-in local identity and session interface.")); return false;
+		FinishSessionOperation(Operation, SessionName, false, EEOSOperationCode::UnsupportedCapability, TEXT("EOS session interface is unavailable.")); return false;
+	}
+	if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn)
+	{
+		FinishSessionOperation(Operation, SessionName, false, EEOSOperationCode::IdentityUnavailable, DescribeMissingEngineLogin()); return false;
 	}
 	if (!SessionLease.TryAcquire(Sessions.Get(), SessionName, this, Operation))
 	{

@@ -1,8 +1,9 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EEOSConnectSubsystem.h"
+#include "Auth/EEOSAuthSubsystem.h"
 #include "Shared/EEOSNativeOperation.h"
-#include "Shared/EEOSIdentityUtils.h"
+#include "Engine/GameInstance.h"
 #include "OnlineSubsystemUtils.h"
 #include "Shared/EEOSBlueprintLibrary.h"
 #include "UnrealExtendedEOS.h"
@@ -20,6 +21,9 @@ struct FEEOSConnectCallbackContext
 	FEEOSNativeOperationLease Lease;
 	int64 RequestId = 0;
 	FName Operation;
+	/** A transfer only: the product user that is gone afterwards, and the one that stays. */
+	FString DiscardedProductUserId;
+	FString PreservedProductUserId;
 };
 
 void UEEOSConnectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -35,15 +39,15 @@ void UEEOSConnectSubsystem::Deinitialize()
 	if (ConnectWatcher.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(ConnectWatcher);
 	ConnectWatcher.Reset(); CancelSDKMutation();
 	CachedContinuanceToken = nullptr;
-	EEOSIdentity::FRetired::Hold(OperationIdentity, IdentityLease, GetOwningEOSInstanceName(), false);
-	if (OperationIdentity.IsValid()) OperationIdentity->ClearOnLoginCompleteDelegate_Handle(0, LoginCompleteDelegateHandle);
-	IdentityLease.Reset(); OperationIdentity.Reset();
-	LoginCompleteDelegateHandle.Reset();
-
-	bIsConnected = false;
-	CachedProductUserId.Empty();
-	CachedDeviceDisplayName.Empty();
+	if (UEEOSAuthSubsystem* Auth = GetAuth()) Auth->OnConnectLoginComplete.RemoveDynamic(this, &UEEOSConnectSubsystem::HandleAuthConnectLoginComplete);
+	ActiveDeviceLogin = NAME_None;
 	Super::Deinitialize();
+}
+
+UEEOSAuthSubsystem* UEEOSConnectSubsystem::GetAuth() const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	return GameInstance ? GameInstance->GetSubsystem<UEEOSAuthSubsystem>() : nullptr;
 }
 
 bool UEEOSConnectSubsystem::ConnectLogin()
@@ -55,26 +59,11 @@ bool UEEOSConnectSubsystem::ConnectLogin()
 		return false;
 	}
 
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr IdentityInterface = EOSSub->GetIdentityInterface();
-	if (!IdentityInterface.IsValid())
+	const FString ProductUserId = GetProductUserId();
+	if (!ProductUserId.IsEmpty())
 	{
-		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("ConnectLogin"), TEXT("CapabilityUnavailable"));
-		OnConnectLoginComplete.Broadcast(false, TEXT(""));
-		return false;
-	}
-
-	// The EOS OnlineSubsystem handles Connect login through the Identity interface
-	// After Auth login, the OSS automatically creates a Product User ID.
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — cache only the PUID half.
-	FUniqueNetIdPtr UserId = IdentityInterface->GetUniquePlayerId(0);
-	const FString ProductUserId = UserId.IsValid() && UserId->IsValid() && IdentityInterface->GetLoginStatus(0) == ELoginStatus::LoggedIn ? UEEOSBlueprintLibrary::ExtractProductUserId(UserId->ToString()) : FString();
-	if (!ProductUserId.IsEmpty() && GetEOSReadiness().bConnectLoggedIn)
-	{
-		CachedProductUserId = ProductUserId;
-		bIsConnected = true;
-		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::ConnectLogin — Connected with Product User ID: %s"), *FEEOSNativeOperationLease::SafeField(CachedProductUserId));
-		OnConnectLoginComplete.Broadcast(true, CachedProductUserId);
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::ConnectLogin — Connected with Product User ID: %s"), *FEEOSNativeOperationLease::SafeField(ProductUserId));
+		OnConnectLoginComplete.Broadcast(true, ProductUserId);
 		return true;
 	}
 
@@ -83,95 +72,77 @@ bool UEEOSConnectSubsystem::ConnectLogin()
 	return false;
 }
 
+// ── Device ID logins ─────────────────────────────────────────────────────────
+//
+// The engine's online subsystem has no Device ID login, so these run through the auth subsystem, which talks to the SDK.
+// It runs one Connect login at a time: once it has accepted ours, its next completion is ours.
+
 bool UEEOSConnectSubsystem::CreateDeviceId()
 {
-	// In-flight guard FIRST (R1): a device-id identity login is already pending (from
-	// CreateDeviceId or LoginWithDeviceId — they share the delegate slot). A rejection
-	// must not echo on the shared delegates; no delegate fires for this call.
-	if (bShuttingDown || IdentityLease.IsValid() || LoginCompleteDelegateHandle.IsValid())
+	return StartDeviceLogin(TEXT("CreateDeviceId"), TEXT("Player"));
+}
+
+bool UEEOSConnectSubsystem::LoginWithDeviceId(const FString& DisplayName)
+{
+	return StartDeviceLogin(TEXT("LoginWithDeviceId"), DisplayName);
+}
+
+bool UEEOSConnectSubsystem::StartDeviceLogin(FName Operation, const FString& DisplayName)
+{
+	if (bShuttingDown || !ActiveDeviceLogin.IsNone())
 	{
-		RejectOperation(TEXT("CreateDeviceId"), EEOSOperationCode::Busy, TEXT("Another admitted request already owns this operation."));
+		RejectOperation(Operation, EEOSOperationCode::Busy, TEXT("Another admitted request already owns this operation."));
+		return false;
+	}
+	UEEOSAuthSubsystem* Auth = GetAuth();
+	if (!Auth)
+	{
+		FinishDeviceLogin(Operation, false, FString(), TEXT("The EOS auth subsystem is not available."));
 		return false;
 	}
 
-	if (!IsEOSAvailable())
+	// Bound before the call: a login that cannot start answers within it.
+	ActiveDeviceLogin = Operation;
+	Auth->OnConnectLoginComplete.AddUniqueDynamic(this, &UEEOSConnectSubsystem::HandleAuthConnectLoginComplete);
+	const bool bStarted = Auth->ConnectLoginWithDeviceId(DisplayName);
+	if (ActiveDeviceLogin.IsNone()) return bStarted;
+	if (!bStarted)
 	{
-		LogEOSUnavailable(TEXT("CreateDeviceId"));
-		OnDeviceIdCreated.Broadcast(false);
+		// Refused without an answer: another login or logout has the identity.
+		ActiveDeviceLogin = NAME_None;
+		Auth->OnConnectLoginComplete.RemoveDynamic(this, &UEEOSConnectSubsystem::HandleAuthConnectLoginComplete);
+		RejectOperation(Operation, EEOSOperationCode::Busy, TEXT("Another plugin identity operation is pending."));
 		return false;
 	}
-
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr IdentityInterface = EOSSub->GetIdentityInterface();
-	if (!IdentityInterface.IsValid())
-	{
-		OnDeviceIdCreated.Broadcast(false);
-		return false;
-	}
-
-	// Create credentials for Device ID login
-	FOnlineAccountCredentials Credentials;
-	Credentials.Type = TEXT("deviceid");
-	Credentials.Id = FPlatformProcess::ComputerName();
-	Credentials.Token = TEXT("");
-
-	if (!IdentityLease.TryAcquire(IdentityInterface.Get(), TEXT("Identity0"), this, TEXT("CreateDeviceId")))
-	{
-		RejectOperation(TEXT("CreateDeviceId"), EEOSOperationCode::Busy, TEXT("Another plugin identity operation is pending.")); return false;
-	}
-	OperationIdentity = IdentityInterface; NativeLoginContext = CaptureEOSContext();
-	const int64 Request = BeginOperation(TEXT("CreateDeviceId"), FString(), IdentityLease.GetRequestId());
-	LoginCompleteDelegateHandle = IdentityInterface->OnLoginCompleteDelegates->AddWeakLambda(this,
-		[this, IdentityInterface, Request](int32 LocalUserNum, bool bWasSuccessful, const FUniqueNetId& NewUserId, const FString& ErrorStr)
-		{
-			if (bShuttingDown || LocalUserNum != 0 || !LoginCompleteDelegateHandle.IsValid() || IdentityLease.GetRequestId() != Request)
-			{ LogCallbackDisposition(TEXT("DeviceLogin"), Request, bShuttingDown ? TEXT("ShutdownInternalOnly") : TEXT("DifferentOwner")); return; }
-			const bool bCurrent = IsEOSContextCurrent(NativeLoginContext, false);
-			LogCallbackDisposition(TEXT("DeviceLogin"), Request, bCurrent ? TEXT("Consumed") : TEXT("StaleGeneration"), NativeLoginContext.Generation);
-			// Remove ourselves to prevent accumulation on next call. The Remove destroys this lambda and its
-			// captures at once, even mid-Broadcast, so everything after it uses only these local copies.
-			UEEOSConnectSubsystem* const Self = this;
-			const auto Identity = IdentityInterface;
-			Identity->OnLoginCompleteDelegates->Remove(Self->LoginCompleteDelegateHandle);
-			Self->LoginCompleteDelegateHandle.Reset(); Self->IdentityLease.Reset(); Self->OperationIdentity.Reset();
-
-			// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — cache only the PUID half
-			const FString ProductUserId = bWasSuccessful ? UEEOSBlueprintLibrary::ExtractProductUserId(NewUserId.ToString()) : FString();
-			const auto NativeLocal = Identity->GetUniquePlayerId(0);
-			const bool bReady = bCurrent && NativeLocal.IsValid() && *NativeLocal == NewUserId && bWasSuccessful && NewUserId.IsValid() && Identity->GetLoginStatus(0) == ELoginStatus::LoggedIn && !ProductUserId.IsEmpty();
-			const auto Outcome = Self->CompleteOperation(TEXT("CreateDeviceId"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, !bCurrent ? TEXT("Original identity/platform retired.") : ErrorStr.IsEmpty() && !bReady ? TEXT("Device login completed without a usable Product User ID.") : ErrorStr, FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
-			FEEOSOutcomeDispatchScope Dispatch(Self, Outcome);
-			const bool bSuccess = bReady;
-			if (bSuccess)
-			{
-				Self->LastIdentityGeneration = Self->CaptureEOSContext().Generation;
-				Self->CachedProductUserId = ProductUserId;
-				Self->bIsConnected = true;
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: Device ID created and logged in: %s"), *FEEOSNativeOperationLease::SafeField(Self->CachedProductUserId));
-			}
-			else if (bWasSuccessful)
-			{
-				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID login reported success but the net id '%s' has no Product User ID"), *FEEOSNativeOperationLease::SafeField(NewUserId.ToString()));
-			}
-			else
-			{
-				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID creation failed — %s"), *FEEOSNativeOperationLease::SafeField(ErrorStr));
-			}
-			Self->OnDeviceIdCreated.Broadcast(bSuccess); Self->OnOperationCompleted.Broadcast(Outcome);
-		});
-
-	const bool bStarted = IdentityInterface->Login(0, Credentials);
-	if (!bStarted && LoginCompleteDelegateHandle.IsValid() && IdentityLease.GetRequestId() == Request)
-	{
-		IdentityInterface->ClearOnLoginCompleteDelegate_Handle(0, LoginCompleteDelegateHandle);
-		LoginCompleteDelegateHandle.Reset(); IdentityLease.Reset(); OperationIdentity.Reset();
-		const auto Outcome = CompleteOperation(TEXT("CreateDeviceId"), false, EEOSOperationCode::NativeStartRejected, TEXT("Native device login refused submission."));
-		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-		OnDeviceIdCreated.Broadcast(false); OnOperationCompleted.Broadcast(Outcome);
-	}
-	if (!bStarted) return false;
-	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::CreateDeviceId — Creating device ID..."));
+	BeginOperation(Operation);
 	return true;
+}
+
+void UEEOSConnectSubsystem::HandleAuthConnectLoginComplete(bool bSuccess, const FString& ProductUserId, const FString& ErrorMessage)
+{
+	if (bShuttingDown || ActiveDeviceLogin.IsNone()) return;
+	const FName Operation = ActiveDeviceLogin;
+	ActiveDeviceLogin = NAME_None;
+	if (UEEOSAuthSubsystem* Auth = GetAuth()) Auth->OnConnectLoginComplete.RemoveDynamic(this, &UEEOSConnectSubsystem::HandleAuthConnectLoginComplete);
+	FinishDeviceLogin(Operation, bSuccess, ProductUserId, ErrorMessage);
+}
+
+void UEEOSConnectSubsystem::FinishDeviceLogin(FName Operation, bool bSuccess, const FString& ProductUserId, const FString& Error)
+{
+	const auto Outcome = CompleteOperation(Operation, bSuccess, bSuccess ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
+		bSuccess ? FString(TEXT("Device login completed.")) : Error.IsEmpty() ? FString(TEXT("The device login was canceled.")) : Error, ProductUserId);
+	FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+	if (bSuccess)
+	{
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::%s — Signed in with a Device ID: %s"), *Operation.ToString(), *FEEOSNativeOperationLease::SafeField(ProductUserId));
+	}
+	else
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem::%s — Failed: %s"), *Operation.ToString(), *FEEOSNativeOperationLease::SafeField(Error));
+	}
+	if (Operation == TEXT("CreateDeviceId")) OnDeviceIdCreated.Broadcast(bSuccess);
+	else OnConnectLoginComplete.Broadcast(bSuccess, ProductUserId);
+	OnOperationCompleted.Broadcast(Outcome);
 }
 
 bool UEEOSConnectSubsystem::DeleteDeviceId()
@@ -236,99 +207,6 @@ bool UEEOSConnectSubsystem::DeleteDeviceId()
 	return true;
 }
 
-bool UEEOSConnectSubsystem::LoginWithDeviceId(const FString& DisplayName)
-{
-	// In-flight guard FIRST (R1): a device-id identity login is already pending (from
-	// CreateDeviceId or LoginWithDeviceId — they share the delegate slot). A rejection
-	// must not echo on the shared delegates; no delegate fires for this call.
-	if (bShuttingDown || IdentityLease.IsValid() || LoginCompleteDelegateHandle.IsValid())
-	{
-		RejectOperation(TEXT("LoginWithDeviceId"), EEOSOperationCode::Busy, TEXT("Another admitted request already owns this operation."));
-		return false;
-	}
-
-	if (!IsEOSAvailable())
-	{
-		LogEOSUnavailable(TEXT("LoginWithDeviceId"));
-		OnConnectLoginComplete.Broadcast(false, TEXT(""));
-		return false;
-	}
-
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr IdentityInterface = EOSSub->GetIdentityInterface();
-	if (!IdentityInterface.IsValid())
-	{
-		OnConnectLoginComplete.Broadcast(false, TEXT(""));
-		return false;
-	}
-
-	CachedDeviceDisplayName = DisplayName;
-
-	FOnlineAccountCredentials Credentials;
-	Credentials.Type = TEXT("deviceid");
-	Credentials.Id = DisplayName;
-	Credentials.Token = TEXT("");
-
-	if (!IdentityLease.TryAcquire(IdentityInterface.Get(), TEXT("Identity0"), this, TEXT("LoginWithDeviceId")))
-	{
-		RejectOperation(TEXT("LoginWithDeviceId"), EEOSOperationCode::Busy, TEXT("Another plugin identity operation is pending.")); return false;
-	}
-	OperationIdentity = IdentityInterface; NativeLoginContext = CaptureEOSContext();
-	const int64 Request = BeginOperation(TEXT("LoginWithDeviceId"), FString(), IdentityLease.GetRequestId());
-	LoginCompleteDelegateHandle = IdentityInterface->OnLoginCompleteDelegates->AddWeakLambda(this,
-		[this, IdentityInterface, Request](int32 LocalUserNum, bool bWasSuccessful, const FUniqueNetId& NewUserId, const FString& ErrorStr)
-		{
-			if (bShuttingDown || LocalUserNum != 0 || !LoginCompleteDelegateHandle.IsValid() || IdentityLease.GetRequestId() != Request)
-			{ LogCallbackDisposition(TEXT("DeviceLogin"), Request, bShuttingDown ? TEXT("ShutdownInternalOnly") : TEXT("DifferentOwner")); return; }
-			const bool bCurrent = IsEOSContextCurrent(NativeLoginContext, false);
-			LogCallbackDisposition(TEXT("DeviceLogin"), Request, bCurrent ? TEXT("Consumed") : TEXT("StaleGeneration"), NativeLoginContext.Generation);
-			// Remove ourselves to prevent accumulation on next call. The Remove destroys this lambda and its
-			// captures at once, even mid-Broadcast, so everything after it uses only these local copies.
-			UEEOSConnectSubsystem* const Self = this;
-			const auto Identity = IdentityInterface;
-			Identity->OnLoginCompleteDelegates->Remove(Self->LoginCompleteDelegateHandle);
-			Self->LoginCompleteDelegateHandle.Reset(); Self->IdentityLease.Reset(); Self->OperationIdentity.Reset();
-
-			// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — cache only the PUID half
-			const FString ProductUserId = bWasSuccessful ? UEEOSBlueprintLibrary::ExtractProductUserId(NewUserId.ToString()) : FString();
-			const auto NativeLocal = Identity->GetUniquePlayerId(0);
-			const bool bReady = bCurrent && NativeLocal.IsValid() && *NativeLocal == NewUserId && bWasSuccessful && NewUserId.IsValid() && Identity->GetLoginStatus(0) == ELoginStatus::LoggedIn && !ProductUserId.IsEmpty();
-			const auto Outcome = Self->CompleteOperation(TEXT("LoginWithDeviceId"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, !bCurrent ? TEXT("Original identity/platform retired.") : ErrorStr.IsEmpty() && !bReady ? TEXT("Device login completed without a usable Product User ID.") : ErrorStr, FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
-			FEEOSOutcomeDispatchScope Dispatch(Self, Outcome);
-			if (bReady)
-			{
-				Self->LastIdentityGeneration = Self->CaptureEOSContext().Generation;
-				Self->CachedProductUserId = ProductUserId;
-				Self->bIsConnected = true;
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: Device ID login succeeded: %s"), *FEEOSNativeOperationLease::SafeField(Self->CachedProductUserId));
-				Self->OnConnectLoginComplete.Broadcast(true, Self->CachedProductUserId); Self->OnOperationCompleted.Broadcast(Outcome);
-			}
-			else if (bWasSuccessful)
-			{
-				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID login reported success but the net id '%s' has no Product User ID"), *FEEOSNativeOperationLease::SafeField(NewUserId.ToString()));
-				Self->OnConnectLoginComplete.Broadcast(false, TEXT("")); Self->OnOperationCompleted.Broadcast(Outcome);
-			}
-			else
-			{
-				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID login failed — %s"), *FEEOSNativeOperationLease::SafeField(ErrorStr));
-				Self->OnConnectLoginComplete.Broadcast(false, TEXT("")); Self->OnOperationCompleted.Broadcast(Outcome);
-			}
-		});
-
-	const bool bStarted = IdentityInterface->Login(0, Credentials);
-	if (!bStarted && LoginCompleteDelegateHandle.IsValid() && IdentityLease.GetRequestId() == Request)
-	{
-		IdentityInterface->ClearOnLoginCompleteDelegate_Handle(0, LoginCompleteDelegateHandle);
-		LoginCompleteDelegateHandle.Reset(); IdentityLease.Reset(); OperationIdentity.Reset();
-		const auto Outcome = CompleteOperation(TEXT("LoginWithDeviceId"), false, EEOSOperationCode::NativeStartRejected, TEXT("Native device login refused submission."));
-		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-		OnConnectLoginComplete.Broadcast(false, TEXT("")); OnOperationCompleted.Broadcast(Outcome);
-	}
-	if (!bStarted) return false;
-	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::LoginWithDeviceId — Logging in as '%s'..."), *FEEOSNativeOperationLease::SafeField(DisplayName));
-	return true;
-}
-
 bool UEEOSConnectSubsystem::LinkAccount(EEOSExternalCredentialType CredentialType, const FString& Token)
 {
 	if (bShuttingDown) return false;
@@ -366,9 +244,9 @@ bool UEEOSConnectSubsystem::LinkAccount(EEOSExternalCredentialType CredentialTyp
 
 	// Get current user's Product User ID (may be null if linking creates a new user)
 	EOS_ProductUserId LocalPUID = nullptr;
-	if (!CachedProductUserId.IsEmpty())
+	if (const FString LocalProductUserId = GetLocalProductUserId(); !LocalProductUserId.IsEmpty())
 	{
-		LocalPUID = EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*CachedProductUserId));
+		LocalPUID = EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*LocalProductUserId));
 	}
 
 	// The ContinuanceToken is single-use — consume it NOW (move into a local and clear
@@ -405,15 +283,10 @@ bool UEEOSConnectSubsystem::LinkAccount(EEOSExternalCredentialType CredentialTyp
 			const bool bSuccess = (Data->ResultCode == EOS_EResult::EOS_Success);
 			if (bSuccess)
 			{
-				// Update the cached Product User ID
-				char PUIDBuffer[EOS_PRODUCTUSERID_MAX_LENGTH + 1];
+				char PUIDBuffer[EOS_PRODUCTUSERID_MAX_LENGTH + 1] = {};
 				int32_t BufferSize = sizeof(PUIDBuffer);
-				if (EOS_ProductUserId_ToString(Data->LocalUserId, PUIDBuffer, &BufferSize) == EOS_EResult::EOS_Success)
-				{
-					Self->CachedProductUserId = ANSI_TO_TCHAR(PUIDBuffer);
-				}
-				Self->bIsConnected = true;
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::LinkAccount — Account linked successfully. PUID: %s"), *FEEOSNativeOperationLease::SafeField(Self->CachedProductUserId));
+				EOS_ProductUserId_ToString(Data->LocalUserId, PUIDBuffer, &BufferSize);
+				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::LinkAccount — Account linked successfully. PUID: %s"), *FEEOSNativeOperationLease::SafeField(ANSI_TO_TCHAR(PUIDBuffer)));
 			}
 			else
 			{
@@ -452,29 +325,15 @@ bool UEEOSConnectSubsystem::UnlinkAccount(EEOSExternalCredentialType CredentialT
 		return false;
 	}
 
-	// Get the logged-in product user ID
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr IdentityInterface = EOSSub->GetIdentityInterface();
-	if (!IdentityInterface.IsValid() || !IdentityInterface->GetUniquePlayerId(0).IsValid())
-	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem::UnlinkAccount — No logged in user"));
-		OnAccountUnlinked.Broadcast(false);
-		return false;
-	}
-
-	// Note: EOS_Connect_UnlinkAccount requires the EOS_ProductUserId handle, not the string.
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — extract the PUID half
-	// before parsing. EOS_ProductUserId_FromString performs NO validation (any non-null string
-	// yields a handle EOS_ProductUserId_IsValid accepts), so an empty extracted half is the
-	// only reliable failure signal here.
-	const FString ProductUserIdStr = UEEOSBlueprintLibrary::ExtractProductUserId(IdentityInterface->GetUniquePlayerId(0)->ToString());
+	// EOS unlinks the account that the local player signed in with.
+	const FString ProductUserIdStr = GetLocalProductUserId();
 	if (ProductUserIdStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem::UnlinkAccount — Logged-in user has no Product User ID (no Connect session)"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem::UnlinkAccount — Nobody is signed in with a Product User ID (no Connect session)"));
 		OnAccountUnlinked.Broadcast(false);
 		return false;
 	}
-	EOS_ProductUserId ProductUserId = EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*ProductUserIdStr));
+	EOS_ProductUserId ProductUserId = EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*ProductUserIdStr));
 
 	EOS_Connect_UnlinkAccountOptions Options = {};
 	Options.ApiVersion = EOS_CONNECT_UNLINKACCOUNT_API_LATEST;
@@ -498,6 +357,11 @@ bool UEEOSConnectSubsystem::UnlinkAccount(EEOSExternalCredentialType CredentialT
 			const bool bSuccess = (Data->ResultCode == EOS_EResult::EOS_Success);
 			if (bSuccess)
 			{
+				// EOS has logged the player out along with it.
+				char PUIDBuffer[EOS_PRODUCTUSERID_MAX_LENGTH + 1] = {};
+				int32_t BufferSize = sizeof(PUIDBuffer);
+				EOS_ProductUserId_ToString(Data->LocalUserId, PUIDBuffer, &BufferSize);
+				if (UEEOSAuthSubsystem* Auth = Self->GetAuth()) Auth->ReplaceOwnConnectLogin(ANSI_TO_TCHAR(PUIDBuffer), FString());
 				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::UnlinkAccount — Account unlinked successfully"));
 			}
 			else
@@ -572,6 +436,8 @@ bool UEEOSConnectSubsystem::TransferDeviceIdAccount(const FString& DeviceIdProdu
 
 	auto* Context = BeginSDKMutation(TEXT("TransferDeviceIdAccount"));
 	if (!Context) return false;
+	Context->DiscardedProductUserId = bKeepExternalAccountProgression ? DevicePUIDStr : ExternalPUIDStr;
+	Context->PreservedProductUserId = bKeepExternalAccountProgression ? ExternalPUIDStr : DevicePUIDStr;
 	EOS_Connect_TransferDeviceIdAccount(ConnectHandle, &Options, Context,
 		[](const EOS_Connect_TransferDeviceIdAccountCallbackInfo* Data)
 		{
@@ -603,11 +469,7 @@ bool UEEOSConnectSubsystem::TransferDeviceIdAccount(const FString& DeviceIdProdu
 					// in the header).
 					UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem::TransferDeviceIdAccount — Transfer succeeded but the preserved Product User ID could not be stringified; broadcasting success with an empty PreservedProductUserId"));
 				}
-				// Update cached state consistently with the success broadcast on BOTH
-				// branches (m5): the old CachedProductUserId may describe the discarded
-				// user, so an empty id is safer than a stale one.
-				Self->CachedProductUserId = PreservedPUID;
-				Self->bIsConnected = true;
+				if (UEEOSAuthSubsystem* Auth = Self->GetAuth()) Auth->ReplaceOwnConnectLogin(Ctx->DiscardedProductUserId, Ctx->PreservedProductUserId);
 				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem::TransferDeviceIdAccount — Transfer successful, preserved PUID: %s"), *FEEOSNativeOperationLease::SafeField(PreservedPUID));
 				Self->OnDeviceIdAccountTransferred.Broadcast(true, PreservedPUID); Self->OnOperationCompleted.Broadcast(Outcome);
 			}
@@ -625,18 +487,19 @@ bool UEEOSConnectSubsystem::TransferDeviceIdAccount(const FString& DeviceIdProdu
 
 FString UEEOSConnectSubsystem::GetProductUserId() const
 {
-	const auto Context = CaptureEOSContext();
-	return GetEOSReadiness().bConnectLoggedIn ? UEEOSBlueprintLibrary::ExtractProductUserId(Context.LocalId) : FString();
+	const FString ProductUserId = GetLocalProductUserId();
+	return IsProductUserConnected(ProductUserId) ? ProductUserId : FString();
 }
 
 bool UEEOSConnectSubsystem::IsConnected() const
 {
-	return GetEOSReadiness().bConnectLoggedIn;
+	return !GetProductUserId().IsEmpty();
 }
 
 FString UEEOSConnectSubsystem::GetDeviceIdDisplayName() const
 {
-	return CachedDeviceDisplayName;
+	const UEEOSAuthSubsystem* Auth = GetAuth();
+	return Auth ? Auth->GetDeviceIdDisplayName() : FString();
 }
 
 bool UEEOSConnectSubsystem::HasContinuanceToken() const
@@ -647,6 +510,7 @@ bool UEEOSConnectSubsystem::HasContinuanceToken() const
 void UEEOSConnectSubsystem::StoreContinuanceToken(EOS_ContinuanceToken Token)
 {
 	CachedContinuanceToken = Token;
+	LastIdentityGeneration = CaptureEOSContext().Generation; // It belongs to the login of this moment.
 	if (Token)
 	{
 		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: ContinuanceToken stored — LinkAccount is now available"));
@@ -692,11 +556,8 @@ bool UEEOSConnectSubsystem::TickConnectIdentity(float)
 	if (LastIdentityGeneration != Context.Generation)
 	{
 		LastIdentityGeneration = Context.Generation;
-		CachedContinuanceToken = nullptr; CachedProductUserId.Empty(); CachedDeviceDisplayName.Empty(); bIsConnected = false;
+		CachedContinuanceToken = nullptr;
 	}
 	if (ActiveSDKMutation && !IsEOSContextCurrent(SDKMutationContext)) CancelSDKMutation();
-	const auto Readiness = GetEOSReadiness();
-	bIsConnected = Readiness.bConnectLoggedIn;
-	CachedProductUserId = bIsConnected ? UEEOSBlueprintLibrary::ExtractProductUserId(Context.LocalId) : FString();
 	return true;
 }

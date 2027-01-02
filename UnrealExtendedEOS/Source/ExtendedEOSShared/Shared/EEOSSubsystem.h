@@ -24,7 +24,10 @@ struct EXTENDEDEOSSHARED_API FEEOSRequestContext
 	TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> Platform;
 	IOnlineIdentityPtr Identity;
 	FName Instance;
+	/** The player of the engine's login. */
 	FString LocalId;
+	/** The player of this plugin's own Connect login, while the engine's login has no Product User ID. */
+	FString OwnProductUserId;
 	int64 Generation = 0;
 	int64 PlatformGeneration = 0;
 };
@@ -64,6 +67,15 @@ public:
 	FEEOSRequestContext CaptureEOSContext() const;
 	/** Identity-changing login calls use false; ordinary SDK work must use the default. */
 	bool IsEOSContextCurrent(const FEEOSRequestContext& Context, bool bRequireSameIdentity = true) const;
+	/**
+	 * The local player's Product User ID for calls that go straight to the EOS SDK: the one of the engine's login, else
+	 * the one of this plugin's own Connect login (UEEOSAuthSubsystem::ConnectLogin, ConnectLoginWithDeviceId). Empty when
+	 * nobody is signed in. Work on the engine's online interfaces needs the engine's login instead.
+	 */
+	FString GetLocalProductUserId() const;
+	/** Why work on the engine's online interfaces has no player to do it for: nobody is signed in, only the plugin's own
+	 *  Connect login is there, or the engine signed in without Connect. */
+	FString DescribeMissingEngineLogin() const;
 	void LogCallbackDisposition(FName Operation, int64 RequestId, const TCHAR* Disposition, int64 Generation = 0) const;
 
 	/** Compatibility query for the default EOS instance's bounded creation budget.
@@ -105,6 +117,13 @@ protected:
 
 	/** Get the raw EOS SDK platform handle for direct SDK calls (may return nullptr) */
 	EOS_HPlatform GetPlatformHandle() const;
+
+	/** Whether EOS itself has this player logged in to Connect. A lapsed login can leave the engine's identity LoggedIn. */
+	bool IsProductUserConnected(const FString& ProductUserId) const;
+
+	/** Tells every service of the owning platform who the plugin's own Connect login belongs to; empty when there is none.
+	 *  For the auth subsystem only. */
+	void SetOwnConnectLogin(const FString& ProductUserId);
 
 	/** Get the EOS Settings */
 	const UEEOSSettings* GetEOSSettings() const;

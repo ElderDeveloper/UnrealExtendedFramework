@@ -18,24 +18,17 @@ UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSPendingInvitesChanged, "Extended.EOS.Pendi
 #include "eos_custominvites.h"
 #include "eos_sdk.h"
 
-// Resolve SDK interfaces and the selected native local identity from the same EOS instance.
+// Resolve SDK interfaces and the local player from the same EOS instance.
 EOS_HCustomInvites UEEOSCustomInvitesSubsystem::GetCustomInvitesHandle() const
 {
 	const auto Platform = GetOwningEOSPlatform();
 	return Platform.IsValid() ? EOS_Platform_GetCustomInvitesInterface(*Platform) : nullptr;
 }
 
-EOS_ProductUserId UEEOSCustomInvitesSubsystem::GetLocalProductUserId() const
+EOS_ProductUserId UEEOSCustomInvitesSubsystem::GetConnectedLocalUser() const
 {
-	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn) return nullptr;
-	const FString Puid = UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString());
-	const auto Platform = GetOwningEOSPlatform();
-	if (Puid.IsEmpty() || !Platform.IsValid()) return nullptr;
-	const auto User = EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*Puid));
-	return EOS_Connect_GetLoginStatus(EOS_Platform_GetConnectInterface(*Platform), User) == EOS_ELoginStatus::EOS_LS_LoggedIn ? User : nullptr;
+	const FString Puid = GetLocalProductUserId();
+	return IsProductUserConnected(Puid) ? EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*Puid)) : nullptr;
 }
 
 /** One actual context type shared by every request submission and terminal callback. */
@@ -82,7 +75,7 @@ bool UEEOSCustomInvitesSubsystem::FinalizeInviteWithSdk(const FString& SenderId,
 		return false;
 	}
 
-	EOS_ProductUserId LocalUserId = GetLocalProductUserId();
+	EOS_ProductUserId LocalUserId = GetConnectedLocalUser();
 	EOS_ProductUserId SenderPUID = ResolveProductUserId(SenderId);
 	if (!LocalUserId || !SenderPUID)
 	{
@@ -294,7 +287,7 @@ void UEEOSCustomInvitesSubsystem::RegisterNotificationCallbacks()
 	EOS_HCustomInvites Handle = NotificationPlatform.IsValid() ? EOS_Platform_GetCustomInvitesInterface(*NotificationPlatform) : nullptr;
 	if (!Handle) { NotificationPlatform.Reset(); return; }
 
-	++NativeCallbackGeneration; NotificationLocalUser = GetLocalProductUserId(); NotificationContext = CaptureEOSContext();
+	++NativeCallbackGeneration; NotificationLocalUser = GetConnectedLocalUser(); NotificationContext = CaptureEOSContext();
 	EOS_CustomInvites_AddNotifyCustomInviteReceivedOptions ReceivedOpts = {};
 	ReceivedOpts.ApiVersion = EOS_CUSTOMINVITES_ADDNOTIFYCUSTOMINVITERECEIVED_API_LATEST;
 	NotifyCustomInviteReceivedId = EOS_CustomInvites_AddNotifyCustomInviteReceived(Handle, &ReceivedOpts, this, &OnInviteReceivedStatic);
@@ -359,7 +352,7 @@ void UEEOSCustomInvitesSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	NotificationTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
 	{
 		if (bShuttingDown) return false;
-		if (NotificationPlatform != GetOwningEOSPlatform() || NotificationLocalUser != GetLocalProductUserId() || !IsEOSContextCurrent(NotificationContext))
+		if (NotificationPlatform != GetOwningEOSPlatform() || NotificationLocalUser != GetConnectedLocalUser() || !IsEOSContextCurrent(NotificationContext))
 		{
 			UnregisterNotificationCallbacks(); PendingInvites.Empty(); PendingJoinRequests.Empty(); RegisterNotificationCallbacks();
 			PublishPendingIfChanged();
@@ -503,7 +496,7 @@ void UEEOSCustomInvitesSubsystem::SetCustomInvitePayload(const FString& Payload)
 		RejectOperation(TEXT("SetInvitePayload"), EEOSOperationCode::InvalidInput, TEXT("Custom invite payload exceeds the UTF-8 byte limit.")); return;
 	}
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();
-	const EOS_ProductUserId LocalUserId = GetLocalProductUserId();
+	const EOS_ProductUserId LocalUserId = GetConnectedLocalUser();
 	if (Handle && LocalUserId)
 	{
 		EOS_CustomInvites_SetCustomInviteOptions Options = {};
@@ -527,7 +520,7 @@ bool UEEOSCustomInvitesSubsystem::SendCustomInvite(const FString& TargetUserId)
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();
 	if (Handle)
 	{
-		EOS_ProductUserId LocalUserId = GetLocalProductUserId();
+		EOS_ProductUserId LocalUserId = GetConnectedLocalUser();
 		// Composite ids are normalized to the PUID half — see ResolveProductUserId
 		EOS_ProductUserId TargetId = ResolveProductUserId(TargetUserId);
 
@@ -645,7 +638,7 @@ bool UEEOSCustomInvitesSubsystem::SendRequestToJoin(const FString& TargetUserId)
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();
 	if (Handle)
 	{
-		EOS_ProductUserId LocalUserId = GetLocalProductUserId();
+		EOS_ProductUserId LocalUserId = GetConnectedLocalUser();
 		// Composite ids are normalized to the PUID half — see ResolveProductUserId
 		EOS_ProductUserId TargetId = ResolveProductUserId(TargetUserId);
 
@@ -692,7 +685,7 @@ bool UEEOSCustomInvitesSubsystem::AcceptRequestToJoin(const FString& FromUserId)
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();
 	if (Handle)
 	{
-		EOS_ProductUserId LocalUserId = GetLocalProductUserId();
+		EOS_ProductUserId LocalUserId = GetConnectedLocalUser();
 		EOS_ProductUserId FromId = EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*FromKey));
 
 		if (LocalUserId && FromId)
@@ -733,7 +726,7 @@ bool UEEOSCustomInvitesSubsystem::RejectRequestToJoin(const FString& FromUserId)
 	EOS_HCustomInvites Handle = GetCustomInvitesHandle();
 	if (Handle)
 	{
-		EOS_ProductUserId LocalUserId = GetLocalProductUserId();
+		EOS_ProductUserId LocalUserId = GetConnectedLocalUser();
 		EOS_ProductUserId FromId = EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*FromKey));
 
 		if (LocalUserId && FromId)

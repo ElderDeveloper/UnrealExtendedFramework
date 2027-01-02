@@ -205,14 +205,10 @@ bool UEEOSP2PSubsystem::IsPlatformStillActive(EOS_HPlatform PlatformHandle)
 	return false;
 }
 
-EOS_ProductUserId UEEOSP2PSubsystem::GetLocalProductUserId(EOS_HPlatform PlatformHandle) const
+EOS_ProductUserId UEEOSP2PSubsystem::GetConnectedLocalUser(EOS_HPlatform PlatformHandle) const
 {
 	if (!PlatformHandle) return nullptr;
-	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn) return nullptr;
-	const FString Puid = UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString());
+	const FString Puid = GetLocalProductUserId();
 	EOS_ProductUserId User = Puid.IsEmpty() ? nullptr : EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*Puid));
 	EOS_HConnect Connect = EOS_Platform_GetConnectInterface(PlatformHandle);
 	return User && EOS_ProductUserId_IsValid(User) && Connect && EOS_Connect_GetLoginStatus(Connect, User) == EOS_ELoginStatus::EOS_LS_LoggedIn ? User : nullptr;
@@ -309,7 +305,7 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 		return false;
 	}
 
-	EOS_ProductUserId LocalUserId = GetLocalProductUserId(PlatformHandle);
+	EOS_ProductUserId LocalUserId = GetConnectedLocalUser(PlatformHandle);
 	if (!LocalUserId)
 	{
 		return false; // No Connect user logged in yet — retry next tick
@@ -454,7 +450,7 @@ bool UEEOSP2PSubsystem::PollIncomingPackets(float DeltaTime)
 			UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: Registration platform disappeared — tearing down P2P state and re-initializing"));
 			TeardownNotifications(TEXT("PlatformLost"));
 		}
-		else if (!NotifyContext || !IsEOSContextCurrent(NotifyContext->Ownership) || GetLocalProductUserId(RegisteredPlatform) != RegisteredLocalUserId)
+		else if (!NotifyContext || !IsEOSContextCurrent(NotifyContext->Ownership) || GetConnectedLocalUser(RegisteredPlatform) != RegisteredLocalUserId)
 		{
 			// The Connect identity changed under us: logout (now nullptr) or a re-login as a
 			// different user (device-id transfer / account switch). The per-user-filtered
@@ -595,7 +591,7 @@ bool UEEOSP2PSubsystem::SendPacket(const FString& RemoteUserId, const TArray<uin
 		return false;
 	}
 
-	EOS_ProductUserId LocalPUID = GetLocalProductUserId(PlatformHandle);
+	EOS_ProductUserId LocalPUID = GetConnectedLocalUser(PlatformHandle);
 	if (!LocalPUID)
 	{
 		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::SendPacket — No logged-in Connect user; cannot send"));
@@ -691,7 +687,7 @@ bool UEEOSP2PSubsystem::AcceptConnection(const FString& RemoteUserId, const FStr
 		return false;
 	}
 
-	EOS_ProductUserId LocalPUID = GetLocalProductUserId(PlatformHandle);
+	EOS_ProductUserId LocalPUID = GetConnectedLocalUser(PlatformHandle);
 	if (!LocalPUID)
 	{
 		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::AcceptConnection — No logged-in Connect user; cannot accept"));
@@ -752,7 +748,7 @@ void UEEOSP2PSubsystem::CloseConnection(const FString& RemoteUserId, const FStri
 		return;
 	}
 
-	EOS_ProductUserId LocalPUID = GetLocalProductUserId(PlatformHandle);
+	EOS_ProductUserId LocalPUID = GetConnectedLocalUser(PlatformHandle);
 	if (!LocalPUID)
 	{
 		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::CloseConnection — No logged-in Connect user; cannot close"));

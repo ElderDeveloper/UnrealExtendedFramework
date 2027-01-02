@@ -26,6 +26,7 @@ struct UNREALEXTENDEDEOS_API FEEOSSessionChangedMessage
 
 class FOnlineAccountCredentials;
 struct FEEOSConnectExpiryNotify;
+struct FEEOSPlatformTicket;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSLoginComplete, bool, bSuccess, const FString&, ErrorMessage);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnEOSLogoutComplete);
@@ -34,19 +35,25 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSAuthTokenRefreshed, bool, bSu
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSPersistentAuthDeleted, bool, bSuccess);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnEOSAuthConnectLoginComplete, bool, bSuccess, const FString&, ProductUserId, const FString&, ErrorMessage);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSConnectLoginExpiring, const FString&, ProductUserId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSConnectLoginLost, const FString&, ProductUserId);
 
 /**
- * Handles Epic Account Services authentication AND EOS Connect (Game Services) authentication.
+ * Signs players in to EOS. There are two ways, and they do not reach the same services:
  *
- * Two authentication layers:
- * - Auth Login: Epic Account login (needed for social features, overlay)
- * - Connect Login: Platform login for Game Services (Steam, PSN, Xbox, DeviceId, etc.)
+ * - Login, LoginWithDefaults: the engine's login, through its EOS online subsystem. With bUseEAS=True it is an Epic
+ *   account; with bUseEAS=False the engine signs in with the platform's own ticket, so this is the login for Steam and
+ *   console releases too. Every service works. Friends, presence and the overlay need an Epic account.
+ * - ConnectLogin, ConnectLoginWithDeviceId, ConnectLoginWithDefaults: EOS Connect alone, for a guest on a Device ID or an
+ *   account the engine cannot sign in with. The services that call the EOS SDK directly work: writing stats and scores,
+ *   ban checks, reports and appeals, P2P packets, custom invites, anti-cheat, metrics, progression snapshots and account
+ *   mappings. Lobbies, sessions, matchmaking, voice, storage, achievements and reading stats or leaderboards run on the
+ *   engine's online interfaces. Those do not know this player, and their calls fail with that message.
  *
- * For Steam/console releases: use ConnectLogin directly without Auth Login.
- * For Epic releases: Auth Login → auto-chain → Connect Login.
+ * When both are there, the engine's player is the local player (UEEOSSubsystem::GetLocalProductUserId).
  *
- * The native identity's Connect login lasts about an hour and is kept renewed here, past the engine's single attempt
- * (the Connect login keep-alive, below).
+ * A Connect login lasts about an hour. The local player's is kept renewed here, past the engine's single attempt (the
+ * Connect login keep-alive, below), unless only the game has a token for it: then OnConnectLoginExpiring asks for one.
  *
  * Return-value convention (all action methods):
  * - true  = the operation was started (or completed synchronously); its completion
@@ -115,8 +122,9 @@ public:
 	bool LoginWithDefaults();
 
 	/**
-	 * Logout the current user.
-	 * @return true = logout started; OnLogoutComplete/OnLoginStatusChanged will fire.
+	 * Logout the current user, whichever way they signed in.
+	 * @return true = logout started, or done at once for a player without an engine login;
+	 *         OnLogoutComplete/OnLoginStatusChanged will fire.
 	 *         false = rejected/failed to start. If a logout is already in flight, NO
 	 *         delegate fires for THIS call (the pending logout's OnLogoutComplete is the
 	 *         single completion for both); other pre-flight failures still broadcast
@@ -162,8 +170,10 @@ public:
 	// ── EOS Connect Actions (Game Services) ──────────────────────────────────
 
 	/**
-	 * Login to EOS Connect (Game Services) using a platform token.
-	 * This gives you a ProductUserId needed for all EOS Game Services.
+	 * Login to EOS Connect (Game Services) with a token the game got itself. Not for Steam or consoles, where the engine's
+	 * login does this and reaches every service: see the class comment for what works with this one.
+	 *
+	 * When the login runs out, about an hour later, OnConnectLoginExpiring asks for a fresh token ahead of time.
 	 *
 	 * @param LoginType The platform to authenticate with (Steam, PSN, Xbox, etc.)
 	 * @param Token The platform authentication token (hex-encoded for Steam)
@@ -178,8 +188,8 @@ public:
 
 	/**
 	 * Login using anonymous Device ID — no platform credentials needed.
-	 * Great for development, testing, or mobile games that don't require a real account.
-	 * The device identity persists across app restarts on the same device.
+	 * For guests and tests: see the class comment for the services this login reaches.
+	 * The device identity persists across app restarts on the same device, and the login is renewed automatically.
 	 *
 	 * @return true = device-id create→login chain started; OnConnectLoginComplete will
 	 *         fire. false = rejected/failed to start (same rules as ConnectLogin — an
@@ -189,8 +199,9 @@ public:
 	bool ConnectLoginWithDeviceId(const FString& DisplayName = TEXT("Player"));
 
 	/**
-	 * Login to EOS Connect using the default settings from Project Settings.
-	 * Uses DefaultConnectLoginType from EOS Settings.
+	 * Login to EOS Connect using DefaultConnectLoginType from EOS Settings: a Device ID, the signed-in Epic account, or the
+	 * platform the game runs on (Steam, PlayStation, Xbox, Nintendo, Apple), whose ticket is fetched here. Any other
+	 * type needs a token from the game and fails at once.
 	 * @return See ConnectLogin() — same start/rejection semantics.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Connect")
@@ -222,11 +233,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "EOS|Auth")
 	EEOSLoginType GetCurrentLoginType() const;
 
-	/** Get the Product User ID from EOS Connect login (needed for all Game Services) */
+	/** Get the local player's Product User ID, from either login (needed for all Game Services) */
 	UFUNCTION(BlueprintPure, Category = "EOS|Connect")
 	FString GetProductUserId() const;
 
-	/** Check if EOS Connect (Game Services) login is active */
+	/** Check if the local player's EOS Connect (Game Services) login is active. False again once it has run out. */
 	UFUNCTION(BlueprintPure, Category = "EOS|Connect")
 	bool IsConnectedToGameServices() const;
 
@@ -260,12 +271,32 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Connect")
 	FOnEOSAuthConnectLoginComplete OnConnectLoginComplete;
 
+	/**
+	 * Fired about ten minutes before a login made with ConnectLogin runs out, when only the game can get a token for it.
+	 * Call ConnectLogin again with a fresh one. Every other login is renewed without this event.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "EOS|Connect")
+	FOnEOSConnectLoginExpiring OnConnectLoginExpiring;
+
+	/**
+	 * Fired when EOS no longer has the local player logged in to Connect, without a logout: the login ran out, or its
+	 * renewals kept failing. A login that can be renewed is tried again until it works; any other needs a new one.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "EOS|Connect")
+	FOnEOSConnectLoginLost OnConnectLoginLost;
+
 	/** Internal: called by static EOS callbacks to update Connect login state. Not intended for Blueprint use. */
 	void SetConnectLoginResult(bool bSuccess, const FString& ProductUserId, const FString& Error, int64 RequestId = 0, const FString& SDKResult = FString());
 	bool IsConnectRequestCurrent(int64 RequestId) const { return !bShuttingDown && RequestId && RequestId == ActiveSDKConnectRequest && IsEOSContextCurrent(SDKConnectContext); }
+	/** Internal: lets account linking have the identity before the result of the Connect login that asked for it is reported. */
+	void ReleaseConnectIdentity() { ConnectLease.Reset(); ConnectOperationIdentity.Reset(); }
 	/** Internal: the Connect login keep-alive's static EOS callbacks (the SDK's expiry notice, a renewal's result). Not intended for Blueprint use. */
 	void HandleConnectAuthExpiring(const FString& ProductUserId);
 	void FinishConnectRenewal(int64 Request, bool bSuccess, const FString& ProductUserId, const FString& SDKResult);
+	/** Internal: the Connect subsystem ended a product user's login (an unlinked account), or moved it to another one (a transferred Device ID). */
+	void ReplaceOwnConnectLogin(const FString& ProductUserId, const FString& NewProductUserId);
+	/** The name given to ConnectLoginWithDeviceId, while that login is the one this service made. */
+	FString GetDeviceIdDisplayName() const;
 
 private:
 
@@ -297,9 +328,22 @@ private:
 	void PublishSessionIfChanged();
 	FEEOSSessionChangedMessage LastReportedSession;
 
-	/** Cached Product User ID from EOS Connect login */
+	/** The local player's Connect login, as EOS itself reported it last (RefreshConnectState). */
 	FString CachedProductUserId;
 	bool bConnectedToGameServices = false;
+	void RefreshConnectState();
+
+	/** The last login this service made itself. It stays here while it has lapsed, so that it can be renewed. */
+	struct FOwnConnectLogin
+	{
+		FString ProductUserId;
+		EEOSConnectLoginType Type = EEOSConnectLoginType::DeviceId;
+		FString DisplayName;
+	};
+	FOwnConnectLogin OwnLogin;
+	/** The same for the login being made; it becomes OwnLogin when it succeeds. */
+	FOwnConnectLogin PendingOwnLogin;
+	void EndOwnConnectLogin();
 
 	/** In-flight guard for the raw EOS_Connect_Login path (including the device-id
 	 *  create→login chain). Set when the SDK call is issued, cleared in
@@ -311,12 +355,13 @@ private:
 	bool bPendingPersistentAuthDeleteViaLogout = false;
 
 	/**
-	 * Connect login keep-alive, for the Connect login of the native identity (the engine's login flow). That login lasts
+	 * Connect login keep-alive, for the local player's login: the engine's, or else the one this service made. It lasts
 	 * about an hour; the SDK announces its expiry about ten minutes ahead, and a fresh EOS_Connect_Login renews it. The
-	 * engine renews once at that notice and never retries, so a platform ticket that fails at that moment lets the login
-	 * lapse while the 5.6 identity still reports LoggedIn, and nothing that needs Epic's backend works for it again: no new
-	 * peer reaches a host through P2P. The keep-alive renews after each notice, and at once when it sees a lapse, and
-	 * retries until a renewal lands. A raw ConnectLogin made without the native identity is not renewed here.
+	 * engine renews its own once at that notice and never retries, so a platform ticket that fails at that moment lets the
+	 * login lapse while the 5.6 identity still reports LoggedIn, and nothing that needs Epic's backend works for it again:
+	 * no new peer reaches a host through P2P. The keep-alive renews after each notice, and at once when it sees a lapse, and
+	 * retries until a renewal lands. A login whose token came from the game can only be renewed by the game
+	 * (OnConnectLoginExpiring), unless it is the running platform's.
 	 */
 	uint64 ConnectExpiryNotifyId = 0; // EOS_NotificationId
 	TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> ConnectExpiryNotifyPlatform;
@@ -328,11 +373,14 @@ private:
 	int64 ConnectRenewalRequest = 0;
 	double ConnectRenewalStartedSeconds = 0.0;
 	int32 ConnectRenewalFailures = 0;
-	/** Identity ticks in a row that found the native identity logged in and its Connect login not. */
+	/** The player of the last identity tick, and the ticks in a row that found their Connect login lapsed. */
+	FString KeepAliveProductUserId;
 	int32 ConnectLapsedTicks = 0;
 	bool bConnectRenewalUnsupportedReported = false;
 	FString GetNativeProductUserId() const;
-	void TickConnectKeepAlive(const FString& ProductUserId, bool bConnectLoggedIn);
+	/** Returns whether the login has just been found lapsed, once per lapse. */
+	bool TickConnectKeepAlive(const FString& ProductUserId, bool bConnectLoggedIn);
+	bool CanRenewConnectLogin() const;
 	void UpdateConnectExpiryNotify();
 	void RemoveConnectExpiryNotify();
 	void ScheduleConnectRenewal(const FString& ProductUserId, double DelaySeconds, const TCHAR* Reason);
@@ -380,12 +428,22 @@ private:
 	 */
 	static FString ExternalCredentialTypeToTokenTypeString(EEOSExternalCredentialType CredentialType);
 
+	/** When the platform ticket of the Connect login in flight is given up on (FPlatformTime::Seconds; 0 = none asked for). */
+	double ConnectTicketDeadlineSeconds = 0.0;
+	/** Takes the identity for a Connect login and opens its operation, unless a step before has. False = busy, and told so. */
+	bool AdmitConnectLogin();
+	/** Answers a Connect login that cannot go on: through its operation once admitted, else to the caller alone. Returns false. */
+	bool FailConnectLogin(const FString& Error);
+
 #if WITH_EOS_SDK
+	/** Internal: fetch the running platform's ticket, then PerformConnectLogin with it. Same returns as that one. */
+	bool ConnectLoginWithPlatformTicket(const FEEOSPlatformTicket& Ticket);
+
 	/**
 	 * Internal: perform the actual EOS_Connect_Login SDK call. Returns true when the SDK
 	 * call was issued; false on in-flight rejection (no legacy completion) or pre-flight failure
-	 * (broadcasts OnConnectLoginComplete(false, ...)).
+	 * (broadcasts OnConnectLoginComplete(false, ...)). Ticket is set when Token is the running platform's.
 	 */
-	bool PerformConnectLogin(EEOSConnectLoginType LoginType, const FString& Token, const FString& DisplayName);
+	bool PerformConnectLogin(EEOSConnectLoginType LoginType, const FString& Token, const FString& DisplayName, const FEEOSPlatformTicket* Ticket = nullptr);
 #endif
 };

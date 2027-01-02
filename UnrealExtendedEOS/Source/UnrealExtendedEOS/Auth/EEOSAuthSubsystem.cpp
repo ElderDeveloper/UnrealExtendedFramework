@@ -25,6 +25,128 @@ UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSSessionChanged, "Extended.EOS.SessionChang
 #include "eos_connect.h"
 #include "eos_auth.h"
 #include "eos_sdk.h"
+
+/** The running platform's login ticket for EOS Connect, asked for the way the engine's own login asks for it
+ *  (FUserManagerEOS::GetPlatformAuthToken and ToEOS_EExternalCredentialType). */
+struct FEEOSPlatformTicket
+{
+	IOnlineIdentityPtr Identity;
+	/** What the platform's identity is asked for. Only Steam has more than one kind. */
+	FString TokenType;
+	EOS_EExternalCredentialType Credential = EOS_EExternalCredentialType::EOS_ECT_STEAM_SESSION_TICKET;
+	/** The ConnectLogin type of the same account; unset for a Nintendo service account, which ConnectLogin does not know. */
+	TOptional<EEOSConnectLoginType> LoginType;
+	/** EOS wants the player's name along with the ticket (EOS_Connect_LoginOptions::UserLoginInfo). */
+	bool bNeedsDisplayName = false;
+
+	bool IsFor(EEOSConnectLoginType Type) const { return LoginType.IsSet() && LoginType.GetValue() == Type; }
+
+	/** False when no platform subsystem runs, or none that EOS Connect has a login for. */
+	static bool Find(FEEOSPlatformTicket& OutTicket)
+	{
+		IOnlineSubsystem* Platform = IOnlineSubsystem::GetByPlatform();
+		if (!Platform) return false;
+		const FName Name = Platform->GetSubsystemName();
+		if (Name == STEAM_SUBSYSTEM)
+		{
+			OutTicket.TokenType = UEOSSettings::GetSettings().SteamTokenType;
+			OutTicket.Credential = OutTicket.TokenType == TEXT("App")
+				? EOS_EExternalCredentialType::EOS_ECT_STEAM_APP_TICKET : EOS_EExternalCredentialType::EOS_ECT_STEAM_SESSION_TICKET;
+			OutTicket.LoginType = EEOSConnectLoginType::Steam;
+		}
+		else if (Name == PS4_SUBSYSTEM || Name == PS5_SUBSYSTEM)
+		{
+			OutTicket.Credential = EOS_EExternalCredentialType::EOS_ECT_PSN_ID_TOKEN;
+			OutTicket.LoginType = EEOSConnectLoginType::PSN;
+		}
+		else if (Name == GDK_SUBSYSTEM)
+		{
+			OutTicket.Credential = EOS_EExternalCredentialType::EOS_ECT_XBL_XSTS_TOKEN;
+			OutTicket.LoginType = EEOSConnectLoginType::XboxLive;
+		}
+		else if (Name == APPLE_SUBSYSTEM)
+		{
+			OutTicket.Credential = EOS_EExternalCredentialType::EOS_ECT_APPLE_ID_TOKEN;
+			OutTicket.LoginType = EEOSConnectLoginType::Apple;
+			OutTicket.bNeedsDisplayName = true;
+		}
+		// By name: the engine renamed SWITCH_SUBSYSTEM to NINTENDO_SUBSYSTEM within the supported versions.
+		else if (Name == FName(TEXT("SWITCH")) || Name == FName(TEXT("NINTENDO")))
+		{
+			const bool bNintendoAccount = UEOSSettings::GetSettings().NintendoTokenType == TEXT("NintendoAccount");
+			OutTicket.Credential = bNintendoAccount
+				? EOS_EExternalCredentialType::EOS_ECT_NINTENDO_ID_TOKEN : EOS_EExternalCredentialType::EOS_ECT_NINTENDO_NSA_ID_TOKEN;
+			if (bNintendoAccount) OutTicket.LoginType = EEOSConnectLoginType::Nintendo;
+			OutTicket.bNeedsDisplayName = true;
+		}
+		else return false;
+		OutTicket.Identity = Platform->GetIdentityInterface();
+		return OutTicket.Identity.IsValid();
+	}
+
+	/** Answers with the ticket, or with an empty string when the platform gave none. The platform may also never answer. */
+	void Request(UObject* Owner, TFunction<void(const FString&)> OnDone) const
+	{
+		Identity->GetLinkedAccountAuthToken(0, TokenType, IOnlineIdentity::FOnGetLinkedAccountAuthTokenCompleteDelegate::CreateWeakLambda(Owner,
+			[OnDone = MoveTemp(OnDone)](int32, bool bWasSuccessful, const FExternalAuthToken& AuthToken)
+			{
+				const FString Token = AuthToken.HasTokenString() ? AuthToken.TokenString
+					: AuthToken.HasTokenData() ? BytesToHex(AuthToken.TokenData.GetData(), AuthToken.TokenData.Num()) : FString();
+				OnDone(bWasSuccessful ? Token : FString());
+			}));
+	}
+};
+
+/** The options of one EOS_Connect_Login, together with the text they point to. */
+class FEEOSConnectLoginOptions
+{
+public:
+	/** DisplayName is null for the accounts EOS wants no name for. */
+	FEEOSConnectLoginOptions(EOS_EExternalCredentialType Type, const FString& Token, const FString* DisplayName)
+		: TokenUtf8(*Token), DisplayNameUtf8(DisplayName ? *FitDisplayName(*DisplayName) : TEXT(""))
+	{
+		Credentials.ApiVersion = EOS_CONNECT_CREDENTIALS_API_LATEST;
+		Credentials.Type = Type;
+		Credentials.Token = Token.IsEmpty() ? nullptr : TokenUtf8.Get();
+		UserInfo.ApiVersion = EOS_CONNECT_USERLOGININFO_API_LATEST;
+		UserInfo.DisplayName = DisplayNameUtf8.Length() > 0 ? DisplayNameUtf8.Get() : nullptr;
+		Options.ApiVersion = EOS_CONNECT_LOGIN_API_LATEST;
+		Options.Credentials = &Credentials;
+		Options.UserLoginInfo = DisplayName ? &UserInfo : nullptr;
+	}
+	FEEOSConnectLoginOptions(const FEEOSConnectLoginOptions&) = delete;
+	FEEOSConnectLoginOptions& operator=(const FEEOSConnectLoginOptions&) = delete;
+	const EOS_Connect_LoginOptions* Get() const { return &Options; }
+
+	/** The name cut to the 32 bytes of UTF-8 that EOS allows. */
+	static FString FitDisplayName(FString Name)
+	{
+		while (FTCHARToUTF8(*Name).Length() > EOS_CONNECT_USERLOGININFO_DISPLAYNAME_MAX_LENGTH) Name.LeftChopInline(1);
+		// Not through the middle of a character that takes two TCHARs.
+		if (!Name.IsEmpty() && StringConv::IsHighSurrogate(Name[Name.Len() - 1])) Name.LeftChopInline(1);
+		return Name;
+	}
+
+private:
+	FTCHARToUTF8 TokenUtf8;
+	FTCHARToUTF8 DisplayNameUtf8;
+	EOS_Connect_Credentials Credentials = {};
+	EOS_Connect_UserLoginInfo UserInfo = {};
+	EOS_Connect_LoginOptions Options = {};
+};
+
+/** What EOS notes about this device in the player's keychain, such as "PC Windows" or "iPhone 6S". Never the computer's
+ *  name, which is often its owner's. */
+static FString GetDeviceModelForEOS()
+{
+#if PLATFORM_MAC
+	return TEXT("Mac");
+#elif PLATFORM_DESKTOP
+	return FString::Printf(TEXT("PC %s"), ANSI_TO_TCHAR(FPlatformProperties::IniPlatformName()));
+#else
+	return FPlatformMisc::GetDeviceMakeAndModel().Replace(TEXT("|"), TEXT(" ")).Left(EOS_CONNECT_CREATEDEVICEID_DEVICEMODEL_MAX_LENGTH);
+#endif
+}
 #endif
 
 // ── Initialize / Deinitialize ────────────────────────────────────────────────
@@ -108,6 +230,7 @@ void UEEOSAuthSubsystem::Deinitialize()
 {
 	FEFServiceStatusRegistry::Unregister(EFStatusHandle);
 	EFStatusHandle = 0;
+	SetOwnConnectLogin(FString());
 
 	BeginEOSShutdown(); bShuttingDown = true;
 	if (GetGameInstance()) GetGameInstance()->GetTimerManager().ClearTimer(AutoLoginTimer);
@@ -115,6 +238,7 @@ void UEEOSAuthSubsystem::Deinitialize()
 	IdentityTicker.Reset();
 	RemoveConnectExpiryNotify();
 	ConnectRenewalRequest = 0; ConnectRenewalDueSeconds = 0.0; ConnectRenewalFailures = 0; ConnectLapsedTicks = 0; ConnectRenewalProductUserId.Empty();
+	KeepAliveProductUserId.Empty(); ConnectTicketDeadlineSeconds = 0.0; OwnLogin = FOwnConnectLogin(); PendingOwnLogin = FOwnConnectLogin();
 	if (bNativeIdentitySubmitted && (LoginDelegateHandle.IsValid() || LogoutDelegateHandle.IsValid()))
 		EEOSIdentity::FRetired::Hold(OperationIdentity, IdentityLease, GetOwningEOSInstanceName(), LogoutDelegateHandle.IsValid());
 	if (OperationIdentity.IsValid())
@@ -402,6 +526,20 @@ bool UEEOSAuthSubsystem::Logout()
 		return false;
 	}
 
+	// The engine has nothing to log out for a player who signed in with ConnectLogin alone.
+	if (!OwnLogin.ProductUserId.IsEmpty() && !IsLoggedIn() && !bPendingPersistentAuthDeleteViaLogout)
+	{
+		BeginOperation(TEXT("Logout"));
+		CurrentLoginStatus = EEOSLoginStatus::NotLoggedIn;
+		EndOwnConnectLogin();
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Logged out of EOS Connect"));
+		const auto Outcome = CompleteOperation(TEXT("Logout"), true, EEOSOperationCode::Succeeded, TEXT("Logged out of EOS Connect."));
+		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+		OnLoginStatusChanged.Broadcast(CurrentLoginStatus); OnLogoutComplete.Broadcast(); OnOperationCompleted.Broadcast(Outcome);
+		PublishSessionIfChanged();
+		return true;
+	}
+
 	// Pre-flight failures below broadcast: no logout is in flight (guard above).
 	if (!IsEOSAvailable())
 	{
@@ -584,6 +722,29 @@ bool UEEOSAuthSubsystem::DeletePersistentAuth()
 
 // ── EOS Connect Login (Game Services) ────────────────────────────────────────
 
+bool UEEOSAuthSubsystem::AdmitConnectLogin()
+{
+	if (ConnectLease.IsValid()) return true;
+	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
+	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
+	if (!Identity.IsValid() || !ConnectLease.TryAcquire(Identity.Get(), TEXT("Identity0"), this, TEXT("ConnectLogin")))
+	{
+		RejectOperation(TEXT("ConnectLogin"), EEOSOperationCode::Busy, TEXT("Another plugin identity operation is pending.")); return false;
+	}
+	ConnectOperationIdentity = Identity;
+	ActiveSDKConnectRequest = BeginOperation(TEXT("ConnectLogin"), FString(), ConnectLease.GetRequestId());
+	SDKConnectContext = CaptureEOSContext();
+	ConnectCallContext = EFCallContext::GetActive();
+	return true;
+}
+
+bool UEEOSAuthSubsystem::FailConnectLogin(const FString& Error)
+{
+	if (ActiveSDKConnectRequest) SetConnectLoginResult(false, FString(), Error, ActiveSDKConnectRequest);
+	else OnConnectLoginComplete.Broadcast(false, FString(), Error);
+	return false;
+}
+
 bool UEEOSAuthSubsystem::ConnectLogin(EEOSConnectLoginType LoginType, const FString& Token, const FString& DisplayName)
 {
 #if WITH_EOS_SDK
@@ -609,37 +770,22 @@ bool UEEOSAuthSubsystem::ConnectLoginWithDeviceId(const FString& DisplayName)
 	const IEOSPlatformHandlePtr PlatformOwner = GetOwningEOSPlatform();
 	if (!PlatformOwner.IsValid())
 	{
-		OnConnectLoginComplete.Broadcast(false, TEXT(""), TEXT("Owning EOS platform is unavailable.")); return false;
+		return FailConnectLogin(TEXT("Owning EOS platform is unavailable."));
 	}
 	const EOS_HPlatform PlatformHandle = *PlatformOwner;
 	EOS_HConnect ConnectHandle = EOS_Platform_GetConnectInterface(PlatformHandle);
 	if (!ConnectHandle)
 	{
-		OnConnectLoginComplete.Broadcast(false, TEXT(""), TEXT("Connect interface not available"));
-		return false;
+		return FailConnectLogin(TEXT("Connect interface not available"));
 	}
 
 	// First, create the device ID (idempotent — succeeds or returns DuplicateNotAllowed)
 	EOS_Connect_CreateDeviceIdOptions CreateOpts = {};
 	CreateOpts.ApiVersion = EOS_CONNECT_CREATEDEVICEID_API_LATEST;
-	
-	FString DeviceModel = FString::Printf(TEXT("PC Windows - %s"), FPlatformProcess::ComputerName());
-	FTCHARToUTF8 DeviceModelUtf8(*DeviceModel);
+	const FTCHARToUTF8 DeviceModelUtf8(*GetDeviceModelForEOS());
 	CreateOpts.DeviceModel = DeviceModelUtf8.Get();
 
-	if (!ConnectLease.IsValid())
-	{
-		IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-		const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-		if (!Identity.IsValid() || !ConnectLease.TryAcquire(Identity.Get(), TEXT("Identity0"), this, TEXT("ConnectLogin")))
-		{
-			RejectOperation(TEXT("ConnectLogin"), EEOSOperationCode::Busy, TEXT("Another plugin identity operation is pending.")); return false;
-		}
-		ConnectOperationIdentity = Identity;
-		ActiveSDKConnectRequest = BeginOperation(TEXT("ConnectLogin"), FString(), ConnectLease.GetRequestId());
-		SDKConnectContext = CaptureEOSContext();
-		ConnectCallContext = EFCallContext::GetActive();
-	}
+	if (!AdmitConnectLogin()) return false;
 	struct FDeviceIdContext
 	{
 		TWeakObjectPtr<UEEOSAuthSubsystem> Self;
@@ -649,7 +795,8 @@ bool UEEOSAuthSubsystem::ConnectLoginWithDeviceId(const FString& DisplayName)
 		int64 RequestId;
 		IOnlineIdentityPtr Identity;
 	};
-	FDeviceIdContext* Ctx = new FDeviceIdContext{this, DisplayName, PlatformOwner, ConnectLease, ActiveSDKConnectRequest, ConnectOperationIdentity};
+	// EOS refuses a Device ID login without a name.
+	FDeviceIdContext* Ctx = new FDeviceIdContext{this, DisplayName.IsEmpty() ? FString(TEXT("Player")) : DisplayName, PlatformOwner, ConnectLease, ActiveSDKConnectRequest, ConnectOperationIdentity};
 
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Creating DeviceId..."));
 
@@ -741,13 +888,21 @@ bool UEEOSAuthSubsystem::ConnectLoginWithDefaults()
 		}
 	}
 
-	// Every other type needs a platform token we cannot fetch here (Steam, PSN, etc.).
-	// Issuing a token-less EOS_Connect_Login would just fail at the SDK — fail fast with
-	// a clear config error instead.
-	const FString ErrorMsg = FString::Printf(
-		TEXT("ConnectLoginWithDefaults — DefaultConnectLoginType (%d) requires a platform token that cannot be fetched automatically. Call ConnectLogin(Type, Token) with a token from the platform SDK, or set DefaultConnectLoginType to DeviceId."),
-		static_cast<int32>(Settings->DefaultConnectLoginType));
-	UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: %s"), *FEEOSNativeOperationLease::SafeField(ErrorMsg));
+#if WITH_EOS_SDK
+	// The platform the game runs on hands out its own ticket, the one the engine's login uses.
+	if (FEEOSPlatformTicket Ticket; FEEOSPlatformTicket::Find(Ticket) && Ticket.IsFor(Settings->DefaultConnectLoginType))
+	{
+		return ConnectLoginWithPlatformTicket(Ticket);
+	}
+#endif
+
+	// Any other type needs a token that only the game can get. Issuing a token-less EOS_Connect_Login would just fail
+	// at the SDK — fail fast with a clear config error instead.
+	const FString TypeName = StaticEnum<EEOSConnectLoginType>()->GetNameStringByValue(static_cast<int64>(Settings->DefaultConnectLoginType));
+	const FString ErrorMsg = Settings->DefaultConnectLoginType == EEOSConnectLoginType::Epic
+		? FString(TEXT("Default Connect Login Type is Epic, and no Epic account is signed in. Call LoginWithDefaults first, or choose another type."))
+		: FString::Printf(TEXT("Default Connect Login Type is %s, and the game is not running on that platform's online subsystem. Call ConnectLogin with a token from the platform, or choose Device ID."), *TypeName);
+	UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem::ConnectLoginWithDefaults — %s"), *ErrorMsg);
 	// R1: only broadcast the pre-flight failure when no Connect login is in flight.
 	if (!bConnectLoginInFlight)
 	{
@@ -876,6 +1031,8 @@ static void EOS_CALL OnConnectLoginCallbackStatic(const EOS_Connect_LoginCallbac
 				{
 					if (UEEOSConnectSubsystem* ConnectSubsystem = GameInstance->GetSubsystem<UEEOSConnectSubsystem>())
 					{
+						// The login is over, so a listener of OnInvalidUserDetected can call LinkAccount right away.
+						Self->ReleaseConnectIdentity();
 						ConnectSubsystem->StoreContinuanceToken(ContinuanceToken);
 					}
 				}
@@ -899,7 +1056,57 @@ static void EOS_CALL OnConnectLoginCallbackStatic(const EOS_Connect_LoginCallbac
 	}
 }
 
-bool UEEOSAuthSubsystem::PerformConnectLogin(EEOSConnectLoginType LoginType, const FString& Token, const FString& DisplayName)
+static EOS_EExternalCredentialType ToCredentialType(EEOSConnectLoginType LoginType)
+{
+	switch (LoginType)
+	{
+	case EEOSConnectLoginType::Steam:    return EOS_EExternalCredentialType::EOS_ECT_STEAM_SESSION_TICKET;
+	case EEOSConnectLoginType::PSN:      return EOS_EExternalCredentialType::EOS_ECT_PSN_ID_TOKEN;
+	case EEOSConnectLoginType::XboxLive: return EOS_EExternalCredentialType::EOS_ECT_XBL_XSTS_TOKEN;
+	case EEOSConnectLoginType::Nintendo: return EOS_EExternalCredentialType::EOS_ECT_NINTENDO_ID_TOKEN;
+	case EEOSConnectLoginType::Discord:  return EOS_EExternalCredentialType::EOS_ECT_DISCORD_ACCESS_TOKEN;
+	case EEOSConnectLoginType::DeviceId: return EOS_EExternalCredentialType::EOS_ECT_DEVICEID_ACCESS_TOKEN;
+	case EEOSConnectLoginType::OpenID:   return EOS_EExternalCredentialType::EOS_ECT_OPENID_ACCESS_TOKEN;
+	case EEOSConnectLoginType::Apple:    return EOS_EExternalCredentialType::EOS_ECT_APPLE_ID_TOKEN;
+	case EEOSConnectLoginType::Google:   return EOS_EExternalCredentialType::EOS_ECT_GOOGLE_ID_TOKEN;
+	case EEOSConnectLoginType::Epic:
+	default:                             return EOS_EExternalCredentialType::EOS_ECT_EPIC;
+	}
+}
+
+bool UEEOSAuthSubsystem::ConnectLoginWithPlatformTicket(const FEEOSPlatformTicket& Ticket)
+{
+	if (bShuttingDown || bConnectLoginInFlight || IdentityLease.IsValid())
+	{
+		RejectOperation(TEXT("ConnectLogin"), EEOSOperationCode::Busy, TEXT("Another admitted request already owns this operation."));
+		return false;
+	}
+	if (!GetOwningEOSPlatform().IsValid()) return FailConnectLogin(TEXT("Owning EOS platform is unavailable."));
+	if (!AdmitConnectLogin()) return false;
+
+	// Fetching the ticket is the first step of the login and holds its in-flight slot.
+	bConnectLoginInFlight = true;
+	constexpr double TicketTimeoutSeconds = 30.0;
+	ConnectTicketDeadlineSeconds = FPlatformTime::Seconds() + TicketTimeoutSeconds;
+	// The platform's identity keeps the callback: a reference to that identity in there would keep both alive.
+	FEEOSPlatformTicket Sent = Ticket; Sent.Identity.Reset();
+	Ticket.Request(this, [this, Sent, DisplayName = Ticket.Identity->GetPlayerNickname(0), Request = ActiveSDKConnectRequest](const FString& Token)
+	{
+		if (!IsConnectRequestCurrent(Request) || ConnectTicketDeadlineSeconds <= 0.0) return;
+		ConnectTicketDeadlineSeconds = 0.0;
+		if (Token.IsEmpty())
+		{
+			FailConnectLogin(TEXT("The platform gave no login ticket."));
+			return;
+		}
+		// Hand the slot to the login itself, which takes it again.
+		bConnectLoginInFlight = false;
+		PerformConnectLogin(Sent.LoginType.GetValue(), Token, DisplayName, &Sent);
+	});
+	return true;
+}
+
+bool UEEOSAuthSubsystem::PerformConnectLogin(EEOSConnectLoginType LoginType, const FString& Token, const FString& DisplayName, const FEEOSPlatformTicket* Ticket)
 {
 	// In-flight guard FIRST (R1/m8): a second raw Connect login while one is pending
 	// would double-connect and last-writer-win CachedProductUserId. Log + reject; no
@@ -914,98 +1121,25 @@ bool UEEOSAuthSubsystem::PerformConnectLogin(EEOSConnectLoginType LoginType, con
 	const IEOSPlatformHandlePtr PlatformOwner = GetOwningEOSPlatform();
 	if (!PlatformOwner.IsValid())
 	{
-		OnConnectLoginComplete.Broadcast(false, TEXT(""), TEXT("Owning EOS platform is unavailable.")); return false;
+		return FailConnectLogin(TEXT("Owning EOS platform is unavailable."));
 	}
 	const EOS_HPlatform PlatformHandle = *PlatformOwner;
 	EOS_HConnect ConnectHandle = EOS_Platform_GetConnectInterface(PlatformHandle);
 	if (!ConnectHandle)
 	{
-		OnConnectLoginComplete.Broadcast(false, TEXT(""), TEXT("Connect interface not available"));
-		return false;
+		return FailConnectLogin(TEXT("Connect interface not available"));
 	}
 
-	// Map our enum to EOS SDK credential type
-	EOS_EExternalCredentialType CredType;
-	switch (LoginType)
-	{
-	case EEOSConnectLoginType::Epic:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_EPIC;
-		break;
-	case EEOSConnectLoginType::Steam:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_STEAM_SESSION_TICKET;
-		break;
-	case EEOSConnectLoginType::PSN:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_PSN_ID_TOKEN;
-		break;
-	case EEOSConnectLoginType::XboxLive:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_XBL_XSTS_TOKEN;
-		break;
-	case EEOSConnectLoginType::Nintendo:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_NINTENDO_ID_TOKEN;
-		break;
-	case EEOSConnectLoginType::Discord:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_DISCORD_ACCESS_TOKEN;
-		break;
-	case EEOSConnectLoginType::DeviceId:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_DEVICEID_ACCESS_TOKEN;
-		break;
-	case EEOSConnectLoginType::OpenID:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_OPENID_ACCESS_TOKEN;
-		break;
-	case EEOSConnectLoginType::Apple:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_APPLE_ID_TOKEN;
-		break;
-	case EEOSConnectLoginType::Google:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_GOOGLE_ID_TOKEN;
-		break;
-	default:
-		CredType = EOS_EExternalCredentialType::EOS_ECT_EPIC;
-		break;
-	}
-
-	// Build credentials
-	EOS_Connect_Credentials Credentials = {};
-	Credentials.ApiVersion = EOS_CONNECT_CREDENTIALS_API_LATEST;
-	Credentials.Type = CredType;
-
-	FTCHARToUTF8 TokenUtf8(*Token);
-	Credentials.Token = Token.IsEmpty() ? nullptr : TokenUtf8.Get();
-
-	// User login info (required for DeviceId, Apple, Google, Nintendo)
-	EOS_Connect_UserLoginInfo UserLoginInfo = {};
-	UserLoginInfo.ApiVersion = EOS_CONNECT_USERLOGININFO_API_LATEST;
-	FTCHARToUTF8 DisplayNameUtf8(*DisplayName);
-	UserLoginInfo.DisplayName = DisplayName.IsEmpty() ? nullptr : DisplayNameUtf8.Get();
-	UserLoginInfo.NsaIdToken = nullptr;
-
-	// Login options
-	EOS_Connect_LoginOptions LoginOptions = {};
-	LoginOptions.ApiVersion = EOS_CONNECT_LOGIN_API_LATEST;
-	LoginOptions.Credentials = &Credentials;
-
-	bool bNeedsUserInfo = (LoginType == EEOSConnectLoginType::DeviceId ||
-	                       LoginType == EEOSConnectLoginType::Apple ||
-	                       LoginType == EEOSConnectLoginType::Google ||
-	                       LoginType == EEOSConnectLoginType::Nintendo);
-	LoginOptions.UserLoginInfo = bNeedsUserInfo ? &UserLoginInfo : nullptr;
+	// EOS wants the player's name with DeviceId, Apple, Google and Nintendo logins.
+	const bool bNeedsUserInfo = LoginType == EEOSConnectLoginType::DeviceId || LoginType == EEOSConnectLoginType::Apple ||
+		LoginType == EEOSConnectLoginType::Google || LoginType == EEOSConnectLoginType::Nintendo;
+	const FEEOSConnectLoginOptions LoginOptions(Ticket ? Ticket->Credential : ToCredentialType(LoginType), Token, bNeedsUserInfo ? &DisplayName : nullptr);
 
 	// Check if auto-create is enabled
 	const UEEOSSettings* Settings = GetEOSSettings();
 	bool bAutoCreate = Settings ? Settings->bAutoCreateProductUser : true;
 
-	if (!ConnectLease.IsValid())
-	{
-		IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-		const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-		if (!Identity.IsValid() || !ConnectLease.TryAcquire(Identity.Get(), TEXT("Identity0"), this, TEXT("ConnectLogin")))
-		{
-			RejectOperation(TEXT("ConnectLogin"), EEOSOperationCode::Busy, TEXT("Another plugin identity operation is pending.")); return false;
-		}
-		ConnectOperationIdentity = Identity;
-		ActiveSDKConnectRequest = BeginOperation(TEXT("ConnectLogin"), FString(), ConnectLease.GetRequestId());
-		SDKConnectContext = CaptureEOSContext();
-		ConnectCallContext = EFCallContext::GetActive();
-	}
+	if (!AdmitConnectLogin()) return false;
 	FConnectLoginContext* Ctx = new FConnectLoginContext{this, bAutoCreate, PlatformOwner, ConnectLease, ActiveSDKConnectRequest, ConnectOperationIdentity, FString()};
 
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Performing EOS Connect login (type=%d)..."), (int32)LoginType);
@@ -1014,8 +1148,9 @@ bool UEEOSAuthSubsystem::PerformConnectLogin(EEOSConnectLoginType LoginType, con
 	// CreateUser chain, the ContinuanceToken hand-off) funnels through
 	// SetConnectLoginResult, which releases it before broadcasting.
 	bConnectLoginInFlight = true;
+	PendingOwnLogin.Type = LoginType; PendingOwnLogin.DisplayName = DisplayName;
 
-	EOS_Connect_Login(ConnectHandle, &LoginOptions, Ctx, &OnConnectLoginCallbackStatic);
+	EOS_Connect_Login(ConnectHandle, LoginOptions.Get(), Ctx, &OnConnectLoginCallbackStatic);
 	return true;
 }
 
@@ -1029,17 +1164,78 @@ void UEEOSAuthSubsystem::SetConnectLoginResult(bool bSuccess, const FString& Pro
 	// Every completion path (device-id chain, CreateUser, continuance token) lands here on a later
 	// tick: report under the call context of the caller that started the login (see EFCallContext).
 	const int64 CallContext = ActiveSDKConnectRequest ? ConnectCallContext : EFCallContext::GetActive();
-	bConnectLoginInFlight = false; ActiveSDKConnectRequest = 0; ConnectCallContext = 0; ConnectLease.Reset(); ConnectOperationIdentity.Reset();
-	bConnectedToGameServices = bSuccess && !ProductUserId.IsEmpty();
-	CachedProductUserId = bConnectedToGameServices ? ProductUserId : FString();
-	auto Outcome = CompleteOperation(TEXT("ConnectLogin"), bConnectedToGameServices,
-		bConnectedToGameServices ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
+	bConnectLoginInFlight = false; ConnectTicketDeadlineSeconds = 0.0; ActiveSDKConnectRequest = 0; ConnectCallContext = 0; ConnectLease.Reset(); ConnectOperationIdentity.Reset();
+	const bool bConnected = bSuccess && !ProductUserId.IsEmpty();
+	if (bConnected)
+	{
+		const FString NativeProductUserId = GetNativeProductUserId();
+		if (ProductUserId != NativeProductUserId)
+		{
+			// Not the engine's player, so this service has to remember and renew the login itself.
+			OwnLogin = PendingOwnLogin; OwnLogin.ProductUserId = ProductUserId;
+		}
+		if (NativeProductUserId.IsEmpty() || ProductUserId == NativeProductUserId)
+		{
+			CachedProductUserId = ProductUserId; bConnectedToGameServices = true;
+			SetOwnConnectLogin(NativeProductUserId.IsEmpty() ? ProductUserId : FString());
+		}
+	}
+	else
+	{
+		// A failed attempt does not end the login that was there before.
+		RefreshConnectState();
+	}
+	PendingOwnLogin = FOwnConnectLogin();
+	auto Outcome = CompleteOperation(TEXT("ConnectLogin"), bConnected,
+		bConnected ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
 		Error.IsEmpty() ? TEXT("Connect login completed.") : Error, FString(), FString(), SDKResult.IsEmpty() ? EEOSResultSource::Plugin : EEOSResultSource::SDKCallback, SDKResult);
 	FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
 	EFCallContext::FScope CallScope(CallContext);
-	OnConnectLoginComplete.Broadcast(bConnectedToGameServices, CachedProductUserId, Error);
+	OnConnectLoginComplete.Broadcast(bConnected, bConnected ? ProductUserId : FString(), Error);
 	OnOperationCompleted.Broadcast(Outcome);
 	PublishSessionIfChanged();
+}
+
+void UEEOSAuthSubsystem::RefreshConnectState()
+{
+	const FString NativeProductUserId = GetNativeProductUserId();
+	// Once the engine has signed the same player in, the login is the engine's.
+	if (!NativeProductUserId.IsEmpty() && OwnLogin.ProductUserId == NativeProductUserId) OwnLogin = FOwnConnectLogin();
+	const FString& ProductUserId = NativeProductUserId.IsEmpty() ? OwnLogin.ProductUserId : NativeProductUserId;
+	// EOS's own word, not the identity's: a lapsed Connect login leaves the 5.6 identity LoggedIn.
+	bConnectedToGameServices = IsProductUserConnected(ProductUserId);
+	CachedProductUserId = bConnectedToGameServices ? ProductUserId : FString();
+	SetOwnConnectLogin(NativeProductUserId.IsEmpty() ? CachedProductUserId : FString());
+}
+
+void UEEOSAuthSubsystem::EndOwnConnectLogin()
+{
+	const FString ProductUserId = OwnLogin.ProductUserId;
+	OwnLogin = FOwnConnectLogin();
+	CancelConnectRenewal();
+#if WITH_EOS_SDK && defined(EOS_CONNECT_LOGOUT_API_LATEST) // Older SDKs have no such call; there the login just runs out.
+	if (ProductUserId != GetNativeProductUserId() && IsProductUserConnected(ProductUserId))
+	{
+		EOS_Connect_LogoutOptions Options = {};
+		Options.ApiVersion = EOS_CONNECT_LOGOUT_API_LATEST;
+		Options.LocalUserId = EOS_ProductUserId_FromString(TCHAR_TO_UTF8(*ProductUserId));
+		EOS_Connect_Logout(EOS_Platform_GetConnectInterface(GetPlatformHandle()), &Options, nullptr, [](const EOS_Connect_LogoutCallbackInfo*) {});
+	}
+#endif
+	RefreshConnectState();
+}
+
+void UEEOSAuthSubsystem::ReplaceOwnConnectLogin(const FString& ProductUserId, const FString& NewProductUserId)
+{
+	if (bShuttingDown || ProductUserId.IsEmpty() || OwnLogin.ProductUserId != ProductUserId) return;
+	if (NewProductUserId.IsEmpty()) OwnLogin = FOwnConnectLogin();
+	else OwnLogin.ProductUserId = NewProductUserId;
+	if (!ConnectLease.IsValid()) RefreshConnectState();
+}
+
+FString UEEOSAuthSubsystem::GetDeviceIdDisplayName() const
+{
+	return !OwnLogin.ProductUserId.IsEmpty() && OwnLogin.Type == EEOSConnectLoginType::DeviceId ? OwnLogin.DisplayName : FString();
 }
 
 // ── Connect login keep-alive ─────────────────────────────────────────────────
@@ -1052,7 +1248,8 @@ void UEEOSAuthSubsystem::SetConnectLoginResult(bool bSuccess, const FString& Pro
 // login without an Epic account, so the identity keeps reporting LoggedIn over a login that has lapsed: peers already
 // connected keep their links, and nobody new gets through. The keep-alive renews after every notice, whether or not the
 // engine's attempt landed (that cannot be read back, and a second login is harmless), renews at once when it sees a
-// lapse, and retries with a backoff until a renewal lands or the identity logs out.
+// lapse, and retries with a backoff until a renewal lands or the identity logs out. For a player who signed in with
+// ConnectLogin alone the engine does nothing, and the keep-alive is all there is.
 
 #if WITH_EOS_SDK
 
@@ -1110,20 +1307,11 @@ namespace EEOSConnectKeepAlive
 	}
 
 	/** Issues the renewal's EOS_Connect_Login; false when it could not be issued. */
-	static bool SubmitLogin(UEEOSAuthSubsystem* Self, const IEOSPlatformHandlePtr& Platform, int64 Request, EOS_EExternalCredentialType Type, const FString& Token)
+	static bool SubmitLogin(UEEOSAuthSubsystem* Self, const IEOSPlatformHandlePtr& Platform, int64 Request, const FEEOSConnectLoginOptions& Options)
 	{
 		const EOS_HConnect Connect = Platform.IsValid() ? EOS_Platform_GetConnectInterface(*Platform) : nullptr;
-		if (!Connect || Token.IsEmpty()) return false;
-		const FTCHARToUTF8 TokenUtf8(*Token);
-		EOS_Connect_Credentials Credentials = {};
-		Credentials.ApiVersion = EOS_CONNECT_CREDENTIALS_API_LATEST;
-		Credentials.Type = Type;
-		Credentials.Token = TokenUtf8.Get();
-		EOS_Connect_LoginOptions Options = {};
-		Options.ApiVersion = EOS_CONNECT_LOGIN_API_LATEST;
-		Options.Credentials = &Credentials;
-		Options.UserLoginInfo = nullptr; // Steam tickets and Epic tokens take none (EOS_Connect_LoginOptions).
-		EOS_Connect_Login(Connect, &Options, new FRenewal{Self, Platform, Request}, &OnRenewalLogin);
+		if (!Connect) return false;
+		EOS_Connect_Login(Connect, Options.Get(), new FRenewal{Self, Platform, Request}, &OnRenewalLogin);
 		return true;
 	}
 }
@@ -1139,24 +1327,48 @@ FString UEEOSAuthSubsystem::GetNativeProductUserId() const
 		? UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString()) : FString();
 }
 
-void UEEOSAuthSubsystem::TickConnectKeepAlive(const FString& ProductUserId, bool bConnectLoggedIn)
+bool UEEOSAuthSubsystem::CanRenewConnectLogin() const
+{
+#if WITH_EOS_SDK
+	// The engine's login: where its platform has no ticket either, StartConnectRenewal says so.
+	if (!GetNativeProductUserId().IsEmpty()) return true;
+	if (OwnLogin.Type == EEOSConnectLoginType::DeviceId) return true;
+	if (OwnLogin.Type == EEOSConnectLoginType::Epic)
+	{
+		IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
+		return EEOSIdentity::HasLocalEpicAccount(OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr());
+	}
+	FEEOSPlatformTicket Ticket;
+	return FEEOSPlatformTicket::Find(Ticket) && Ticket.IsFor(OwnLogin.Type);
+#else
+	return false;
+#endif
+}
+
+bool UEEOSAuthSubsystem::TickConnectKeepAlive(const FString& ProductUserId, bool bConnectLoggedIn)
 {
 #if WITH_EOS_SDK
 	UpdateConnectExpiryNotify();
-	if (ProductUserId.IsEmpty() || (!ConnectRenewalProductUserId.IsEmpty() && ConnectRenewalProductUserId != ProductUserId))
+	if (KeepAliveProductUserId != ProductUserId)
 	{
 		// Logged out, or another user now: nothing of the old login is left to renew.
-		CancelConnectRenewal();
+		if (ConnectRenewalProductUserId != ProductUserId) CancelConnectRenewal();
+		KeepAliveProductUserId = ProductUserId;
 		ConnectLapsedTicks = 0;
-		if (ProductUserId.IsEmpty()) return;
 	}
+	if (ProductUserId.IsEmpty()) return false;
 	ConnectLapsedTicks = bConnectLoggedIn ? 0 : ConnectLapsedTicks + 1;
-	if (ConnectLapsedTicks == EEOSConnectKeepAlive::LapsedTicksBeforeRenewal && !ConnectRenewalRequest && ConnectRenewalDueSeconds <= 0.0)
+	const bool bJustLapsed = ConnectLapsedTicks == EEOSConnectKeepAlive::LapsedTicksBeforeRenewal;
+	if (bJustLapsed)
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: the Connect login of %s has lapsed while the identity still reports it logged in; renewing it"),
-			*FEEOSNativeOperationLease::SafeField(ProductUserId));
-		ConnectRenewalFailures = 0;
-		ScheduleConnectRenewal(ProductUserId, 0.0, TEXT("Lapsed"));
+		const bool bRenew = CanRenewConnectLogin();
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: the Connect login of %s has lapsed; %s"),
+			*FEEOSNativeOperationLease::SafeField(ProductUserId), bRenew ? TEXT("renewing it") : TEXT("only the game can get a token for a new one"));
+		if (bRenew && !ConnectRenewalRequest && ConnectRenewalDueSeconds <= 0.0)
+		{
+			ConnectRenewalFailures = 0;
+			ScheduleConnectRenewal(ProductUserId, 0.0, TEXT("Lapsed"));
+		}
 	}
 	const double Now = FPlatformTime::Seconds();
 	if (ConnectRenewalRequest && Now - ConnectRenewalStartedSeconds > EEOSConnectKeepAlive::AttemptTimeoutSeconds)
@@ -1167,6 +1379,9 @@ void UEEOSAuthSubsystem::TickConnectKeepAlive(const FString& ProductUserId, bool
 	{
 		StartConnectRenewal();
 	}
+	return bJustLapsed;
+#else
+	return false;
 #endif
 }
 
@@ -1211,14 +1426,22 @@ void UEEOSAuthSubsystem::RemoveConnectExpiryNotify()
 void UEEOSAuthSubsystem::HandleConnectAuthExpiring(const FString& ProductUserId)
 {
 	if (bShuttingDown) return;
-	if (ProductUserId.IsEmpty() || ProductUserId != GetNativeProductUserId())
+	const FString NativeProductUserId = GetNativeProductUserId();
+	if (ProductUserId.IsEmpty() || ProductUserId != (NativeProductUserId.IsEmpty() ? OwnLogin.ProductUserId : NativeProductUserId))
 	{
-		UE_LOG(LogExtendedEOS, Verbose, TEXT("EEOSAuthSubsystem: Connect login expiry notice for %s, not the native identity's; left to its owner"),
+		UE_LOG(LogExtendedEOS, Verbose, TEXT("EEOSAuthSubsystem: Connect login expiry notice for %s, not the local player's; left to its owner"),
 			*FEEOSNativeOperationLease::SafeField(ProductUserId));
 		return;
 	}
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: the Connect login of %s expires in about ten minutes"), *FEEOSNativeOperationLease::SafeField(ProductUserId));
 	if (ConnectRenewalRequest || ConnectRenewalDueSeconds > 0.0) return; // A renewal is already on its way.
+	if (!CanRenewConnectLogin())
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: only the game can get a token to renew the Connect login of %s. Call ConnectLogin again with a fresh one (OnConnectLoginExpiring)."),
+			*FEEOSNativeOperationLease::SafeField(ProductUserId));
+		OnConnectLoginExpiring.Broadcast(ProductUserId);
+		return;
+	}
 	ConnectRenewalFailures = 0;
 #if WITH_EOS_SDK
 	ScheduleConnectRenewal(ProductUserId, EEOSConnectKeepAlive::AfterNoticeSeconds, TEXT("ExpiryNotice"));
@@ -1255,26 +1478,39 @@ void UEEOSAuthSubsystem::StartConnectRenewal()
 		return;
 	}
 
-	// With an Epic account the Connect login rides on its access token, which the SDK keeps fresh by itself.
-	if (EEOSIdentity::HasLocalEpicAccount(Identity))
+	// A login this service made renews with what it was made with, the engine's with what the engine uses.
+	const bool bOwn = GetNativeProductUserId().IsEmpty();
+	if (bOwn && OwnLogin.Type == EEOSConnectLoginType::DeviceId)
 	{
-		if (!EEOSConnectKeepAlive::SubmitLogin(this, Platform, Request, EOS_EExternalCredentialType::EOS_ECT_EPIC, Identity->GetAuthToken(0)))
+		// The SDK keeps the Device ID itself and only wants the player's name again.
+		if (!EEOSConnectKeepAlive::SubmitLogin(this, Platform, Request,
+			FEEOSConnectLoginOptions(EOS_EExternalCredentialType::EOS_ECT_DEVICEID_ACCESS_TOKEN, FString(), &OwnLogin.DisplayName)))
+		{
+			FailConnectRenewal(Request, TEXT("The EOS platform is gone."));
+		}
+		return;
+	}
+
+	// With an Epic account the Connect login rides on its access token, which the SDK keeps fresh by itself.
+	if (bOwn ? OwnLogin.Type == EEOSConnectLoginType::Epic : EEOSIdentity::HasLocalEpicAccount(Identity))
+	{
+		const FString Token = Identity->GetAuthToken(0);
+		if (Token.IsEmpty() || !EEOSConnectKeepAlive::SubmitLogin(this, Platform, Request,
+			FEEOSConnectLoginOptions(EOS_EExternalCredentialType::EOS_ECT_EPIC, Token, nullptr)))
 		{
 			FailConnectRenewal(Request, TEXT("The Epic account has no access token."));
 		}
 		return;
 	}
 
-	// Without one it rides on a platform ticket, minted fresh for every login: the ticket the engine's login asks for
-	// (FUserManagerEOS::GetPlatformAuthToken, ToEOS_EExternalCredentialType), for the one platform this renews, Steam.
-	IOnlineSubsystem* PlatformOSS = IOnlineSubsystem::GetByPlatform();
-	const IOnlineIdentityPtr PlatformIdentity = PlatformOSS && PlatformOSS->GetSubsystemName() == STEAM_SUBSYSTEM
-		? PlatformOSS->GetIdentityInterface() : IOnlineIdentityPtr();
-	if (!PlatformIdentity.IsValid())
+	// Without one it rides on the platform's ticket, minted fresh for every login.
+	FEEOSPlatformTicket Ticket;
+	if (!FEEOSPlatformTicket::Find(Ticket) || (bOwn && !Ticket.IsFor(OwnLogin.Type)))
 	{
 		if (!bConnectRenewalUnsupportedReported)
 		{
 			bConnectRenewalUnsupportedReported = true;
+			IOnlineSubsystem* PlatformOSS = IOnlineSubsystem::GetByPlatform();
 			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: no Connect login renewal for the platform '%s'; the engine's single attempt is the only one"),
 				PlatformOSS ? *PlatformOSS->GetSubsystemName().ToString() : TEXT("none"));
 		}
@@ -1282,26 +1518,21 @@ void UEEOSAuthSubsystem::StartConnectRenewal()
 		CompleteOperation(TEXT("ConnectRenewal"), false, EEOSOperationCode::UnsupportedCapability, TEXT("No renewal credentials for this platform."));
 		return;
 	}
-	const FString TokenType = UEOSSettings::GetSettings().SteamTokenType;
-	const EOS_EExternalCredentialType Type = TokenType == TEXT("App")
-		? EOS_EExternalCredentialType::EOS_ECT_STEAM_APP_TICKET : EOS_EExternalCredentialType::EOS_ECT_STEAM_SESSION_TICKET;
 	const TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> WeakPlatform = Platform;
-	PlatformIdentity->GetLinkedAccountAuthToken(0, TokenType, IOnlineIdentity::FOnGetLinkedAccountAuthTokenCompleteDelegate::CreateWeakLambda(this,
-		[this, Request, WeakPlatform, Type](int32, bool bWasSuccessful, const FExternalAuthToken& AuthToken)
+	Ticket.Request(this, [this, Request, WeakPlatform, Credential = Ticket.Credential, bNeedsDisplayName = Ticket.bNeedsDisplayName,
+		DisplayName = Ticket.Identity->GetPlayerNickname(0)](const FString& Token)
+	{
+		if (bShuttingDown || Request != ConnectRenewalRequest) return;
+		if (Token.IsEmpty())
 		{
-			if (bShuttingDown || Request != ConnectRenewalRequest) return;
-			const FString Token = AuthToken.HasTokenString() ? AuthToken.TokenString
-				: AuthToken.HasTokenData() ? BytesToHex(AuthToken.TokenData.GetData(), AuthToken.TokenData.Num()) : FString();
-			if (!bWasSuccessful || Token.IsEmpty())
-			{
-				FailConnectRenewal(Request, TEXT("The platform gave no login ticket."));
-				return;
-			}
-			if (!EEOSConnectKeepAlive::SubmitLogin(this, WeakPlatform.Pin(), Request, Type, Token))
-			{
-				FailConnectRenewal(Request, TEXT("The EOS platform is gone."));
-			}
-		}));
+			FailConnectRenewal(Request, TEXT("The platform gave no login ticket."));
+			return;
+		}
+		if (!EEOSConnectKeepAlive::SubmitLogin(this, WeakPlatform.Pin(), Request, FEEOSConnectLoginOptions(Credential, Token, bNeedsDisplayName ? &DisplayName : nullptr)))
+		{
+			FailConnectRenewal(Request, TEXT("The EOS platform is gone."));
+		}
+	});
 #else
 	FailConnectRenewal(Request, TEXT("Built without the EOS SDK."));
 #endif
@@ -1333,12 +1564,24 @@ void UEEOSAuthSubsystem::FailConnectRenewal(int64 Request, const FString& Messag
 void UEEOSAuthSubsystem::FinishConnectRenewal(int64 Request, bool bSuccess, const FString& ProductUserId, const FString& SDKResult)
 {
 	if (bShuttingDown || !Request || Request != ConnectRenewalRequest) return;
+	const FString Expected = ConnectRenewalProductUserId;
+#if WITH_EOS_SDK
+	if (!bSuccess && SDKResult == ANSI_TO_TCHAR(EOS_EResult_ToString(EOS_EResult::EOS_InvalidUser)))
+	{
+		// The account was unlinked or its player deleted, so every further attempt would get the same answer.
+		ConnectRenewalRequest = 0; ConnectRenewalFailures = 0;
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: the account of %s has no EOS product user any more; its Connect login is not renewed again"),
+			*FEEOSNativeOperationLease::SafeField(Expected));
+		CompleteOperation(TEXT("ConnectRenewal"), false, EEOSOperationCode::NativeFailure, TEXT("The account has no product user any more."),
+			FString(), FString(), EEOSResultSource::SDKCallback, SDKResult);
+		return;
+	}
+#endif
 	if (!bSuccess)
 	{
 		FailConnectRenewal(Request, TEXT("EOS_Connect_Login failed."), SDKResult);
 		return;
 	}
-	const FString Expected = ConnectRenewalProductUserId;
 	ConnectRenewalRequest = 0; ConnectRenewalDueSeconds = 0.0; ConnectRenewalFailures = 0; ConnectLapsedTicks = 0;
 	if (ProductUserId != Expected)
 	{
@@ -1353,6 +1596,8 @@ void UEEOSAuthSubsystem::FinishConnectRenewal(int64 Request, bool bSuccess, cons
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: renewed the Connect login of %s"), *FEEOSNativeOperationLease::SafeField(ProductUserId));
 	CompleteOperation(TEXT("ConnectRenewal"), true, EEOSOperationCode::Succeeded, TEXT("Connect login renewed."), ProductUserId, FString(),
 		EEOSResultSource::SDKCallback, SDKResult);
+	// A Connect login under way was admitted under the state before; the next identity tick after it does this.
+	if (!ConnectLease.IsValid()) RefreshConnectState();
 }
 
 // ── Queries ──────────────────────────────────────────────────────────────────
@@ -1411,15 +1656,8 @@ EEOSLoginType UEEOSAuthSubsystem::GetCurrentLoginType() const
 
 FString UEEOSAuthSubsystem::GetProductUserId() const
 {
-	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-	if (Local.IsValid() && Local->IsValid() && Identity->GetLoginStatus(0) == ELoginStatus::LoggedIn)
-	{
-		const FString NativePuid = UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString());
-		if (!NativePuid.IsEmpty()) return NativePuid;
-	}
-	return bConnectedToGameServices ? CachedProductUserId : FString();
+	const FString NativeProductUserId = GetNativeProductUserId();
+	return !NativeProductUserId.IsEmpty() ? NativeProductUserId : bConnectedToGameServices ? CachedProductUserId : FString();
 }
 
 bool UEEOSAuthSubsystem::IsConnectedToGameServices() const
@@ -1441,12 +1679,9 @@ void UEEOSAuthSubsystem::HandleLoginComplete(int32 LocalUserNum, bool bWasSucces
 	const auto Local = NativeIdentityContext.Identity.IsValid() ? NativeIdentityContext.Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
 	const bool bReady = bCurrent && bWasSuccessful && IsLoggedIn() && UserId.IsValid() && Local.IsValid() && *Local == UserId;
 	CurrentLoginStatus = IsLoggedIn() ? EEOSLoginStatus::LoggedIn : EEOSLoginStatus::Failed;
-	if (CurrentLoginStatus == EEOSLoginStatus::Failed)
-	{
-		// What the next TickNativeIdentity used to do when it moved Failed to NotLoggedIn. It now keeps Failed, so the
-		// Product User ID of an identity that is no longer signed in is dropped here instead.
-		CachedProductUserId.Empty(); bConnectedToGameServices = false;
-	}
+	// What the next TickNativeIdentity used to do when it moved Failed to NotLoggedIn. It now keeps Failed, so the
+	// Product User ID of an identity that is no longer signed in is dropped here instead.
+	if (CurrentLoginStatus == EEOSLoginStatus::Failed) RefreshConnectState();
 	const FString ResultMessage = !bCurrent ? TEXT("Original identity/platform retired.") : !Error.IsEmpty() ? Error : bReady ? TEXT("Native login completed.") : TEXT("Native login did not leave a usable identity.");
 	const auto Outcome = CompleteOperation(TEXT("Login"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : bSubmissionRejected ? EEOSOperationCode::NativeStartRejected : EEOSOperationCode::NativeFailure,
 		ResultMessage, UserId.IsValid() ? UserId.ToString() : FString(), bSubmissionRejected ? FString() : bWasSuccessful ? TEXT("Success") : TEXT("Failure"),
@@ -1472,8 +1707,7 @@ void UEEOSAuthSubsystem::HandleLogoutComplete(int32 LocalUserNum, bool bWasSucce
 	if (bWasSuccessful && bCurrent)
 	{
 		CurrentLoginStatus = EEOSLoginStatus::NotLoggedIn;
-		bConnectedToGameServices = false;
-		CachedProductUserId.Empty();
+		EndOwnConnectLogin();
 		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Logout successful"));
 	}
 	else
@@ -1513,8 +1747,9 @@ void UEEOSAuthSubsystem::AutoConnectLoginAfterAuth()
 	if (!Settings || !Settings->bAutoConnectLoginOnStart) return;
 
 	// m8: don't double-connect — skip the auto-chain if we already have a Connect
-	// session or one is being established.
-	if (bConnectedToGameServices)
+	// session or one is being established. A session of a player who was signed in before (a guest) is not it.
+	const FString EnginePuid = GetNativeProductUserId();
+	if (bConnectedToGameServices && (EnginePuid.IsEmpty() || CachedProductUserId == EnginePuid))
 	{
 		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Auto-chain Connect login skipped — already connected to Game Services"));
 		return;
@@ -1530,21 +1765,11 @@ void UEEOSAuthSubsystem::AutoConnectLoginAfterAuth()
 	// a real PUID half. Re-logging-in through the raw SDK here is redundant and actually fails
 	// against the backend (product-id mismatch on the re-used auth token). Adopt the engine's
 	// Connect session instead; only fall back to the raw chain for EAS-only configurations.
-	if (IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem())
+	if (!EnginePuid.IsEmpty())
 	{
-		if (IOnlineIdentityPtr IdentityInterface = EOSSub->GetIdentityInterface())
-		{
-			if (FUniqueNetIdPtr LocalId = IdentityInterface->GetUniquePlayerId(0))
-			{
-				const FString EnginePuid = UEEOSBlueprintLibrary::ExtractProductUserId(LocalId->ToString());
-				if (!EnginePuid.IsEmpty())
-				{
-					UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Adopting the engine's Connect session (PUID: %s) — no raw Connect login needed"), *FEEOSNativeOperationLease::SafeField(EnginePuid));
-					SetConnectLoginResult(true, EnginePuid, TEXT(""));
-					return;
-				}
-			}
-		}
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Adopting the engine's Connect session (PUID: %s) — no raw Connect login needed"), *FEEOSNativeOperationLease::SafeField(EnginePuid));
+		SetConnectLoginResult(true, EnginePuid, TEXT(""));
+		return;
 	}
 
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: Auto-chaining Connect login after Auth success..."));
@@ -1562,11 +1787,16 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 	{
 		const auto Outcome = CompleteOperation(TEXT("ConnectLogin"), false, EEOSOperationCode::Canceled, TEXT("Original identity/platform retired; SDK completion remains owned by its retained context."));
 		const int64 CallContext = ConnectCallContext;
-		ActiveSDKConnectRequest = 0; ConnectCallContext = 0; bConnectLoginInFlight = false; ConnectLease.Reset(); ConnectOperationIdentity.Reset();
-		CachedProductUserId.Empty(); bConnectedToGameServices = false;
+		ActiveSDKConnectRequest = 0; ConnectCallContext = 0; bConnectLoginInFlight = false; ConnectTicketDeadlineSeconds = 0.0; ConnectLease.Reset(); ConnectOperationIdentity.Reset();
+		PendingOwnLogin = FOwnConnectLogin(); RefreshConnectState();
 		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
 		EFCallContext::FScope CallScope(CallContext);
 		OnConnectLoginComplete.Broadcast(false, FString(), FString()); OnOperationCompleted.Broadcast(Outcome);
+		if (bShuttingDown) return false;
+	}
+	if (ConnectTicketDeadlineSeconds > 0.0 && FPlatformTime::Seconds() > ConnectTicketDeadlineSeconds)
+	{
+		FailConnectLogin(TEXT("The platform gave no login ticket in time."));
 		if (bShuttingDown) return false;
 	}
 	if (IdentityLease.IsValid() || ConnectLease.IsValid()) return true;
@@ -1578,18 +1808,17 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 	if (CurrentLoginStatus != Status && !bKeepTerminalFailure)
 	{
 		CurrentLoginStatus = Status;
-		if (Status == EEOSLoginStatus::NotLoggedIn) { CachedProductUserId.Empty(); bConnectedToGameServices = false; }
+		// A Connect login made from the Epic account ends with that account; a guest's has nothing to do with it.
+		if (Status == EEOSLoginStatus::NotLoggedIn && OwnLogin.Type == EEOSConnectLoginType::Epic) EndOwnConnectLogin();
+		else RefreshConnectState();
 		OnLoginStatusChanged.Broadcast(Status);
 		if (bShuttingDown || IdentityLease.IsValid() || ConnectLease.IsValid() || CurrentLoginStatus != Status) return !bShuttingDown;
 	}
-	// The SDK's own Connect status, not the identity's: a lapsed Connect login leaves the 5.6 identity LoggedIn.
-	const FString Puid = Status == EEOSLoginStatus::LoggedIn ? GetNativeProductUserId() : FString();
-	const bool bConnectLoggedIn = !Puid.IsEmpty() && GetEOSReadiness().bConnectLoggedIn;
-	if (Status == EEOSLoginStatus::LoggedIn)
-	{
-		CachedProductUserId = bConnectLoggedIn ? Puid : FString(); bConnectedToGameServices = !CachedProductUserId.IsEmpty();
-	}
-	TickConnectKeepAlive(Puid, bConnectLoggedIn);
+	RefreshConnectState();
+	const FString NativeProductUserId = GetNativeProductUserId();
+	const FString ProductUserId = NativeProductUserId.IsEmpty() ? OwnLogin.ProductUserId : NativeProductUserId;
+	if (TickConnectKeepAlive(ProductUserId, bConnectedToGameServices)) OnConnectLoginLost.Broadcast(ProductUserId);
+	if (bShuttingDown) return false;
 	PublishSessionIfChanged();
 	return true;
 }

@@ -47,20 +47,13 @@ void UEEOSMetricsSubsystem::BeginPlayerSession(const FString& GameSessionId, con
 	EOS_HMetrics MetricsHandle = Platform.IsValid() ? EOS_Platform_GetMetricsInterface(*Platform) : nullptr;
 	if (MetricsHandle)
 	{
+		// Resolve the identity to open the session with. Epic-account logins use the EAS id;
+		// everyone else uses a STABLE per-user external id, the local player's Product User ID.
+		// With nobody signed in, no metrics are sent.
 		EOS_EpicAccountId EpicAccountId = nullptr;
-		IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-		const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-		const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-		if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn)
-		{
-			RejectOperation(TEXT("BeginMetricsSession"), EEOSOperationCode::IdentityUnavailable, TEXT("Metrics require the owning native local identity.")); return;
-		}
-		const FString Eas = UEEOSBlueprintLibrary::ExtractEpicAccountId(Local->ToString());
+		const FString Eas = UEEOSBlueprintLibrary::ExtractEpicAccountId(CaptureEOSContext().LocalId);
 		if (!Eas.IsEmpty()) EpicAccountId = EOS_EpicAccountId_FromString(TCHAR_TO_UTF8(*Eas));
 
-		// Resolve the identity to open the session with. Epic-account logins use the EAS id;
-		// everyone else uses a STABLE per-user external id — the local PUID from the identity
-		// net id (its ToString() is the composite "<EpicAccountId>|<ProductUserId>"). An unknown native identity is rejected before sending metrics.
 		bool bUseEpicAccount = false;
 		FString AccountIdStr;
 		if (EpicAccountId)
@@ -75,18 +68,7 @@ void UEEOSMetricsSubsystem::BeginPlayerSession(const FString& GameSessionId, con
 		}
 		if (!bUseEpicAccount)
 		{
-			if (IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem())
-			{
-				IOnlineIdentityPtr FallbackIdentity = EOSSub->GetIdentityInterface();
-				if (FallbackIdentity.IsValid())
-				{
-					FUniqueNetIdPtr LocalUserId = FallbackIdentity->GetUniquePlayerId(0);
-					if (LocalUserId.IsValid())
-					{
-						AccountIdStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
-					}
-				}
-			}
+			AccountIdStr = GetLocalProductUserId();
 			if (AccountIdStr.IsEmpty())
 			{
 				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSMetricsSubsystem::BeginPlayerSession — No Epic account or stable Product User ID available; metrics submission rejected"));

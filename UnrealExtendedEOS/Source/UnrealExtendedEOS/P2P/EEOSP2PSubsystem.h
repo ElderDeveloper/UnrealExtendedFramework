@@ -178,9 +178,9 @@ public:
 
 private:
 
-	/** Resolve the local Product User ID of the first logged-in Connect user (index 0) on the
-	 *  given platform. Returns nullptr while no Connect user is logged in (or Platform is null). */
-	EOS_ProductUserId GetLocalProductUserId(EOS_HPlatform PlatformHandle) const;
+	/** The local player's Product User ID as the SDK takes it, or nullptr while EOS on the given platform has
+	 *  nobody logged in to Connect (or Platform is null). */
+	EOS_ProductUserId GetConnectedLocalUser(EOS_HPlatform PlatformHandle) const;
 
 	/** True if the given platform handle is still among the SDK manager's active platforms. */
 	static bool IsPlatformStillActive(EOS_HPlatform PlatformHandle);

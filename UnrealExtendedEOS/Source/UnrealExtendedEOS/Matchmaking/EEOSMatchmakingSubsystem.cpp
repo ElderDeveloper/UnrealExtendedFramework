@@ -142,6 +142,15 @@ bool UEEOSMatchmakingSubsystem::StartMatchmakingWithAttributes(const FString& Qu
 		return false;
 	}
 
+	if (GetEOSReadiness().bOwnConnectLogin)
+	{
+		// The engine's search has no player to ask for, so every attempt of the cycle would fail without a reason.
+		const auto Outcome = CompleteCycle(false, EEOSOperationCode::IdentityUnavailable, DescribeMissingEngineLogin());
+		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+		OnMatchmakingComplete.Broadcast(false, Outcome.Message); OnOperationCompleted.Broadcast(Outcome);
+		return false;
+	}
+
 	// Begin a fresh matchmaking cycle: new start timestamp, empty reject-exclusion set,
 	// full attempt budget.
 	bIsMatchmaking = true; CycleContext = CaptureEOSContext();
@@ -504,7 +513,7 @@ bool UEEOSMatchmakingSubsystem::AcceptMatch()
 	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
 	if (!Local.IsValid() || !Local->IsValid() || Identity->GetLoginStatus(0) != ELoginStatus::LoggedIn)
 	{
-		RejectOperation(TEXT("AcceptMatch"), EEOSOperationCode::IdentityUnavailable, TEXT("Match join requires a logged-in native identity.")); return false;
+		RejectOperation(TEXT("AcceptMatch"), EEOSOperationCode::IdentityUnavailable, DescribeMissingEngineLogin()); return false;
 	}
 	if (!JoinLease.TryAcquire(SessionInterface.Get(), GameSessionName, this, TEXT("AcceptMatch")))
 	{

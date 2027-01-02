@@ -67,7 +67,7 @@ bool UEEOSAchievementSubsystem::QueryAchievements()
 	FUniqueNetIdPtr UserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAchievementSubsystem::QueryAchievements — User not logged in"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAchievementSubsystem::QueryAchievements — %s"), *DescribeMissingEngineLogin());
 		OnAchievementsQueried.Broadcast(false, TArray<FEEOSAchievement>());
 		return false;
 	}
@@ -112,6 +112,7 @@ bool UEEOSAchievementSubsystem::UnlockAchievement(const FString& AchievementId)
 	FUniqueNetIdPtr UserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
 	if (!UserId.IsValid())
 	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAchievementSubsystem::UnlockAchievement — %s"), *DescribeMissingEngineLogin());
 		OnAchievementUnlocked.Broadcast(false, AchievementId);
 		return false;
 	}

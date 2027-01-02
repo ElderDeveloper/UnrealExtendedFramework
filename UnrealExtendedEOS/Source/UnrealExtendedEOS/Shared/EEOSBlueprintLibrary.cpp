@@ -130,6 +130,14 @@ FString UEEOSBlueprintLibrary::GetLocalDisplayName(const UObject* WorldContextOb
 
 FString UEEOSBlueprintLibrary::GetLocalProductUserId(const UObject* WorldContextObject, int32 LocalUserNum)
 {
+	// The default user is the services' local player, who may have signed in without the engine, so ask one when reachable.
+	const UWorld* World = WorldContextObject && GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	if (const UEEOSAuthSubsystem* Auth = LocalUserNum == 0 && GameInstance ? GameInstance->GetSubsystem<UEEOSAuthSubsystem>() : nullptr)
+	{
+		return Auth->GetLocalProductUserId();
+	}
+
 	IOnlineSubsystem* EOSSub = GetEOS(WorldContextObject);
 	if (!EOSSub) return FString();
 

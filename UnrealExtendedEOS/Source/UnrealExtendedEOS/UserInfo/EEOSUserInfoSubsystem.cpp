@@ -641,23 +641,11 @@ bool UEEOSUserInfoSubsystem::QueryExternalAccountMappings(const TArray<FString>&
 		return false;
 	}
 
-	// Get the logged-in Product User ID
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	FUniqueNetIdPtr LocalUserId = EOSSub->GetIdentityInterface()->GetUniquePlayerId(0);
-	if (!LocalUserId.IsValid())
-	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSUserInfoSubsystem::QueryExternalAccountMappings — No logged-in user"));
-		OnExternalMappingsQueried.Broadcast(false, TArray<FEEOSExternalAccountMapping>());
-		return false;
-	}
-
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — extract the PUID half.
-	// EOS_ProductUserId_FromString performs NO validation, so an empty extracted half is the
-	// only reliable failure signal here.
-	const FString LocalPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
+	// EOS_ProductUserId_FromString performs NO validation, so an empty string is the only reliable failure signal here.
+	const FString LocalPUIDStr = GetLocalProductUserId();
 	if (LocalPUIDStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSUserInfoSubsystem::QueryExternalAccountMappings — Logged-in user has no Product User ID (no Connect session)"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSUserInfoSubsystem::QueryExternalAccountMappings — Nobody is signed in with a Product User ID (no Connect session)"));
 		OnExternalMappingsQueried.Broadcast(false, TArray<FEEOSExternalAccountMapping>());
 		return false;
 	}

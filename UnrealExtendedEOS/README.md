@@ -36,6 +36,10 @@ Choose by the account your players have. The keys belong to `[/Script/OnlineSubs
 
 Call **Login With Defaults** on the EOS auth subsystem, or turn on **Auto Login on Start** under **Extended Framework → Extended EOS**. `OnLoginComplete` tells whether it worked. With `bUseEAS=False` the engine signs in with the platform's ticket, whatever the default login type is. Friends, presence and the overlay need an Epic account. Lobbies, sessions, voice, stats and storage do not.
 
+**Guests.** `ConnectLoginWithDeviceId` signs a player in without an account. The engine's online subsystem does not know this player, so only part of the plugin works for them: writing stats and scores, ban checks, reports and appeals, P2P packets, custom invites, anti-cheat, metrics, progression snapshots and account mappings. Lobbies, sessions, matchmaking, voice, storage, achievements and reading stats or leaderboards need the engine's login, and their calls fail with that message. `ConnectLogin` has the same limits. It takes a token from your game, for accounts the engine cannot sign in with. A guest who signs in through the engine later can keep their progress with `TransferDeviceIdAccount` on the Connect subsystem.
+
+A Connect login lasts about an hour. The plugin renews the player's login by itself, with one exception: a token from your game. `OnConnectLoginExpiring` asks for a new one about ten minutes ahead. `OnConnectLoginLost` tells that EOS no longer has the player signed in.
+
 In the editor, every client of a play session can sign in to its own Epic account through Epic's Developer Authentication Tool. It comes with the EOS C SDK, which the Developer Portal offers for download, not with this plugin. Unpack `EOS_DevAuthTool-win32-x64` from the SDK's `SDK/Tools` folder and choose its exe as **Tool Location** under **Extended Framework → Extended EOS - PIE Logins**. The setting is saved per developer. Then run **Extended Framework → EOS → Open Dev Auth Tool**, add one account per client, and run **Sync PIE Logins from Dev Auth Tool**.
 
 ### 3. Hosting a match
@@ -59,8 +63,8 @@ Turn on **Enable Voice Chat** under **Extended Framework → Extended EOS**, cre
 
 Listen for `Extended.EOS.SessionChanged` on the game instance.
 `FEEOSSessionChangedMessage` tracks `bIdentityLoggedIn` and `bGameServicesConnected` separately.
-A Connect-only player can reach Game Services while identity login is false. Use the EOS auth
-delegates when an individual login attempt needs a response.
+A guest has `bGameServicesConnected` without the other (see [how players sign in](#2-how-players-sign-in)).
+Use the EOS auth delegates when an individual login attempt needs a response.
 
 `Extended.EOS.PendingInvitesChanged` reports badge counts for pending custom invitations and
 requests to join. The sender, payload and SDK details stay on the dedicated callbacks. A change
@@ -101,7 +105,7 @@ The platform's **Broadcast Messages** setting controls this shared channel.
 | `GetListenServerAddress` | `EOS:<Product User ID>:<port>`, when `GameNetDriver` is the EOS net driver. Each member turns it into the form their engine version expects |
 | `GetLocalUser` | Product User ID from `UEEOSConnectSubsystem`; display name from `UEEOSAuthSubsystem`, `UEEOSUserInfoSubsystem` or the Device ID name |
 
-A feature is available while the EOS platform is running, the user has a Connect login (a Product User ID, which achievements, stats, leaderboards and storage need) or, for presence, an Epic account login, and its toggle under Features is on. Turning off `bEnableAchievements` or `bEnableLeaderboards` also makes the feature unsupported, so the Local provider may serve it; otherwise writes made before login wait in the platform layer's queue.
+A feature is available while the EOS platform is running, the player is signed in through the engine with a Connect login (a Product User ID, which achievements, stats, leaderboards and storage need) or, for presence, an Epic account, and its toggle under Features is on. Turning off `bEnableAchievements` or `bEnableLeaderboards` also makes the feature unsupported, so the Local provider may serve it; otherwise writes made before login wait in the platform layer's queue.
 
 Every call answers once. Results are matched to their call through `EFCallContext` where the subsystem passes it on, and otherwise by file name or presence request id. A call with no EOS result after 30 seconds answers `TimedOut`; calls still running at shutdown answer `Cancelled`. When a subsystem is busy with the same kind of request (one leaderboard read at a time, one transfer per file, a full presence queue), the call waits for it.
 

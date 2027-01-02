@@ -88,11 +88,8 @@ void UEEOSSanctionsSubsystem::StartCheck(const FCheckRequest& Request)
 		return;
 	}
 
-	// The asking user is optional for this query, so a user without a PUID just leaves it null.
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	const IOnlineIdentityPtr Identity = EOSSub ? EOSSub->GetIdentityInterface() : nullptr;
-	const FUniqueNetIdPtr LocalUserId = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
-	const FString LocalPUIDStr = LocalUserId.IsValid() ? UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString()) : FString();
+	// The asking user is optional for this query, so nobody signed in just leaves it null.
+	const FString LocalPUIDStr = GetLocalProductUserId();
 
 	// EOS_ProductUserId_FromString performs NO validation; QueryActiveSanctions checked the string.
 	EOS_Sanctions_QueryActivePlayerSanctionsOptions Options = {};
@@ -224,23 +221,11 @@ void UEEOSSanctionsSubsystem::SendPlayerReportWithCategory(const FString& Target
 		return;
 	}
 
-	// Get local reporter user ID (identity interface may be absent — fail observably)
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr Identity = EOSSub ? EOSSub->GetIdentityInterface() : nullptr;
-	FUniqueNetIdPtr LocalUserId = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
-	if (!LocalUserId.IsValid())
-	{
-		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("SendPlayerReport"), TEXT("CapabilityUnavailable"));
-		OnPlayerReportSent.Broadcast(false, ReportedPUIDStr);
-		return;
-	}
-
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — extract the PUID halves.
 	// EOS_ProductUserId_FromString performs NO validation, so guard on the strings instead.
-	const FString ReporterPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
+	const FString ReporterPUIDStr = GetLocalProductUserId();
 	if (ReporterPUIDStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::SendPlayerReport — Logged-in user has no Product User ID (no Connect session)"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::SendPlayerReport — Nobody is signed in with a Product User ID (no Connect session)"));
 		OnPlayerReportSent.Broadcast(false, ReportedPUIDStr);
 		return;
 	}
@@ -359,23 +344,11 @@ void UEEOSSanctionsSubsystem::AppealSanction(const FString& SanctionId, EEOSSanc
 		return;
 	}
 
-	// Get local user ID (identity interface may be absent — fail observably)
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr Identity = EOSSub ? EOSSub->GetIdentityInterface() : nullptr;
-	FUniqueNetIdPtr LocalUserId = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
-	if (!LocalUserId.IsValid())
-	{
-		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("AppealSanction"), TEXT("CapabilityUnavailable"));
-		OnSanctionAppealSent.Broadcast(false, SanctionId);
-		return;
-	}
-
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — extract the PUID half.
 	// EOS_ProductUserId_FromString performs NO validation, so guard on the string instead.
-	const FString LocalPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
+	const FString LocalPUIDStr = GetLocalProductUserId();
 	if (LocalPUIDStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::AppealSanction — Logged-in user has no Product User ID (no Connect session)"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::AppealSanction — Nobody is signed in with a Product User ID (no Connect session)"));
 		OnSanctionAppealSent.Broadcast(false, SanctionId);
 		return;
 	}

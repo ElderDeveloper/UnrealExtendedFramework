@@ -251,7 +251,7 @@ void UEOSAsyncConnectLogin::ExecuteAction()
 	{
 		bStarted = (LoginType == EEOSConnectLoginType::DeviceId)
 			? Sub->ConnectLoginWithDeviceId(DisplayName)
-			: Sub->ConnectLogin(LoginType, Token);
+			: Sub->ConnectLogin(LoginType, Token, DisplayName);
 	});
 
 	if (!bStarted && !IsFinished())

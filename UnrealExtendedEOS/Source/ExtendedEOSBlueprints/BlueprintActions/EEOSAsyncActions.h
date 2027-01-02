@@ -193,9 +193,9 @@ private:
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAsyncConnectLoginSuccess, const FString&, ProductUserId);
 
 /**
- * Log in to EOS Game Services (Connect) using a platform account.
- * Supports Steam, PSN, Xbox, Nintendo, Discord, DeviceId, Epic, and more.
- * Returns the ProductUserId on success, which is needed for all game services.
+ * Log in to EOS Connect alone: a guest on a Device ID, or an account the engine cannot sign in with.
+ * Returns the ProductUserId on success. Lobbies, sessions, voice, storage, achievements and reading stats or
+ * leaderboards need the engine's login instead ("EOS: Login").
  *
  * For DeviceId login, leave Token empty — it creates the device ID automatically.
  * OnFailure fires if login fails or could not be started (e.g. a Connect login is already in flight).
@@ -210,7 +210,7 @@ public:
 	 * Perform EOS Connect Login.
 	 * @param LoginType    The platform to authenticate with (Steam, DeviceId, Epic, etc.)
 	 * @param Token        The platform authentication token. Leave empty for DeviceId.
-	 * @param DisplayName  Display name for DeviceId logins. Ignored for other types.
+	 * @param DisplayName  The player's name. EOS wants it with DeviceId, Apple, Google and Nintendo logins; others ignore it.
 	 */
 	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContext", DisplayName = "EOS: Connect Login"), Category = "EOS|Async|Auth")
 	static UEOSAsyncConnectLogin* ConnectLogin(UObject* WorldContext, EEOSConnectLoginType LoginType, const FString& Token = TEXT(""), const FString& DisplayName = TEXT(""));

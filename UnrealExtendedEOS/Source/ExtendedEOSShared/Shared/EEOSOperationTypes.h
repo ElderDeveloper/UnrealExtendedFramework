@@ -19,7 +19,8 @@ enum class EEOSReadinessState : uint8 { InstanceAbsent, Initializing, Ready, Shu
 UENUM(BlueprintType)
 enum class EEOSLobbyPermission : uint8 { Unknown, Public, Presence, InviteOnly };
 
-/** Observed capability only; Epic profile/presence and Connect membership are independent. */
+/** Observed capability only; Epic profile/presence and Connect membership are independent. Except for bOwnConnectLogin,
+ *  the login fields describe the engine's login, the one its online interfaces work for. */
 USTRUCT(BlueprintType)
 struct EXTENDEDEOSSHARED_API FEEOSReadinessSnapshot
 {
@@ -32,6 +33,8 @@ struct EXTENDEDEOSSHARED_API FEEOSReadinessSnapshot
 	UPROPERTY(BlueprintReadOnly, Category = "EOS|Diagnostics") bool bHasEpicAccount = false;
 	UPROPERTY(BlueprintReadOnly, Category = "EOS|Diagnostics") bool bHasProductUserId = false;
 	UPROPERTY(BlueprintReadOnly, Category = "EOS|Diagnostics") bool bConnectLoggedIn = false;
+	/** The player signed in with ConnectLogin or a Device ID only. Services that call the EOS SDK directly work for them. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Diagnostics") bool bOwnConnectLogin = false;
 };
 
 /** Unknown capacity is not zero occupancy. Open-slot mapping depends on the backend. */

@@ -205,24 +205,11 @@ bool UEEOSAntiCheatSubsystem::BeginSession()
 		return false;
 	}
 
-	// Local Product User ID. ToString() of the OSS net id is the composite
-	// "<EpicAccountId>|<ProductUserId>" — extract the PUID half (Phase 3 helper).
-	// EOS_ProductUserId_FromString performs NO validation, so an empty extracted
-	// half is the only reliable failure signal.
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr Identity = EOSSub ? EOSSub->GetIdentityInterface() : nullptr;
-	FUniqueNetIdPtr LocalPlayerId = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
-	if (!LocalPlayerId.IsValid())
-	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAntiCheatSubsystem::BeginSession — No logged-in user (must login via Connect first)"));
-		OnAntiCheatSessionStarted.Broadcast(false);
-		return false;
-	}
-
-	const FString LocalPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalPlayerId->ToString());
+	// EOS_ProductUserId_FromString performs NO validation, so an empty string is the only reliable failure signal.
+	const FString LocalPUIDStr = GetLocalProductUserId();
 	if (LocalPUIDStr.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAntiCheatSubsystem::BeginSession — Logged-in user has no Product User ID (no Connect session)"));
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAntiCheatSubsystem::BeginSession — Nobody is signed in with a Product User ID (no Connect session)"));
 		OnAntiCheatSessionStarted.Broadcast(false);
 		return false;
 	}
