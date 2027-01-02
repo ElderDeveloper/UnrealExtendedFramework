@@ -327,7 +327,7 @@ Epic Online Services features organized into focused runtime subsystems:
 
 - EOS Auth and Connect login flows.
 - Sessions, lobbies, search coordination, and matchmaking.
-- Friends, presence, user information, and chat.
+- Friends, presence, and user information. Chat channels stay on the player's own machine, because EOS has no text chat.
 - Achievements, stats, and leaderboards.
 - Player Data Storage and Title Storage.
 - P2P networking, voice, UI overlay, and custom invites.

@@ -814,24 +814,26 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAsyncChatChannelJoined, const FSt
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAsyncChatMessageSent, const FString&, ChannelName);
 
 /**
- * Join a text chat channel.
- * After joining, messages are received via the ChatSubsystem's OnChatMessageReceived delegate.
+ * Join a text chat channel on this machine only: EOS has no text chat, so nobody else is in it and
+ * "EOS: Send Chat Message" always fails. Good for trying out a chat screen. For players to talk,
+ * replicate the messages in the game.
  * OnFailure fires if the join fails or could not be started.
  */
-UCLASS(meta = (DisplayName = "EOS: Join Chat Channel"))
+UCLASS(meta = (DisplayName = "EOS: Join Chat Channel (Local Only)"))
 class EXTENDEDEOSBLUEPRINTS_API UEOSAsyncJoinChatChannel : public UEEOSAsyncActionBase
 {
 	GENERATED_BODY()
 
 public:
 	/**
-	 * Join a chat channel.
+	 * Join a chat channel on this machine only. EOS has no text chat: nobody else is in the channel, and sending to it
+	 * always fails. Good for trying out a chat screen. For players to talk, replicate the messages in the game.
 	 * @param ChannelName  The channel to join (e.g., "General", "Team_Red", "Trade").
 	 */
-	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContext", DisplayName = "EOS: Join Chat Channel"), Category = "EOS|Async|Chat")
+	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContext", DisplayName = "EOS: Join Chat Channel (Local Only)"), Category = "EOS|Async|Chat")
 	static UEOSAsyncJoinChatChannel* JoinChatChannel(UObject* WorldContext, const FString& ChannelName);
 
-	/** Fires when the channel is joined. */
+	/** Fires when the channel is joined, on this machine only. */
 	UPROPERTY(BlueprintAssignable) FOnAsyncChatChannelJoined OnSuccess;
 
 protected:
@@ -846,22 +848,21 @@ private:
 };
 
 /**
- * Send a text message to a chat channel.
- * The channel must be joined first with "EOS: Join Chat Channel".
- * OnFailure fires if the send fails or could not be started.
+ * Send a text message to a chat channel. Always fails on EOS, which has no text chat: OnFailure says so.
+ * It would work only with an online service that has one.
  */
-UCLASS(meta = (DisplayName = "EOS: Send Chat Message"))
+UCLASS(meta = (DisplayName = "EOS: Send Chat Message (Not Available on EOS)"))
 class EXTENDEDEOSBLUEPRINTS_API UEOSAsyncSendChatMessage : public UEEOSAsyncActionBase
 {
 	GENERATED_BODY()
 
 public:
 	/**
-	 * Send a message to a channel.
+	 * Send a message to a channel. Always fails on EOS, which has no text chat. Replicate chat messages in the game instead.
 	 * @param ChannelName  The channel to send to (must be joined).
 	 * @param Message      The text message content.
 	 */
-	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContext", DisplayName = "EOS: Send Chat Message"), Category = "EOS|Async|Chat")
+	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContext", DisplayName = "EOS: Send Chat Message (Not Available on EOS)"), Category = "EOS|Async|Chat")
 	static UEOSAsyncSendChatMessage* SendChatMessage(UObject* WorldContext, const FString& ChannelName, const FString& Message);
 
 	/** Fires when the message is sent. */

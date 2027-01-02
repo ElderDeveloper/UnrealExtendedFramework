@@ -1296,7 +1296,9 @@ void UEOSAsyncSendChatMessage::HandleComplete(bool bSuccess, const FString& InCh
 	if (bSuccess)
 		OnSuccess.Broadcast(InChannelName);
 	else
-		OnFailure.Broadcast(FString::Printf(TEXT("Failed to send message to '%s'"), *InChannelName));
+		OnFailure.Broadcast(Subsystem.IsValid() && !Subsystem->GetChatCapability().bNativeInterfaceAvailable
+			? FString(TEXT("EOS has no text chat. Replicate chat messages in the game instead."))
+			: FString::Printf(TEXT("Failed to send message to '%s'"), *InChannelName));
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -86,8 +86,8 @@ public:
 
 	// ── Channel Management ───────────────────────────────────────────────────
 
-	/** Join a chat channel. Completion arrives on OnChannelJoined (already-joined channels
-	 *  re-broadcast success immediately). */
+	/** Join a chat channel, on this machine only (see the class comment). Completion arrives on
+	 *  OnChannelJoined (already-joined channels re-broadcast success immediately). */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Chat")
 	bool JoinChannel(const FString& ChannelName);
 
@@ -103,13 +103,14 @@ public:
 
 	// ── Messaging ────────────────────────────────────────────────────────────
 
-	/** Send a text message to a channel. The result (real delivery, never faked) is also
-	 *  broadcast on OnMessageSent. */
+	/** Send a text message to a channel. Always fails on EOS, which has no text chat. The result
+	 *  (real delivery, never faked) is also broadcast on OnMessageSent. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Chat")
 	bool SendMessage(const FString& ChannelName, const FString& Message);
 
 	/** Send a direct message to a specific user (composite or bare-PUID id — both map to the
-	 *  same DM conversation). The result is also broadcast on OnMessageSent. */
+	 *  same DM conversation). Always fails on EOS, like SendMessage. The result is also broadcast
+	 *  on OnMessageSent. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Chat")
 	bool SendDirectMessage(const FString& TargetUserId, const FString& Message);
 
