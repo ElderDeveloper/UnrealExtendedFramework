@@ -80,7 +80,7 @@ public:
 	bool bPublicSessionsByDefault = true;
 
 	/**
-	 * Route UEEOSSessionSubsystem onto the EOS lobby backend instead of the sessions backend.
+	 * Route UEEOSSessionSubsystem and matchmaking onto the EOS lobby backend instead of the sessions backend.
 	 * Applied consistently to all three halves of the flow — CreateSession sets
 	 * bUseLobbiesIfAvailable, FindSessions/FindSessionsFiltered add the "LOBBYSEARCH" query
 	 * filter, and JoinSession joins on the lobby path — because a lobby-backed session created

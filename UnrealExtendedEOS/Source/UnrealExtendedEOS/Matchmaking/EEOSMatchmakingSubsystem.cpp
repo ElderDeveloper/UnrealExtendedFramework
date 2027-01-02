@@ -1,7 +1,9 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EEOSMatchmakingSubsystem.h"
+#include "Matchmaking/EEOSMatchChoice.h"
 #include "Shared/EEOSNativeOperation.h"
+#include "Shared/EEOSSettings.h"
 #include "Sessions/EEOSRetiredSessionOperation.h"
 #include "Sessions/EEOSCapacity.h"
 #include "Interfaces/OnlineIdentityInterface.h"
@@ -154,6 +156,7 @@ bool UEEOSMatchmakingSubsystem::StartMatchmakingWithAttributes(const FString& Qu
 	// Begin a fresh matchmaking cycle: new start timestamp, empty reject-exclusion set,
 	// full attempt budget.
 	bIsMatchmaking = true; CycleContext = CaptureEOSContext();
+	CycleBackend = GetEOSSettings()->bUseLobbiesByDefault ? EEOSSessionBackend::Lobby : EEOSSessionBackend::Session;
 	// Every event of this cycle (match found, completion, cancellation) reports under the call
 	// context of the caller that started it, including those raised from the retry timer.
 	CycleCallContext = EFCallContext::GetActive();
@@ -225,15 +228,15 @@ void UEEOSMatchmakingSubsystem::IssueMatchmakingSearch()
 	// EOS matchmaking uses session search with a "MATCHMAKINGPOOL" bucket attribute
 	// Create a session search with the queue name as the bucket
 	TSharedRef<FOnlineSessionSearch> SearchSettings = MakeShared<FOnlineSessionSearch>();
-	// More than 1 result so reject-exclusion can still pick an alternative when the first
-	// result is a session the player already rejected this cycle.
-	SearchSettings->MaxSearchResults = 10;
+	// Enough to choose from: full matches and those the player already rejected this cycle are in there too.
+	SearchSettings->MaxSearchResults = 50;
 	SearchSettings->bIsLanQuery = false;
 	SearchSettings->TimeoutInSeconds = 60.0f;
 
 	// Set the matchmaking bucket/pool (this is how EOS routes matchmaking). Hosts advertise
 	// it via CreateSessionAdvanced's CustomSettings map (key "MATCHMAKINGPOOL").
 	SearchSettings->QuerySettings.Set(TEXT("MATCHMAKINGPOOL"), CurrentQueueName, EOnlineComparisonOp::Equals);
+	if (CycleBackend == EEOSSessionBackend::Lobby) SearchSettings->QuerySettings.Set(FName(TEXT("LOBBYSEARCH")), true, EOnlineComparisonOp::Equals);
 
 	// Add custom attributes for filtering
 	for (const auto& Attr : CurrentAttributes)
@@ -339,36 +342,22 @@ void UEEOSMatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 	const int64 CompletingCycle = CycleRequestId;
 	const bool bContextCurrent = IsEOSContextCurrent(CycleContext);
 	const int32 NativeSeen = CachedSearchSettings.IsValid() ? CachedSearchSettings->SearchResults.Num() : 0;
-	int32 Valid = 0, InvalidDetails = 0, Rejected = 0;
+	int32 Valid = 0, InvalidDetails = 0, Rejected = 0, Full = 0;
 	if (CachedSearchSettings.IsValid()) for (const auto& Entry : CachedSearchSettings->SearchResults)
 	{
-		if (!Entry.IsValid() || !Entry.Session.SessionInfo.IsValid() || !Entry.Session.SessionInfo->IsValid()) ++InvalidDetails;
+		if (!EEOSMatchChoice::IsJoinable(Entry)) ++InvalidDetails;
 		else if (RejectedSessionIds.Contains(Entry.GetSessionIdStr())) ++Rejected;
+		else if (EEOSMatchChoice::FreePlaces(Entry, CycleBackend) == 0) ++Full;
 		else ++Valid;
 	}
-	UE_LOG(LogExtendedEOS, Log, TEXT("EOSMatchSearch ParentRequest=%lld NativeSeen=%d ValidCandidates=%d DroppedInvalidTargetOrDetails=%d RejectedByCaller=%d HiddenNativeResultsKnown=0"), CompletingCycle, NativeSeen, bWasSuccessful && bContextCurrent ? Valid : 0, InvalidDetails, Rejected);
+	UE_LOG(LogExtendedEOS, Log, TEXT("EOSMatchSearch ParentRequest=%lld NativeSeen=%d ValidCandidates=%d DroppedInvalidTargetOrDetails=%d RejectedByCaller=%d Full=%d HiddenNativeResultsKnown=0"), CompletingCycle, NativeSeen, bWasSuccessful && bContextCurrent ? Valid : 0, InvalidDetails, Rejected, Full);
 	const bool bSearchSucceeded = bWasSuccessful && CachedSearchSettings.IsValid() && IsEOSContextCurrent(CycleContext);
 	const auto SearchOutcome = CompleteOperation(TEXT("FindMatch"), bSearchSucceeded, !bContextCurrent ? EEOSOperationCode::Canceled : bSearchSucceeded ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
 		bSearchSucceeded ? TEXT("Match search completed.") : TEXT("Match search failed or its identity retired."), FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
 	OnOperationCompleted.Broadcast(SearchOutcome);
 	if (!bIsMatchmaking || CycleRequestId != CompletingCycle || bShuttingDown) return;
 
-	// Pick the first result the player hasn't rejected this cycle.
-	int32 FoundIndex = INDEX_NONE;
-	if (bSearchSucceeded)
-	{
-		for (int32 Index = 0; Index < CachedSearchSettings->SearchResults.Num(); ++Index)
-		{
-			if (CachedSearchSettings->SearchResults[Index].IsValid() && CachedSearchSettings->SearchResults[Index].Session.SessionInfo.IsValid()
-				&& CachedSearchSettings->SearchResults[Index].Session.SessionInfo->IsValid()
-				&& !CachedSearchSettings->SearchResults[Index].Session.GetSessionIdStr().IsEmpty()
-				&& !RejectedSessionIds.Contains(CachedSearchSettings->SearchResults[Index].Session.GetSessionIdStr()))
-			{
-				FoundIndex = Index;
-				break;
-			}
-		}
-	}
+	const int32 FoundIndex = bSearchSucceeded ? EEOSMatchChoice::Pick(CachedSearchSettings->SearchResults, CycleBackend, RejectedSessionIds) : INDEX_NONE;
 
 	if (FoundIndex != INDEX_NONE)
 	{
@@ -391,7 +380,7 @@ void UEEOSMatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 		return;
 	}
 
-	// No acceptable match this attempt (search failed, empty, or every result was rejected).
+	// No acceptable match this attempt (search failed, empty, or every result was full or rejected).
 	RetryOrEndCycle(bSearchSucceeded ? TEXT("no acceptable sessions") : TEXT("search failed"));
 }
 
@@ -531,12 +520,14 @@ bool UEEOSMatchmakingSubsystem::AcceptMatch()
 
 	// Engine-documented requirement (same class as the lobby join fix): bUsesPresence is
 	// false by default in search results and must be set game-side before JoinSession, or
-	// the joiner loses presence/invites. Matchmade sessions are game sessions, not lobbies —
-	// force bUseLobbiesIfAvailable off. Modify a local copy so the cached results (still
-	// needed for RejectMatch bookkeeping) stay pristine.
+	// the joiner loses presence/invites. In a lobby, presence needs an Epic account
+	// (see UEEOSSessionSubsystem::JoinSession). The join has to run on the backend the
+	// search ran on. Modify a local copy so the cached results (still needed for
+	// RejectMatch bookkeeping) stay pristine.
+	const bool bLobby = CycleBackend == EEOSSessionBackend::Lobby;
 	FOnlineSessionSearchResult SearchResultCopy = CachedSearchSettings->SearchResults[SelectedResultIndex];
-	SearchResultCopy.Session.SessionSettings.bUsesPresence = true;
-	SearchResultCopy.Session.SessionSettings.bUseLobbiesIfAvailable = false;
+	SearchResultCopy.Session.SessionSettings.bUsesPresence = !bLobby || GetEOSReadiness().bHasEpicAccount;
+	SearchResultCopy.Session.SessionSettings.bUseLobbiesIfAvailable = bLobby;
 
 	const bool bStarted = SessionInterface->JoinSession(0, PendingAcceptSessionName, SearchResultCopy);
 	if (!bStarted && JoinLease.GetRequestId() == Request)

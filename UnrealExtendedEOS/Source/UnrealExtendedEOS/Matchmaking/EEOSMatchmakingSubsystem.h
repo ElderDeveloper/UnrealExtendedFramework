@@ -18,17 +18,19 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnEOSMatchmakingCancelled);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSMatchmakingStatusChanged, const FString&, StatusMessage);
 
 /**
- * Search-based matchmaking through EOS sessions.
+ * Search-based matchmaking through EOS sessions, or lobbies with "Use Lobbies by Default" on.
  *
  * Matchmaking is a filtered session search: StartMatchmaking looks for sessions advertising a
  * "MATCHMAKINGPOOL" attribute equal to the queue name, retrying up to MaxSearchAttempts times
- * (RetryDelaySeconds apart) until a match is found or attempts are exhausted. A found match is
- * surfaced via OnMatchFound and must be confirmed with AcceptMatch (joins the session) or
- * RejectMatch (excludes that session id for the rest of the cycle and re-queues).
+ * (RetryDelaySeconds apart) until a match is found or attempts are exhausted. Of the sessions with
+ * room it offers the one that lacks the fewest players. A found match is surfaced via OnMatchFound
+ * and must be confirmed with AcceptMatch (joins the session) or RejectMatch (excludes that session
+ * id for the rest of the cycle and re-queues).
  *
  * Hosts join a matchmaking pool by advertising it on their session: pass the pool name in
  * UEEOSSessionSubsystem::CreateSessionAdvanced's CustomSettings map under the key
  * "MATCHMAKINGPOOL", e.g. Settings.CustomSettings.Add(TEXT("MATCHMAKINGPOOL"), TEXT("Default")).
+ * With "Use Lobbies by Default" on, the host sets bUseLobbiesIfAvailable there as well.
  *
  * true accepts a cycle, join, cancellation, or offer decision; it does not imply a
  * successful native join. Guard rejections have no cycle terminal event and can have a
@@ -147,6 +149,8 @@ private:
 	 *  events are broadcast, so the caller's async node can claim them. */
 	int64 CycleCallContext = 0;
 	FEEOSRequestContext CycleContext;
+	/** What the current cycle searches and joins: sessions, or lobbies (bUseLobbiesByDefault when it started). */
+	EEOSSessionBackend CycleBackend = EEOSSessionBackend::Session;
 	FEEOSRequestContext MatchJoinContext;
 	FEEOSOperationOutcome CompleteCycle(bool bSuccess, EEOSOperationCode Code, const FString& Message);
 	FString CurrentQueueName;
