@@ -499,10 +499,20 @@ private:
 	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent);
 	/** bReported: everyone but the caller knows already. */
 	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
-	/** Saves the slot while the game waits. */
-	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false);
-	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
-	void FinishWaitingSaves(bool bForClosing);
+	/** Saves the slot while the game waits. bSelect: it becomes the slot that is being played, as after any save the game asked for. */
+	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false, bool bSelect = true);
+	/** Why the saves that wait are done at once, which decides what becomes of the other requests. */
+	enum class EFinishFor : uint8
+	{
+		/** Another game begins: loads, and the slots behind them, are given up. */
+		NewGame,
+		/** Nothing comes after this: every other request is given up. */
+		Closing,
+		/** The app may come back: every other request keeps its turn. */
+		Background
+	};
+	/** Does the saves that wait for their turn, as long as they are about the game that runs now. */
+	void FinishWaitingSaves(EFinishFor Reason);
 	/** Capture now when the running save is still looking up its slot. Its callback consumes EarlyResult. */
 	void FinishCurrentCapture();
 	/** Deletes the slot now if that waits for its turn. */
@@ -516,6 +526,12 @@ private:
 	static void SetBlocked(TSet<FName>& Blockers, FName Reason, bool bBlocked);
 	/** Writes everything that has yet to be written, and the closing save if the project wants one, while the game waits. */
 	void SaveForClosing();
+	/** The same when the app goes to the background, where a phone may end it without another word. Nothing is given up: it may also come back. */
+	void SaveForBackground();
+	/** The save of Save When Game Closes, if that is on. */
+	void SaveClosingSlot(bool bGameGoesOn);
+	/** Whether a load or a new level is under way or next, so that a save now would be about a game that is being left. */
+	bool IsGameAboutToChange() const;
 	/** bRepaired: the slot was just fetched from Steam because no copy here could be read; that is tried once. */
 	void DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLoaded OnDone, bool bRepaired = false);
 	void FinishLoad(const FString& SlotName, EESaveLoadMode Mode, UESaveGameData* Data, bool bRestoredFromBackup, FOnLoaded OnDone);
@@ -824,7 +840,7 @@ private:
 	TOptional<FEFResult> EarlyResult;
 	FRequested RequestedSave;
 	FRequested RequestedProfileSave;
-	/** Slots that SaveForClosing has saved. */
+	/** Slots that the running SaveForClosing or SaveForBackground has saved. */
 	TSet<FString> ClosedSlots;
 	/** Finds what an FESaveReference names. */
 	TSharedPtr<FESaveWorldDirectory> References;
@@ -850,6 +866,7 @@ private:
 	FDelegateHandle PostLoginHandle;
 	FDelegateHandle TravelFailureHandle;
 	FDelegateHandle TerminateHandle;
+	FDelegateHandle BackgroundHandle;
 	FDelegateHandle ExitCommandHandle;
 	/** Keeps the configured migration classes loaded, so migrating an old save does not hitch. */
 	TSharedPtr<FStreamableHandle> MigrationPreloadHandle;
@@ -868,7 +885,7 @@ private:
 	bool bGameChanges = false;
 	/** The running save has taken the state of the game. */
 	bool bStateTaken = false;
-	/** SaveForClosing runs. */
+	/** SaveForClosing or SaveForBackground runs. */
 	bool bClosing = false;
 	/** Actual result to deliver to operations still waiting on the slot list during shutdown. */
 	bool bClosingIndexWritten = false;

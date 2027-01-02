@@ -74,8 +74,8 @@ Save->RequestProfileSave();
 In Blueprint: **Get Profile Object** and **Request Profile Save**.
 
 - It is there before the first level opens.
-- It is written when you ask for it, after each slot that is saved, and when the game closes. When nothing in it
-  changed, nothing is written.
+- It is written when you ask for it, after each slot that is saved, when the game closes, and when the app goes to
+  the background. When nothing in it changed, nothing is written.
 - **Reset Profile** gives everything in it its defaults, for "delete my progress" in an options menu.
 - When a profile is replaced, registered objects get their default SaveGame fields before the incoming records
   are applied. **On After Load** also runs for objects missing from that profile. This includes a profile reset
@@ -201,6 +201,13 @@ Whatever was asked for is still written: a save that waits for its turn, a reque
 **Save When Game Closes** and the game also saves then, into the autosave slot or one of its own (`ClosingSlotName`). It
 does not in a main menu, during a load, or while saving is blocked. This works when the player quits or closes the window, and when
 play-in-editor stops. A crash or a killed process saves nothing more.
+
+Phones and consoles may end an app that is in the background without another word. So the same is written when the app
+goes there. Since it may also come back, nothing is given up:
+
+- A load that waits still runs then, and so do the saves that were asked for after it.
+- The game goes on in the slot it was in, also after **Save When Game Closes** has saved another one.
+- While saving is blocked, slot saves keep waiting. Only the profile is written.
 
 ### Autosave
 
@@ -480,6 +487,8 @@ place of Steam, and cover:
   longer read;
 - the profile: beside the slots, written on closing, merged from two computers;
 - requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
+- the app in the background: what is written, what keeps its turn, and what the next start finds
+  (`UnrealExtendedSave.EnterBackground`);
 - deletes and autosaves asked for while a save runs, and Save Now in between;
 - native settings files sharing the save directory and pending destination checks at shutdown
 - a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks

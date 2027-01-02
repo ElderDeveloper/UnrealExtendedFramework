@@ -117,6 +117,8 @@ void UESaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	// chance is Deinitialize, and when the platform ends the game it may not come that far.
 	ExitCommandHandle = FGameDelegates::Get().GetExitCommandDelegate().AddUObject(this, &UESaveSubsystem::SaveForClosing);
 	TerminateHandle = FCoreDelegates::GetApplicationWillTerminateDelegate().AddUObject(this, &UESaveSubsystem::SaveForClosing);
+	// Phones and consoles may end an app that is in the background, and then none of the above is called.
+	BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddUObject(this, &UESaveSubsystem::SaveForBackground);
 
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	TArray<FSoftObjectPath> MigrationPaths;
@@ -204,6 +206,8 @@ void UESaveSubsystem::Deinitialize()
 	ExitCommandHandle.Reset();
 	FCoreDelegates::GetApplicationWillTerminateDelegate().Remove(TerminateHandle);
 	TerminateHandle.Reset();
+	FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Remove(BackgroundHandle);
+	BackgroundHandle.Reset();
 	if (AutosaveTickerHandle.IsValid())
 	{
 		FTSTicker::GetCoreTicker().RemoveTicker(AutosaveTickerHandle);
@@ -489,7 +493,7 @@ void UESaveSubsystem::StartNewGame()
 	++GameGeneration;
 	const bool bRequested = RequestedSave.Ticker.IsValid() && !bGameChanges && !IsSavingBlocked();
 	Unschedule(RequestedSave);
-	FinishWaitingSaves(/*bForClosing*/ false);
+	FinishWaitingSaves(EFinishFor::NewGame);
 	// A superseded read still owns the queue until it answers, but saves requested from this point
 	// belong to the new game. A level already opening still has to settle.
 	bGameChanges = IsOpeningLevel();

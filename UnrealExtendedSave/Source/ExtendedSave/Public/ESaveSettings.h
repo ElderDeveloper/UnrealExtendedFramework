@@ -63,7 +63,8 @@ public:
 	float RequestSaveDelaySeconds = 0.5f;
 
 	/**
-	 * Saves the slot below when the player quits or closes the window, and the game waits until it is written. Only once
+	 * Saves the slot below when the player quits or closes the window, and the game waits until it is written. Also when
+	 * the app goes to the background on a phone or console, which may end it there without another word. Only once
 	 * a game was started, loaded or saved, and not in a level that the autosave timer leaves alone, such as the main
 	 * menu. Saves that were asked for and the profile are always written, whatever this says.
 	 */

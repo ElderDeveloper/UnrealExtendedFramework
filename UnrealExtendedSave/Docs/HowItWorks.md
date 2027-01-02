@@ -96,6 +96,11 @@ late for both: when Unreal shuts its subsystems down, the actors are gone, and S
 the plugin listens to the level, whose actors are told first that the game quits
 ([ESaveWorldSubsystem.cpp](../Source/ExtendedSave/Private/ESaveWorldSubsystem.cpp)).
 
+On a phone that moment may never come. The player goes to the home screen, and the system ends the app some time later
+without telling it. Unreal [advises to save when the app goes to the background](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/PlatformGameInstance?application_version=5.6).
+The plugin writes everything then, and the game waits for the disk. Whatever it cannot write yet, such as a save behind
+a load, keeps its turn instead of being cancelled.
+
 The last saves also go to Steam in another way than the ones before them. Normally Steam is given one file at a time and
 says a moment later that it has it. A game that has ended sends no second file and hears no answer. So on closing, and with
 **Save Now**, a file goes to Steam with a call that returns when Steam has it. That call also sees to it that an older write
