@@ -51,7 +51,8 @@ private:
 
 	void WriteSampleFile();
 	void CheckFiles();
-	void Measure();
+	/** How long a level with many actors takes, as a line for the report. */
+	FString Measure();
 
 	/** Adds problems to a check's row. Without any, the check passed so far. */
 	void Note(const TCHAR* Check, const TArray<FString>& Problems);

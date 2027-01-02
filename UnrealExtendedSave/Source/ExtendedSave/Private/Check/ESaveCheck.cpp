@@ -190,6 +190,7 @@ namespace ESaveCheckPrivate
 		TArray<uint8> Bytes = ESaveFile::Pack(Data);
 		FESaveSeal Seal;
 		Seal.Format = ESaveFormat::Slot;
+		Seal.Revision = FGuid::NewGuid();  // no slot is read without one
 		ESaveFile::Seal(Bytes, Seal);
 		return Bytes;
 	}
@@ -360,6 +361,7 @@ bool FESaveCheck::Run()
 	CheckMigration();
 	WriteSampleFile();
 	CheckFiles();
+	const FString Measured = Measure();
 
 	Report.Reset();
 	Report.Add(FString::Printf(TEXT("Extended Save check: Unreal %s, %s"), *Build, *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M"))));
@@ -372,7 +374,7 @@ bool FESaveCheck::Run()
 		Report.Add(Row.Problems.IsEmpty() ? FString::Printf(TEXT("ok      %s"), *Row.Check) : FString::Printf(TEXT("FAILED  %s: %s"), *Row.Check, *FString::Join(Row.Problems, TEXT(", "))));
 	}
 	Report.Add(FString());
-	Measure();
+	Report.Add(Measured);
 	Report.Add(FString());
 	Report.Add(bPassed ? TEXT("RESULT: PASSED") : TEXT("RESULT: FAILED"));
 
@@ -785,7 +787,7 @@ void FESaveCheck::CheckFiles()
 			continue;
 		}
 		FileRow = FString::Printf(TEXT("The file of Unreal %s"), Sample ? *Sample->Info.DisplayName : *FileName);
-		Expect(TEXT("The file"), Sample != nullptr, TEXT("cannot be read"));
+		Expect(TEXT("The file"), Sample != nullptr, TEXT("cannot be read. If it is from before version 0.4.1 of the plugin, delete it"));
 		if (Sample)
 		{
 			CheckSample(*Sample);
@@ -794,7 +796,7 @@ void FESaveCheck::CheckFiles()
 	FileRow.Reset();
 }
 
-void FESaveCheck::Measure()
+FString FESaveCheck::Measure()
 {
 	using namespace ESaveCheckPrivate;
 	TArray<AESaveCheckActor*> Actors;
@@ -828,9 +830,15 @@ void FESaveCheck::Measure()
 		}
 		Bytes = MakeFile(*Data);
 	});
-	const double LoadTime = MeasureTime([&Actors, &Directory, &Bytes]()
+	bool bRead = true;
+	const double LoadTime = MeasureTime([&Actors, &Directory, &Bytes, &bRead]()
 	{
 		const UESaveGameData* Data = ESaveFile::Unpack(Bytes);
+		if (!Data)
+		{
+			bRead = false;
+			return;
+		}
 		FESaveReader Reader(Directory, *Data);
 		for (int32 Index = 0; Index < Actors.Num(); ++Index)
 		{
@@ -838,18 +846,20 @@ void FESaveCheck::Measure()
 		}
 		Reader.ReadValues();
 	});
+	Expect(TEXT("The file"), bRead, TEXT("with many actors cannot be read"));
 
 	int32 NumMarked = 0;
 	for (TFieldIterator<FProperty> It(AESaveCheckActor::StaticClass()); It; ++It)
 	{
 		NumMarked += It->HasAnyPropertyFlags(CPF_SaveGame) ? 1 : 0;
 	}
-	Report.Add(FString::Printf(TEXT("%d actors with %d marked variables each: %d KB of values in a file of %d KB, saved in %.1f ms, loaded in %.1f ms"),
-		Actors.Num(), NumMarked, Size / 1024, Bytes.Num() / 1024, SaveTime, LoadTime));
+	const FString Measured = FString::Printf(TEXT("%d actors with %d marked variables each: %d KB of values in a file of %d KB, saved in %.1f ms, loaded in %.1f ms"),
+		Actors.Num(), NumMarked, Size / 1024, Bytes.Num() / 1024, SaveTime, LoadTime);
 	for (AESaveCheckActor* Actor : Actors)
 	{
 		Actor->Destroy();
 	}
+	return Measured;
 }
 
 // Ways to run it
