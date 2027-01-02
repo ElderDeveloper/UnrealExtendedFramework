@@ -152,6 +152,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 | [PerfSentinel](UnrealExtendedPerfSentinel/README.md) | [Session, frame and loading analysis](UnrealExtendedPerfSentinel/README.md#inspect-a-report), [performance workflow](UnrealExtendedPerfSentinel/Docs/AgentPerformanceWorkflow.md) and [migration to Foundation asset reports](UnrealExtendedPerfSentinel/Docs/AssetMigration.md) |
 | Gameplay | [Placement](UnrealExtendedGameplay/Docs/Placement.md), [soft collision](UnrealExtendedGameplay/Docs/SoftCollision.md) and [network tests](UnrealExtendedGameplay/Docs/SoftCollisionTesting.md) |
 | [Save](UnrealExtendedSave/README.md) | [Migrations](UnrealExtendedSave/README.md#versions-and-migrations), [cross-engine checks](UnrealExtendedSave/README.md#cross-engine-checks) for UE 5.6, 5.8 and 5.9, and [how it works inside](UnrealExtendedSave/Docs/HowItWorks.md) |
+| [EOS](UnrealExtendedEOS/README.md) | [Setup and sign-in](UnrealExtendedEOS/README.md#setup), [when a call is refused, waits or fails](UnrealExtendedEOS/Docs/EOSOperations.md) |
 
 See the [Analytics verification record](UnrealExtendedAnalytics/Docs/Verification.md) and [Firebase test guide](UnrealExtendedFirebase/README.md#local-emulators--automated-testing) for coverage and outstanding platform checks. The optional [Discord Social SDK](UnrealExtendedDiscord/Docs/DevelopmentPlan.md) is still in development.
 
