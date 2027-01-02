@@ -402,7 +402,6 @@ namespace ESQL::World
 		return true;
 	}
 
-#if ESQL_WITH_PLATFORM_SAVES
 	// A same-release resume must not renumber a surviving row after a deletion.
 	// The trusted and saved schemas have already been matched by CheckSaveSchema.
 	static bool CopyHiddenRowId(FRun& Run, const FString& Table, int32 NumKeys,
@@ -435,9 +434,8 @@ namespace ESQL::World
 		}
 		return true;
 	}
-#endif
 
-	bool CopyTables(FRun& Run, const FESQLRelease& Release, FESQLUpgradeReport& Out, bool bAdvance)
+	bool CopyTables(FRun& Run, const FESQLRelease& Release, FESQLUpgradeReport& Out, bool bAdvance, bool bKeepRowIds)
 	{
 		TArray<FString> Old, Current;
 		if (!Tables(Run, TEXT("old"), Old) || !Tables(Run, TEXT("main"), Current)) return false;
@@ -466,15 +464,13 @@ namespace ESQL::World
 		}
 		const bool bSequence = Old.Remove(TEXT("sqlite_sequence")) && Current.Contains(TEXT("sqlite_sequence"));
 		TMap<FString, int64> Expected;
-#if ESQL_WITH_PLATFORM_SAVES
 		// Use direct pragmas so project objects named pragma_* cannot shadow them.
 		TSet<FString> WithoutRowId;
-		if (!bAdvance && !Run.Query(TEXT("PRAGMA main.table_list"), [&](sqlite3_stmt* Row)
+		if (bKeepRowIds && !Run.Query(TEXT("PRAGMA main.table_list"), [&](sqlite3_stmt* Row)
 		{
 			if (sqlite3_column_int(Row, 4)) WithoutRowId.Add(Field(Row, 1));
 			return true;
 		})) return false;
-#endif
 		for (const FString& Source : Old)
 		{
 			const auto* Rule = Rules.FindRef(Source);
@@ -517,10 +513,8 @@ namespace ESQL::World
 				else continue;
 				Targets.Add(Quote(Column));
 			}
-#if ESQL_WITH_PLATFORM_SAVES
-			if (!bAdvance && !WithoutRowId.Contains(Table) &&
+			if (bKeepRowIds && !WithoutRowId.Contains(Table) &&
 				!CopyHiddenRowId(Run, Table, Keys.Num(), Targets, Values)) return false;
-#endif
 			for (const FString& Name : Before)
 				if (!Used.Contains(Name)) Out.RemovedColumns.Add(Source + TEXT(".") + Name);
 
@@ -967,7 +961,8 @@ namespace ESQL::World
 		{
 			if (sqlite3_db_config(Run.Db, SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, nullptr) != SQLITE_OK)
 				return Run.Fail(TEXT("Cannot suspend triggers."));
-			if (!CopyTables(Run, Release, Out, bAdvance)) return false;
+			// A native Prepare of the same release on Win64 has always renumbered them.
+			if (!CopyTables(Run, Release, Out, bAdvance, !bAdvance && (ESQL_WITH_PLATFORM_SAVES || !bSeedWorld))) return false;
 			if (sqlite3_db_config(Run.Db, SQLITE_DBCONFIG_ENABLE_TRIGGER, 1, nullptr) != SQLITE_OK)
 				return Run.Fail(TEXT("Cannot resume triggers."));
 		}
@@ -1136,7 +1131,6 @@ FESQLResult ESQL::World::Build(const FESQLWorldPlan& Plan, const FString& Source
 	return {};
 }
 
-#if ESQL_WITH_PLATFORM_SAVES
 namespace ESQL::World
 {
 	// A release checksum in player-controlled data is not proof of its schema.
@@ -1159,9 +1153,9 @@ namespace ESQL::World
 		ON_SCOPE_EXIT { sqlite3_finalize(Expected); sqlite3_finalize(Found); };
 		if (sqlite3_prepare_v2(Own.Db, Sql, -1, &Expected, nullptr) != SQLITE_OK ||
 			sqlite3_prepare_v2(Source, Sql, -1, &Found, nullptr) != SQLITE_OK)
-			return Failed(TEXT("Cannot inspect the platform save schema."));
+			return Failed(TEXT("Cannot inspect the schema of the stored world."));
 		const auto Mismatch = [] { return FESQLResult::Error(EESQLStatus::SchemaMismatch,
-			TEXT("Platform save schema differs from its release.")); };
+			TEXT("The stored world's schema differs from its release.")); };
 		for (;;)
 		{
 			const int Left = sqlite3_step(Expected);
@@ -1198,7 +1192,7 @@ namespace ESQL::World
 			Plan.OldestSupportedVersion < 1 || Plan.OldestSupportedVersion > Latest ||
 			Plan.MaxImageMB < 1 || Plan.MaxImageMB > 1024 || (!Plan.CatalogPath.IsEmpty() &&
 				(FPaths::IsRelative(Plan.CatalogPath) || Plan.CatalogPath.Len() != FCString::Strlen(*Plan.CatalogPath))))
-			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid platform save world plan."));
+			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid world plan."));
 		if (Live && (Source.IsEmpty() || !Live->Get()))
 			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected a captured image from a live world."));
 		if (!(Live ? FileLayer::IsRuntimeReady() : FileLayer::RegisterRuntime()))
@@ -1215,7 +1209,7 @@ namespace ESQL::World
 			FRun Run(Previous->Connection.Get());
 			const int64 Version = Run.Number(TEXT("PRAGMA main.user_version"));
 			if (Run.Number(TEXT("PRAGMA main.application_id")) != Application)
-				return Failed(TEXT("Unmanaged platform save."));
+				return Failed(TEXT("Not a managed world."));
 			if (Version > Latest) return FESQLResult::Error(EESQLStatus::TooNew, TEXT("World needs a newer release."));
 			if (Live && Version != Latest)
 				return FESQLResult::Error(EESQLStatus::SchemaMismatch, TEXT("Captured world does not match its live release."));
@@ -1228,7 +1222,7 @@ namespace ESQL::World
 			Out.SourceVersion = Out.Version;
 			if (!Out.ProfileId.Equals(Plan.ProfileId)) return Failed(TEXT("World belongs to a different profile."));
 			if (!ValidateHistory(Run, Plan, Out.Version) || !Run.Verify())
-				return Run.Status.IsSuccess() ? Failed(TEXT("Cannot verify the platform save.")) : Run.Status;
+				return Run.Status.IsSuccess() ? Failed(TEXT("Cannot verify the stored world.")) : Run.Status;
 			if (SourceMeta) *SourceMeta = Out;
 			if (SourceCatalogHash && !Run.Query(TEXT("SELECT catalog_hash FROM main.esql_meta WHERE id=1"),
 				[SourceCatalogHash](sqlite3_stmt* Row) { *SourceCatalogHash = Field(Row, 0); return true; }))
@@ -1259,21 +1253,21 @@ namespace ESQL::World
 			// page size of this SQLite build and the exact attached catalog bytes.
 			const int64 PageSize = Run.Number(TEXT("PRAGMA main.page_size"));
 			const int64 OriginalPages = Run.Number(TEXT("PRAGMA main.max_page_count"));
-			if (PageSize <= 0 || OriginalPages <= 0) return Failed(TEXT("Cannot measure the platform save budget."));
+			if (PageSize <= 0 || OriginalPages <= 0) return Failed(TEXT("Cannot measure the world budget."));
 			const int64 PageLimit = FMath::Min<int64>(OriginalPages, MaxBytes / PageSize);
 			if (Run.Number(TEXT("PRAGMA main.max_page_count=") + LexToString(PageLimit)) != PageLimit)
-				return Failed(TEXT("Cannot enforce the platform save budget."));
+				return Failed(TEXT("Cannot enforce the world budget."));
 			if (!Stage(Run, Plan, Release, Maps, Previous ? Previous->Connection.Get() : nullptr, Out,
 				Next->Connection.CatalogFingerprint(), false, {}, false, bSeedWorld))
 			{
 				if ((Run.Status.SQLiteCode & 255) == SQLITE_FULL)
-					return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("World exceeds the platform save budget."));
+					return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("The world exceeds its budget."));
 				return Run.Status.IsSuccess() ? Failed(StepName(Release)) : Run.Status;
 			}
 			// Unlike native preparation there is no close/reopen before play. A
 			// migration must not leave temp objects that shadow the rebuilt world.
 			if (Run.Number(TEXT("SELECT count(*) FROM temp.sqlite_schema WHERE name NOT GLOB 'sqlite_*'")) != 0)
-				return Failed(TEXT("A platform migration left temporary objects."));
+				return Failed(TEXT("A migration left temporary objects."));
 			// The budget governs stored images. Crossing it later must reject a save,
 			// not fault the live session with SQLITE_FULL during a gameplay write.
 			if (Run.Number(TEXT("PRAGMA main.max_page_count=") + LexToString(OriginalPages)) != OriginalPages)
@@ -1283,8 +1277,27 @@ namespace ESQL::World
 		Prepared = MoveTemp(Previous);
 		return {};
 	}
+
+	FESQLResult Adopt(const FESQLWorldPlan& Plan, TArray<uint8>& Source, const FString& Destination,
+		const FAdoption& Change, FESQLUpgradeReport& Stored, FESQLUpgradeReport& Out)
+	{
+		TUniquePtr<FPrivateWorld> Prepared;
+		auto Result = BuildMemory(Plan, Source, Out, Prepared, &Stored);
+		if (!Result.IsSuccess()) return Result;
+		const FString Id = Change.WorldId.IsEmpty() ? Out.WorldId : Change.WorldId;
+		const int64 Epoch = Change.Epoch > 0 ? Change.Epoch : Out.Epoch;
+		if (!Id.Equals(Out.WorldId) || Epoch != Out.Epoch)
+		{
+			// Same rule as a restore. No request can reach a receipt of another epoch or world.
+			FRun Run(Prepared->Connection.Get());
+			if (!Run.Exec(FString::Printf(TEXT("BEGIN; UPDATE main.esql_meta SET world_id=%s,epoch=%lld; DELETE FROM main.esql_request; COMMIT"),
+				*Literal(Id), Epoch), TEXT("Give the stored world its new identity"))) return Run.Status;
+			Result = FESQLWorld::ReadMeta(Prepared->Connection.Get(), Out);
+			if (!Result.IsSuccess()) return Result;
+		}
+		return Prepared->Connection.CopyTo(Destination);
+	}
 }
-#endif
 
 FESQLResult FESQLWorld::Prepare(const FESQLWorldPlan& Plan, const FString& SourcePath,
 	const FString& CandidatePath, FESQLUpgradeReport& Out, bool bRestore)

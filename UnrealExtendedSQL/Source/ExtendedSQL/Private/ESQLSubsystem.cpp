@@ -100,6 +100,13 @@ namespace ESQL::Bundles
 		return FFileHelper::LoadFileToString(Release.Schema, *Schema) &&
 			(!IFileManager::Get().FileExists(*Seed) || FFileHelper::LoadFileToString(Release.WorldSeed, *Seed));
 	}
+
+	static bool IsLatest(const FESQLRelease& Staged, TConstArrayView<FESQLRelease> History)
+	{
+		const auto& Latest = History.Last();
+		return Latest.Version == History.Num() && Latest.WorldSeed.Equals(Staged.WorldSeed) &&
+			Latest.Schema.Replace(TEXT("\r\n"),TEXT("\n")).Equals(Staged.Schema.Replace(TEXT("\r\n"),TEXT("\n")));
+	}
 }
 
 void UESQLSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -181,6 +188,30 @@ FESQLResult UESQLSubsystem::OpenCheckedBundle(const FString& ProfileId, const FS
 		ESQL::Bundles::SaveRoot(), false, CheckBundle, History);
 }
 
+FESQLResult UESQLSubsystem::ReadBundlePlan(const FString& ProfileId, FESQLWorldPlan& Out, TConstArrayView<FESQLRelease> History)
+{
+	FESQLProfile Profile;
+	Profile.Id = ProfileId;
+	Profile.Path = ESQL::Bundles::SlotPath(ESQL::Bundles::SaveRoot(), ProfileId, TEXT("plan"));
+	Profile.Storage = EESQLStorage::Durable;
+	Profile.bManagedWorld = true;
+	Profile.OpenMode = EESQLOpenMode::OpenExisting;
+	FESQLRelease Release;
+	TArray<FContractSource> Sources;
+	auto Result = ReadBundle(ESQL::Bundles::ContentRoot(ProfileId), Profile, Release, Sources);
+	if (!Result.IsSuccess()) return Result;
+	if (!History.IsEmpty() && !ESQL::Bundles::IsLatest(Release, History))
+		return FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("Staged world schema or seed differs from the declared release."));
+	FESQLWorldPlan Plan;
+	Plan.ProfileId = ProfileId;
+	Plan.MaxImageMB = Profile.MaxImageMB;
+	Plan.CatalogPath = Profile.CatalogPath;
+	if (History.IsEmpty()) Plan.Releases.Add(MoveTemp(Release));
+	else Plan.Releases.Append(History.GetData(), History.Num());
+	Out = MoveTemp(Plan);
+	return {};
+}
+
 FString UESQLSubsystem::GetDurableProfilePath(const FString& ProfileId, const FString& SlotId) const
 {
 	if (!ESQL::Format::ValidName(ProfileId) || !ESQL::Format::ValidName(SlotId)) return {};
@@ -259,12 +290,9 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 	TSharedPtr<FESQLSession> Session;
 	if (!History.IsEmpty())
 	{
-		const auto& Latest = History.Last();
-		if (!bDurable || Latest.Version != History.Num() ||
-			!Latest.Schema.Replace(TEXT("\r\n"),TEXT("\n")).Equals(Release.Schema.Replace(TEXT("\r\n"),TEXT("\n"))) ||
-			!Latest.WorldSeed.Equals(Release.WorldSeed))
+		if (!bDurable || !ESQL::Bundles::IsLatest(Release, History))
 			return Invalid(TEXT("Staged world schema or seed differs from the declared release."));
-		Profile.RequiredWorldVersion = Latest.Version;
+		Profile.RequiredWorldVersion = History.Last().Version;
 	}
 	else History = MakeArrayView(&Release,1);
 	if (!bDurable || !bCreateIfMissing) History = {};

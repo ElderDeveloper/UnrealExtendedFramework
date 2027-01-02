@@ -30,11 +30,11 @@ namespace ESQL
 		FESQLResult WriteTo(const FString& Destination, const TAtomic<bool>* Cancelled, bool bCheck = false) const;
 		sqlite3* Get() const { return Db; }
 		FString CatalogFingerprint() const;
-#if ESQL_WITH_PLATFORM_SAVES
 		/** Reuse the writer's immutable catalog when checking the snapshot on that worker. */
 		bool ShareCatalogFrom(const FConnection& Live) { Image = Live.Image; return Image.IsValid(); }
 		/** Read-only inspection. Source must stay alive and unchanged until Close. */
 		FESQLResult OpenMemoryImage(TArray<uint8>& Source, int32 MaxBytes, int32 ValueLimit);
+#if ESQL_WITH_PLATFORM_SAVES
 		/** Capture the committed main database between groups. No catalog or temp pages. */
 		FESQLResult CaptureMemory(int32 MaxBytes, TArray<uint8>& Out) const;
 #endif

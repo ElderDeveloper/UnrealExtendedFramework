@@ -2,7 +2,7 @@
 
 The experimental [C++ API](Source/ExtendedSQL/Public/ESQLPlatformSave.h) stores a managed SQLite world in the signed-in player's save service. Play runs in memory. The game chooses when to save. A successful SQL command, `Close()` or background flush alone gives no restart guarantee.
 
-The [build rules](Source/ExtendedSQL/ExtendedSQL.Build.cs) enable `ESQL_WITH_PLATFORM_SAVES` for Android, iOS, Mac, Linux, LinuxArm64 and [opted-in console Game and Client targets](CrossPlatform.md#console-integration). Win64 continues to use its existing [native slots](Source/ExtendedSQL/Public/ESQLSlot.h). The two storage formats are separate. Device builds and platform storage qualification are still required.
+The [build rules](Source/ExtendedSQL/ExtendedSQL.Build.cs) enable `ESQL_WITH_PLATFORM_SAVES` for Android, iOS, Mac, Linux, LinuxArm64 and [opted-in console Game and Client targets](CrossPlatform.md#console-integration). Win64 continues to use its existing [native slots](Source/ExtendedSQL/Public/ESQLSlot.h). The two storage formats are separate. Device builds and platform storage qualification are still required. A world that several players share belongs in a [shared world](SharedWorlds.md) instead.
 
 ## Open a campaign
 

@@ -65,6 +65,7 @@ Create your own profile in **Extended Framework → SQL → SQL Workbench** or i
 | [Route and count events](Flow.md#route-events-and-count-milestones) | Consume SQL Events, Count SQL Events | `FESQLEventConsumer`, `UESQLCountEvents` |
 | [Schedule persistent work](Flow.md#schedule-persistent-jobs) | Run SQL Job Queue, Enqueue SQL Job | `UESQLJobQueue` |
 | [Switch a live world](Persistence.md) | Switch SQL Save | `UESQLSubsystem::SwitchSQLSave` |
+| [Share a world between friends who take turns hosting](SharedWorlds.md) | Open SQL Shared World, Leave SQL Shared World | `UESQLSharedWorldSubsystem`, `FESQLSharedWorld`, `IESQLSharedStorage` |
 | [Upgrade player data and include linked rows](Persistence.md) | Upgrade SQL Player Profile, Preview SQL Player Import | `UESQLPersistenceLibrary`, `FESQLPlayerTable` |
 | [Migrate conditional and embedded IDs](Persistence.md) | Prepare SQL World with scoped references | `FESQLWorld::Prepare` |
 | [Compare schemas, indexes, triggers and data](Compatibility.md) | Fingerprint SQL Catalog, Compare SQL Tables | `UESQLCompatibility` |
@@ -148,6 +149,8 @@ During play use `UESQLSubsystem::OpenSession` and `CloseSession`. The subsystem 
 ## Server-authoritative co-op
 
 Use the plugin's [`ExtendedSQLNet` module](Networking.md) in projects that replicate SQL data. It adds policy compilation, guest tables, checked remote commands and a dedicated owner-only actor. The core SQL module does not depend on it.
+
+A [shared world](SharedWorlds.md) lets friends take turns as the host. Extended SQL stores it between sessions through a small storage interface that the project connects to its online service.
 
 ## Operational limits
 

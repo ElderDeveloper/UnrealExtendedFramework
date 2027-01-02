@@ -4,8 +4,6 @@
 
 #include "ESQLSession.h"
 
-#if ESQL_WITH_PLATFORM_SAVES
-
 namespace ESQL::PlatformSave
 {
 	// Version 1 through the generation GUID. Used only to recognize our own torn first write.
@@ -35,5 +33,3 @@ namespace ESQL::PlatformSave
 	FESQLResult Decode(const FString& Key, const TArray<uint8>& Bytes, int32 MaxBytes, FEnvelope& Out,
 		bool bMetadataOnly = false);
 }
-
-#endif

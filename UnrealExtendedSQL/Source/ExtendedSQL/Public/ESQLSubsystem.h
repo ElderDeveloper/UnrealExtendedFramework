@@ -42,6 +42,8 @@ public:
 	using FBundleCheck = FESQLResult (*)(FESQLSession&);
 	FESQLResult OpenCheckedBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
 		FBundleCheck CheckBundle, TConstArrayView<FESQLRelease> History = {});
+	/** Release plan that OpenCheckedBundle uses for a staged profile. Pass the same History. */
+	static FESQLResult ReadBundlePlan(const FString& ProfileId, FESQLWorldPlan& Out, TConstArrayView<FESQLRelease> History = {});
 	/** Open the selected managed world. Only initialize with world.sql and seed.sql when the slot is absent. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL", meta=(DisplayName="Open SQL Durable Profile"))
 	bool OpenDurableProfile(const FString& ProfileId, const FString& SlotId, FString& Error, bool bCreateIfMissing = true);

@@ -2,8 +2,6 @@
 
 #include "ESQLSaveEnvelope.h"
 
-#if ESQL_WITH_PLATFORM_SAVES
-
 #include "Hash/Blake3.h"
 
 namespace ESQL::PlatformSave::Envelope
@@ -174,5 +172,3 @@ FESQLResult ESQL::PlatformSave::Decode(const FString& Key, const TArray<uint8>& 
 	Out = MoveTemp(Save);
 	return {};
 }
-
-#endif

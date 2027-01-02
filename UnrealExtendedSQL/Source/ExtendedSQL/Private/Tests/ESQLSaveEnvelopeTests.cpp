@@ -2,7 +2,7 @@
 
 #include "ESQLSaveEnvelope.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && ESQL_WITH_PLATFORM_SAVES
+#if WITH_DEV_AUTOMATION_TESTS
 
 #include "Hash/Blake3.h"
 #include "Misc/AutomationTest.h"

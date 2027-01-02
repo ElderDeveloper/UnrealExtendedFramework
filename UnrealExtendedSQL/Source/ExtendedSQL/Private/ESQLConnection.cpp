@@ -311,10 +311,8 @@ namespace ESQL
 
 	FESQLResult FConnection::AttachImage(const FString& Path, int32 MaxMB, bool bMain)
 	{
-#if ESQL_WITH_PLATFORM_SAVES
 		// A verifier uses the exact read-only catalog pinned by its writer. Do not reopen UFS.
 		if (!bMain && Image) return InstallImage(Db, Image, false);
-#endif
 		// A publication can replace the file while earlier sessions still own their immutable bytes.
 		TSharedPtr<TArray<uint8>> Candidate;
 		const auto Result = LoadImage(Path, MaxMB, Candidate);
@@ -347,23 +345,22 @@ namespace ESQL
 		return Image ? World::Fingerprint(Image->GetData(), Image->Num()) : FString();
 	}
 
-#if ESQL_WITH_PLATFORM_SAVES
 	FESQLResult FConnection::OpenMemoryImage(TArray<uint8>& Source, int32 MaxBytes, int32 ValueLimit)
 	{
 		if (Db || MaxBytes <= 0 || ValueLimit <= 0)
-			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid platform save reader."));
+			return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid stored world reader."));
 		if (Source.Num() > MaxBytes)
-			return Failure(SQLITE_TOOBIG, TEXT("Platform save exceeds the database budget."));
+			return Failure(SQLITE_TOOBIG, TEXT("The stored world exceeds the database budget."));
 		if (Source.Num() < 100 || FMemory::Memcmp(Source.GetData(), "SQLite format 3", 16) != 0 ||
 			Source[18] != 1 || Source[19] != 1)
-			return Failure(SQLITE_NOTADB, TEXT("Expected a standalone platform save."));
+			return Failure(SQLITE_NOTADB, TEXT("Expected a standalone stored world."));
 		// Require a complete image. SQLite can otherwise accept trailing bytes or
 		// infer a different page count from a damaged header.
 		const int32 Encoded = (Source[16] << 8) | Source[17];
 		const int32 PageSize = Encoded == 1 ? 65536 : Encoded;
 		const uint32 Pages = (uint32(Source[28]) << 24) | (Source[29] << 16) | (Source[30] << 8) | Source[31];
 		if (PageSize < 512 || (PageSize & (PageSize - 1)) || int64(Pages) * PageSize != Source.Num())
-			return Failure(SQLITE_CORRUPT, TEXT("Invalid platform save length."));
+			return Failure(SQLITE_CORRUPT, TEXT("Invalid length of the stored world."));
 
 		auto Result = Connect(TEXT(":memory:"), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, Db);
 		if (!Result.IsSuccess()) return Result;
@@ -372,9 +369,9 @@ namespace ESQL
 		BoundFile();
 		if (!Protect(Db) || sqlite3_db_config(Db, SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, nullptr) != SQLITE_OK ||
 			sqlite3_db_config(Db, SQLITE_DBCONFIG_ENABLE_VIEW, 0, nullptr) != SQLITE_OK)
-			return Failure(SQLITE_ERROR, TEXT("Cannot protect the platform save reader."));
+			return Failure(SQLITE_ERROR, TEXT("Cannot protect the stored world reader."));
 		const int Code = sqlite3_deserialize(Db, "main", Source.GetData(), FileBytes, FileBytes, SQLITE_DESERIALIZE_READONLY);
-		if (Code != SQLITE_OK) return Failure(Code, TEXT("Cannot load the platform save."));
+		if (Code != SQLITE_OK) return Failure(Code, TEXT("Cannot load the stored world."));
 		// The reader runs only internal inspection queries. Migration scripts and
 		// project triggers run on the newly constructed database, never on these pages.
 		if (!Exec(Db, "PRAGMA query_only=ON") || !CheckValue(Db, "PRAGMA query_only", "1") ||
@@ -383,10 +380,11 @@ namespace ESQL
 				return Action == SQLITE_SELECT || Action == SQLITE_READ || Action == SQLITE_FUNCTION ||
 					Action == SQLITE_PRAGMA ? SQLITE_OK : SQLITE_DENY;
 			}, nullptr) != SQLITE_OK)
-			return Failure(SQLITE_ERROR, TEXT("Cannot restrict platform save inspection."));
+			return Failure(SQLITE_ERROR, TEXT("Cannot restrict inspection of the stored world."));
 		return {};
 	}
 
+#if ESQL_WITH_PLATFORM_SAVES
 	FESQLResult FConnection::CaptureMemory(int32 MaxBytes, TArray<uint8>& Out) const
 	{
 		Out.Reset();
@@ -548,9 +546,12 @@ namespace ESQL
 		MaxValueBytes = Profile.Limits.MaxValueBytes;
 		if (bDisk)
 		{
-			const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
-			for (auto It = LoadedImages.CreateConstKeyIterator(Key); It; ++It)
-				if (It.Value().IsValid()) return FESQLResult::Error(EESQLStatus::InUse, TEXT("This catalog is in use."));
+			if (IsInGameThread())
+			{
+				const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
+				for (auto It = LoadedImages.CreateConstKeyIterator(Key); It; ++It)
+					if (It.Value().IsValid()) return FESQLResult::Error(EESQLStatus::InUse, TEXT("This catalog is in use."));
+			}
 			const bool bPresent = IFileManager::Get().FileExists(*Profile.Path);
 			if (bCreate && bPresent) return FESQLResult::Error(EESQLStatus::InUse, TEXT("Create refuses existing files."));
 			if (!bCreate && !bPresent) return FESQLResult::Error(EESQLStatus::NotFound, TEXT("Missing database."));

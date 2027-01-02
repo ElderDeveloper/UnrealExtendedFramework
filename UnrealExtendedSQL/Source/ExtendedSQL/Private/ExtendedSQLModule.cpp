@@ -8,6 +8,7 @@ EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedSQL");
 #include "ESQLSubsystem.h"
 #include "ESQLFileLayer.h"
 #include "ESQLSession.h"
+#include "ESQLSharedPackage.h"
 #include "Modules/ModuleManager.h"
 #include "Status/EFServiceStatus.h"
 
@@ -40,6 +41,7 @@ public:
 	{
 		EFMessages::UnregisterOwner(TEXT("ExtendedSQL"));
 		FESQLSession::DrainReplicaLoads();
+		ESQL::Shared::Drain();
 		FEFServiceStatusRegistry::Unregister(StatusHandle);
 		ESQL::FileLayer::Unregister();
 	}

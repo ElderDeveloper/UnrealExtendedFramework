@@ -53,7 +53,7 @@ if (SQL && SQL->OpenDurableProfile(TEXT("campaign"), TEXT("main"), Error))
 }
 ```
 
-A missing slot initializes a managed version-1 world with ledger tables. Disable **Create If Missing** to require an existing slot. The path is `Saved/ExtendedSQL/Bundles/profile_<profile_id>/slot_<slot_id>.db`. Each PIE instance adds its own `.pie_<number>` suffix. The authority chooses the slot. Network guests cannot open a world writer.
+A missing slot initializes a managed version-1 world with ledger tables. Disable **Create If Missing** to require an existing slot. The path is `Saved/ExtendedSQL/Bundles/profile_<profile_id>/slot_<slot_id>.db`. Each PIE instance adds its own `.pie_<number>` suffix. The authority chooses the slot. Network guests cannot open a world writer. Slots named `shared_` with a long ID belong to [shared worlds](SharedWorlds.md). Leave them alone.
 
 Close the profile at a loading barrier. When one of its own callbacks closes it, the other callbacks still run first. Until the last one has returned, listeners of the session's `OnClosed` included, opening the next world of that profile answers Busy. `Extended.SQL.Closed` follows the last callback. A listener of that message can open the next world at once. A close from inside `OnCollect` is refused and leaves the profile open.
 

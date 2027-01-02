@@ -71,7 +71,7 @@ The **19 plugins** in this repository declare **72 modules**. Start with the fea
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
 | [**UnrealExtendedQuest**](UnrealExtendedQuest/) | Runtime and editor quest framework | Custom graph editor, stages/objectives, active quest saves, facts, replication, JSON I/O, simulator, search, debugger, commandlets | `1.0` |
-| [**UnrealExtendedSQL**](UnrealExtendedSQL/README.md) | SQLite storage and tooling | Profiles, catalog generation, typed queries, migrations, checkpoints and co-op | `0.2.0` experimental |
+| [**UnrealExtendedSQL**](UnrealExtendedSQL/README.md) | SQLite storage and tooling | Profiles, catalog generation, typed queries, migrations, checkpoints, co-op and worlds that friends host in turns | `0.3.0` experimental |
 | [**UnrealExtendedSQLGameplay**](UnrealExtendedSQLGameplay/README.md) | Gameplay rules over SQL worlds | Typed plans, scoped transactions, 12 optional feature modules and a gameplay database editor | `0.6.0` experimental |
 | [**UnrealExtendedPlayFab**](UnrealExtendedPlayFab/) | PlayFab client integration | Authentication, player data, inventory, currency, matchmaking, CloudScript, groups, analytics, async Blueprint actions | `1.0` |
 | [**UnrealExtendedEOS**](UnrealExtendedEOS/) | Epic Online Services integration | Auth/connect, sessions, lobbies, matchmaking, social, stats, achievements, storage, voice, anti-cheat, e-commerce | `1.0` |
@@ -236,6 +236,7 @@ Use [SQL](UnrealExtendedSQL/README.md) for authored catalogs and persistent worl
 
 - Create a profile in [SQL Studio](UnrealExtendedSQL/Studio.md), [generate typed calls](UnrealExtendedSQL/Generation.md) and [stage the catalogs](UnrealExtendedSQL/Cooking.md) for a packaged build.
 - Plan [save migrations](UnrealExtendedSQL/Persistence.md) when a schema changes. See [networking](UnrealExtendedSQL/Networking.md) for server-authoritative co-op.
+- Let friends take turns hosting a [shared world](UnrealExtendedSQL/SharedWorlds.md). Your project connects it to an online service.
 
 ### 🎲 Extended SQL Gameplay
 
