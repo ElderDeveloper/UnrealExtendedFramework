@@ -13,13 +13,9 @@
 #include "Systems/Loading/Widget/SEFLoadingScreenWidget.h"
 #include "Testing/EFTestHelpers.h"
 #include "Tests/EFLoadingTestListener.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EFFrameworkMessages.h"
-#endif
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLoadingMessageTest, "UnrealExtendedFramework.LoadingScreen.Messages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -55,7 +51,6 @@ bool FEFLoadingMessageTest::RunTest(const FString&)
 	Screen->CancelLoadingTransition(Second);
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLoadingProfileTest, "UnrealExtendedFramework.LoadingScreen.Profile",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

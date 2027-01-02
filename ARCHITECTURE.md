@@ -60,7 +60,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | Recording an analytics event; feeding a back end | `UEFAnalyticsSubsystem::RecordEvent`, `IEFAnalyticsSink` | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` |
 | Achievements, stats, leaderboards, cloud files, presence on any store | `UEFPlatformSubsystem`; a store implements `UEFPlatformProviderSubsystem` | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` |
 | Lobbies, invites and join codes on any store | `UEFLobbySubsystem`; a store implements the provider's lobby calls | `Platform/EFLobbySubsystem.h`, [Lobbies.md](UnrealExtendedFoundation/Docs/Lobbies.md) |
-| Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 5, "Plugin")` | `EFFoundationVersion.h` |
+| Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 18, "Plugin")` | `EFFoundationVersion.h` |
 
 ## Naming
 
@@ -97,19 +97,13 @@ its original notice.
   exposes `ExtendedSQL` and keeps `ExtendedSQLNet` private.
 - Keep editor dependencies in `Editor` or `UncookedOnly` modules. Runtime modules must build
   for packaged games without linking editor tools.
-- Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
-  [Foundation 1.8.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
-  introduced the provider-scoped queue, asynchronous trace API and optional performance report link.
-  Quest, SQL Gameplay, Firebase and the PerfSentinel editor require 1.8. GAS uses the
-  [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
-  Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
-  Foundation 1.14 owns asset metrics, package analysis and reports. SQL and Meta provide audit sources, and PerfSentinel links performance timings to the Foundation inspector.
-  Framework now requires Foundation 1.10 for the optional voice routing provider contract.
-  Analytics requires Foundation 1.10 or later in the 1.x series.
-  Discord requires 1.11, which added companions and writes to several providers to the platform layer.
-  EOS requires 1.12 for the lobby calls its provider implements.
-  Save and Steam require 1.13, which added cloud files that are written before the call returns.
-  Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
+- Plugins are built with the Foundation beside them. State the version once in the module `.cpp` with
+  [`EF_REQUIRE_FOUNDATION_VERSION`](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h),
+  above the other Foundation includes, so that a mixed installation stops with a readable message.
+  Every plugin requires 1.18 except Save, which requires 1.13.
+- Raise that number when a plugin starts to use newer Foundation API. Keep no code for older versions
+  behind `EF_FOUNDATION_VERSION_AT_LEAST`: nobody builds those combinations, so nobody would notice
+  when one breaks. [test_event_inventory.py](Tests/PluginPlans/test_event_inventory.py) checks this.
 
 ### Modular settings
 

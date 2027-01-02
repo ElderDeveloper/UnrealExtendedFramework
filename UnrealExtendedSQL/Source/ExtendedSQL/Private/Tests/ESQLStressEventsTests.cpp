@@ -12,11 +12,8 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Testing/EFTestHelpers.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/ScopeExit.h"
-#endif
 
 // Event readers and counters under a full queue, a suspend, heavy pages, restarts and random histories with rollbacks.
 // Pass -ESQLSeed= and -ESQLScale= for other or longer histories.
@@ -118,7 +115,6 @@ namespace ESQL::StressEvents
 	}
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLReaderMessageTest, "UnrealExtendedSQL.Stress.Events.Messages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -167,7 +163,6 @@ bool FESQLReaderMessageTest::RunTest(const FString&)
 	Reader->Stop();
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressEventsFull, "UnrealExtendedSQL.Stress.Events.FullQueue",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

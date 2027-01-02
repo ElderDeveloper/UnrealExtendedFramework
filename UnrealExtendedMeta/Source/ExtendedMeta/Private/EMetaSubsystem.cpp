@@ -1,15 +1,16 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "EMetaSubsystem.h"
+#include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedMeta");
+
 #include "EMetaSettings.h"
 #include "EMetaSink.h"
-#include "EFFoundationVersion.h"
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Async/Async.h"
 #include "Engine/GameInstance.h"
 #include "Messages/EFMessageSubsystem.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
-#endif
 #if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #endif
@@ -19,10 +20,8 @@
 #include "Status/EFServiceStatus.h"
 #include "Subsystems/EFSubsystems.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
 class FExtendedMetaModule final : public FDefaultModuleImpl
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 public:
     void StartupModule() override
     {
@@ -34,7 +33,6 @@ public:
     {
         EFMessages::UnregisterOwner(TEXT("ExtendedMeta"));
     }
-#endif
 };
 IMPLEMENT_MODULE(FExtendedMetaModule, ExtendedMeta)
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EMeta_State, "Extended.Meta.State");
@@ -113,14 +111,12 @@ void UEMetaSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     if (Analytics.IsValid())
     {
         Analytics->OnConsentChanged.AddDynamic(this, &UEMetaSubsystem::ConsentChanged);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         // A local account switch is a permission boundary even if Foundation consent stays granted.
         Analytics->OnCaptureInvalidated.AddWeakLambda(this, [this]()
         {
             bPermission = false;
             StopMeasurement();
         });
-#endif
     }
     TWeakObjectPtr<UEMetaSubsystem> Weak(this);
     StatusHandle = FEFServiceStatusRegistry::Register(TEXT("Meta"), [Weak]()
@@ -207,11 +203,7 @@ void UEMetaSubsystem::Receive(FName Kind)
     }
     if (auto* Messages = UEFMessageSubsystem::Get(this); Messages && !bDuplicate)
     {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
         Messages->PublishFrom(this, TAG_EMeta_State, Change);
-#else
-        Messages->BroadcastMessage(TAG_EMeta_State, Change);
-#endif
     }
     OnStateChanged.Broadcast(Change);
 }
@@ -358,9 +350,7 @@ void UEMetaSubsystem::SetMeasurementAllowed(bool bAllowed, bool bAgePermits, boo
     bTrackingRequired = bRequiresTracking;
     bPermission = !bStopping && !bChangingAccount && !IdentityRequest.IsValid() && Bridge &&
         Analytics.IsValid() && Analytics->GetConsent() != EEFAnalyticsConsent::Denied &&
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         !Analytics->IsInvalidatingCapture() &&
-#endif
         EMetaPolicy::MayMeasure(bAllowed, bAgePermits, bRegionPermits, bRequiresTracking,
             bAllowed && bRequiresTracking && Bridge->TrackingPermitted());
     RefreshMeasurement();
@@ -422,9 +412,7 @@ void UEMetaSubsystem::Deinitialize()
     if (Analytics.IsValid())
     {
         Analytics->OnConsentChanged.RemoveDynamic(this, &UEMetaSubsystem::ConsentChanged);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         Analytics->OnCaptureInvalidated.RemoveAll(this);
-#endif
     }
     InvalidateAccount();
     if (Bridge) Bridge->Stop();

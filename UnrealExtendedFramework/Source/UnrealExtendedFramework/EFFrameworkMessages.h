@@ -3,13 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "Systems/Loading/Data/EFLoadingTransition.h"
 #include "Systems/Input/EFInputDeviceSubsystem.h"
 #include "EFFrameworkMessages.generated.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EFFrameworkMessages
 {
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ActiveAudioDeviceChanged);
@@ -24,7 +22,6 @@ namespace EFFrameworkMessages
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SettingCommitted);
 	UNREALEXTENDEDFRAMEWORK_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(NoticeDelivered);
 }
-#endif
 
 /** Query the active endpoint locally. Endpoint identifiers and labels stay with the mixer. */
 USTRUCT(BlueprintType)

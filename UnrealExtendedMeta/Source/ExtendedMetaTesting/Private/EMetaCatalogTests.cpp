@@ -1,8 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "EMetaSubsystem.h"
-#include "EFFoundationVersion.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/World.h"

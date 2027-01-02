@@ -123,7 +123,7 @@ Automatic local saves keep the last confirmed values of rows awaiting a decision
 
 Local automatic saves batch slider changes for up to 150 ms before starting a write. A local slot has at most one write in flight. A synchronous save or reload can wait in the queue behind an active platform write. Wait for the status or load event before assuming the file has changed. A new write request or a reload supersedes the retry image. A blocked write during a pending load has no retry image. Resolve the load before editing.
 
-The Foundation 1.16 event `Extended.Settings.Committed` announces an applied local value change, including an instant edit, Apply, Undo and render confirmation. Drafts, cancellations and unchanged values are silent. Observe save status separately. Enhanced Input reports that a write was requested. Its API does not confirm the final file write.
+The event `Extended.Settings.Committed` announces an applied local value change, including an instant edit, Apply, Undo and render confirmation. Drafts, cancellations and unchanged values are silent. Observe save status separately. Enhanced Input reports that a write was requested. Its API does not confirm the final file write.
 
 Both `LoadFromDisk` and `LoadFromDiskAsync` apply the imported values before notifying rows and firing `OnSettingsLoaded`. A new load supersedes any older asynchronous load. Wait for the latest load to finish before saving. A write requested while a read is pending is refused. An asynchronous save reports success via `OnSettingsSaved` and failure via `OnSettingsSaveFailed`. These callbacks describe individual writes. For a menu that can submit several requests, use the status and request ID to display progress for the latest one.
 

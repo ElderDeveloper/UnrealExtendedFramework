@@ -6,7 +6,6 @@
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EAStudioSettings.h"
-#include "EFFoundationVersion.h"
 #include "HAL/FileManager.h"
 #include "Interfaces/IAnalyticsProvider.h"
 #include "Messages/EFMessageSubsystem.h"
@@ -98,19 +97,12 @@ bool FEAStudioActionOwnerTest::RunTest(const FString&)
     Messages->BroadcastMessage(ForwardChild.GetTag(), FInstancedStruct());
     TestTrue(TEXT("A second genuine action survives"), Events.Num() - Start == 2 && Events.Last().Sequence == Sequence + 1);
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
     TestTrue(TEXT("One owner for overlapping roots"),
         Studio->GetActionOwner(TEXT("resource_source/gold/win")) == EOwner::ForwardedMessage);
     Messages->BroadcastMessage(ForwardOverlap.GetTag(), FInstancedStruct());
     TestEqual(TEXT("One entry for a parent and child selection"), Events.Num() - Start, 3);
     const int32 ExpectedEvents = 3;
     const FString Conflicts = TEXT("Conflict=3");
-#else
-    TestTrue(TEXT("Older versions detect an overlapping binding"),
-        Studio->GetActionOwner(TEXT("resource_source/gold/win")) == EOwner::Conflict);
-    const int32 ExpectedEvents = 2;
-    const FString Conflicts = TEXT("Conflict=4");
-#endif
     TestTrue(TEXT("Conflicting helper, duplicate rule and missing tag"),
         Studio->GetActionOwner(TEXT("resource_sink/gold/shop")) == EOwner::Conflict &&
         Studio->GetActionOwner(TEXT("attempt/intro")) == EOwner::Conflict &&
@@ -126,10 +118,8 @@ bool FEAStudioActionOwnerTest::RunTest(const FString&)
     const FString Summary = Studio->GetDestinationSummary();
     TestTrue(TEXT("The Meta sink is identified"), Summary.Contains(TEXT("MetaAppEvents")));
     Stream->RemoveSink(TEXT("MetaAppEvents"));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
     TestTrue(TEXT("Two configured channels share one active root"),
         Summary.Contains(TEXT("forwarded channels=2")) && Summary.Contains(TEXT("Active forwarding roots=1")));
-#endif
     TestTrue(TEXT("Warning counts without arbitrary identifiers"), Summary.Contains(Conflicts) &&
         Summary.Contains(TEXT("Warning")) && !Summary.Contains(TEXT("zoom")) && !Summary.Contains(TEXT("harbor")));
     TestFalse(TEXT("No grant through overlap"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("win")));
@@ -317,7 +307,6 @@ bool FEAStudioPermissionTest::RunTest(const FString&)
     A->OnEventRecorded.Remove(Revoke);
     TestFalse(TEXT("Synchronous revocation invalidates the returned handle"), Studio->IsAttemptActive(Interrupted));
     TestEqual(TEXT("Only accepted starts reached Foundation"), A->GetRecentEvents().Num() - Start, 5);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
     TestTrue(TEXT("New scope before account switch"), Studio->BeginInstrumentation());
     const auto BeforeRoundTrip = Studio->StartAttempt(TEXT("intro"));
     const int64 Last = A->GetLastSequence();
@@ -339,7 +328,6 @@ bool FEAStudioPermissionTest::RunTest(const FString&)
     TestTrue(TEXT("Fresh permission after switch"), Studio->BeginInstrumentation());
     A->SetUserId(FString());
     TestFalse(TEXT("Logout closes the scope"), Studio->RecordResourceSource(TEXT("gold"), 1, TEXT("test")));
-#endif
     return true;
 }
 
@@ -449,12 +437,10 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
         TestTrue(TEXT("Invalid config explains rejection and clears ID"),
             Invalid.HasCode(EFResultCodes::InvalidArgument) && !AttemptId.IsValid());
     }
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
     const auto Mismatch = Studio->TryStartLocalRecording(TEXT("synthetic-UPPER"), AttemptId);
     TestTrue(TEXT("Reject case mismatch before opening a writer, without exposing either ID"),
         Mismatch.HasCode(TEXT("AccountMismatch")) && !AttemptId.IsValid() &&
         !Mismatch.ToString().Contains(TEXT("synthetic")) && !Studio->GetRecordingStatus().CaptureId.IsValid());
-#endif
     const auto Probe = MakeShared<FReentrant>();
     Probe->Host = Studio;
     A->AddSink(Probe);
@@ -520,10 +506,8 @@ bool FEAStudioRecordingTest::RunTest(const FString&)
     TestTrue(TEXT("Same ID leaves recording active"), Studio->GetRecordingStatus().Phase == TEXT("Recording"));
     A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("first")}});
     A->SetUserId(TEXT("synthetic-UPPER"));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
     TestFalse(TEXT("Account switch closes recording before another row or flush"),
         Studio->GetRecordingStatus().Phase == TEXT("Recording"));
-#endif
     A->RecordEvent(TEXT("level_started"), {{TEXT("level"), TEXT("foreign")}});
     A->Flush();
     TestFalse(TEXT("Mixed-account batch closes without accepting either row"),

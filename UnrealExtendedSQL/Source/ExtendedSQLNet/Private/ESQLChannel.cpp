@@ -7,13 +7,10 @@
 #include "ESQLSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "Hash/Blake3.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
 
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESQLCatalogMismatch, "Extended.SQL.CatalogMismatch");
-#endif
 
 namespace ESQL::Net
 {
@@ -198,13 +195,10 @@ void AESQLChannel::ClientWelcome_Implementation(const FString& Problem, const FS
 				Local->CatalogReport = UESQLCompatibility::CompareSQLTables(Host, Join.Diagnostics);
 			CatalogDetails.Empty();
 			const FESQLCatalogReport Report = Local->CatalogReport;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 			// BindGuest is one-shot. Claim the notice before an owner callback can re-enter.
 			const bool bFirstMismatch = !bCatalogMismatchReported;
 			bCatalogMismatchReported = true;
-#endif
 			OnCatalogMismatch.Broadcast(Report);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 			if (bFirstMismatch && IsValid(this) && !IsActorBeingDestroyed() && OwnsGuest())
 			{
 				if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -217,7 +211,6 @@ void AESQLChannel::ClientWelcome_Implementation(const FString& Problem, const FS
 					Bus->PublishFrom(this, TAG_ESQLCatalogMismatch, Event);
 				}
 			}
-#endif
 		}
 		return;
 	}

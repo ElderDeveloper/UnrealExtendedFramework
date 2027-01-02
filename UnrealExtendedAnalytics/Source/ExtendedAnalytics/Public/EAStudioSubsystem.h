@@ -117,8 +117,6 @@ private:
         double Started;
     };
 
-    UFUNCTION()
-    void OnConsentChanged(EEFAnalyticsConsent Consent);
     bool CanSubmit() const;
     void InitializeActionOwners();
     bool OwnsAction(const TCHAR* Kind, const FString& Subject, const FString* Detail = nullptr) const;

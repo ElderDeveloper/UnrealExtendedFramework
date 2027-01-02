@@ -3,19 +3,17 @@
 #include "UnrealExtendedGameplay.h"
 
 #include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedGameplay");
+
 #include "Messages/EFMessageCatalog.h"
 #include "EGGameplayMessages.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Table/EGChessMatchTypes.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionTypes.h"
-#endif
 #include "Status/EFServiceStatus.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementSettings.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedGameplay");
-
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGGameplayMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AnimNotify, "Extended.Gameplay.Animation.Notify", "A mesh dispatched an animation trigger or window boundary.");
@@ -26,13 +24,11 @@ namespace EGChessMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameEnded, "Extended.Chess.GameEnded", "An authoritative chess match ended.");
 }
-#endif
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedGameplayModule"
 
 void FUnrealExtendedGameplayModule::StartupModule()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::Register<FEGAnimNotifyMessage>(TEXT("Extended.Gameplay.Animation.Notify"), TEXT("UnrealExtendedGameplay"));
 	EFMessages::Register<FEGMeleeHitMessage>(TEXT("Extended.Gameplay.Melee.Hit"), TEXT("UnrealExtendedGameplay"), true);
 	EFMessages::Register<FEGChessGameEndedMessage>(TEXT("Extended.Chess.GameEnded"), TEXT("UnrealExtendedGameplay"), true);
@@ -41,7 +37,6 @@ void FUnrealExtendedGameplayModule::StartupModule()
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.Outcome"), TEXT("UnrealExtendedGameplay"));
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.Cancelled"), TEXT("UnrealExtendedGameplay"));
 	EFMessages::Register<FEGPlacementSessionMessage>(TEXT("Extended.Gameplay.Placement.Event.SessionEnded"), TEXT("UnrealExtendedGameplay"));
-#endif
 	if (GetDefault<UEGPlacementSettings>()->bReportStatus)
 	{
 		PlacementStatusHandle = FEFServiceStatusRegistry::Register(TEXT("Placement"), []
@@ -61,9 +56,7 @@ void FUnrealExtendedGameplayModule::StartupModule()
 
 void FUnrealExtendedGameplayModule::ShutdownModule()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::UnregisterOwner(TEXT("UnrealExtendedGameplay"));
-#endif
 	if (PlacementStatusHandle != INDEX_NONE)
 	{
 		FEFServiceStatusRegistry::Unregister(PlacementStatusHandle);

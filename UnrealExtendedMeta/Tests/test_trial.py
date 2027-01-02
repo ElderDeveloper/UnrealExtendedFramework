@@ -6,8 +6,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Scripts"))
+import check_foundation
 import trial
 import validate
+
+MAJOR, MINOR = check_foundation.required()
+OLDEST = f"{MAJOR}.{MINOR}.0"
 
 class TrialTest(unittest.TestCase):
     def setUp(self):
@@ -16,7 +20,7 @@ class TrialTest(unittest.TestCase):
         self.path = Path(temp.name)
         self.root = self.path/"Repo"
         trial.write(self.root/"UnrealExtendedMeta/UnrealExtendedMeta.uplugin","{}")
-        self.foundation("1.9.0")
+        self.foundation(OLDEST)
         for name in ("Phone","Quest"):
             trial.write(self.root/"UnrealExtendedMeta/Resources/Targets"/(name+".ini.example"),name)
 
@@ -30,11 +34,11 @@ class TrialTest(unittest.TestCase):
         return header
 
     def test_foundation_versions(self):
-        for version in ("1.9.0", "1.9.8", "1.10.0", "1.11.0", "1.12.0"):
+        for version in (OLDEST, f"{MAJOR}.{MINOR}.8", f"{MAJOR}.{MINOR + 1}.0"):
             with self.subTest(version=version):
                 self.foundation(version)
                 self.assertTrue(trial.prepare(self.path/version, "Off", self.root).is_file())
-        for version in ("1.6.0", "1.8.99", "2.0.0", "invalid"):
+        for version in ("1.6.0", f"{MAJOR}.{MINOR - 1}.99", f"{MAJOR + 1}.0.0", "invalid"):
             with self.subTest(version=version):
                 self.foundation(version)
                 with self.assertRaisesRegex(ValueError, "Foundation"):
@@ -45,7 +49,7 @@ class TrialTest(unittest.TestCase):
                         validate.structure()
 
     def test_inconsistent_foundation_copy(self):
-        header = self.foundation("1.9.0", "1.8.0")
+        header = self.foundation(OLDEST, f"{MAJOR}.{MINOR - 1}.0")
         with self.assertRaisesRegex(ValueError, "EF_FOUNDATION_VERSION_MINOR"):
             trial.prepare(self.path/"Mixed", "Off", self.root)
         header.unlink()
@@ -56,9 +60,9 @@ class TrialTest(unittest.TestCase):
         out = self.path/"Existing"
         trial.prepare(out, "Off", self.root)
         self.root = out/"Plugins"
-        self.foundation("1.8.0")
+        self.foundation(f"{MAJOR}.{MINOR - 1}.0")
         with patch.object(sys,"argv",["trial.py",str(out),"--existing","--print-only"]):
-            with self.assertRaisesRegex(ValueError, "Foundation 1.9"):
+            with self.assertRaisesRegex(ValueError, f"Foundation {MAJOR}.{MINOR} "):
                 trial.main()
 
     def test_generate(self):

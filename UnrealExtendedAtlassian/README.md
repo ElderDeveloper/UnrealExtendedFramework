@@ -8,7 +8,7 @@ Capture without embedding a browser.
 - **Atlassian:** Cloud (`https://<site>.atlassian.net`) only
 - **UI:** native Slate; the HTML parity reference is test input, never shipped UI
 - **Scope:** editor targets only
-- **Requires:** UnrealExtendedFoundation 1.6 or later (HTTP transport, credential store, settings base and shared editor menu)
+- **Requires:** UnrealExtendedFoundation from the same checkout (HTTP transport, credential store, settings base and shared editor menu)
 
 ## Backlot workflow
 
@@ -120,7 +120,7 @@ result names the failed attachment.
 - Atlassian rate limits respect `Retry-After` and the configured retry limit.
 - A site change or credential reload invalidates responses and queued retries from the previous session.
   Callers receive `StaleAuthRequest` with no response content.
-- Foundation 1.16 or later records one local observation per completed operation. Discarded responses
+- Foundation records one local observation per completed operation. Discarded responses
   appear as skipped. Authentication changes use separate observations. Both stay in the editor or
   commandlet process and exclude identity, request bodies and errors.
 

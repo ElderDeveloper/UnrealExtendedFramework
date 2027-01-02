@@ -1,6 +1,10 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "UnrealExtendedFramework.h"
+#include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedFramework");
+
 #include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformFilemanager.h"
@@ -8,10 +12,10 @@
 #include "Misc/DelayedAutoRegister.h"
 #include "Engine/Engine.h"
 #include "Internationalization/StringTableRegistry.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
 #include "EFFrameworkMessages.h"
+#include "Json/EFJsonTypes.h"
+#include "Libraries/File/EFFileLibraryPrivate.h"
 
 namespace EFFrameworkMessages
 {
@@ -27,12 +31,6 @@ namespace EFFrameworkMessages
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SettingCommitted, "Extended.Settings.Committed", "An applied local setting changed its committed value.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(NoticeDelivered, "Extended.Presentation.NoticeDelivered", "A player notice reached its local UI.");
 }
-#endif
-#include "Json/EFJsonTypes.h"
-#include "Libraries/File/EFFileLibraryPrivate.h"
-
-// 1.1: EFAssets, which the loading screen, subtitles and object pool preload with.
-EF_REQUIRE_FOUNDATION_VERSION(1, 10, "UnrealExtendedFramework");
 
 DEFINE_LOG_CATEGORY(LogExtendedFramework);
 
@@ -56,7 +54,6 @@ namespace
 
 void FUnrealExtendedFrameworkModule::StartupModule()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::Register<FEFActiveAudioDeviceChangedMessage>(TEXT("Extended.Audio.ActiveDeviceChanged"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFVoiceRouteChangedMessage>(TEXT("Extended.Audio.VoiceRouteChanged"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFInputDeviceChangedMessage>(TEXT("Extended.Input.DeviceChanged"), TEXT("UnrealExtendedFramework"));
@@ -68,7 +65,6 @@ void FUnrealExtendedFrameworkModule::StartupModule()
 	EFMessages::Register<FEFLoadingMessage>(TEXT("Extended.Loading.Finished"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFSettingCommittedMessage>(TEXT("Extended.Settings.Committed"), TEXT("UnrealExtendedFramework"));
 	EFMessages::Register<FEFNoticeDeliveredMessage>(TEXT("Extended.Presentation.NoticeDelivered"), TEXT("UnrealExtendedFramework"));
-#endif
 	// The foundation's JSON file nodes follow the same Extended File Access rules as the file library.
 	EFJson::SetFileAccessPolicy([](const FString& FullPath, bool bForWrite, const TCHAR* FunctionName)
 	{
@@ -83,9 +79,7 @@ void FUnrealExtendedFrameworkModule::StartupModule()
 
 void FUnrealExtendedFrameworkModule::ShutdownModule()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::UnregisterOwner(TEXT("UnrealExtendedFramework"));
-#endif
 	EFJson::SetFileAccessPolicy(nullptr);
 	FStringTableRegistry::Get().UnregisterStringTable(StringTableId);
 }

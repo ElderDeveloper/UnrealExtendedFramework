@@ -13,10 +13,7 @@
 #include "OnlineSessionSettings.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 #include "Platform/EFPlatformSubsystem.h"
-#endif
 
 /** Owner tag this subsystem uses with the shared UEEOSSearchCoordinator. */
 static const FName MatchmakingSearchOwner(TEXT("EEOSMatchmakingSubsystem"));
@@ -391,7 +388,6 @@ void UEEOSMatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 
 void UEEOSMatchmakingSubsystem::NotifyMatchIfCurrent(int64 Cycle, int64 Offer)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	// A callback may reject this offer, start a different cycle or change identity.
 	if (bShuttingDown || !bIsMatchmaking || !Offer || LastNotifiedOffer == Offer ||
 		CycleRequestId != Cycle || OfferRequestId != Offer || SelectedResultIndex == INDEX_NONE ||
@@ -401,7 +397,6 @@ void UEEOSMatchmakingSubsystem::NotifyMatchIfCurrent(int64 Cycle, int64 Offer)
 		LastNotifiedOffer = Offer;
 		Platform->NotifyMatchFound(TEXT("EOS"));
 	}
-#endif
 }
 
 bool UEEOSMatchmakingSubsystem::CancelMatchmaking()

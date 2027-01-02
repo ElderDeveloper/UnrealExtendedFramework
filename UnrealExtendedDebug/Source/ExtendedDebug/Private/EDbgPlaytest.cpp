@@ -5,9 +5,7 @@
 #if EXTENDED_DEBUG_ENABLED
 
 #include "EDbgRun.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
 #include "ExtendedDebugModule.h"
@@ -541,11 +539,9 @@ void FEDbgPlaytest::Finish(EEDbgOutcome Outcome)
 	if (Run->bFinish) return;
 	Run->bFinish = true;
 	const uint64 FinishId = EFGameplayTrace::NewId();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Keep live inspectors correlated after detaching the recording. The file must end with
 	// Playtest.Finish, while the public outcome can only be known after the write attempt.
 	const auto Trace = EFGameplayTrace::Capture(Run->TraceOwner.Get(), FinishId);
-#endif
 	if (FinishId)
 	{
 		EFGameplayTrace::Record(Run->TraceOwner.Get(), FinishId, TEXT("Playtest.Finish"), EDbgRun::TraceOutcome(Outcome),
@@ -560,7 +556,6 @@ void FEDbgPlaytest::Finish(EEDbgOutcome Outcome)
 	Result.bReportWritten = EDbgRun::WriteResult(*Run, Result);
 	if (!Result.bReportWritten) Result.Outcome = EEDbgOutcome::WriteError;
 	Run.Reset();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (!bShutdown && Debug.IsValid())
 	{
 		if (auto* Bus = UEFMessageSubsystem::Get(Debug.Get()))
@@ -574,7 +569,6 @@ void FEDbgPlaytest::Finish(EEDbgOutcome Outcome)
 			Bus->PublishFrom(Debug.Get(), EDbgMessages::PlaytestFinished, Event);
 		}
 	}
-#endif
 	if (Bindings.OnFinished && Owner.IsValid()) Bindings.OnFinished(Result);
 	UE_LOG(LogExtendedDebug, Display, TEXT("Playtest %s %s"), *Result.RunId, EDbgRun::OutcomeName(Result.Outcome));
 	if (bQuitAfterRun)

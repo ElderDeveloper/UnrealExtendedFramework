@@ -6,10 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetAuditSources.h"
-#endif
 #include "ESQLSubsystem.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
@@ -74,7 +71,6 @@ bool FESQLCookTest::RunTest(const FString& Parameters)
 		GET_FUNCTION_NAME_CHECKED(UESQLCookLibrary, ValidateCookProfiles));
 	TestTrue(TEXT("Blueprint callable preview"), Preview && Preview->HasAnyFunctionFlags(FUNC_BlueprintCallable));
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 	// Check SQL attribution specifically. Other installed providers may have roots of their own.
 	const auto Gather = []()
 	{
@@ -106,22 +102,17 @@ bool FESQLCookTest::RunTest(const FString& Parameters)
 		TGuardValue<TArray<FString>> NoProfiles(Settings->SourceDirectories, TArray<FString>{});
 		const auto Empty = Gather();
 		TestTrue(TEXT("Empty profile list is a gap"), HasSQLGap(Empty));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 		TestTrue(TEXT("An empty scan still identifies the SQL provider"), Empty.Active.Contains(TEXT("SQL")));
-#endif
 	}
-#endif
 
 	Rows.ReplaceInline(TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Game/ESQLMissing.ESQLMissing"));
 	if (!Save(TEXT("rows/objects.rows.sql"), Rows)) return false;
 	TestFalse(TEXT("Fresh profile catches missing declared path"), UESQLCookLibrary::ValidateCookProfiles(Packages, Notes, Error));
 	TestTrue(TEXT("Failed discovery gives field and key without partial results"),
 		Error.Contains(TEXT("objects.mesh")) && Error.Contains(TEXT("100")) && Packages.IsEmpty() && Notes.IsEmpty());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 	const auto Invalid = Gather();
 	TestTrue(TEXT("Failed catalog yields a gap without partial SQL roots"),
 		HasSQLGap(Invalid) && !HasSQLRoot(Invalid, TEXT("/Engine/BasicShapes/Sphere")));
-#endif
 	return !HasAnyErrors();
 }
 

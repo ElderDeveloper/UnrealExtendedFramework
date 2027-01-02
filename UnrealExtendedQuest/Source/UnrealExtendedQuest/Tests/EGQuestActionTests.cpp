@@ -16,12 +16,9 @@
 #include "Testing/EFTestHelpers.h"
 #include "UnrealExtendedQuest/EGQuestActionRoutes.h"
 #include "UnrealExtendedQuest/EGQuestComponent.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "UnrealExtendedQuest/EGQuestMessages.h"
 #include "UnrealExtendedQuest/Events/EGQuestGraphEvents.h"
 #include "UnrealExtendedQuest/EGQuestPredicate.h"
-#endif
 #include "UnrealExtendedQuest/EGQuestEdge.h"
 #include "UnrealExtendedQuest/EGQuestGraph.h"
 #include "UnrealExtendedQuest/EGQuestFactsSubsystem.h"
@@ -83,7 +80,6 @@ namespace
 	}
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestDirectiveMessageTest, "QuestPlugin.Actions.DirectiveMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -130,7 +126,6 @@ bool FEGQuestDirectiveMessageTest::RunTest(const FString&)
 			++All;
 			TestEqual(TEXT("Blueprint multicast precedes native subscriptions"), Compatibility->Directives.Num(), All);
 		}));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	TestEqual(TEXT("One Blueprint bridge and two native subscriptions"), Bus->CountListeners(EGQuestMessages::Directive), Before + 3);
 	FEGQuestDirectiveMessage Foreign;
 	Foreign.RunId = FGuid::NewGuid();
@@ -138,7 +133,6 @@ bool FEGQuestDirectiveMessageTest::RunTest(const FString&)
 	Bus->PublishFrom(State, EGQuestMessages::Directive, Foreign);
 	TestTrue(TEXT("A foreign authority cannot invoke either compatibility path"),
 		All == 0 && Filtered == 0 && Compatibility->Directives.IsEmpty());
-#endif
 	TArray<FEGQuestDirectiveMessage> Directives;
 	TArray<FEGQuestGameplayNotifyMessage> Notifications;
 	auto DirectiveListener = Bus->RegisterListener<FEGQuestDirectiveMessage>(EGQuestMessages::Directive,
@@ -167,15 +161,11 @@ bool FEGQuestDirectiveMessageTest::RunTest(const FString&)
 	TestTrue(TEXT("One shared and one component notification"), NotifySink->ReceivedInstances.Num() == 1 &&
 		Notifications.Num() == 1 && Notifications[0].RunId == Id && Notifications[0].NotifyTag == TAG_EGQuestActionStep &&
 		Notifications[0].Magnitude == 3.f);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	TestEqual(TEXT("Only the world-scoped Blueprint bridge remains"), Bus->CountListeners(EGQuestMessages::Directive), Before + 1);
 	// Publishing directly from the router exercises the bridge without calling Dispatch.
 	Bus->PublishFrom(Router, EGQuestMessages::Directive, Foreign);
 	TestTrue(TEXT("Blueprint receives the matching source once after native unsubscribe"),
 		Compatibility->Directives.Num() == 4 && Compatibility->DirectiveRuns.Last() == Foreign.RunId && All == 3 && Filtered == 1);
-#else
-	TestEqual(TEXT("No source-bound handles on legacy Foundation"), Bus->CountListeners(EGQuestMessages::Directive), Before);
-#endif
 	Router->OnDirective.RemoveDynamic(Compatibility, &UEGQuestTestPlatformSink::HandleDirective);
 	return true;
 }
@@ -238,7 +228,6 @@ bool FEGQuestFactMessageTest::RunTest(const FString&)
 	TestEqual(TEXT("Completed trackers released their subscriptions"), Bus->CountListeners(EGQuestMessages::FactChanged), Before);
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestActionRoutingTest, "QuestPlugin.Actions.Routing",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -299,7 +288,6 @@ bool FEGQuestActionRoutingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Source match must be exact"), ActionTestCount(Personal, PersonalId), 0);
 	Action.SourceTags.AddTag(TAG_EGQuestActionOre);
 	Action.SourceTags.AddTag(TAG_EGQuestActionRare);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	TArray<FEGQuestRunChangedMessage> Changes;
 	auto Listener = Messages->RegisterListener<FEGQuestRunChangedMessage>(EGQuestMessages::RunChanged,
 		[&](FGameplayTag, const FEGQuestRunChangedMessage& Message)
@@ -311,16 +299,13 @@ bool FEGQuestActionRoutingTest::RunTest(const FString& Parameters)
 		});
 	Action.PublisherId = TEXT("Tests.Ore");
 	Action.Sequence = 1;
-#endif
 	TestTrue(TEXT("Publish rare ore using the Blueprint API"), UEFMessageLibrary::PublishGameplayAction(Action));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	TestTrue(TEXT("Repeat dispatch reaches the route"), Action.Publish());
 	Listener.Unregister();
 	TestTrue(TEXT("One committed private revision despite sequence replay"), Changes.Num() == 1 &&
 		Changes[0].RunId == PersonalId && Changes[0].bPrivate && Changes[0].LifecycleState == EEGQuestLifecycleState::Active);
 	Action.PublisherId = NAME_None;
 	Action.Sequence = 0;
-#endif
 	TestEqual(TEXT("Overlapping routes and repeated binding deliver once"), ActionTestCount(Personal, PersonalId), 2);
 	TestEqual(TEXT("The target gets no private credit"), ActionTestCount(Other, OtherId), 0);
 	TestEqual(TEXT("The first match also selects the audience"), ActionTestCount(Shared, SharedId), 0);

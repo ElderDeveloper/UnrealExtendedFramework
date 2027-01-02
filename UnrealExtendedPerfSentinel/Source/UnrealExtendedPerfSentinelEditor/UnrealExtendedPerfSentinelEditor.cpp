@@ -2,6 +2,10 @@
 
 #include "UnrealExtendedPerfSentinelEditor.h"
 
+#include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedPerfSentinelEditor");
+
 #include "UnrealExtendedPerfSentinel.h"
 #include "PerfSentinelAnalysisManager.h"
 #include "PerfSentinelEditorCommands.h"
@@ -11,7 +15,6 @@
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelTraceController.h"
 #include "Editor.h"
-#include "EFFoundationVersion.h"
 #include "EFGameplayReportLink.h"
 #include "Editor/EditorPerformanceSettings.h"
 #if PERFSENTINEL_WITH_TOOLSET_REGISTRY
@@ -22,8 +25,6 @@
 #include "Widgets/Docking/SDockTab.h"
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedPerfSentinelEditorModule"
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedPerfSentinelEditor");
 
 void FUnrealExtendedPerfSentinelEditorModule::StartupModule()
 {

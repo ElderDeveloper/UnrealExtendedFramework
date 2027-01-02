@@ -4,7 +4,6 @@
 
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "CoreGlobals.h"
-#include "EFFoundationVersion.h"
 #include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
 #if EXTENDED_DEBUG_ENABLED
@@ -354,12 +353,10 @@ FText SEDbgMenu::GetMessagesText() const
 	for (int32 Index = Recent.Num() - 1; Index >= 0 && Index >= Recent.Num() - EDbgMenuPrivate::MaxLines; --Index)
 	{
 		const FEFMessageRecord& Record = Recent[Index];
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		Text += FString::Printf(TEXT("#%lld "), Record.PublicationId);
 		if (Record.ParentPublicationId) Text += FString::Printf(TEXT("(parent #%lld) "), Record.ParentPublicationId);
 		if (!Record.OwnerModule.IsNone()) Text += Record.OwnerModule.ToString() + TEXT(" ");
 		if (!Record.SourceClass.IsNone()) Text += Record.SourceClass.ToString() + TEXT(" ");
-#endif
 		Text += FString::Printf(TEXT("%7.1fs ago  %s  (%s) -> %d listener(s)\n"), Now - Record.TimeSeconds, *Record.Channel.ToString(),
 			Record.PayloadType.IsNone() ? TEXT("no payload") : *Record.PayloadType.ToString(), Record.ListenerCount);
 	}

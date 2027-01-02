@@ -93,7 +93,7 @@ In Blueprint after **Quest.Ready**, select `MetaQuest` in Foundation for achieve
 
 ### Queued writes and account changes
 
-Foundation 1.9 binds a queued write to its original provider and user when a supported, signed-in provider identifies the account. When a live, initialized headset reports a different user or a sign-out, the Quest adapter calls `DiscardQueuedWritesForProvider` for **MetaQuest** and the exact previous user ID. Foundation completes those callbacks with `Cancelled`. Another provider with the same user ID, another Quest account and pre-login writes without a provider or user remain untouched.
+Foundation binds a queued write to its original provider and user when a supported, signed-in provider identifies the account. When a live, initialized headset reports a different user or a sign-out, the Quest adapter calls `DiscardQueuedWritesForProvider` for **MetaQuest** and the exact previous user ID. Foundation completes those callbacks with `Cancelled`. Another provider with the same user ID, another Quest account and pre-login writes without a provider or user remain untouched.
 
 A pause, SDK failure, retry or same-account refresh alone never triggers this discard. The adapter retains the previously published account while it verifies the returning user. A zero at resume is inconclusive until a successful empty user response confirms the absence of a signed-in user. Dispatched Quest requests have separate cancellation behavior. They are invalidated on suspension or an account change so late replies cannot affect a new session. On teardown Foundation drains its own queue.
 

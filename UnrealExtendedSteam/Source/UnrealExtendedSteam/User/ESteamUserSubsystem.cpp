@@ -5,14 +5,11 @@
 #include "Shared/ESteamSDK.h"
 #include "Misc/StringBuilder.h"
 #include "Async/EFCallContext.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
 
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESteamMicroTxnAuthorization, "Extended.Steam.MicroTxnAuthorization");
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_ESteamConnectionChanged, "Extended.Steam.ConnectionChanged");
-#endif
 
 #if WITH_EXTENDEDSTEAM_SDK
 THIRD_PARTY_INCLUDES_START
@@ -321,7 +318,6 @@ void UESteamUserSubsystem::HandleSteamClientShutdown()
 
 void UESteamUserSubsystem::HandleAuthorization(uint32 AppId, uint32 RunningAppId, uint64 OrderId, bool bAuthorized)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Reserve the order before invoking user code. Steam's client callback is not a receipt.
 	const bool bNew = !bStopping && IsInGameThread() && AppId && AppId == RunningAppId &&
 		OrderId && !RecentAuthorizations.Contains(OrderId);
@@ -330,10 +326,8 @@ void UESteamUserSubsystem::HandleAuthorization(uint32 AppId, uint32 RunningAppId
 		if (RecentAuthorizations.Num() >= 128) RecentAuthorizations.RemoveAt(0);
 		RecentAuthorizations.Add(OrderId);
 	}
-#endif
 	OnMicroTxnAuthorizationResponse.Broadcast(static_cast<int32>(AppId),
 		FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(OrderId)), bAuthorized);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (!bNew || bStopping || !RecentAuthorizations.Contains(OrderId)) return;
 	if (auto* Bus = UEFMessageSubsystem::Get(this))
 	{
@@ -341,7 +335,6 @@ void UESteamUserSubsystem::HandleAuthorization(uint32 AppId, uint32 RunningAppId
 		Notice.bAuthorized = bAuthorized;
 		Bus->PublishFrom(this, TAG_ESteamMicroTxnAuthorization, Notice);
 	}
-#endif
 }
 
 void UESteamUserSubsystem::HandleServerConnection(EConnectionEvent Event, int32 Code, bool bRetrying)
@@ -359,7 +352,6 @@ void UESteamUserSubsystem::HandleServerConnection(EConnectionEvent Event, int32 
 
 void UESteamUserSubsystem::PublishConnection(bool bConnected)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (bStopping || !IsInGameThread() || (ServerConnection.IsSet() && ServerConnection.GetValue() == bConnected)) return;
 	if (auto* Messages = UEFMessageSubsystem::Get(this))
 	{
@@ -368,7 +360,6 @@ void UESteamUserSubsystem::PublishConnection(bool bConnected)
 		Change.bConnected = bConnected;
 		Messages->PublishFrom(this, TAG_ESteamConnectionChanged, Change);
 	}
-#endif
 }
 
 FESteamId UESteamUserSubsystem::GetLocalSteamId() const

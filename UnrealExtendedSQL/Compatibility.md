@@ -7,7 +7,7 @@ The host and guest can compare a short list of public tables when a join fails w
 3. Subscribe to **On Catalog Mismatch** on the guest channel. Native callers can read `FESQLGuest::CatalogReport`. If **Compared** is true, use **Missing On Guest**, **Extra On Guest** and **Changed** to display table names. If the report is unavailable or all lists are empty, show the normal catalog mismatch. The problem may be outside the selected tables.
 4. For offline comparisons, call **Compare SQL Tables** on any two manifests. A missing or invalid manifest produces **Compared** false.
 
-With Foundation 1.17, local game UI can also listen to `Extended.SQL.CatalogMismatch` using `FESQLCatalogMismatchMessage` from `ESQLCompatibility.h`. A rejected guest channel sends one notification with the comparison flag and missing, extra and changed table counts. If the manifest is unavailable the flag is false and the counts are zero. The detailed table lists remain on the owning channel.
+Local game UI can also listen to `Extended.SQL.CatalogMismatch` using `FESQLCatalogMismatchMessage` from `ESQLCompatibility.h`. A rejected guest channel sends one notification with the comparison flag and missing, extra and changed table counts. If the manifest is unavailable the flag is false and the counts are zero. The detailed table lists remain on the owning channel.
 
 ```cpp
 #include "ESQLChannel.h"

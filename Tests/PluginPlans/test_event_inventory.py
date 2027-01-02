@@ -1,5 +1,6 @@
 """Failures must be actionable without an Unreal checkout."""
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -135,6 +136,18 @@ class EventInventory(unittest.TestCase):
         self.assertEqual(types["ExtendedFoundationEditor"], "Editor")
         trace = (foundation / "Source/ExtendedFoundation/Public/Messages/EFGameplayTrace.h").read_text()
         self.assertLess(trace.index("#if !UE_BUILD_SHIPPING"), trace.index("struct FEFGameplayTraceEntry"))
+
+    def test_plugins_require_their_foundation_once(self):
+        """A plugin is built with the Foundation beside it. It keeps no code for older ones."""
+        for plugin in sorted(events.ROOT.glob("UnrealExtended*")):
+            if plugin.name in {"UnrealExtendedFoundation", "UnrealExtendedSave"}:
+                continue
+            with self.subTest(plugin=plugin.name):
+                code = [path.read_text(encoding="utf-8-sig", errors="replace") for path in (plugin / "Source").rglob("*")
+                        if path.suffix in {".cpp", ".h", ".inl"}]
+                self.assertFalse(any("EF_FOUNDATION_VERSION_AT_LEAST" in text for text in code))
+                required = {found for text in code for found in re.findall(r"EF_REQUIRE_FOUNDATION_VERSION\((\d+, \d+), ", text)}
+                self.assertEqual(len(required), 1)
 
     @unittest.skipUnless(shutil.which("c++"), "C++ compiler required for the portable RPC policy")
     def test_real_notice_policy(self):

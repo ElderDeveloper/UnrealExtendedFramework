@@ -1,6 +1,9 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedSQL");
+
 #include "ESQLCook.h"
 #include "ESQLCodegen.h"
 #include "ESQLFormat.h"
@@ -19,11 +22,8 @@
 #include "Window/ESQLWindow.h"
 #include "EFEditorMenu.h"
 #include "ToolMenu.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetAuditSources.h"
-#endif
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedSQL");
 DEFINE_LOG_CATEGORY_STATIC(LogESQLCook, Log, All);
 
 namespace ESQL::WorkbenchTab
@@ -110,9 +110,7 @@ public:
 	{
 		ESQL::Bindings::SetDirectorySource([]{ return GetDefault<UESQLCookSettings>()->SourceDirectories; });
 		CookHandle = FGameDelegates::Get().GetModifyCookDelegate().AddStatic(&FExtendedSQLEditorModule::AddPackages);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 		AuditHandle = EFAssetAudit::OnGatherSources().AddStatic(&FExtendedSQLEditorModule::GatherAuditSources);
-#endif
 		if (IsRunningCommandlet()) return;
 		StartupHandle = FCoreDelegates::OnFEngineLoopInitComplete.AddStatic(&FExtendedSQLEditorModule::RefreshCatalogs);
 		ESQL::RegisterProperties();
@@ -141,9 +139,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 		EFAssetAudit::OnGatherSources().Remove(AuditHandle);
-#endif
 		FEFEditorMenu::Unregister(this);
 		ESQL::FToolHost::Get().Stop();
 		ESQL::Bindings::SetDirectorySource({});
@@ -160,16 +156,13 @@ private:
 	FDelegateHandle CookHandle;
 	FDelegateHandle StartupHandle;
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 	FDelegateHandle AuditHandle;
 
 	// Invoked only by an explicit source scan. Even when automatic builds are enabled, inspect the
 	// published inputs in a temporary workspace without staging or touching the cooker lists.
 	static void GatherAuditSources(EFAssetAudit::FSources& Sources)
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 		Sources.Active.Add(TEXT("SQL"));
-#endif
 		const UESQLCookSettings* Settings = GetDefault<UESQLCookSettings>();
 		if (Settings->SourceDirectories.IsEmpty())
 		{
@@ -197,7 +190,6 @@ private:
 			Sources.Gaps.Add(TEXT("SQL Scan Text is disabled. Only declared asset and class columns were checked."));
 		}
 	}
-#endif
 
 	static void RefreshCatalogs()
 	{

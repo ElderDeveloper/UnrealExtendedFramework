@@ -4,11 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/World.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 #include "EFFrameworkMessages.h"
 #include "ModularSettings/UI/Audio/EFSettingsWidgetAudioDevice.h"
-#endif
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 #include "ModularSettings/Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "ModularSettings/Settings/Examples/EFAudioSettings.h"
@@ -168,7 +165,6 @@ bool FEFAudioDeviceOptionsTest::RunTest(const FString&)
 	Option->OnRegistered();
 	TestTrue(TEXT("Registering again picks up the current endpoints"), Option->Values.Contains(Pair.DeviceID));
 	Option->OnUnregistered();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	// Synthetic endpoint observations only. Do not open capture or move the game mixer.
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!Bus) return false;
@@ -202,7 +198,6 @@ bool FEFAudioDeviceOptionsTest::RunTest(const FString&)
 	Devices->ObserveActiveEndpoint(EEFAudioDeviceType::Output, TEXT("another_output"));
 	TestEqual(TEXT("One notification per confirmed device, independent of the label"), Seen, TEXT("IO"));
 	Listener.Unregister();
-#endif
 	return true;
 }
 #endif

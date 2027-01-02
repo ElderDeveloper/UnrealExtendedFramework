@@ -1,6 +1,6 @@
 # Modular Settings ile girdi ve ses
 
-Framework bu özellikler için Foundation **1.10.0** veya uyumlu daha yeni bir 1.x sürümü kullanır. [Extended Settings](../Source/UnrealExtendedFramework/ModularSettings/EFModularSettingsSubsystem.h) içindeki yerel ayar kapsayıcıları, cihaz kuralları, kayıt ve geri alma akışı korunur. Kontroller yerel oyuncuda, ses cihazları oyun örneğinde, etkin miksler dünyada yönetilir. EOS isteğe bağlıdır.
+Framework bu özellikler için aynı depo sürümündeki Foundation'ı kullanır. [Extended Settings](../Source/UnrealExtendedFramework/ModularSettings/EFModularSettingsSubsystem.h) içindeki yerel ayar kapsayıcıları, cihaz kuralları, kayıt ve geri alma akışı korunur. Kontroller yerel oyuncuda, ses cihazları oyun örneğinde, etkin miksler dünyada yönetilir. EOS isteğe bağlıdır.
 
 Ayar sisteminin kendisi (kapsamlar, onay akışı, kayıt, cihaz kuralları, menü satırları) için [Modular settings](ModularSettings.md) rehberine bak. O rehber İngilizcedir.
 

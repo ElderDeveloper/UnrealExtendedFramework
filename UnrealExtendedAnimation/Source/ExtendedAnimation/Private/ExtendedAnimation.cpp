@@ -1,17 +1,11 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedAnimation");
+
 #include "Messages/EFMessageCatalog.h"
 #include "EAnimMessages.h"
-
-namespace EAnimMessages
-{
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Started, "Extended.Animation.Started", "A playback has begun in a live slot.");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Marker, "Extended.Animation.Marker", "A playback crossed a marker or window boundary.");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Terminal, "Extended.Animation.Terminal", "A playback finished or was cancelled.");
-}
-#endif
 #include "EAnimSubsystem.h"
 #include "Modules/ModuleManager.h"
 #include "Status/EFServiceStatus.h"
@@ -20,7 +14,12 @@ namespace EAnimMessages
 #include "Misc/CommandLine.h"
 #endif
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedAnimation");
+namespace EAnimMessages
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Started, "Extended.Animation.Started", "A playback has begun in a live slot.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Marker, "Extended.Animation.Marker", "A playback crossed a marker or window boundary.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Terminal, "Extended.Animation.Terminal", "A playback finished or was cancelled.");
+}
 
 class FExtendedAnimationModule final : public IModuleInterface
 {
@@ -28,11 +27,9 @@ class FExtendedAnimationModule final : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::Register<FEAnimMarkerMessage>(TEXT("Extended.Animation.Marker"), TEXT("ExtendedAnimation"));
 		EFMessages::Register<FEAnimStartedMessage>(TEXT("Extended.Animation.Started"), TEXT("ExtendedAnimation"));
 		EFMessages::Register<FEAnimTerminalMessage>(TEXT("Extended.Animation.Terminal"), TEXT("ExtendedAnimation"));
-#endif
 #if WITH_EDITOR
 		// Commandlets resolve their class before the editor's usual PostEngineInit phase.
 		FString Commandlet;
@@ -68,9 +65,7 @@ public:
 	}
 	virtual void ShutdownModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::UnregisterOwner(TEXT("ExtendedAnimation"));
-#endif
 		FEFServiceStatusRegistry::Unregister(Reporter);
 	}
 };

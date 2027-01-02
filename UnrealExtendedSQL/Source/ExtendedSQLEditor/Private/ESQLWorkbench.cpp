@@ -2,8 +2,7 @@
 
 #include "ESQLWorkbench.h"
 
-#include "EFFoundationVersion.h"
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #endif
 #include "ESQLCheckout.h"
@@ -160,7 +159,7 @@ bool FESQLWorkbench::Run(const FString& Action, TSharedRef<FJsonObject> Request,
 		ESQL::FWorkbenchPublication Event{Source, Work, {}};
 		OutResult->TryGetStringField(TEXT("published_revision"), Event.Revision);
 		ESQL::OnWorkbenchPublished().Broadcast(Event);
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#if !UE_BUILD_SHIPPING
 		// The editors need the paths to refresh the correct document. Observers only see
 		// which kind of change succeeded, independent of any active PIE game.
 		const auto Scope = GIsEditor && !IsRunningCommandlet() ? EFGameplayTrace::ELocalScope::Editor : EFGameplayTrace::ELocalScope::Process;

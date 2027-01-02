@@ -3,13 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "EGQuestTypes.h"
 #include "EGQuestFactsSubsystem.h"
 #include "EGQuestMessages.generated.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGQuestMessages
 {
 	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(FactChanged);
@@ -17,7 +15,6 @@ namespace EGQuestMessages
 	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayNotify);
 	UNREALEXTENDEDQUEST_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunChanged);
 }
-#endif
 
 /** Authoritative run identity and revision. Consult the audience-specific projection for objectives. */
 USTRUCT(BlueprintType)

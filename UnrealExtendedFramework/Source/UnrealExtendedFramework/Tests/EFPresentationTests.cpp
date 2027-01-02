@@ -12,12 +12,9 @@
 #include "Systems/Input/EFInputMappingComponent.h"
 #include "Systems/Loading/Data/EFTransitionValidation.h"
 #include "Systems/UI/EFPlayerPresentationSubsystem.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Systems/Loading/EFLoadingScreenSubsystem.h"
 #include "Testing/EFTestHelpers.h"
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPresentationQueueTest, "UnrealExtendedFramework.LoadingScreen.PlayerNotices",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -64,7 +61,6 @@ bool FEFPresentationQueueTest::RunTest(const FString& Parameters)
 	FTSTicker::GetCoreTicker().RemoveTicker(UI->DeliveryTicker);
 	UI->DeliveryTicker.Reset();
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFTest::FScopedGameInstance Game;
 	auto* Screen = Game.GetSubsystem<UEFLoadingScreenSubsystem>();
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
@@ -94,7 +90,6 @@ bool FEFPresentationQueueTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Phase subscription released"), Bus->CountListeners(EFFrameworkMessages::LoadingPhaseChanged), PhaseListeners);
 	TestEqual(TEXT("Completion subscription released"), Bus->CountListeners(EFFrameworkMessages::LoadingFinished), EndListeners);
 	Screen->CancelLoadingTransition(Second);
-#endif
 	return true;
 }
 

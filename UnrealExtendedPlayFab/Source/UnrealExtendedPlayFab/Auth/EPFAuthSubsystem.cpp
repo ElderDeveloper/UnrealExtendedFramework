@@ -9,18 +9,13 @@
 #include "Misc/Paths.h"
 #include "TimerManager.h"
 #include "Engine/GameInstance.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
-#endif
 #include "Status/EFServiceStatus.h"
 
 namespace
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(PlayFabSessionChanged, "Extended.PlayFab.SessionChanged");
-#endif
 
 	// Compare the committed session with the one before the operation. A same-account token
 	// refresh leaves the generation intact. Waiters can also supersede the result synchronously.
@@ -31,7 +26,6 @@ namespace
 
 		void Notify(UEPFAuthSubsystem& Auth) const
 		{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			if (Auth.GetSessionGeneration() != Generation + 1 || (!bAuthenticated && !Auth.IsLoggedIn())) return;
 			if (auto* Messages = UEFMessageSubsystem::Get(&Auth))
 			{
@@ -40,7 +34,6 @@ namespace
 				Change.bReplacedAccount = bAuthenticated && Change.bAuthenticated;
 				Messages->PublishFrom(&Auth, PlayFabSessionChanged, Change);
 			}
-#endif
 		}
 
 		uint64 Generation;
@@ -141,9 +134,7 @@ namespace
 void UEPFAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Collection.InitializeDependency<UEFMessageSubsystem>();
-#endif
 
 	// Extended.Status: configuration and session state for this game instance. No tickets or keys.
 	TWeakObjectPtr<UEPFAuthSubsystem> WeakThis(this);

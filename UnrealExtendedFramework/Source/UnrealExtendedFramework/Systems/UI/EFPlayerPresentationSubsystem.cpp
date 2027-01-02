@@ -1,11 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Systems/UI/EFPlayerPresentationSubsystem.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EFFrameworkMessages.h"
-#endif
 
 #include "Blueprint/UserWidget.h"
 #include "Engine/GameInstance.h"
@@ -106,7 +103,6 @@ void UEFPlayerPresentationSubsystem::ObserveLoading(UEFLoadingScreenSubsystem& S
 {
 	StopObservingLoading();
 	Loading = &Screen;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (auto* Bus = UEFMessageSubsystem::Get(&Screen))
 	{
 		// Treat messages as invalidations. Read the producer's state to reject fabricated or
@@ -122,17 +118,9 @@ void UEFPlayerPresentationSubsystem::ObserveLoading(UEFLoadingScreenSubsystem& S
 			}
 			else PhaseChanged(Snapshot);
 		};
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		LoadingPhases = Bus->RegisterListenerFrom<FEFLoadingMessage>(&Screen, EFFrameworkMessages::LoadingPhaseChanged, Receive, this);
 		LoadingFinished = Bus->RegisterListenerFrom<FEFLoadingMessage>(&Screen, EFFrameworkMessages::LoadingFinished, Receive, this);
-#else
-		LoadingPhases = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingPhaseChanged,
-			Receive, EEFMessageMatch::ExactMatch, this);
-		LoadingFinished = Bus->RegisterListener<FEFLoadingMessage>(EFFrameworkMessages::LoadingFinished,
-			Receive, EEFMessageMatch::ExactMatch, this);
-#endif
 	}
-#endif
 	if (!LoadingPhases.IsValid() || !LoadingFinished.IsValid())
 	{
 		LoadingPhases.Unregister();
@@ -442,21 +430,17 @@ bool UEFPlayerPresentationSubsystem::Deliver(float)
 			if (Delivered.Num() >= 64) Delivered.RemoveAt(0);
 			Delivered.Add(FDelivered{Next.Key, Next.TransitionId});
 		}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		FEFNoticeDeliveredMessage Notice;
 		if (const UGameInstance* Game = GetLocalPlayer()->GetGameInstance())
 			Notice.LocalPlayerIndex = Game->GetLocalPlayers().IndexOfByKey(GetLocalPlayer());
 		Notice.TransitionId = Next.TransitionId;
 		Notice.Key = Next.Key;
-#endif
 		OnPlayerNotice.Broadcast(Next.Key, Next.Message, Next.TransitionId);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		if (!bClosing && Notice.LocalPlayerIndex != INDEX_NONE)
 		{
 			if (auto* Bus = UEFMessageSubsystem::Get(GetLocalPlayer()))
 				Bus->PublishFrom(this, EFFrameworkMessages::NoticeDelivered, Notice);
 		}
-#endif
 	}
 	if (!OnPlayerNotice.IsBound()) Pending.Reset();
 	if (!bClosing && (PendingRetry || !Pending.IsEmpty())) return true;

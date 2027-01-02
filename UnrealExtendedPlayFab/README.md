@@ -61,10 +61,10 @@ write or replay it later.
 
 ## Inbox and matchmaking
 
-From Foundation 1.16, `Extended.PlayFab.NewMessagesAvailable` carries the unread count when a poll
+`Extended.PlayFab.NewMessagesAvailable` carries the unread count when a poll
 finds more unread messages. The inbox keeps content, senders and message IDs local.
 
-From Foundation 1.18, `Extended.Platform.MatchFound` identifies `PlayFab` when a ticket matches.
+`Extended.Platform.MatchFound` identifies `PlayFab` when a ticket matches.
 The provider remembers the latest 64 matched tickets per signed-in session to suppress repeated
 polls. Use the matchmaking subsystem for ticket and connection details.
 
@@ -76,7 +76,7 @@ PlayFab ID under `Saved/EPF/Analytics/`. Existing `Saved/EPF/AnalyticsQueue.json
 no account binding and are left untouched. A logout event is sent on a best-effort basis with
 the departing token. Events collected between logout and the next sign-in are discarded.
 
-With Foundation 1.16 or newer, automatic login tracking listens for
+Automatic login tracking listens for
 `Extended.PlayFab.SessionChanged`. When Foundation forwards this channel to the PlayFab sink,
 the forwarded event owns the login. Otherwise Auto Analytics sends one `player_login` per
 account session. Refreshing the same player's token adds no login. Login telemetry omits
@@ -101,7 +101,7 @@ forwarded message channels, session events) go to PlayFab as telemetry through
   at most 1000 events held; other failures drop the batch. Nothing is written to disk.
 - Each Foundation event keeps its session and sequence as the PlayFab `OriginalId` across retries.
   Send a given action through Foundation once. A separate `WriteEvents` call creates another event.
-- With Foundation 1.16, switching PlayFab accounts excludes earlier buffered events from this sink.
+- Switching PlayFab accounts excludes earlier buffered events from this sink.
   The first login still receives anonymous startup events. Changing the Foundation user or revoking
   consent also cancels pending retries, including failures received after the change. Other sinks
   retain their own delivery policies. `Extended.PlayFab.SessionChanged` reports login, account

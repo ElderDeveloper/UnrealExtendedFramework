@@ -21,7 +21,6 @@ TARGET = "AnalyticsTrial"
 CONFIGURATIONS = ("Development", "Shipping")
 ENGINE_VERSIONS = ("5.8", "5.9")
 DEFAULT_ENGINE_VERSION = "5.8"
-MATRIX = ("1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0")
 DISABLED_TESTS = ["ExtendedFoundation.Analytics.ConsentAndBatching"]
 EDITOR_TESTS = ["UnrealExtendedAnalytics.Editor.Settings", "UnrealExtendedAnalytics.Editor.Blueprint",
                 "UnrealExtendedAnalytics.Editor.ReportDefinitions", "UnrealExtendedAnalytics.Editor.ReportLayout",
@@ -68,10 +67,21 @@ def select_engine_version(engine, requested, *, running):
     return requested or DEFAULT_ENGINE_VERSION
 
 
+def required_foundation():
+    """The oldest Foundation that the runtime module compiles with."""
+    source = (ROOT / "Source/ExtendedAnalytics/Private/ExtendedAnalytics.cpp").read_text(encoding="utf-8-sig")
+    match = re.search(r"EF_REQUIRE_FOUNDATION_VERSION\((\d+), (\d+), ", source)
+    require(match, "ExtendedAnalytics.cpp states no required Foundation")
+    return int(match[1]), int(match[2])
+
+
 def foundation_version(folder):
     descriptor = read_json(folder / (FOUNDATION + ".uplugin"))
     version = descriptor.get("VersionName")
-    require(version in MATRIX, "Use an unmodified Foundation checkout from " + ", ".join(MATRIX))
+    match = re.fullmatch(r"(\d+)\.(\d+)\.\d+", version) if isinstance(version, str) else None
+    major, minor = required_foundation()
+    require(match and int(match[1]) == major and int(match[2]) >= minor,
+            f"Use Foundation {major}.{minor} or a newer {major}.x release. Found {version}")
     header = (folder / "Source/ExtendedFoundation/Public/EFFoundationVersion.h").read_text(encoding="utf-8-sig")
     for name, number in zip(("MAJOR", "MINOR", "PATCH"), version.split(".")):
         definitions = re.findall(rf"(?m)^[ \t]*#define[ \t]+EF_FOUNDATION_VERSION_{name}[ \t]+([0-9]+)\b", header)

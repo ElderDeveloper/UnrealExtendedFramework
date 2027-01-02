@@ -2,6 +2,10 @@
 
 #include "ExtendedFirebaseEditorModule.h"
 
+#include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedFirebase");
+
 #include "DetailCategoryBuilder.h"
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
@@ -11,7 +15,6 @@
 #include "EFBEditorPanel.h"
 #include "EFBLog.h"
 #include "EFBSettings.h"
-#include "EFFoundationVersion.h"
 #include "Framework/Docking/TabManager.h"
 #include "HAL/IConsoleManager.h"
 #include "IDetailCustomization.h"
@@ -23,8 +26,6 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedFirebase");
 
 #define LOCTEXT_NAMESPACE "ExtendedFirebaseEditor"
 

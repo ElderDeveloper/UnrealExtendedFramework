@@ -3,11 +3,8 @@
 
 #include "EFWorldSettingsComponent.h"
 #include "Assets/EFAssetLoading.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 
 #include "EFSettingsList.h"
 #include "Engine/ActorChannel.h"
@@ -210,18 +207,14 @@ bool UEFWorldSettingsComponent::UpdateSettingValue(FGameplayTag Tag, const FStri
 
 	PendingChanges.Forget(Tag);
 	Setting->RefreshAndApply();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const FString Previous = Setting->GetSavedValueAsString();
-#endif
 	Setting->SaveCurrentValue();
 	UpdateDefinitionCurrentValue(Tag, Setting->GetValueAsString());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (!Setting->AreValuesEqual(Previous, Setting->GetSavedValueAsString()))
 	{
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
 			Bus->PublishFrom(this, EFFrameworkMessages::WorldSettingCommitted, FEFSettingCommittedMessage{ Tag });
 	}
-#endif
 	if (IsValid(this) && IsValid(Setting)) OnSettingChanged.Broadcast(Setting);
 	return true;
 }

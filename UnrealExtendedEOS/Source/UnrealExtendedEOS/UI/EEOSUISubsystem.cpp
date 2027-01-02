@@ -6,10 +6,7 @@
 #include "Interfaces/OnlineExternalUIInterface.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "UnrealExtendedEOS.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 #include "Platform/EFPlatformSubsystem.h"
-#endif
 
 
 void UEEOSUISubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -35,25 +32,19 @@ bool UEEOSUISubsystem::TickExternalUI(float)
 	if (bOverlayVisible)
 	{
 		bOverlayVisible = false;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 		if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("EOS"), false);
-#endif
 	}
 	return true;
 }
 
 void UEEOSUISubsystem::HandleOverlayChange(bool bVisible)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	const uint64 Revision = ++OverlayRevision;
-#endif
 	bOverlayVisible = bVisible;
 	OnOverlayStateChanged.Broadcast(bVisible);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	if (Revision != OverlayRevision || !IsInGameThread() ||
 		(BoundExternalUI.IsValid() && !IsEOSContextCurrent(ExternalUIContext, false))) return;
 	if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyOverlayChanged(TEXT("EOS"), bVisible);
-#endif
 }
 
 void UEEOSUISubsystem::Deinitialize()

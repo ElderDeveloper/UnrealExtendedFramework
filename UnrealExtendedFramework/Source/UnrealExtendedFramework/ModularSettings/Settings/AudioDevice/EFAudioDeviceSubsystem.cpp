@@ -2,11 +2,8 @@
 
 #include "EFAudioDeviceSubsystem.h"
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "EFAudioOutputRoute.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -1617,10 +1614,8 @@ void UEFAudioDeviceSubsystem::ObserveActiveEndpoint(EEFAudioDeviceType DeviceTyp
 	if (Previous == Endpoint) return;
 	Previous = Endpoint;
 	if (bInitial || Endpoint.IsEmpty()) return;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (auto* Bus = UEFMessageSubsystem::Get(this))
 		Bus->PublishFrom(this, EFFrameworkMessages::ActiveAudioDeviceChanged, FEFActiveAudioDeviceChangedMessage{ bInput });
-#endif
 }
 
 void UEFAudioDeviceSubsystem::ObserveActiveInput(bool bInitial)

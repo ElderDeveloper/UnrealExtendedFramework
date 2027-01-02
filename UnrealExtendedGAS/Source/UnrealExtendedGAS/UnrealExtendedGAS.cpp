@@ -2,19 +2,18 @@
 
 #include "UnrealExtendedGAS.h"
 
+#include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedGAS");
+
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EGASMessages.h"
 #include "Messages/EFMessageCatalog.h"
-#endif
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Modules/ModuleManager.h"
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 7, "UnrealExtendedGAS");
 
 DEFINE_LOG_CATEGORY_STATIC(LogUnrealExtendedGAS, Log, All);
 
@@ -61,30 +60,24 @@ namespace UnrealExtendedGASConsole
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&DumpAbilitySystems));
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGASMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityEnded, "Extended.GAS.AbilityEnded", "An ability ended on the authority.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityGranted, "Extended.GAS.AbilityGranted", "One authoritative ability spec was granted.");
 }
-#endif
 
 class FUnrealExtendedGASModule final : public IModuleInterface
 {
 public:
 	void StartupModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::Register<FEGASAbilityEndedMessage>(TEXT("Extended.GAS.AbilityEnded"), TEXT("UnrealExtendedGAS"), true);
 		EFMessages::Register<FEGASAbilityGrantedMessage>(TEXT("Extended.GAS.AbilityGranted"), TEXT("UnrealExtendedGAS"), true);
-#endif
 	}
 
 	void ShutdownModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::UnregisterOwner(TEXT("UnrealExtendedGAS"));
-#endif
 	}
 };
 

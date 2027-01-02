@@ -12,6 +12,10 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Scripts"))
 import verify_host as host
 
+MAJOR, MINOR = host.required_foundation()
+OLDEST = f"{MAJOR}.{MINOR}.0"
+NEWER = f"{MAJOR}.{MINOR + 1}.2"
+
 
 class TrialHostTests(unittest.TestCase):
     def setUp(self):
@@ -24,7 +28,7 @@ class TrialHostTests(unittest.TestCase):
         self.foundation = self.root / host.FOUNDATION
         self.tests = ["UnrealExtendedAnalytics.Editor.Playback", "UnrealExtendedAnalytics.Runtime.Permissions"]
 
-    def fake_foundation(self, version="1.10.0"):
+    def fake_foundation(self, version=OLDEST):
         host.write(self.foundation / (host.FOUNDATION + ".uplugin"), json.dumps({"VersionName": version}))
         header = self.foundation / "Source/ExtendedFoundation/Public/EFFoundationVersion.h"
         host.write(header, "".join(f"#define EF_FOUNDATION_VERSION_{key} {part}\n"
@@ -53,7 +57,7 @@ class TrialHostTests(unittest.TestCase):
         return evidence
 
     def test_engine_dry_runs(self):
-        self.fake_foundation("1.13.0")
+        self.fake_foundation()
         for version, args in (("5.8", ()), ("5.9", ("--engine-version", "5.9"))):
             self.trial = self.root / ("Preview " + version)
             with self.subTest(version=version), patch.object(host.subprocess, "run") as launch:
@@ -99,7 +103,7 @@ class TrialHostTests(unittest.TestCase):
             launch.assert_not_called()
 
     def test_run_detects_engine_from_build_version(self):
-        self.fake_foundation("1.15.0")
+        self.fake_foundation(NEWER)
         binaries = self.engine / "Engine/Binaries"
         for tool in ("DotNET/UnrealBuildTool/UnrealBuildTool.exe", "Win64/UnrealEditor-Cmd.exe"):
             host.write(binaries / tool, "dummy")
@@ -139,16 +143,16 @@ class TrialHostTests(unittest.TestCase):
                 self.cli("--engine", self.engine, "--run", "--pie")
                 self.assertEqual(launch.call_count, 11)
                 evidence = self.check_engine(version)
-                self.assertEqual(evidence["foundation"], "1.15.0")
+                self.assertEqual(evidence["foundation"], NEWER)
                 self.assertEqual(evidence["status"], "built-and-checked")
                 self.assertEqual((evidence["enginePatch"], evidence["engineChangelist"]), (2, 1234))
                 self.assertEqual(evidence["testsPassed"], len(evidence["expectedTests"]) + 4)
                 self.assertEqual(len(evidence["receiptChecks"]), 2)
 
     def test_stage_isolated_pair(self):
-        self.fake_foundation("1.12.0")
+        self.fake_foundation()
         projects, version, names = host.prepare(self.trial, self.foundation)
-        self.assertEqual(version, "1.12.0")
+        self.assertEqual(version, OLDEST)
         required = {"Editor.FoundationFormat", "Editor.Library", "Editor.Playback",
                     "Runtime.Instrumentation", "Runtime.Permissions", "Runtime.Recording",
                     "Runtime.ActionOwners", "Runtime.ProviderCoexistence"}
@@ -194,7 +198,7 @@ class TrialHostTests(unittest.TestCase):
         self.assertEqual(sentinel.read_text(), "kept")
 
     def test_isolated_pie_fixture(self):
-        self.fake_foundation("1.12.0")
+        self.fake_foundation()
         projects, _, names = host.prepare(self.trial, self.foundation, pie=True)
         fixtures = list(self.trial.rglob("EAStudioPIETests.cpp"))
         self.assertEqual(len(fixtures), 1)
@@ -223,11 +227,16 @@ class TrialHostTests(unittest.TestCase):
             host.expected_tests(self.root)
 
     def test_version_guard_mismatch(self):
-        header = self.fake_foundation("1.9.0")
-        self.assertEqual(host.foundation_version(self.foundation), "1.9.0")
-        header.write_text("#define EF_FOUNDATION_VERSION_MINOR 11\n")
-        with self.assertRaises(ValueError):
+        header = self.fake_foundation()
+        self.assertEqual(host.foundation_version(self.foundation), OLDEST)
+        header.write_text(f"#define EF_FOUNDATION_VERSION_MINOR {MINOR + 1}\n")
+        with self.assertRaisesRegex(ValueError, "disagree"):
             host.prepare(self.trial, self.foundation)
+        for version in (f"{MAJOR}.{MINOR - 1}.9", f"{MAJOR + 1}.{MINOR}.0", f"{MAJOR}.{MINOR}", "invalid", None):
+            self.foundation = self.root / f"Foundation {version}"
+            host.write(self.foundation / (host.FOUNDATION + ".uplugin"), json.dumps({"VersionName": version}))
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, f"Use Foundation {MAJOR}.{MINOR} "):
+                host.prepare(self.trial, self.foundation)
         self.assertFalse(self.trial.exists())
 
     def test_report_complete(self):
@@ -307,7 +316,7 @@ class TrialHostTests(unittest.TestCase):
             host.compare_links(projects, "Shipping")
 
     def test_stale_report_blocks_automation(self):
-        self.fake_foundation("1.11.0")
+        self.fake_foundation()
         projects, _, names = host.prepare(self.trial, self.foundation)
         report = self.trial / "Automation"
         report.mkdir()

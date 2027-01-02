@@ -1,26 +1,23 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedSQL");
+
 #include "Messages/EFMessageCatalog.h"
 #include "ESQLSubsystem.h"
-#endif
 #include "ESQLFileLayer.h"
 #include "ESQLSession.h"
 #include "Modules/ModuleManager.h"
 #include "Status/EFServiceStatus.h"
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedSQL");
 
 class FExtendedSQLModule final : public IModuleInterface
 {
 public:
 	virtual void StartupModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::Register<FESQLSessionEvent>(TEXT("Extended.SQL.Ready"), TEXT("ExtendedSQL"));
 		EFMessages::Register<FESQLSessionEvent>(TEXT("Extended.SQL.Closed"), TEXT("ExtendedSQL"));
-#endif
 		ESQL::FileLayer::RegisterRuntime();
 		StatusHandle = FEFServiceStatusRegistry::Register(TEXT("SQL"), []()
 		{
@@ -41,9 +38,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::UnregisterOwner(TEXT("ExtendedSQL"));
-#endif
 		FESQLSession::DrainReplicaLoads();
 		FEFServiceStatusRegistry::Unregister(StatusHandle);
 		ESQL::FileLayer::Unregister();

@@ -1,9 +1,10 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "CoreMinimal.h"
+
 #include "EFFoundationVersion.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedMeta");
+
 #include "Assets/EFAssetAuditSources.h"
 #include "EFEditorMenu.h"
 #include "EMetaSettings.h"
@@ -49,9 +50,7 @@ namespace EMetaDoctor
 
     static void GatherSources(EFAssetAudit::FSources& Sources)
     {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
         Sources.Active.Add(TEXT("Meta"));
-#endif
         AddCatalog(Sources, UEFPlatformSettings::Get()->Catalog.ToSoftObjectPath());
         Sources.Notes.AddUnique(TEXT("Meta uses the active Extended Platform catalog. Include any additional Quest target catalogs with -Roots=."));
     }
@@ -303,11 +302,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEMetaCatalogAuditTest, "UnrealExtendedMeta.Edi
 bool FEMetaCatalogAuditTest::RunTest(const FString&)
 {
     TestTrue(TEXT("External audit providers registered"), EFAssetAudit::OnGatherSources().IsBound());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
     EFAssetAudit::FSources Scan;
     EMetaDoctor::GatherSources(Scan);
     TestTrue(TEXT("The Meta provider reports coverage independently of the catalog path"), Scan.Active.Contains(TEXT("Meta")));
-#endif
     EFAssetAudit::FSources Sources;
     EMetaDoctor::AddCatalog(Sources, FSoftObjectPath());
     TestTrue(TEXT("Optional catalog may be unset"), Sources.Roots.IsEmpty() && Sources.Gaps.IsEmpty());
@@ -334,4 +331,3 @@ bool FEMetaCatalogAuditTest::RunTest(const FString&)
     return true;
 }
 #endif
-#endif // EF_FOUNDATION_VERSION_AT_LEAST(1, 9)

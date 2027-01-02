@@ -1,11 +1,8 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGASAbilitySystemComponent.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EGASMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 
 #include "Abilities/GameplayAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -560,17 +557,14 @@ void UEGASAbilitySystemComponent::OnAbilityEndedCallback(UGameplayAbility* Abili
 	// Legacy listeners are per tag. Copy first because they can revoke the spec synchronously.
 	const FGameplayTagContainer AbilityTags = Ability->GetAssetTags();
 	const FDelegateHandle Binding = AbilityEndHandle;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const FName AbilityClass = Ability->GetClass()->GetFName();
 	const TWeakObjectPtr<AActor> AbilityOwner(GetOwnerActor());
 	const bool bAuthoritative = AbilityOwner.IsValid() && AbilityOwner->HasAuthority() && IsOwnerActorAuthoritative();
-#endif
 	for (const FGameplayTag& Tag : AbilityTags)
 	{
 		OnAbilityEnded.Broadcast(Tag);
 		if (!IsValid(this) || AbilityEndHandle != Binding) return;
 	}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (bAuthoritative && Binding.IsValid() &&
 		AbilityOwner.IsValid() && AbilityOwner->HasAuthority() && AbilityOwner.Get() == GetOwnerActor())
 	{
@@ -583,7 +577,6 @@ void UEGASAbilitySystemComponent::OnAbilityEndedCallback(UGameplayAbility* Abili
 			Bus->PublishFrom(this, EGASMessages::AbilityEnded, Message);
 		}
 	}
-#endif
 }
 
 // -------------------------------------------------------------------------
@@ -595,7 +588,6 @@ void UEGASAbilitySystemComponent::OnGiveAbility(FGameplayAbilitySpec& AbilitySpe
 	Super::OnGiveAbility(AbilitySpec);
 	OnGiveAbilityDelegate.Broadcast(AbilitySpec);
 	BindAbilityInput(AbilitySpec);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// The engine invokes this hook for direct grants and ability sets, also on replicated clients.
 	// GrantAbility's wrapper delegate is not a second publication point.
 	if (IsOwnerActorAuthoritative() && IsValid(GetOwnerActor()) && GetOwnerActor()->HasAuthority() &&
@@ -611,7 +603,6 @@ void UEGASAbilitySystemComponent::OnGiveAbility(FGameplayAbilitySpec& AbilitySpe
 			Bus->PublishFrom(this, EGASMessages::AbilityGranted, Message);
 		}
 	}
-#endif
 }
 
 void UEGASAbilitySystemComponent::OnRemoveAbility(FGameplayAbilitySpec& AbilitySpec)

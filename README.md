@@ -84,7 +84,9 @@ The **19 plugins** in this repository declare **72 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. Use Foundation 1.18 for the [shared event catalog and message migration](UnrealExtendedFoundation/Docs/MessageMigration.md) and Foundation 1.14 for the unified asset reports and PerfSentinel 2.0 integration. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. The [message guide](UnrealExtendedFoundation/Docs/MessageMigration.md) lists the events that the plugins share.
+
+Update the plugins together with Foundation. Each one requires Foundation 1.18 or later in the 1.x series, except Save, which requires 1.13 or later.
 
 | Submenu | Tools |
 |:--|:--|
@@ -267,7 +269,7 @@ Save games for any genre, standalone on the foundation. Steam is optional:
 
 Open **Extended Framework → Analytics → Analytics Studio → Report sample**. Select **Failure rate** to inspect the two failed attempts, then compare builds A and B. You can also [generate the interactive report offline](UnrealExtendedAnalytics/README.md#run-without-unreal) without starting Unreal.
 
-[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. Foundation 1.15 closes Studio permissions immediately when the account changes. Use **Try Start Local Recording** to see why a grant failed. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
+[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. Foundation closes Studio permissions immediately when the account changes. Use **Try Start Local Recording** to see why a grant failed. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
 
 ### 🛠️ Extended Debug
 
@@ -351,7 +353,7 @@ A desktop-focused Steam integration split into small runtime and editor modules:
 
 ### 🔥 Extended Firebase
 
-Firebase provides client, server Admin and Blueprint APIs. Its editor tools use the shared menu in Foundation 1.6.
+Firebase provides client, server Admin and Blueprint APIs. Its editor tools use the shared menu.
 
 - **SDK-free REST default on desktop** (Win64, macOS, Linux) with retries, per-path write ordering, circuit breakers, Server-Sent Events (SSE) listeners for Realtime Database, and resumable Cloud Storage uploads.
 - **Native Firebase C++ SDK (`14.2.0`)** on Android/iOS and opt-in on desktop for offline Firestore persistence and native `OnDisconnect`.
@@ -423,7 +425,7 @@ PerfSentinel.AnalysisStatus
 
 | Plugin | Documented test environment | Setup |
 |:--|:--|:--|
-| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 and 5.9 hosts](UnrealExtendedAnalytics/Docs/Host.md). | Use Foundation 1.10.0 or later in the 1.x series and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
+| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 and 5.9 hosts](UnrealExtendedAnalytics/Docs/Host.md). | [Test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
 | [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
 | [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [authoring tools](UnrealExtendedSQL/Tools/README.md) use Python 3.11+ with SQLite 3.37+. |
 | [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |

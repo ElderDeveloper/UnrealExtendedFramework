@@ -3,19 +3,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "EAnimSubsystem.h"
 #include "EAnimMessages.generated.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EAnimMessages
 {
 	EXTENDEDANIMATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Started);
 	EXTENDEDANIMATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Marker);
 	EXTENDEDANIMATION_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Terminal);
 }
-#endif
 
 /** The initial state resolved from the program, identified by its playback token. */
 USTRUCT(BlueprintType)

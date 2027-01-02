@@ -10,11 +10,8 @@
 #include "ModularSettings/Settings/InputBinding/EFInputTriggerBindingChord.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
 #include "NativeGameplayTags.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EFFrameworkMessages.h"
-#endif
 
 namespace EFSettingsSavingTest
 {
@@ -31,7 +28,6 @@ namespace EFSettingsSavingTest
 	}
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingMessageTest, "UnrealExtendedFramework.ModularSettings.CommitMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -69,7 +65,6 @@ bool FEFSettingMessageTest::RunTest(const FString&)
 	TestTrue(TEXT("Inspector tracks the confirmed edit"), Fixture.Subsystem->GetLastChangeSerial(Row->SettingTag) == BeforeInstant + 1);
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsWritesTest, "UnrealExtendedFramework.ModularSettings.WriteQueue",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

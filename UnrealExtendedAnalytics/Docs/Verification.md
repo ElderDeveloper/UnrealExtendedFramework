@@ -13,7 +13,7 @@ The project maintainer reported that all plugins compiled on UE 5.9 before this 
 | Host tooling | All 16 [offline tests](../Tests/test_host.py) passed, including engine metadata mismatch and simulated Win64 runs. Prepared enabled and disabled projects for both 5.8 and 5.9 with each Foundation version from 1.9.0 through 1.15.0. The standalone C++ guard rejected 1.9 and accepted 1.10–1.15. Each dry run planned 15 commands and 17 tests with `--pie --packages`. No engine command was executed. |
 | Supplemental C++ checks | A temporary Linux harness ran the Foundation consent and batching test and four Studio runtime test bodies with stand-ins for Unreal services. Repeated sanitizer runs exercised Foundation 1.15 and the 1.10, 1.13 and 1.14 fallbacks. The 1.15 checks covered account changes without events, exact-ID rejection, revocation inside callbacks and sink replacement. A separate path harness checked folder denial before enumeration. These checks do not exercise reflection, the Blueprint VM, Slate or real Unreal lifecycle timing. |
 
-For the next [Win64 run](Host.md), start with UE 5.9 and Foundation 1.15. Check `ExtendedFoundation.Analytics.ConsentAndBatching` in the disabled project. In the enabled project, `Runtime.Permissions` and `Runtime.Recording` cover account changes, the new grant result and pending delivery. `Editor.Blueprint` checks both recording nodes and the Foundation result pin. Recheck folder selection with a restrictive project file policy.
+For the next [Win64 run](Host.md), start with UE 5.9 and the current Foundation. Check `ExtendedFoundation.Analytics.ConsentAndBatching` in the disabled project. In the enabled project, `Runtime.Permissions` and `Runtime.Recording` cover account changes, the new grant result and pending delivery. `Editor.Blueprint` checks both recording nodes and the Foundation result pin. Recheck folder selection with a restrictive project file policy.
 
 ## Reproduce on Linux
 
@@ -136,7 +136,7 @@ Both cooked Development games launched the Entry map headlessly and exited succe
 
 ## Remaining verification
 
-- **Build matrix** — Run enabled and disabled UE 5.9 and 5.8 projects with Foundation 1.15, then verify the 1.10–1.14 compatibility path. Launch Shipping on a representative target.
+- **Build matrix** — Run enabled and disabled UE 5.9 and 5.8 projects with the current Foundation. Launch Shipping on a representative target.
 - **Rendered editor and project** — Confirm high DPI, keyboard access, narrow docks, tab placement and provider coexistence. Complete the [walkthrough](../README.md#explore-analytics-studio) again after restarting an independent project.
 - **Storage and privacy** — Verify real disk exhaustion, save isolation, long OS stalls, account transitions, app-private permissions, backup exclusions, suspend, restart and cleanup. Disable independent providers for the local-only trial and monitor traffic with the network connected and disconnected. Refresh the library after runtime erasure. Exports and external originals have separate owners.
 - **Platforms** — The portable Linux run covers the non-engine core. Windows coverage includes the portable suite, the editor and the specific host builds above. macOS binaries are untested. Android, Quest, iOS and console recording are disabled. No device compatibility is claimed.

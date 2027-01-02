@@ -16,10 +16,8 @@
 #include "HAL/PlatformTime.h"
 #include "Json/EFJsonTypes.h"
 #include "Messages/EFGameplayAction.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/ScopeExit.h"
-#endif
 #include "Misc/Paths.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -83,7 +81,6 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 		auto Session = Debug->GetPlaytest();
 		Session->TestMap = TEXT("L_DepotTest");
 		const FEDbgScenario Draft = Session->EditDraft();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 		if (!Bus) return false;
 		TGuardValue<bool> Strict(Bus->bRequireRegisteredChannels, true);
@@ -102,7 +99,6 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 				Row.Origin.Channel == TEXT("Extended.Debug.PlaytestFinished"))) Trace.Add(Row);
 		});
 		ON_SCOPE_EXIT { Listener.Unregister(); EFGameplayTrace::OnRecord().Remove(Observer); };
-#endif
 		if (!TestTrue(TEXT("Start depot test"), Session->Start(Draft, 0, Error))) return false;
 		const FString OriginalId = Session->Result.RunId;
 		TestFalse(TEXT("Reject concurrent run"), Session->Start(Draft, 0, Error));
@@ -132,7 +128,6 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("No automatic asset export"), Result.bAssetTraceWritten || Root->HasField(TEXT("asset_trace")));
 		TestFalse(TEXT("Never overwrite a run"), Session->Start(Draft, 0, Error, OriginalId));
 		TestFalse(TEXT("No path traversal"), Session->Start(Draft, 0, Error, TEXT("../wrong")));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		TestTrue(TEXT("One aggregate event covers all attempts and rejected starts are silent"),
 			Reports.Num() == 1 && Reports[0].Outcome == Result.Outcome && Reports[0].Attempts == 3 &&
 			Reports[0].FailedAttempts == Result.FailedAttempts && Reports[0].bReportWritten);
@@ -149,7 +144,6 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Failed output cannot publish a passing result"), Reports.Num() == 2 &&
 				Reports.Last().Outcome == EEDbgOutcome::WriteError && !Reports.Last().bReportWritten);
 		}
-#endif
 		const FString CopyId = TEXT("Copy_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
 		if (!TestTrue(TEXT("Save a new draft"), Session->SaveCopy(Draft, CopyId, Error))) return false;
 		Outputs.Copies.Add(CopyId);

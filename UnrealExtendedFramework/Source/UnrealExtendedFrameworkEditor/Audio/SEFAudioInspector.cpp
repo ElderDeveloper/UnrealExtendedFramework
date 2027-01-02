@@ -2,10 +2,7 @@
 
 #include "Audio/SEFAudioInspector.h"
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 #include "EFFrameworkMessages.h"
-#endif
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -139,7 +136,6 @@ void UEFAudioInspectorHistory::Observe(UEFAudioDeviceSubsystem* InDevices)
 	{
 		InDevices->OnDeviceDisconnected.AddDynamic(this, &UEFAudioInspectorHistory::Disconnected);
 		InDevices->OnOutputStatusChanged.AddDynamic(this, &UEFAudioInspectorHistory::RouteChanged);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		if (auto* Bus = UEFMessageSubsystem::Get(InDevices))
 		{
 			VoiceListener = Bus->RegisterListenerFrom<FEFVoiceRouteChangedMessage>(InDevices, EFFrameworkMessages::VoiceRouteChanged,
@@ -155,7 +151,6 @@ void UEFAudioInspectorHistory::Observe(UEFAudioDeviceSubsystem* InDevices)
 					else ActiveChanged(EEFAudioDeviceType::Output, Devices->GetActiveOutputDevice());
 				}, this);
 		}
-#endif
 		if (!VoiceListener.IsValid()) InDevices->OnVoiceRouteChanged.AddDynamic(this, &UEFAudioInspectorHistory::VoiceChanged);
 		if (!ActiveListener.IsValid()) InDevices->OnActiveAudioDeviceChanged.AddDynamic(this, &UEFAudioInspectorHistory::ActiveChanged);
 	}

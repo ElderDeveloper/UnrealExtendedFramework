@@ -3,11 +3,8 @@
 
 #include "EFPlayerSettingsComponent.h"
 #include "Assets/EFAssetLoading.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 
 #include "EFPlayerSettingsStorage.h"
 #include "EFSettingsList.h"
@@ -449,17 +446,14 @@ void UEFPlayerSettingsComponent::FinishChange(UEFModularSettingsBase &Setting, b
   }
 
   Setting.RefreshAndApply();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
   const bool bReportCommit = !bFromLoad && GetOwnerRole() == ROLE_Authority;
   const FString Previous = bReportCommit ? Setting.GetSavedValueAsString() : FString();
-#endif
   Setting.SaveCurrentValue();
 
   // Finish the authority snapshot before either listener can issue another edit.
   if (GetOwnerRole() == ROLE_Authority)
   {
     UpdateDefinitionCurrentValue(Setting.SettingTag, Setting.GetValueAsString());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
     if (bReportCommit && !Setting.AreValuesEqual(Previous, Setting.GetSavedValueAsString()))
     {
       if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -467,7 +461,6 @@ void UEFPlayerSettingsComponent::FinishChange(UEFModularSettingsBase &Setting, b
         Bus->PublishFrom(this, EFFrameworkMessages::PlayerSettingCommitted, FEFSettingCommittedMessage{ Setting.SettingTag });
       }
     }
-#endif
   }
   if (!IsValid(this) || !IsValid(&Setting)) return;
   OnSettingChanged.Broadcast(&Setting);

@@ -4,15 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "ESGMessages.h"
 #include "ESaveTypes.h"
 #include "GameFramework/PlayerController.h"
 #include "Messages/EFMessageCatalog.h"
 #include "Misc/ScopeExit.h"
 #include "UnrealExtendedQuest/EGQuestMessages.h"
-#endif
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "ESGSQLFixture.h"
@@ -87,7 +84,6 @@ namespace PlanTrialChest
 	};
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlanTrialCompatibilityTest, "PlanTrial.Chest.EventCompatibility",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -158,7 +154,6 @@ bool FPlanTrialCompatibilityTest::RunTest(const FString&)
 	TestTrue(TEXT("Trace contains metadata without a slot name"), !Rows.IsEmpty() && !EFGameplayTrace::ToJson(Rows, 0).Contains(Slot));
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlanTrialChestTest, "PlanTrial.Chest.SingleReward",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -197,12 +192,10 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 		Players[Index] = World->SpawnActor<APlayerState>();
 		if (!TestNotNull(TEXT("Player"), Players[Index])) return false;
 		Players[Index]->SetPlayerId(Index + 1);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		// No local player or viewport. Trace the remote scope without recording a network ID.
 		auto* Controller = World->SpawnActor<APlayerController>();
 		if (!TestNotNull(TEXT("Remote owner"), Controller)) return false;
 		Players[Index]->SetOwner(Controller);
-#endif
 		Hosts[Index] = NewObject<UEGQuestComponent>(Players[Index]);
 		Runs[Index] = Hosts[Index]->StartPrivateQuest(Graph).RunId;
 		if (!TestTrue(TEXT("Private quest started"), Runs[Index].IsValid())) return false;
@@ -247,9 +240,7 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 		First.bAccepted != Second.bAccepted && First.bAccepted == (Winner == 0))) return false;
 
 	FESGRequest Reward;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Reward.MessageContext = Game.Get();
-#endif
 	Reward.Scope = TEXT("chest");
 	Reward.Issuer = Claims[Winner].Issuer;
 	Reward.Request = TEXT("pay_once");
@@ -260,7 +251,6 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 		{"do":"loot_roll","roll":"chest_one","seed":42,"entries":[{"id":"gift","chance":1,
 		"actions":[{"do":"item_give","item":"gem","to":"bag","stack":"prize","count":1}]}]}]})"), *Reward.Issuer);
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	int32 Interactions = 0, Changes = 0, Rewards = 0, Inventory = 0;
 	auto Quest = Bus->RegisterListener<FEGQuestRunChangedMessage>(EGQuestMessages::RunChanged,
 		[&](FGameplayTag, const FEGQuestRunChangedMessage& Message)
@@ -277,15 +267,12 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 				Message.Scope == Reward.Scope && Message.Revision == 2);
 		}, EEFMessageMatch::PartialMatch);
 	ON_SCOPE_EXIT { Quest.Unregister(); Commits.Unregister(); };
-#endif
 	EFGameplayTrace::SetPlaytest(Game.Get(), TEXT("ChestTrial"), 1, 2);
 	auto Subscription = Bus->RegisterListener<FEFGameplayAction>(EFGameplayActions::Channel,
 		[&](FGameplayTag, const FEFGameplayAction& Event)
 		{
 			if (Event.Instigator.Get() != Players[Winner] || Event.ActionTag != Route.ActionTag) return;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			++Interactions;
-#endif
 			State->Chain = EFGameplayTrace::CurrentId();
 			ESG::Submit(DB.Db.ToSharedRef(), Reward, [Weak](FESGResult Result)
 			{
@@ -323,10 +310,8 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Confirmed interaction dispatched"), bPublished && State->Chain != 0)) return false;
 	DB.Drain();
 	if (!TestTrue(TEXT("First payout committed"), State->bRewarded)) return false;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	TestTrue(TEXT("One interaction, one progress update, one reward and one inventory change"),
 		Interactions == 1 && Changes == 1 && Rewards == 1 && Inventory == 1);
-#endif
 	for (int32 Index = 0; Index < 2; ++Index)
 	{
 		FEGQuestViewSnapshot View;
@@ -340,9 +325,7 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 		const auto Again = DB.Run(Reward);
 		TestTrue(TEXT("Lost reply replays the committed reward"), Again.bAccepted && Again.bReplay && Again.Events.IsEmpty());
 	}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	TestTrue(TEXT("Receipt replay never emits another grant"), Rewards == 1 && Inventory == 1);
-#endif
 	FESGRequest Count;
 	Count.Scope = Reward.Scope;
 	Count.Issuer = Reward.Issuer;
@@ -366,7 +349,6 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 			State->Count(TEXT("Cloud.Result"), EEFTraceOutcome::Changed) == 1);
 		for (const auto& Row : State->Rows)
 			if (Row.Id == State->Chain) TestEqual(TEXT("Originating step"), Row.Step, 2);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		int64 ActionPublication = 0;
 		for (const auto& Row : State->Rows)
 		{
@@ -385,7 +367,6 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 					Row.Origin.ParentPublicationId == ActionPublication && Row.Origin.Delivered > 0 && Row.Step == 2) ++Linked;
 			TestEqual(FString(TEXT("Exactly one delivered child in this chain: ")) + Channel, Linked, 1);
 		}
-#endif
 		const FString Json = EFGameplayTrace::ToJson(State->Rows, 0);
 		TArray<FEFGameplayTraceEntry> Reopened;
 		int32 Dropped = 0;

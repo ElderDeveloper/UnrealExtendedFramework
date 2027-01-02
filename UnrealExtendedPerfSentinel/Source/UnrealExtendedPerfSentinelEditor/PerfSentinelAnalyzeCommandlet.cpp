@@ -24,10 +24,7 @@
 #include "TraceServices/Model/Counters.h"
 #include "TraceServices/Model/Frames.h"
 #include "TraceServices/Model/LoadTimeProfiler.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 #include "Assets/EFAssetInspectorBridge.h"
-#endif
 #include "TraceServices/Model/Log.h"
 #include "TraceServices/Model/Memory.h"
 #include "TraceServices/Model/Modules.h"
@@ -1591,7 +1588,6 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 	TArray<TSharedPtr<FJsonValue>> LoadRequests;
 	int64 RequestRowsSeen = 0;
 	bool bLoadTiming = false;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 	{
 		FEFAssetTimingWindow Timings;
 		bLoadTiming = FEFAssetInspectorBridge::ReadTimings(*Session, Window.Start, Window.End, Timings);
@@ -1617,7 +1613,6 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 			LoadRequests.Add(JsonObjectValue(Item));
 		}
 	}
-#endif
 	Root->SetArrayField(TEXT("load_requests"), LoadRequests);
 	WriteLimit(TEXT("load_requests"), RequestRowsSeen, LoadRequests.Num(), MaxLoadRows);
 	Coverage->SetObjectField(TEXT("load_time"), MakeCoverageEntry(bLoadTiming, RequestRowsSeen));

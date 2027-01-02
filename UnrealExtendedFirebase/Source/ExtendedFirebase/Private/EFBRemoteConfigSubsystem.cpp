@@ -184,7 +184,6 @@ FEFBListenerHandle UEFBRemoteConfigSubsystem::ListenForUpdates(UObject* Owner, F
 	Listener->bHasOwner = Owner != nullptr;
 	Listener->Callback = MoveTemp(OnUpdate);
 	FEFMessageListenerHandle Binding;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	auto* Bus = UEFMessageSubsystem::Get(this);
 	if (Bus)
 	{
@@ -203,7 +202,6 @@ FEFBListenerHandle UEFBRemoteConfigSubsystem::ListenForUpdates(UObject* Owner, F
 		DeferError(FEFBError::Cancelled(EEFBService::RemoteConfig), MoveTemp(Fail));
 		return {};
 	}
-#endif
 	Listener->Handle = FEFBListenerHandle([WeakThis, Id, Binding]() mutable
 	{
 		Binding.Unregister();
@@ -280,12 +278,9 @@ void UEFBRemoteConfigSubsystem::DeliverUpdate(const FEFBError& Error, TArray<FSt
 	TGuardValue<const FEFBError*> Status(ActiveUpdateStatus, &Error);
 	if (DispatchListenerMessage(EFBTags::RemoteConfigUpdated, Msg)) return;
 
-	// Opt-out and pre-1.18 compatibility. SDK errors and stream cancellation stay private.
+	// Private delivery when the project opts out. SDK errors and stream cancellation stay private too.
 	TArray<uint64> Ids;
 	UpdateListeners.GenerateKeyArray(Ids);
-#if !EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
-	BroadcastFirebaseMessage(EFBTags::RemoteConfigUpdated, Msg);
-#endif
 	for (uint64 Id : Ids)
 	{
 		auto Listener = UpdateListeners.FindRef(Id);

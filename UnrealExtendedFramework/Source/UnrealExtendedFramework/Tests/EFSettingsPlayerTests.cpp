@@ -5,11 +5,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EFSettingsTestAccess.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "ModularSettings/Components/EFPlayerSettingsStorage.h"
 #include "ModularSettings/Components/EFWorldSettingsComponent.h"
 #include "Engine/World.h"
@@ -64,7 +61,6 @@ namespace EFSettingsPlayerTest
 	};
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsScopedCommitTest, "UnrealExtendedFramework.ModularSettings.ScopedCommits",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -110,7 +106,6 @@ bool FEFSettingsScopedCommitTest::RunTest(const FString&)
 	Subscription.Unregister();
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerOwnershipTest, "UnrealExtendedFramework.ModularSettings.PlayerOwnership",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -357,7 +352,6 @@ bool FEFSettingsWorldConfirmTest::RunTest(const FString&)
 	Row->SelectedIndex = 0;
 	Component->Settings.Add(Row);
 	Row->SetOptionLocked(TEXT("C"), true);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	Fixture.Game.GetWorld()->SetGameInstance(Fixture.Game.Get());
 	auto* Bus = Fixture.Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!Bus) return false;
@@ -367,7 +361,6 @@ bool FEFSettingsWorldConfirmTest::RunTest(const FString&)
 		{
 			if (Change.SettingTag == Toggle.GetTag()) ++*Confirmed;
 		});
-#endif
 	TestTrue(TEXT("Authority can stage a world change"), Component->RequestPendingChange(Toggle, TEXT("B")));
 	TestFalse(TEXT("Locked replacement is refused"), Component->UpdateSettingValue(Toggle, TEXT("C")));
 	TestTrue(TEXT("The first change is still valid"), Component->HasPendingChanges() && Component->ValidatePendingChanges());
@@ -380,11 +373,9 @@ bool FEFSettingsWorldConfirmTest::RunTest(const FString&)
 	Component->ApplyPendingChanges();
 	TestEqual(TEXT("Apply takes the original draft"), Row->GetValueAsString(), FString(TEXT("B")));
 	TestFalse(TEXT("No world changes pending"), Component->HasPendingChanges());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	Component->UpdateSettingValue(Toggle, TEXT("B"));
 	TestEqual(TEXT("One world commit, no draft, refused change or retry"), *Confirmed, 1);
 	Listener.Unregister();
-#endif
 	Actor->SetRole(ROLE_SimulatedProxy);
 	TestFalse(TEXT("Clients cannot edit the world"), Component->CanEditSettings());
 	TestFalse(TEXT("Client draft rejected"), Component->RequestPendingChange(Toggle, TEXT("A")));

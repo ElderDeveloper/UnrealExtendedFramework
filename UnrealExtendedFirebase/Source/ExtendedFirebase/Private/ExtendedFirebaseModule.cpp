@@ -3,18 +3,16 @@
 #include "ExtendedFirebaseModule.h"
 
 #include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedFirebase");
+
 #include "Modules/ModuleManager.h"
 #include "Native/EFBAppRegistry.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFBMessages.h"
 #include "Messages/EFMessageCatalog.h"
-#endif
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedFirebase");
 
 void FExtendedFirebaseModule::StartupModule()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Keep configuration keys, project IDs, token metadata and push contents local.
 	EFMessages::Register<FEFBAppInitializedMessage>(TEXT("Extended.Firebase.App.Initialized"), TEXT("ExtendedFirebase"),
 		false, { TEXT("Backend") });
@@ -33,15 +31,12 @@ void FExtendedFirebaseModule::StartupModule()
 	EFMessages::Register<FEFBMessagingRegisteredMessage>(TEXT("Extended.Firebase.Messaging.Registered"), TEXT("ExtendedFirebase"),
 		false, { TEXT("bRegistered") });
 	EFMessages::Register<FEFBMessagingReceivedMessage>(TEXT("Extended.Firebase.Messaging.MessageReceived"), TEXT("ExtendedFirebase"));
-#endif
 }
 
 void FExtendedFirebaseModule::ShutdownModule()
 {
 	FEFBAppRegistry::Get().ShutdownOnModuleUnload();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::UnregisterOwner(TEXT("ExtendedFirebase"));
-#endif
 }
 
 IMPLEMENT_MODULE(FExtendedFirebaseModule, ExtendedFirebase)

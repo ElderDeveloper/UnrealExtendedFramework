@@ -1,6 +1,6 @@
 # Rendering and playback
 
-The trial targets UE 5.6.1 on Win64 with D3D12 and SM6. Enable UnrealExtendedAnimation and UnrealExtendedFoundation 1.6 or later, restart the editor after changing shader registration, and add `ExtendedAnimation` to the consuming module. The early `ExtendedAnimationShaders` module registers the factory and compute shader under `/Plugin/UnrealExtendedAnimation`. A server skips that module. CPU gameplay queries use `FEAnimPlayback`.
+The trial targets UE 5.6.1 on Win64 with D3D12 and SM6. Enable UnrealExtendedAnimation and UnrealExtendedFoundation, restart the editor after changing shader registration, and add `ExtendedAnimation` to the consuming module. The early `ExtendedAnimationShaders` module registers the factory and compute shader under `/Plugin/UnrealExtendedAnimation`. A server skips that module. CPU gameplay queries use `FEAnimPlayback`.
 
 ## First draw
 

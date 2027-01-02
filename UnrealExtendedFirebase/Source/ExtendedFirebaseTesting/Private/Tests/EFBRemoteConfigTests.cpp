@@ -14,10 +14,7 @@
 #include "Http/EFHttpMock.h"
 #include "Listeners/EFBListenerActions.h"
 #include "Messages/EFMessageSubsystem.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageCatalog.h"
-#endif
 
 namespace
 {
@@ -142,14 +139,12 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	auto* App = Env.Get<UEFBAppSubsystem>();
 	auto* Bus = Env.Get<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Config"), Config) || !TestNotNull(TEXT("App"), App) || !TestNotNull(TEXT("Messages"), Bus)) return false;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const auto* UpdateContract = EFMessages::Find(EFBTags::RemoteConfigUpdated.GetTag().GetTagName());
 	TestTrue(TEXT("Updated keys stay local"), UpdateContract && UpdateContract->AnalyticsFields.IsEmpty() &&
 		UpdateContract->Accepts(FEFBRemoteConfigUpdatedMessage::StaticStruct()));
 	const auto* PushContract = EFMessages::Find(EFBTags::MessagingMessageReceived.GetTag().GetTagName());
 	TestTrue(TEXT("Push contents stay local"), PushContract && PushContract->AnalyticsFields.IsEmpty() &&
 		PushContract->Accepts(FEFBMessagingReceivedMessage::StaticStruct()));
-#endif
 	const int32 Baseline = App->GetActiveListenerCount();
 	auto Stream = MakeShared<FTestRemoteConfigStream>();
 	Config->SetBackend(Stream);
@@ -178,10 +173,8 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	{
 		TestTrue(TEXT("Delivery on game thread"), IsInGameThread());
 		TestTrue(TEXT("Worker success"), Error.IsOk());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		const auto* Current = Bus->GetCurrentMessage();
 		TestTrue(TEXT("SDK success delivered inside Foundation"), Current && Current->Channel == EFBTags::RemoteConfigUpdated);
-#endif
 		TestEqual(TEXT("Keys sorted and unique"), FString::Join(Keys, TEXT(",")), FString(TEXT("mode,z")));
 		++Calls;
 		First.Remove();
@@ -223,13 +216,11 @@ bool FEFBRemoteConfigStreamTest::RunTest(const FString&)
 	TestEqual(TEXT("Native fetch does not announce spurious deletions"), Updates, 1);
 
 	TestEqual(TEXT("One delivery per subscriber"), Successes, 1);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	FEFBRemoteConfigUpdatedMessage Fetch;
 	Fetch.UpdatedKeys = { TEXT("mode"), TEXT("z") };
 	Bus->PublishFrom(Config, EFBTags::RemoteConfigUpdated, Fetch);
 	TestEqual(TEXT("Same-source fetch visible to ordinary observers"), Updates, 2);
 	TestEqual(TEXT("Fetch is not a native stream notification"), Successes, 1);
-#endif
 	const int32 BeforePrivate = Updates;
 	GetMutableDefault<UEFBSettings>()->bBroadcastMessages = false;
 	Stream->Notify(Ok, {TEXT("private")});

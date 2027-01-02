@@ -4,8 +4,7 @@
 
 #include "ExtendedAtlassianAdf.h"
 #include "ExtendedAtlassianClient.h"
-#include "EFFoundationVersion.h"
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #endif
 #include "ExtendedAtlassianCredentials.h"
@@ -1347,7 +1346,7 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 		FExtendedAtlassianResponse PostResponse;
 		int32 StaleCompletions = 0;
 		bool bStaleContentExposed = false;
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 		FDelegateHandle Observer;
 		TArray<FEFGameplayTraceEntry> LocalRows;
 		bool bLeakedToGame = false;
@@ -1355,7 +1354,7 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 #endif
 	};
 	const TSharedRef<FState> State = MakeShared<FState>();
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 	State->Observer = EFGameplayTrace::OnRecord().AddLambda(
 		[Weak = TWeakPtr<FState>(State)](const UGameInstance* Game, const FEFGameplayTraceEntry& Row)
 		{
@@ -1398,7 +1397,7 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 
 		State->Client = MakeShared<FExtendedAtlassianClient>();
 		State->Client->ReloadCredentials();
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 		State->Client->ReloadCredentials();
 		TestTrue(TEXT("A repeated credential refresh has one state change"),
 			State->LocalRows.Num() == 1 && State->LocalRows[0].Outcome == EEFTraceOutcome::Changed);
@@ -1434,7 +1433,7 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 		TestEqual(TEXT("One final observation per operation despite four attempts"), State->LocalRows.Num(), 2);
 		TestFalse(TEXT("Transport never targets a PIE game"), State->bLeakedToGame);
 		for (const auto& Row : State->LocalRows)
@@ -1499,7 +1498,7 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 		Replacement.ApiToken = TEXT("test-replacement-token");
 		TestTrue(TEXT("Change sandbox account"), FExtendedAtlassianCredentialStore::Save(Replacement));
 		State->Client->ReloadCredentials();
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 		State->LocalRows.Reset();
 #endif
 	}));
@@ -1514,7 +1513,7 @@ bool FExtendedAtlassianClientRetryAfterTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Each stale operation completes once"), State->StaleCompletions, 2);
 		TestFalse(TEXT("No prior account content reaches the replacement session"), State->bStaleContentExposed);
 		TestEqual(TEXT("No retry under replacement credentials"), (*State->Mock)->CountRequests(TEXT("/ea-client-old-retry")), 1);
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 		TestTrue(TEXT("Discarded replies cannot report success"), State->LocalRows.Num() == 2 &&
 			State->LocalRows[0].Outcome == EEFTraceOutcome::Skipped && State->LocalRows[1].Outcome == EEFTraceOutcome::Skipped);
 #endif

@@ -5,12 +5,9 @@
 #include "PerfSentinelRuntimeMonitor.h"
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelTelemetry.h"
-#include "EFFoundationVersion.h"
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
-#include "Messages/EFGameplayTrace.h"
-#endif
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+#if !UE_BUILD_SHIPPING
 #include "Assets/EFAssetDiagnostics.h"
+#include "Messages/EFGameplayTrace.h"
 #endif
 #include "ProfilingDebugging/MiscTrace.h"
 #include "ProfilingDebugging/TraceAuxiliary.h"
@@ -133,7 +130,7 @@ TArray<FString> GetEnabledTraceChannels()
 
 void FPerfSentinelTraceController::RecordCapture(bool bStart, bool bSucceeded)
 {
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 	EFGameplayTrace::RecordLocal(EFGameplayTrace::ELocalScope::Process, TEXT("UnrealExtendedPerfSentinel"),
 		bStart ? TEXT("PerfSentinel.CaptureStart") : TEXT("PerfSentinel.CaptureStop"),
 		bSucceeded ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Rejected);
@@ -155,7 +152,7 @@ FPerfSentinelTraceController::~FPerfSentinelTraceController()
 		SetKeepFullSpeedWhenUnfocused(false);
 		CaptureActiveChanged.Broadcast(false);
 		RuntimeMonitor->Deactivate();
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+#if !UE_BUILD_SHIPPING
 		EFAssets::EndTraceContext(CurrentSession.SessionId);
 #endif
 		FPerfSentinelTelemetry::Get().ClearCaptureContext();
@@ -274,7 +271,7 @@ bool FPerfSentinelTraceController::StartCapture(const FString& ScenarioName)
 	TRACE_BOOKMARK(TEXT("PerfSentinel.CaptureStart"));
 	FPerfSentinelTelemetry::Get().SetCaptureContext(CurrentSession.SessionId, CurrentSession.RunId, CurrentSession.ProcessRole,
 		CurrentSession.ClockOffsetMilliseconds, CurrentSession.ClockUncertaintyMilliseconds);
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+#if !UE_BUILD_SHIPPING
 	EFAssets::BeginTraceContext(CurrentSession.BuildId, CurrentSession.RunId, CurrentSession.SessionId, CurrentSession.StartedPlatformSeconds);
 #endif
 
@@ -343,7 +340,7 @@ bool FPerfSentinelTraceController::StopCapture()
 		RuntimeMonitor->Deactivate();
 	}
 
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+#if !UE_BUILD_SHIPPING
 	EFAssets::EndTraceContext(CurrentSession.SessionId);
 #endif
 	CurrentSession.StoppedAt = FDateTime::UtcNow();

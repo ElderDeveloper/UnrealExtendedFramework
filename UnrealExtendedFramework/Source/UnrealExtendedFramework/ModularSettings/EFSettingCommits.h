@@ -2,11 +2,8 @@
 
 #pragma once
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 
 /** Snapshot just the rows in one instant edit, explicit apply, undo or rendering confirmation.
@@ -38,7 +35,6 @@ public:
 		if (Changed.IsEmpty() || !IsValid(Source) || Source->bStopping || Source->bApplyingStoredValues) return;
 		const int64 Serial = ++Source->ChangeSerial;
 		for (const FGameplayTag& Tag : Changed) Source->LastChanges.Add(Tag, Serial);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		for (const FGameplayTag& Tag : Changed)
 		{
 			auto* Bus = UEFMessageSubsystem::Get(Source);
@@ -47,7 +43,6 @@ public:
 			Message.SettingTag = Tag;
 			Bus->PublishFrom(Source, EFFrameworkMessages::SettingCommitted, Message);
 		}
-#endif
 	}
 
 private:

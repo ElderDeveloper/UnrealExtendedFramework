@@ -2,24 +2,25 @@
 
 #include "ExtendedDebugModule.h"
 
+#include "EFFoundationVersion.h"
+
+// Fails the build with a readable message if this copy is paired with an older foundation.
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedDebug");
+
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EDbgSubsystem.h"
 #include "EDbgMessages.h"
-#if EXTENDED_DEBUG_ENABLED && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if EXTENDED_DEBUG_ENABLED
 #include "Messages/EFMessageCatalog.h"
 #endif
-#include "EFFoundationVersion.h"
 #include "Kismet/GameplayStatics.h"
 #include "Modules/ModuleManager.h"
 #include "Platform/EFPlatformSubsystem.h"
 #include "Status/EFServiceStatus.h"
 
-// Fails the build with a readable message if this copy is paired with an older foundation.
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedDebug");
-
 DEFINE_LOG_CATEGORY(LogExtendedDebug);
 
-#if EXTENDED_DEBUG_ENABLED && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if EXTENDED_DEBUG_ENABLED
 namespace EDbgMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(CheatExecuted, "Extended.Debug.CheatExecuted", "A registered debug handler ran locally.");
@@ -52,12 +53,10 @@ void FExtendedDebugModule::StartupModule()
 #if EXTENDED_DEBUG_ENABLED
 	using namespace EDbgBuiltInCheats;
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::Register<FEDbgCheatExecuted>(TEXT("Extended.Debug.CheatExecuted"), TEXT("ExtendedDebug"),
 		false, {TEXT("bServerCommand")});
 	EFMessages::Register<FEDbgPlaytestFinished>(TEXT("Extended.Debug.PlaytestFinished"), TEXT("ExtendedDebug"),
 		false, {TEXT("Outcome"), TEXT("Attempts"), TEXT("FailedAttempts"), TEXT("bReportWritten")});
-#endif
 
 	UEDbgSubsystem::RegisterGlobalCheat(Make(TimeDilation, TEXT("Slows down or speeds up the game (1 is normal)."), TEXT("<scale>"), true),
 		[](const FEDbgCheatContext& Context)
@@ -122,9 +121,7 @@ void FExtendedDebugModule::ShutdownModule()
 {
 #if EXTENDED_DEBUG_ENABLED
 	using namespace EDbgBuiltInCheats;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	EFMessages::UnregisterOwner(TEXT("ExtendedDebug"));
-#endif
 	for (const FName& Name : { TimeDilation, ShowStatus, UnlockAchievement, AnalyticsConsent, ToggleWatches })
 	{
 		UEDbgSubsystem::UnregisterGlobalCheat(Name);

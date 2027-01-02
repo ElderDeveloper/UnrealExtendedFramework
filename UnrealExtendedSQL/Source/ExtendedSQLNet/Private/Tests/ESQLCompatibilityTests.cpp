@@ -9,9 +9,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
-#include "EFFoundationVersion.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 #include "Engine/World.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Testing/EFTestHelpers.h"
@@ -62,7 +60,6 @@ bool FESQLCatalogMismatchMessageTest::RunTest(const FString&)
 		Seen.Num() == 2 && !Seen.Last().bCompared && !Seen.Last().Missing && !Seen.Last().Extra && !Seen.Last().Changed);
 	return true;
 }
-#endif
 
 #if PLATFORM_WINDOWS
 

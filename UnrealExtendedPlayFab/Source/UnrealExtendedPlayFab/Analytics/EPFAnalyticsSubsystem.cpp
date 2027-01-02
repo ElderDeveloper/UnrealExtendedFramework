@@ -2,13 +2,10 @@
 
 #include "EPFAnalyticsSubsystem.h"
 #include "UnrealExtendedPlayFab.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "Analytics/EPFAnalyticsSinkSubsystem.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Async/EFCallContext.h"
-#endif
 #include "Engine/GameInstance.h"
 #include "Auth/EPFAuthSubsystem.h"
 #include "Shared/EPFSettings.h"
@@ -101,14 +98,12 @@ void UEPFAnalyticsSubsystem::ResetAccountCache()
 	// instance. A signed-out interval after logout must not feed the next user.
 	TArray<FEPFQueuedEvent> Startup;
 	if (bBeforeFirstLogin) Startup = MoveTemp(OfflineQueue);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Foundation can still be holding a batch for consent or an unavailable sink.
 	// Cut off only PlayFab delivery. Other destinations retain their own policies.
 	else if (const auto* Stream = UEFAnalyticsSubsystem::Get(this))
 	{
 		FoundationCutoff = Stream->GetLastSequence();
 	}
-#endif
 	bBeforeFirstLogin = false;
 	OfflineQueue.Reset();
 	if (GetPlayFabId().IsEmpty()) return;
@@ -211,7 +206,6 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 		Auth->OnLoggingOut.AddUObject(this, &UEPFAnalyticsSubsystem::OnPlayFabLoggingOut);
 	}
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (auto* Messages = UEFMessageSubsystem::Get(this))
 	{
 		const auto Channel = FGameplayTag::RequestGameplayTag(TEXT("Extended.PlayFab.SessionChanged"));
@@ -236,15 +230,10 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 			EFCallContext::FScope AutoLoginWrite(EFCallContext::New());
 			DispatchOrQueue(TEXT("player_login"), {});
 		};
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		auto Listener = Messages->RegisterListenerFrom<FEPFSessionChangedMessage>(
 			GetGameInstance()->GetSubsystem<UEPFAuthSubsystem>(), Channel, MoveTemp(OnSession), this);
-#else
-		auto Listener = Messages->RegisterListener<FEPFSessionChangedMessage>(Channel, MoveTemp(OnSession), EEFMessageMatch::ExactMatch, this);
-#endif
 		RemoveSessionListener = [Listener]() mutable { Listener.Unregister(); };
 	}
-#endif
 
 	// ── Level transitions ─────────────────────────────────────────────────────
 	PreLoadMapHandle  = FCoreUObjectDelegates::PreLoadMapWithContext.AddUObject(this,          &UEPFAnalyticsSubsystem::OnPreLoadMap);
@@ -428,14 +417,6 @@ void UEPFAnalyticsSubsystem::OnPlayFabLoginCompleted(const FEPFResult& Result, c
 
 	const UEPFSettings* Settings = GetSettings();
 	if (!Settings) return;
-
-#if !EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
-	if (Settings->AutoAnalyticsConfig.bTrackLogin && LastAutoLoginGeneration != GetSessionGeneration())
-	{
-		LastAutoLoginGeneration = GetSessionGeneration();
-		DispatchOrQueue(TEXT("player_login"), {});
-	}
-#endif
 
 	if (Settings->AutoAnalyticsConfig.bTrackDeviceInfo)
 	{

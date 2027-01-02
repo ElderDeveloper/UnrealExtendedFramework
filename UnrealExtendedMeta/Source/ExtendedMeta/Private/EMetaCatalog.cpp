@@ -1,9 +1,10 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "EMetaSubsystem.h"
+
 #include "EFFoundationVersion.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedMeta");
+
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Platform/EFPlatformCatalog.h"
@@ -110,4 +111,3 @@ void UEMetaSubsystem::StartCatalogWrite(FGuid RequestId, FName Operation, const 
     }
     else if (Service.IsValid()) Service->CancelRequest(Ticket);
 }
-#endif

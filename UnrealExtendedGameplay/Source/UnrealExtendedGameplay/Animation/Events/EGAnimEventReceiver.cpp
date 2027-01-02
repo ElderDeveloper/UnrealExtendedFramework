@@ -1,11 +1,8 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGAnimEventReceiver.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "UnrealExtendedGameplay/EGGameplayMessages.h"
-#endif
 
 #include "Animation/AnimInstance.h"
 #include "Components/ActorComponent.h"
@@ -34,11 +31,9 @@ void EGAnimEvents::Dispatch(const FEGAnimEvent& Event)
 	}
 
 	AActor* const Owner = Mesh->GetOwner();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const FGameplayTag Tag = Event.Tag;
 	const EEGAnimEventPhase Phase = Event.Phase;
 	const int32 WindowId = Event.WindowId;
-#endif
 	if (IsValid(Owner))
 	{
 		if (Owner->Implements<UEGAnimEventReceiver>())
@@ -66,7 +61,6 @@ void EGAnimEvents::Dispatch(const FEGAnimEvent& Event)
 			IEGAnimEventReceiver::Execute_ReceiveAnimEvent(AnimInstance, Event);
 		}
 	}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// The actor, components and animation instance are local consumers of the same dispatch.
 	if (Phase != EEGAnimEventPhase::Tick && IsValid(Mesh) && IsValid(Owner) && Mesh->GetOwner() == Owner)
 	{
@@ -80,5 +74,4 @@ void EGAnimEvents::Dispatch(const FEGAnimEvent& Event)
 			Bus->PublishFrom(Mesh, EGGameplayMessages::AnimNotify, Message);
 		}
 	}
-#endif
 }

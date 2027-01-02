@@ -13,11 +13,8 @@
 #include "Systems/Subtitle/EFSubtitleSubsystem.h"
 #include "Systems/Subtitle/Subsystem/EFSubtitleQueue.h"
 #include "Testing/EFTestHelpers.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "TimerManager.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSubtitleRoutingTest, "UnrealExtendedFramework.Subtitle.Routing",
@@ -71,7 +68,6 @@ bool FEFSubtitleRoutingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Opt out uses authored duration"), TimerRate(Sequence), 2.5f);
 	TestTrue(TEXT("Timers retired on cancel"), System->ActiveSequences.IsEmpty());
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!Bus) return false;
 	TArray<int32> Finished;
@@ -93,7 +89,6 @@ bool FEFSubtitleRoutingTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Only natural completion publishes once"), Finished.Num() == 1 && Finished[0] == Completed);
 	TestTrue(TEXT("Reentrant sequence survives the old timer"), Replacement && System->FindSequence(Replacement));
 	System->CancelSubtitleSequence(Replacement);
-#endif
 
 	APlayerController* Player = World->SpawnActor<APlayerController>();
 	if (!TestNotNull(TEXT("controller"), Player)) return false;

@@ -3,7 +3,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "GameFramework/OnlineReplStructs.h"
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Core/EGChessTypes.h"
@@ -16,12 +15,10 @@ class APlayerState;
 class UEGChessAIProfile;
 class UEGChessTimeControl;
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGChessMessages
 {
 	UNREALEXTENDEDGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameEnded);
 }
-#endif
 
 /** One authoritative final result per game, scoped to a table. No seat identities or move text. */
 USTRUCT(BlueprintType)

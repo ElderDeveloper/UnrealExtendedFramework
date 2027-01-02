@@ -2,10 +2,7 @@
 
 #include "EFSettingsWidgetAudioDevice.h"
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 #include "EFFrameworkMessages.h"
-#endif
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Widgets/SWidget.h"
@@ -54,7 +51,6 @@ void UEFSettingsWidgetAudioDevice::SetDeviceEventOwner(UEFAudioDeviceSubsystem* 
 	if (Devices)
 	{
 		Devices->OnAudioDevicesChanged.AddUniqueDynamic(this, &ThisClass::HandleAudioDevicesChanged);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		if (auto* Bus = UEFMessageSubsystem::Get(Devices))
 		{
 			ActiveDeviceListener = Bus->RegisterListenerFrom<FEFActiveAudioDeviceChangedMessage>(Devices,
@@ -64,7 +60,6 @@ void UEFSettingsWidgetAudioDevice::SetDeviceEventOwner(UEFAudioDeviceSubsystem* 
 						RefreshActiveDevice(Event.bInput ? EEFAudioDeviceType::Input : EEFAudioDeviceType::Output);
 				}, this);
 		}
-#endif
 		if (!ActiveDeviceListener.IsValid())
 			Devices->OnActiveAudioDeviceChanged.AddUniqueDynamic(this, &ThisClass::HandleActiveAudioDeviceChanged);
 	}

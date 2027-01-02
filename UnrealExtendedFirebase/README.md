@@ -1,6 +1,6 @@
 # Unreal Extended Firebase
 
-Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation` 1.8.0 or later in the 1.x series. Sign-out discards queued writes only for the outgoing Firebase account.
+Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation`. Sign-out discards queued writes only for the outgoing Firebase account.
 
 - **SDK-free REST client by default on desktop** (Win64, macOS, Linux) — compiles and ships without downloading the Firebase C++ SDK, keeps executable size small, and uses Foundation's HTTP pipeline with retries, write ordering, circuit breakers, and Server-Sent Events (SSE) streaming.
 - **Native Firebase C++ SDK (`14.2.0`)** on mobile (Android, iOS) and opt-in on desktop for development workflows, offline Firestore persistence, and native Realtime Database `OnDisconnect`.
@@ -149,7 +149,7 @@ When **Broadcast Messages** is enabled, `Extended.Firebase.Messaging.Registered`
 the registration state (`FEFBMessagingRegisteredMessage.bRegistered`). Repeated installation
 callbacks with the same state produce no additional messages.
 
-With Foundation 1.18, `AddMessageListener` and `ListenForUpdates` deliver mobile push and real-time
+`AddMessageListener` and `ListenForUpdates` deliver mobile push and real-time
 Remote Config updates through the owning subsystem's Foundation publication. Blueprint listeners
 use the same path. Publishing a tag manually cannot trigger these provider callbacks. Turning
 **Broadcast Messages** off keeps private listeners active and suppresses shared delivery.

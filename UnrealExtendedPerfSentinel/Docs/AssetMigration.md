@@ -1,13 +1,13 @@
 # Migrating to PerfSentinel 2
 
-[Foundation Asset Inspector](../../UnrealExtendedFoundation/Docs/AssetManagement.md) owns asset investigations. PerfSentinel measures the timing of a capture. Install Foundation 1.14 or later to enable navigation between them.
+[Foundation Asset Inspector](../../UnrealExtendedFoundation/Docs/AssetManagement.md) owns asset investigations. PerfSentinel measures the timing of a capture.
 
 ## Upgrade an editor utility
 
 1. Before upgrading, locate **Make Perf Sentinel Agent Filter** nodes with a connected or populated `AssetPath` pin. Record those paths for use in Foundation, disconnect the pin and compile the utility. The [sample clipboard text](../../Tests/PluginPlans/Fixtures/PerfSentinelV4/MakeAgentFilter.txt) shows the former pin.
 2. After upgrading, refresh the node. Use **Make Perf Sentinel Trace Selection** and **Open Foundation Asset Inspector** for time-based navigation. Check **Is Foundation Inspector Available** before enabling your action. The nodes live in the editor module. They require no agent toolset.
 3. Take `BuildId`, `RunId`, `SessionId` and `ProcessId` from the capture context. Use the original capture session ID. The report directory name is a separate lookup key. Supply the trace filename, such as `Capture_42.utrace`, and a finite increasing interval in trace seconds. Keep its adjacent `.metadata.json` file. The editor checks its capture identity and metadata schema 4 before opening the trace. Only fill `RequestId` for a load request from the same capture. A frame number is unrelated.
-4. Compile the utility and run it on a captured hitch. Repeat with the trace missing and with an unrelated session. The Inspector should clear the previous selection and explain missing evidence. On older Foundation installations the action is disabled.
+4. Compile the utility and run it on a captured hitch. Repeat with the trace missing and with an unrelated session. The Inspector should clear the previous selection and explain missing evidence.
 
 Use native `ReportInstanceMetric` for per-instance timing with an opaque GUID. Existing `ReportMetric` and `ReportPipelineStateCreated` calls can keep their optional object arguments. PerfSentinel ignores those arguments.
 

@@ -4,7 +4,7 @@ Epic Online Services for Unreal: Auth and Connect login, sessions, lobbies, matc
 
 ## Foundation messages
 
-With Foundation 1.16 or newer, listen for `Extended.EOS.SessionChanged` on the game instance.
+Listen for `Extended.EOS.SessionChanged` on the game instance.
 `FEEOSSessionChangedMessage` tracks `bIdentityLoggedIn` and `bGameServicesConnected` separately.
 A Connect-only player can reach Game Services while identity login is false. Use the EOS auth
 delegates when an individual login attempt needs a response.
@@ -13,10 +13,10 @@ delegates when an individual login attempt needs a response.
 requests to join. The sender, payload and SDK details stay on the dedicated callbacks. A change
 in these counts says nothing about lobby admission.
 
-With Foundation 1.18, `Extended.Platform.MatchFound` identifies `EOS` when a current offer is
+`Extended.Platform.MatchFound` identifies `EOS` when a current offer is
 available. Use the matchmaking subsystem to review, accept or reject the offer.
 
-Foundation 1.17 adds `Extended.Platform.OverlayChanged`. Filter `FEFPlatformOverlayMessage` by
+`Extended.Platform.OverlayChanged` reports the overlay. Filter `FEFPlatformOverlayMessage` by
 `Provider == "EOS"` and read `bActive`. Replacing the external UI closes an active overlay.
 The platform's **Broadcast Messages** setting controls this shared channel.
 

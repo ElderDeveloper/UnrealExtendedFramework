@@ -177,7 +177,7 @@ Ortak platform sonuçlarını [Platform](../Source/ExtendedFoundation/Private/Pl
 - [ ] **P6.4** UE 5.6, 5.8 ve 5.9'da Foundation'ı tek başına, ardından PlanTrial ve genişletilmiş eklenti kümelerini derle. [Bütünleştirme projesi](../../Tests/IntegratedVerification.md) dışındaki eklentileri kendi test projelerinde kapsa. Sahte sağlayıcı, gerçek SDK ve cihaz sonuçlarını ayrı kaydet.
 - [ ] **P6.5** Her hedef motor sürümünde Editor, paketli Development ve Shipping çalıştır. Shipping'de oyun mesajları çalışsın. Ayrıntılı iz, geliştirici kayıtları ve editör bağımlılıkları bulunmasın. [Shipping denetimine](../../Tests/PluginPlans/check_shipping.py) bu kontrolleri ekle.
 - [ ] **P6.6** P0 ölçümlerini tekrarla. Süre dağılımını, tahsisleri, kayıpları ve bellek sınırını karşılaştır. Yoğun yayın, döngü, dünya değişimi ve yüzlerce abone bağlama/kaldırma sonrasında canlı dinleyici veya nesne referansı sızıntısı kalmasın.
-- [ ] **P6.7** [Sürüm başlığını](../Source/ExtendedFoundation/Public/EFFoundationVersion.h) ve [eklenti tanımını](../UnrealExtendedFoundation.uplugin) birlikte güncelle. Yeni API'yi zorunlu kullanan modüllerin en düşük sürümünü açıkça belirt. İsteğe bağlı özellikleri sürüm kontrolüyle koru. Önceki proje örneğini tekrar derle, geçiş kılavuzunu ve test sonuçlarını yayımla.
+- [ ] **P6.7** [Sürüm başlığını](../Source/ExtendedFoundation/Public/EFFoundationVersion.h) ve [eklenti tanımını](../UnrealExtendedFoundation.uplugin) birlikte güncelle. Yeni API'yi kullanan modüllerin zorunlu sürümünü yükselt. Eski Foundation sürümleri için ayrı kod tutma. Önceki proje örneğini tekrar derle, geçiş kılavuzunu ve test sonuçlarını yayımla.
 
 ## 5. Doğrulama ve geri dönüş
 

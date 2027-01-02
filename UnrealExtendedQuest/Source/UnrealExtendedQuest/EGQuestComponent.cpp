@@ -1,10 +1,7 @@
 ﻿// Copyright Devil of the Plague. All Rights Reserved.
 #include "EGQuestComponent.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EGQuestMessages.h"
-#endif
 
 #include "EGQuestContext.h"
 #include "EGQuestGraph.h"
@@ -223,7 +220,6 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 		{
 			TArray<FGuid> RunsToProject = DirtyRunIds.Array();
 			RunsToProject.Sort();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			// Capture the final revision before terminal history can evict it. A cursor-only
 			// update, an unchanged projection or a refused input is not a new revision.
 			TArray<FEGQuestRunChangedMessage, TInlineAllocator<4>> Changes;
@@ -238,7 +234,6 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 				Change.LifecycleState = Next->LifecycleState;
 				Change.bPrivate = Next->bPrivate;
 			}
-#endif
 			RunRecords = MoveTemp(TransactionRunRecords);
 			for (const FGuid& RunId : RunsToProject)
 			{
@@ -252,7 +247,6 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 				}
 			}
 			CapTerminalRunHistory();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			// Nested commands are still queued. Every run in this transaction is now projected.
 			for (const auto& Change : Changes)
 			{
@@ -260,7 +254,6 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 				if (auto* Bus = UEFMessageSubsystem::Get(this))
 					Bus->PublishFrom(this, EGQuestMessages::RunChanged, Change);
 			}
-#endif
 		}
 		else
 		{
@@ -1040,7 +1033,6 @@ void UEGQuestComponent::BindContextDelegates(FGuid QuestInstanceGuid, UEGQuestCo
 			QueuePostCommit([this, QuestInstanceGuid, NotifyTag, Magnitude]()
 			{
 				OnQuestGameplayNotify.Broadcast(QuestInstanceGuid, NotifyTag, Magnitude);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 				if (IsValid(this) && HasQuestAuthority() && NotifyTag.IsValid() && FMath::IsFinite(Magnitude))
 				{
 					if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -1052,7 +1044,6 @@ void UEGQuestComponent::BindContextDelegates(FGuid QuestInstanceGuid, UEGQuestCo
 						Bus->PublishFrom(this, EGQuestMessages::GameplayNotify, Message);
 					}
 				}
-#endif
 			});
 		});
 }

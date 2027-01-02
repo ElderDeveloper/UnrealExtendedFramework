@@ -1,11 +1,8 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGPlan.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "ESGCommitEvents.h"
 #include "ESGMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "ESGInspection.h"
 #include "ESGStorage.h"
 #include "ESGOccurrences.h"
@@ -20,7 +17,6 @@
 
 namespace ESG
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Older SQL runtimes only support the explicit standalone context.
 	template<typename TSession>
 	static TWeakObjectPtr<const UObject> MessageSource(const TSession& Session, const FESGRequest& Request)
@@ -62,7 +58,6 @@ namespace ESG
 		if (Events.Changes & FCommitEvents::Inventory) Publish(ESGMessages::InventoryChanged);
 		if (Events.Changes & FCommitEvents::Quest) Publish(ESGMessages::QuestChanged);
 		if (Events.Changes & FCommitEvents::Dialogue) Publish(ESGMessages::DialogueChanged);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 		if (Events.Changes & FCommitEvents::Rules) Publish(ESGMessages::RulesChanged);
 		if (Events.Changes & FCommitEvents::Attributes) Publish(ESGMessages::AttributesChanged);
 		if (Events.Changes & FCommitEvents::Effects) Publish(ESGMessages::EffectsChanged);
@@ -73,9 +68,7 @@ namespace ESG
 		if (Events.Changes & FCommitEvents::Director) Publish(ESGMessages::DirectorChanged);
 		if (Events.Changes & FCommitEvents::Scenarios) Publish(ESGMessages::ScenariosChanged);
 		if (Events.Changes & FCommitEvents::Simulation) Publish(ESGMessages::SimulationChanged);
-#endif
 	}
-#endif
 
 	// One revision guards all modules in a scope, including absent rows. Keep receipts
 	// separately so an old operation never has to re-run its resolver after a restart.
@@ -690,9 +683,7 @@ namespace ESG
 			EFGameplayTrace::FScope Scope(Inspection);
 			if (Inspection.Id && EFGameplayTrace::IsEnabled()) InspectionResult(Inspection, R, Result);
 #endif
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			NotifyCommit(Database, R, Result);
-#endif
 			Reply(MoveTemp(Result));
 		}
 		void Stop(FString Reason)

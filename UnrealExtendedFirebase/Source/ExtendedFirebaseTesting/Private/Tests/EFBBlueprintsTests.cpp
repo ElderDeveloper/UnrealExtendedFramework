@@ -11,7 +11,6 @@
 #include "EFBBlueprintTestHelper.h"
 #include "EFBMessagingSubsystem.h"
 #include "EFBMessages.h"
-#include "EFFoundationVersion.h"
 #include "EFBTags.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "EFBSettings.h"
@@ -149,7 +148,6 @@ bool FEFBBlueprintsAsyncActionsTest::RunTest(const FString&)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFBMessageRouteTest, "UnrealExtendedFirebase.Client.MessageRouting",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -210,7 +208,6 @@ bool FEFBMessageRouteTest::RunTest(const FString&)
 	TestFalse(TEXT("Shutdown detaches provider listener"), Listener.IsValid());
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FEFBBlueprintsListenersAndLibraryTest,

@@ -1,11 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EAnimSubsystem.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EAnimMessages.h"
-#endif
 #include "Assets/EFAssetLoading.h"
 #include "EAnimAssetLoading.h"
 #include "Engine/World.h"
@@ -112,7 +109,6 @@ FEAnimToken UEAnimSubsystem::PlayWithReply(FEAnimHandle Handle, FName State, FRe
 	{
 		const FName InitialState = State.IsNone() ? Slot->Playback.GetProgram()->Entry : State;
 		OnStarted.Broadcast(Token, InitialState);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		// A local listener may have retired or replaced the slot synchronously.
 		if (!Find(Handle) || Slot->Serial != Token.Serial) return Token;
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -122,7 +118,6 @@ FEAnimToken UEAnimSubsystem::PlayWithReply(FEAnimHandle Handle, FName State, FRe
 			Message.State = InitialState;
 			Bus->PublishFrom(this, EAnimMessages::Started, Message);
 		}
-#endif
 	}
 	Dispatch(Token);
 	return Token;
@@ -180,7 +175,6 @@ bool UEAnimSubsystem::Seek(FEAnimToken Token, double Seconds)
 void UEAnimSubsystem::NotifyTerminal(FEAnimToken Token, const FEFResult& Result)
 {
 	OnTerminal.Broadcast(Token, Result);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// World teardown keeps local completion semantics, but has no live playback context.
 	if (!WorldId) return;
 	if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -190,7 +184,6 @@ void UEAnimSubsystem::NotifyTerminal(FEAnimToken Token, const FEFResult& Result)
 		Message.Result = Result;
 		Bus->PublishFrom(this, EAnimMessages::Terminal, Message);
 	}
-#endif
 }
 
 void UEAnimSubsystem::Dispatch(FEAnimToken Token)
@@ -202,7 +195,6 @@ void UEAnimSubsystem::Dispatch(FEAnimToken Token)
 	{
 		if (!Find(Token.Handle) || Slot->Serial != Token.Serial) return;
 		OnEvent.Broadcast(Token, Event);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		// Either callback can immediately start a new playback in this slot.
 		if (!Find(Token.Handle) || Slot->Serial != Token.Serial) return;
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -212,7 +204,6 @@ void UEAnimSubsystem::Dispatch(FEAnimToken Token)
 			Message.Marker = Event;
 			Bus->PublishFrom(this, EAnimMessages::Marker, Message);
 		}
-#endif
 	}
 }
 
