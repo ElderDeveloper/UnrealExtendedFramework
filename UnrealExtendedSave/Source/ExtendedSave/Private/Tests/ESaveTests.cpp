@@ -902,6 +902,75 @@ bool FESaveQueueTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveAutosaveTargetTest, "UnrealExtendedSave.AutosaveKeepsSlot",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveAutosaveTargetTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		UESaveSubsystem* GetSave() const { return Game->GetSubsystem<UESaveSubsystem>(); }
+
+		TSharedPtr<ESaveTest::FScopedSettings> Settings = MakeShared<ESaveTest::FScopedSettings>();
+		TSharedPtr<EFTest::FScopedGameInstance> Game = MakeShared<EFTest::FScopedGameInstance>();
+		FString Slot = ESaveTest::MakeSlotName();
+		FString AutosaveSlot = GetDefault<UESaveSettings>()->AutosaveSlotName;
+		TOptional<FEFResult> Saved;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->GetSave();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save)) return false;
+	const auto Done = [State]() { return !State->GetSave()->IsBusy(); };
+
+	ESaveTest::Step(Save) = TEXT("first");
+	Save->RequestAutosave();
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the autosave of a new game"), Done));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->GetSave();
+		TestEqual(TEXT("a game without a slot goes on in its autosave"), Current->GetActiveSlotName(), State->AutosaveSlot);
+
+		ESaveTest::Step(Current) = TEXT("manual");
+		Current->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; }, TEXT("Chapter 3"));
+		Current->RequestAutosave();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("a save and the autosave behind it"), [State, Done]() { return State->Saved.IsSet() && Done(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->GetSave();
+		TestTrue(TEXT("the slot was saved"), State->Saved->IsSuccess());
+		TestEqual(TEXT("the autosave was made after it"), Current->GetActiveData()->Info.SlotName, State->AutosaveSlot);
+		TestEqual(TEXT("and leaves the player in the slot"), Current->GetActiveSlotName(), State->Slot);
+
+		ESaveTest::Step(Current) = TEXT("requested");
+		Current->RequestSave(0.f);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the requested save"), [State, Done]()
+	{
+		return Done() && State->GetSave()->GetActiveData()->Info.SlotName == State->Slot;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->GetSave();
+		TestEqual(TEXT("a requested save goes into the slot"), ESaveTest::ReadStep(Current, State->Slot), FString(TEXT("requested")));
+		TestEqual(TEXT("the autosave keeps what it had"), ESaveTest::ReadStep(Current, State->AutosaveSlot), FString(TEXT("manual")));
+		TestEqual(TEXT("the slot keeps its own name"), Current->GetActiveData()->Info.DisplayName, FString(TEXT("Chapter 3")));
+
+		// An autosave that is still looking for its files is finished as the game closes, before the requested save.
+		const TGuardValue<bool> SaveOnClose(GetMutableDefault<UESaveSettings>()->bSaveWhenGameCloses, true);
+		ESaveTest::Step(Current) = TEXT("last");
+		Current->RequestSave(3600.f);
+		Current->RequestAutosave();
+		State->Game.Reset();
+		State->Game = MakeShared<EFTest::FScopedGameInstance>();
+		TestEqual(TEXT("closing keeps the last progress in the slot"), ESaveTest::ReadStep(State->GetSave(), State->Slot), FString(TEXT("last")));
+		TestEqual(TEXT("and in the autosave"), ESaveTest::ReadStep(State->GetSave(), State->AutosaveSlot), FString(TEXT("last")));
+		State->Game.Reset();
+		State->Settings.Reset();
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNowInTheQueueTest, "UnrealExtendedSave.SaveNowInTheQueue",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

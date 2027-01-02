@@ -8,7 +8,6 @@
 #include "EFBSettings.h"
 #include "EFBTypes.h"
 #include "Engine/GameInstance.h"
-#include "EFFoundationVersion.h"
 #include "GameplayTagContainer.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Subsystems/GameInstanceSubsystem.h"
@@ -59,11 +58,7 @@ protected:
 		{
 			if (UEFMessageSubsystem* Messages = GI->GetSubsystem<UEFMessageSubsystem>())
 			{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 				Messages->PublishFrom(this, Channel, Payload);
-#else
-				Messages->BroadcastMessage(Channel, Payload);
-#endif
 			}
 		}
 	}
@@ -76,7 +71,6 @@ protected:
 	template <typename TPayload>
 	bool DispatchListenerMessage(const FGameplayTag& Channel, const TPayload& Payload)
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		const auto* Settings = UEFBSettings::Get();
 		if (!Settings || !Settings->bBroadcastMessages) return false;
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -89,21 +83,14 @@ protected:
 		}
 		// A rejected publication or a closed bus must not bypass Foundation via direct delivery.
 		return true;
-#else
-		return false;
-#endif
 	}
 
 	bool IsListenerDelivery(const void* Payload) const
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		if (ListenerPayload != Payload || !ServiceCore || !ServiceCore->IsAlive()) return false;
 		const auto* Bus = UEFMessageSubsystem::Get(this);
 		const auto* Current = Bus ? Bus->GetCurrentMessage() : nullptr;
 		return Current && Current->ParentPublicationId == ListenerParent;
-#else
-		return false;
-#endif
 	}
 
 	TSharedPtr<FEFBServiceCore> ServiceCore;

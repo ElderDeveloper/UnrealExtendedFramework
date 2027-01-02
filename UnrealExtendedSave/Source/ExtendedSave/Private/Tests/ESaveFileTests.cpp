@@ -53,6 +53,7 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 	Info.Revision = FGuid(1, 2, 3, 4);
 	Info.EarlierRevisions = { FGuid(5, 6, 7, 8), FGuid(9, 10, 11, 12) };
 	Info.Thumbnail = { 5, 6 };
+	Info.bHasThumbnail = true;
 	Info.Extra.Add(TEXT("Difficulty"), TEXT("Hard"));
 
 	const uint64 Health = Data->Names.Add(TEXT("Health"), TEXT("i32"));

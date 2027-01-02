@@ -108,7 +108,7 @@ a token. The plugin keeps it out of the log and out of `Extended.Status`.
 
 ## Foundation messages
 
-Foundation 1.16 or newer delivers three game instance notifications without user data or join secrets.
+Foundation delivers three game instance notifications without user data or join secrets.
 
 - `Extended.Discord.ConnectionChanged` carries the latest `FEDiscordConnectionChangedMessage.State`.
 - `Extended.Discord.JoinRequestReceived` is an empty signal when someone asks to join. Use **On Join Request** to identify the requester and respond.

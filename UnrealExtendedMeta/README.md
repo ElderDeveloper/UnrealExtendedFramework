@@ -1,6 +1,6 @@
 # Unreal Extended Meta
 
-**Experimental 0.2.0 · UE 5.8 · Foundation 1.9 or newer in the 1.x series**
+**Experimental 0.2.0 · UE 5.8**
 
 One Extended plugin provides mobile App Events, Facebook sign-in and sharing, Quest Platform services, and an optional dedicated-server client. Select the native SDK at build time. The desktop Off profile passed the [UE 5.8.4 Editor tests](../Tests/IntegratedVerification.md#provider-checks). See [release checks](#release-checks) for the remaining packaged, device and service tests.
 
@@ -77,7 +77,7 @@ if (UEMetaSubsystem* Meta = UEMetaSubsystem::Get(this))
 
 For Quest, wire **OvrPlatformSubsystemStarted** on GameInstance to **Platform Started** before testing. Bind **On State Changed** and wait for `Quest.Ready` before using account APIs. The direct Quest operations bind to the signed-in user. Foundation binds queued writes to a provider and account when a suitable signed-in provider is known. Unbound writes can reach a different account or provider on retry. Use direct calls for operations that must reach this store. The title handles blocked access, retries and invitations. Gate protected content on verified ownership. See [Quest](Resources/Quest/README.md) for the full flow.
 
-### Foundation 1.9 tools
+### Foundation tools
 
 - To use game IDs directly on the headset, choose **Meta Quest Unlock From Catalog** or **Meta Quest Submit Catalog Score**. Both use the configured [Extended Platform catalog](Resources/Quest/README.md#direct-catalog-writes). Existing calls with native `Id` keep their behavior.
 - In **Extended Framework → Foundation → Asset Inspector**, look for `Meta.Quest.Catalog` under **Requests** or **Live leases**. On **Dependencies**, select **Dynamic roots** to include the configured catalog. Check additional target overlays separately.

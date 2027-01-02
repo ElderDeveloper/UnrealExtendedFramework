@@ -1,9 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
-#include "EFFoundationVersion.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if WITH_DEV_AUTOMATION_TESTS
 
 #include "Auth/EEOSAuthSubsystem.h"
 #include "CustomInvites/EEOSCustomInvitesSubsystem.h"
@@ -12,20 +11,16 @@
 #include "Messages/EFMessageCatalog.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Testing/EFTestHelpers.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
 #include "UI/EEOSUISubsystem.h"
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSMessageTest, "UnrealExtendedEOS.Messages.Lifecycle",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FEEOSMessageTest::RunTest(const FString&)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	TGuardValue<bool> Enabled(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true);
-#endif
 	EFTest::FScopedGameInstance Game;
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("EOS message bus"), Bus)) return false;
@@ -68,7 +63,6 @@ bool FEEOSMessageTest::RunTest(const FString&)
 		Badges[1].InviteCount == 1 && Badges[1].JoinRequestCount == 1 &&
 		Badges[2].InviteCount == 0 && Badges[2].JoinRequestCount == 1);
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	auto* Matchmaking = NewObject<UEEOSMatchmakingSubsystem>(Game.Get());
 	int32 Offers = 0;
 	auto Matches = Bus->RegisterListener<FEFPlatformMatchFoundMessage>(EFPlatformMessages::MatchFound,
@@ -90,9 +84,7 @@ bool FEEOSMessageTest::RunTest(const FString&)
 	Matchmaking->NotifyMatchIfCurrent(10, 12);
 	Matches.Unregister();
 	TestEqual(TEXT("Only one shared result per active offer"), Offers, 2);
-#endif
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	auto* UI = NewObject<UEEOSUISubsystem>(Game.Get());
 	TArray<bool> States;
 	auto OverlayListener = Bus->RegisterListener<FEFPlatformOverlayMessage>(EFPlatformMessages::OverlayChanged,
@@ -106,7 +98,6 @@ bool FEEOSMessageTest::RunTest(const FString&)
 	UI->HandleOverlayChange(false);
 	OverlayListener.Unregister();
 	TestTrue(TEXT("One shared overlay edge per transition"), States == TArray<bool>({true, false}));
-#endif
 	return true;
 }
 

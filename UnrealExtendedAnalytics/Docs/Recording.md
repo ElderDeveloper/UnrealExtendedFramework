@@ -4,7 +4,7 @@ Analytics Studio has two independent controls. Gameplay helpers forward events t
 
 ## Choose an owner for each event
 
-Before a playtest, inspect **Project Settings → Extended Framework → Extended Analytics**, `GetDestinationSummary()` and the host's SDK settings. Review the active sink list, the File and Http configuration, gameplay-tag forwarding, console logging and any unknown provider. The summary counts unrecognized sinks and configured message channels. With Foundation 1.17 or newer it also counts active forwarding roots. A selected parent and its child share one active root. It intentionally omits endpoint values, headers and unknown names. SDK collection outside Foundation is unknown.
+Before a playtest, inspect **Project Settings → Extended Framework → Extended Analytics**, `GetDestinationSummary()` and the host's SDK settings. Review the active sink list, the File and Http configuration, gameplay-tag forwarding, console logging and any unknown provider. The summary counts unrecognized sinks, configured message channels and active forwarding roots. A selected parent and its child share one active root. It intentionally omits endpoint values, headers and unknown names. SDK collection outside Foundation is unknown.
 
 In **Project Settings → Extended Framework → Analytics Studio → Instrumentation → Action Owners**, enter one [action key](EventFormat.md#action-keys-for-recording) per action that has another recording path. Unlisted actions keep using helpers. Restart the game instance after changing either the rules or Foundation's forwarded channels.
 
@@ -26,13 +26,13 @@ With this configuration `RecordDesignEvent("ui", "zoom", 1, "steps")` returns fa
 
 Check **Get Action Owner** on the game instance's Studio subsystem. A duplicate key, missing required forwarding or two owners for the same action return `Conflict` and block that helper. **Get Destination Summary** and desktop `Extended.Status` report counts and warnings without printing project identifiers. An invalid key or more than 128 entries blocks all helpers until the configuration is corrected and the game instance restarts.
 
-Foundation 1.16 merges parent, child and repeated subscriptions at game instance startup. Studio reads the same active policy. Earlier Foundation versions install one listener per selection, so remove overlapping roots to avoid a conflict. Direct calls and external providers remain independent. Two uncoordinated submissions get distinct identities, so import cannot merge them by action or timing.
+Foundation merges parent, child and repeated subscriptions at game instance startup. Studio reads the same active policy. Direct calls and external providers remain independent. Two uncoordinated submissions get distinct identities, so import cannot merge them by action or timing.
 
 Run `Automation RunTests UnrealExtendedAnalytics.Runtime.ActionOwners+UnrealExtendedAnalytics.Runtime.ProviderCoexistence` in a Development Editor. The [tests](../Source/ExtendedAnalytics/Private/Tests/EAStudioTests.cpp) exercise Foundation's message bus and a separate local Unreal `AnalyticsLog` session. They never instantiate your project's configured provider.
 
 ## Configure the project
 
-Install the bundled Foundation 1.16 (minimum 1.10) and enable Unreal Extended Analytics. Add `ExtendedAnalytics` and `ExtendedFoundation` to your game's module dependencies. Set **Analytics Studio → Local Recording** before launching. The defaults keep recording off. A minimal example for `Config/DefaultGame.ini` follows.
+Install the bundled Foundation and enable Unreal Extended Analytics. Add `ExtendedAnalytics` and `ExtendedFoundation` to your game's module dependencies. Set **Analytics Studio → Local Recording** before launching. The defaults keep recording off. A minimal example for `Config/DefaultGame.ini` follows.
 
 ```ini
 [/Script/ExtendedAnalytics.EAStudioSettings]
@@ -85,8 +85,7 @@ Pass the exact value the game set via `SetUserId`. An empty expected ID matches 
 
 **Call `EndInstrumentation()` before logout, switching accounts or losing host permission.** This invalidates outstanding attempts and revokes active and still-closing recordings. Recheck consent and explicitly grant the next scope. Even when the anonymous ID stays empty, the game knows when its own permission ends.
 
-- **Foundation 1.15** checks the account before opening a writer. A changed ID invalidates helper scopes and local grants synchronously, even when the ID changes back before the next event. Reassigning the same ID preserves the grant. The recorder uses `GetLastSequence()` to exclude all events through the grant, including a row currently in a debug callback.
-- **Foundation 1.10–1.14** can check the expected ID only on delivered rows. The host must close the previous account's scope before switching, even when no events are emitted. The recorder uses the latest debug row for the sequence cutoff.
+Foundation checks the account before opening a writer. A changed ID invalidates helper scopes and local grants synchronously, even when the ID changes back before the next event. Reassigning the same ID preserves the grant. The recorder uses `GetLastSequence()` to exclude all events through the grant, including a row currently in a debug callback.
 
 ### Diagnose a rejected start
 

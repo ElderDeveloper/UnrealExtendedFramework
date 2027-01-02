@@ -3,7 +3,6 @@
 
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
-#include "EFFoundationVersion.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
 
@@ -64,14 +63,7 @@ void UEAStudioSubsystem::InitializeActionOwners()
             continue;
         }
         auto& Resolved = ActionOwners.Add_GetRef(Rule);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
         const int32 Matches = Stream.IsValid() && Stream->IsMessageForwarded(Rule.MessageChannel) ? 1 : 0;
-#else
-        // Earlier Foundation versions install separate listeners for overlapping roots.
-        int32 Matches = 0;
-        for (const FGameplayTag& Root : UEFAnalyticsSettings::Get()->ForwardedMessageChannels)
-            if (Root.IsValid() && Rule.MessageChannel.MatchesTag(Root)) ++Matches;
-#endif
         // A missing binding or a second producer must never fall back to a helper.
         const int32 Required = Rule.Owner == EEAStudioActionOwner::ForwardedMessage ? 1 : 0;
         if (Matches != Required) Resolved.Owner = EEAStudioActionOwner::Conflict;
@@ -121,11 +113,7 @@ void UEAStudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     Stream = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
     if (Stream.IsValid())
     {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         CaptureInvalidatedHandle = Stream->OnCaptureInvalidated.AddUObject(this, &UEAStudioSubsystem::EndInstrumentation);
-#else
-        Stream->OnConsentChanged.AddDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
-#endif
     }
     InitializeActionOwners();
     InitializeRecording();
@@ -138,29 +126,18 @@ void UEAStudioSubsystem::Deinitialize()
     DeinitializeRecording();
     if (Stream.IsValid())
     {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         Stream->OnCaptureInvalidated.Remove(CaptureInvalidatedHandle);
         CaptureInvalidatedHandle.Reset();
-#else
-        Stream->OnConsentChanged.RemoveDynamic(this, &UEAStudioSubsystem::OnConsentChanged);
-#endif
     }
     Stream.Reset();
     Super::Deinitialize();
 }
 
-void UEAStudioSubsystem::OnConsentChanged(EEFAnalyticsConsent Consent)
-{
-    if (Consent != EEFAnalyticsConsent::Granted) EndInstrumentation();
-}
-
 bool UEAStudioSubsystem::CanSubmit() const
 {
     if (!Stream.IsValid() || !Stream->IsCollecting() || Stream->GetConsent() != EEFAnalyticsConsent::Granted) return false;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
     // Do not let another listener submit or re-grant before our own callback has run.
     if (Stream->IsInvalidatingCapture()) return false;
-#endif
     return true;
 }
 

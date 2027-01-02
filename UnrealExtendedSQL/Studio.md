@@ -21,7 +21,7 @@ if (!UESQLSetupLibrary::SetupSQLProject(Id, Result, Error)) return;
 const bool bCreated = UESQLSetupLibrary::SetupSQLProject(Id, Result, Error, true, true, false);
 ```
 
-With Foundation 1.17, the Gameplay Event Inspector records `SQL.WorkbenchPublished` after a successful sync or recovery and `SQL.WorkbenchDraftResolved` after a merge or discard. These observations belong to the editor or commandlet process. Source paths and revisions stay in the Workbench document refresh callback.
+The Gameplay Event Inspector records `SQL.WorkbenchPublished` after a successful sync or recovery and `SQL.WorkbenchDraftResolved` after a merge or discard. These observations belong to the editor or commandlet process. Source paths and revisions stay in the Workbench document refresh callback.
 
 ## Build a runtime bundle
 

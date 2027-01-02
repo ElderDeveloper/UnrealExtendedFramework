@@ -53,6 +53,7 @@ bool FEFGameplayTraceDispatchTest::RunTest(const FString& Parameters)
 	Action.Instigator = Player;
 	Action.Magnitude = 0.f;
 	const int32 PriorMessages = Bus->GetRecentMessages().Num();
+	AddExpectedMessage(TEXT("was not sent (InvalidMagnitude)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	TestFalse(TEXT("Invalid action still fails"), Action.Publish());
 	if (!TestEqual(TEXT("Rejection precedes delivery"), Rows.Num(), 1)) return false;
 	TestTrue(TEXT("Concrete rejection reason"), Rows[0].Outcome == EEFTraceOutcome::Rejected &&
@@ -167,6 +168,7 @@ bool FEFGameplayTraceMessagesTest::RunTest(const FString&)
 		Bus->BroadcastMessage(EFTraceTestTags::Second, Payload);
 		RecordLocal(ELocalScope::Editor, TEXT("TestEditor"), TEXT("Editor.Result"), EEFTraceOutcome::Accepted);
 	}
+	AddExpectedMessage(TEXT("was not sent (WrongPayload)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	Bus->BroadcastMessage(EFGameplayActions::Channel, Payload);
 	if (!TestEqual(TEXT("Two callbacks, a child, an editor event and a refusal"), Rows.Num(), 8)) return false;
 	TestTrue(TEXT("Reverse completions keep each originating world and step"),

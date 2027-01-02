@@ -6,13 +6,13 @@ The native investigation skill is discoverable through Unreal's `AgentSkillTools
 
 ## Engine versions
 
-The editor requires UnrealExtendedFoundation 1.8.0 or later in the 1.x series. In [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md), select a recorded playtest to open its analyzed performance report. The report viewer searches the configured report directory for an exact, case-sensitive run ID across all catalog pages. A missing report, multiple matching captures or a truncated catalog leaves the dashboard empty. Analyze the corresponding trace and refresh, or select a session manually. The viewer rechecks the run ID and analysis generation before displaying a match.
+The editor requires the UnrealExtendedFoundation from the same checkout. In [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md), select a recorded playtest to open its analyzed performance report. The report viewer searches the configured report directory for an exact, case-sensitive run ID across all catalog pages. A missing report, multiple matching captures or a truncated catalog leaves the dashboard empty. Analyze the corresponding trace and refresh, or select a session manually. The viewer rechecks the run ID and analysis generation before displaying a match.
 
 The plugin targets UE 5.6 and 5.8. Some pieces need 5.8: the agent toolset and skill (Unreal's ToolsetRegistry), the `raw_ping_ms` network field, and the analyzer's object snapshots and stack samples (TraceServices' object provider and stack frames). On older engines those are left out: the agent toolset is not built, and the report marks `objects` and `stack_samples` coverage `not_applicable` rather than empty.
 
 ## Move from a hitch to the Foundation Asset Inspector
 
-Choose a frame, load request or timing interval and select **Inspect in Foundation Asset Inspector**. Foundation 1.14 or later opens the matching trace interval. Keep the capture in its original layout under the configured trace directory, such as `Capture_42/Capture_42.utrace`. The editor uses the session identity and trace clock. Foundation also supplies anonymous request intervals and aggregate thread work. With older versions the report marks this channel unavailable and disables the Inspector action. Frame and I/O analysis remain available.
+Choose a frame, load request or timing interval and select **Inspect in Foundation Asset Inspector**. Foundation opens the matching trace interval. Keep the capture in its original layout under the configured trace directory, such as `Capture_42/Capture_42.utrace`. The editor uses the session identity and trace clock. Foundation also supplies anonymous request intervals and aggregate thread work.
 
 Use [Foundation](../UnrealExtendedFoundation/Docs/AssetManagement.md) for load tracking, content dependencies, package details and inventory comparisons. In automation, run `UnrealEditor-Cmd MyProject.uproject -run=EFAssetAudit -Unified -BuildInventory=current.json -BaselineInventory=previous.json` with the desired target profile. Review the [upgrade steps](Docs/AssetMigration.md) before upgrading Blueprint filters or archived reports.
 
@@ -38,7 +38,7 @@ PerfSentinel.AnalysisStatus
 
 SetCaptureProfile changes the current process settings without saving project configuration. Project Settings → Extended Framework → PerfSentinel controls persistent settings. MemoryLeak and HitchDiagnosis advertise launch requirements; use their dedicated launch workflow when allocation callstacks or platform scheduling are needed.
 
-Foundation 1.16 or later observes capture start, validated capture output and analysis completion once
+Foundation observes capture start, validated capture output and analysis completion once
 per process, including when several PIE games are open. Cancellation takes precedence over a queued
 success. The original process exit code remains available for diagnosis. A cancelled result never
 refreshes the report tab or returns true from `Succeeded()`.

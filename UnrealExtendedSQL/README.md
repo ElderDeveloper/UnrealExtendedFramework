@@ -127,7 +127,7 @@ Declare resident tables in `profile.json`. Declare STRICT tables with primary ke
 
 ## Open a session
 
-Enable `UnrealExtendedSQL` in a test project and add `ExtendedSQL` to the consuming module. The descriptor enables UnrealExtendedFoundation and SQLiteCore. The runtime requires Foundation 1.3 or later. For the editor, use Foundation 1.6 or later. Include `ESQLSession.h` for a standalone session or `ESQLSubsystem.h` for a game instance.
+Enable `UnrealExtendedSQL` in a test project and add `ExtendedSQL` to the consuming module. The descriptor enables UnrealExtendedFoundation and SQLiteCore. Use the Foundation from the same checkout. Include `ESQLSession.h` for a standalone session or `ESQLSubsystem.h` for a game instance.
 During play use `UESQLSubsystem::OpenSession` and `CloseSession`. The subsystem owns the session, adds a PIE instance suffix to durable paths and delivers callbacks after network dispatch. Standalone owners call `Update()` on the game thread. Open and close are loading and shutdown barriers. Keep the session on the game thread until closed.
 
 - Supply the role, open intent and absolute paths in C++. `FESQLProfile::FromJson` resolves one named database from a format-1 profile. It validates storage, replica and attachment declarations and the supported execution and image budgets. It does not implement a full project manifest.

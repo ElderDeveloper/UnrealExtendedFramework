@@ -158,11 +158,9 @@ FEFBListenerHandle UEFBMessagingSubsystem::AddMessageListener(UObject* Owner, FO
 	Entry->bHasOwner = Owner != nullptr;
 	Entry->Callback = MoveTemp(Callback);
 	const TWeakPtr<FMessageListenerEntry> WeakEntry(Entry);
-	FEFMessageListenerHandle Binding;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	auto* Bus = UEFMessageSubsystem::Get(this);
 	if (!Bus) return {};
-	Binding = Bus->RegisterListenerFrom<FEFBMessagingReceivedMessage>(this, EFBTags::MessagingMessageReceived,
+	FEFMessageListenerHandle Binding = Bus->RegisterListenerFrom<FEFBMessagingReceivedMessage>(this, EFBTags::MessagingMessageReceived,
 		[this, WeakEntry](FGameplayTag, const FEFBMessagingReceivedMessage& Update)
 		{
 			if (!IsListenerDelivery(&Update)) return;
@@ -170,7 +168,6 @@ FEFBListenerHandle UEFBMessagingSubsystem::AddMessageListener(UObject* Owner, FO
 				Listener->Callback(Update.Message);
 		}, Owner);
 	if (!Binding.IsValid()) return {};
-#endif
 	const TWeakObjectPtr<UEFBMessagingSubsystem> WeakThis(this);
 	Entry->Handle = FEFBListenerHandle([WeakThis, WeakEntry, Binding]() mutable
 	{
@@ -199,11 +196,8 @@ void UEFBMessagingSubsystem::DispatchIncomingMessage(const FEFBRemoteMessage& Me
 	BusMsg.Message = Message;
 	if (!DispatchListenerMessage(EFBTags::MessagingMessageReceived, BusMsg))
 	{
-		// Private delivery when the project opts out. Older Foundation versions lack source filters.
+		// Private delivery when the project opts out.
 		const auto Snapshot = Subscriptions;
-#if !EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
-		BroadcastFirebaseMessage(EFBTags::MessagingMessageReceived, BusMsg);
-#endif
 		for (const auto& Entry : Snapshot)
 			if (Entry->CanDeliver()) Entry->Callback(Message);
 	}

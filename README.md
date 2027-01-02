@@ -64,7 +64,7 @@ The **19 plugins** in this repository declare **72 modules**. Start with the fea
 |:--|:--|:--|:--:|
 | [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.19.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
-| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.3.0` beta |
+| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.4.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
 | [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, save report definitions, compare builds and export filtered reports. [Verification](UnrealExtendedAnalytics/Docs/Verification.md) | `0.9.1` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
@@ -84,7 +84,9 @@ The **19 plugins** in this repository declare **72 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. Use Foundation 1.18 for the [shared event catalog and message migration](UnrealExtendedFoundation/Docs/MessageMigration.md) and Foundation 1.14 for the unified asset reports and PerfSentinel 2.0 integration. When updating individual plugins, use Foundation 1.13 or later in the 1.x series for Save and Steam, 1.12 or later for EOS, 1.11 or later for Discord and 1.10 or later for Framework and Analytics. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. The [message guide](UnrealExtendedFoundation/Docs/MessageMigration.md) lists the events that the plugins share.
+
+Update the plugins together with Foundation. Each one requires Foundation 1.18 or later in the 1.x series, except Save, which requires 1.13 or later.
 
 | Submenu | Tools |
 |:--|:--|
@@ -169,7 +171,7 @@ The small shared base every plugin builds on. It uses only engine modules that e
 - **Settings**: `UEFDeveloperSettings` puts every plugin under **Project Settings → Extended Framework** and warns when a property marked `EFSecret` would ship in a `Default*.ini`.
 - **Credentials**: `FEFCredentialStore` keeps developer tokens and passwords per user, encrypted with DPAPI on Windows and in the Keychain on macOS.
 - **Status**: the `Extended.Status` console command reports every registered service: EOS login, PlayFab session, Steam client and game server, and HTTP requests in flight (`Extended.Status brief` for one line each). `Extended.Status.Overlay 1` draws the same on screen in development builds.
-- **Message bus**. Each game instance uses `UEFMessageSubsystem` for exact, parent and all-channel listeners. [Foundation 1.18](UnrealExtendedFoundation/Docs/MessageMigration.md) supports subscriptions scoped to a single publisher and validates payload types and authority across [94 registered channels](Tests/PluginPlans/events.txt). **Publish Checked Message** reports rejection and **Listen For Any Message** observes each publication once.
+- **Message bus**. Each game instance uses `UEFMessageSubsystem` for exact, parent and all-channel listeners. [Foundation 1.18](UnrealExtendedFoundation/Docs/MessageMigration.md) supports subscriptions scoped to a single publisher and validates payload types and authority across [94 registered channels](Tests/PluginPlans/events.txt). **Publish Checked Message** reports rejection and **Listen For Any Message** observes each publication once. In development builds the log names a message that was not sent, with the reason and the fix.
 - **Analytics**: `UEFAnalyticsSubsystem` batches events to every sink: log, JSON-lines file, an HTTP endpoint with offline persistence, PlayFab. It handles opt-in consent, session ids, sequence numbers and build attributes, and can forward message bus channels as events automatically.
 - **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS, PlayFab and Firebase, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, one write can reach several stores (**Also Send To**), and every call has a matching async Blueprint node. Discord shows the presence next to the store's own.
 - **Lobbies**: `UEFLobbySubsystem` creates, finds and joins lobbies on Steam and EOS with one API, and in Play In Editor without a store: search filters, join codes, invites, member attributes, kicking, changing the owner, and sending everyone to the game server. [Guide](UnrealExtendedFoundation/Docs/Lobbies.md).
@@ -254,7 +256,7 @@ Save games for any genre, standalone on the foundation. Steam is optional:
   - objects that implement `IESaveable`.
 - **Exact values:** every kind of variable, also in structs, lists and maps, and objects that live in them. Renamed and changed variables of old saves still find their place.
 - **A profile beside the slots** for unlocks and lifetime stats. Loading an old slot takes nothing away from it, and the profiles of two machines are merged.
-- **Slots for menus:** each slot carries its display name, time, play time, level, a thumbnail and extra fields, and can be listed without loading it.
+- **Slots for menus:** each slot carries its display name, time, play time, level, a thumbnail and extra fields, and can be listed without loading it. A thumbnail is read when a menu asks for it.
 - **Crash-safe:** each save writes over the older of two copies and ends with a checksum. Loading falls back to the backup when the newest copy is damaged or cut short.
 - **Versioned:** `UESaveMigration` steps upgrade old saves, and saves from newer builds are refused.
 - **Streaming levels:** their state is kept while they are unloaded.
@@ -267,7 +269,7 @@ Save games for any genre, standalone on the foundation. Steam is optional:
 
 Open **Extended Framework → Analytics → Analytics Studio → Report sample**. Select **Failure rate** to inspect the two failed attempts, then compare builds A and B. You can also [generate the interactive report offline](UnrealExtendedAnalytics/README.md#run-without-unreal) without starting Unreal.
 
-[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. Foundation 1.15 closes Studio permissions immediately when the account changes. Use **Try Start Local Recording** to see why a grant failed. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
+[Local recording](UnrealExtendedAnalytics/Docs/Recording.md) is off by default. Each game instance needs host authorization for the active account and granted Foundation consent. Foundation closes Studio permissions immediately when the account changes. Use **Try Start Local Recording** to see why a grant failed. The optional Blueprint and C++ helpers send events through Foundation to all configured destinations. Disable independent sinks and providers for a local-only trial.
 
 ### 🛠️ Extended Debug
 
@@ -351,7 +353,7 @@ A desktop-focused Steam integration split into small runtime and editor modules:
 
 ### 🔥 Extended Firebase
 
-Firebase provides client, server Admin and Blueprint APIs. Its editor tools use the shared menu in Foundation 1.6.
+Firebase provides client, server Admin and Blueprint APIs. Its editor tools use the shared menu.
 
 - **SDK-free REST default on desktop** (Win64, macOS, Linux) with retries, per-path write ordering, circuit breakers, Server-Sent Events (SSE) listeners for Realtime Database, and resumable Cloud Storage uploads.
 - **Native Firebase C++ SDK (`14.2.0`)** on Android/iOS and opt-in on desktop for offline Firestore persistence and native `OnDisconnect`.
@@ -423,7 +425,7 @@ PerfSentinel.AnalysisStatus
 
 | Plugin | Documented test environment | Setup |
 |:--|:--|:--|
-| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 and 5.9 hosts](UnrealExtendedAnalytics/Docs/Host.md). | Use Foundation 1.10.0 or later in the 1.x series and [test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
+| [Analytics](UnrealExtendedAnalytics/README.md) | [Linux C++20 and SQLite checks](UnrealExtendedAnalytics/Docs/Verification.md). [UE 5.8 and 5.9 hosts](UnrealExtendedAnalytics/Docs/Host.md). | [Test with the sample](UnrealExtendedAnalytics/README.md#try-the-sample). |
 | [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
 | [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [authoring tools](UnrealExtendedSQL/Tools/README.md) use Python 3.11+ with SQLite 3.37+. |
 | [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |

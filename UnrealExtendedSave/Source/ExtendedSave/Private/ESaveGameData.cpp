@@ -60,14 +60,13 @@ void UESaveIndex::RecordSlot(const FESaveSlotInfo& Info, int32 Copy)
 	RecentRotations.Remove(Info.SlotName);
 	NewestCopy.Add(Info.SlotName, Copy);
 	LastSaveSequence = FMath::Max(LastSaveSequence, Info.SaveSequence);
-	if (FESaveSlotInfo* Existing = FindSlot(Info.SlotName))
+	FESaveSlotInfo* Listed = FindSlot(Info.SlotName);
+	if (!Listed)
 	{
-		*Existing = Info;
+		Listed = &Slots.AddDefaulted_GetRef();
 	}
-	else
-	{
-		Slots.Add(Info);
-	}
+	*Listed = Info;
+	Listed->LeaveOutThumbnail();
 }
 
 void UESaveIndex::RemoveSlot(const FString& SlotName)

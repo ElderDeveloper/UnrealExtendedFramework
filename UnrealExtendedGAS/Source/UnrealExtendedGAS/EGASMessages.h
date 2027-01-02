@@ -3,20 +3,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "GameplayAbilitySpec.h"
 #include "NativeGameplayTags.h"
 #include "EGASMessages.generated.h"
 
 class AActor;
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGASMessages
 {
 	UNREALEXTENDEDGAS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityGranted);
 	UNREALEXTENDEDGAS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityEnded);
 }
-#endif
 
 /** A spec was granted on the authority. Activation, cost and commit are independent. */
 USTRUCT(BlueprintType)

@@ -1,11 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFVoiceSettings.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "NativeGameplayTags.h"
 
 #define LOCTEXT_NAMESPACE "EFVoiceSettings"
@@ -47,7 +44,6 @@ void UEFVoiceDeviceSetting::OnRegistered()
 		VoiceRouteOwner = Devices;
 		Devices->RefreshVoiceRoute(Provider);
 		if (VoiceRouteOwner.Get() != Devices) return; // Refresh can notify listeners synchronously.
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		if (auto* Bus = UEFMessageSubsystem::Get(Devices))
 		{
 			VoiceListener = Bus->RegisterListenerFrom<FEFVoiceRouteChangedMessage>(Devices, EFFrameworkMessages::VoiceRouteChanged,
@@ -57,7 +53,6 @@ void UEFVoiceDeviceSetting::OnRegistered()
 						HandleRouteChanged(VoiceRouteOwner->GetVoiceRouteStatus(Provider));
 				}, this);
 		}
-#endif
 		if (!VoiceListener.IsValid()) Devices->OnVoiceRouteChanged.AddUniqueDynamic(this, &ThisClass::HandleRouteChanged);
 	}
 	RefreshValues();

@@ -111,6 +111,8 @@ private:
  *   listener are delivered at once, up to a nesting depth of 16.
  * - Messages are local to this game instance. They are not replicated; send an RPC first if other
  *   machines need to know.
+ * - A message that is not sent is named in the log with the reason, once per channel and reason in
+ *   each game instance. Shipping builds stay silent.
  */
 UCLASS(Config=Game)
 class EXTENDEDFOUNDATION_API UEFMessageSubsystem : public UGameInstanceSubsystem
@@ -140,8 +142,8 @@ public:
 	template <typename TPayload>
 	EEFMessageResult PublishFrom(const UObject* Source, FGameplayTag Channel, const TPayload& Payload)
 	{
-		if (!IsInGameThread()) return EEFMessageResult::Unavailable;
-		return PublishFrom(Source, Channel, FInstancedStruct::Make(Payload));
+		// Refused on any other thread, so the payload is not copied there.
+		return PublishFrom(Source, Channel, IsInGameThread() ? FInstancedStruct::Make(Payload) : FInstancedStruct());
 	}
 
 	/** Sends Payload to every listener that hears Channel. Payload may be empty. */
@@ -226,7 +228,16 @@ public:
 
 private:
 	friend class UEFPlayerNoticeComponent;
+	friend struct FEFGameplayAction;
 	EEFMessageResult BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source, bool bNotice = false);
+
+	/** Names a message that was not sent in the log. Bus is null if its game is unknown, and then every refusal is logged. */
+	static void WarnRefused(UEFMessageSubsystem* Bus, FGameplayTag Name, const UObject* Source, const TCHAR* Reason, const TCHAR* Help);
+#if !UE_BUILD_SHIPPING
+	/** Names and reasons that this game already logged. */
+	TSet<TPair<FName, FName>> ReportedRefusals;
+#endif
+
 	const FEFMessageRecord* Current = nullptr;
 	int64 NextPublication = 0;
 	bool bClosed = false;

@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Messages/EFGameplayTraceInternal.h"
+#include "Messages/EFMessageRefusal.h"
 
 namespace EFGameplayActions
 {
@@ -19,25 +20,36 @@ namespace EFGameplayActions
 
 namespace EFGameplayActions
 {
-	static const TCHAR* ValidationError(const FEFGameplayAction& Action, const UWorld* World)
+	FEFMessageRefusal Validate(const FEFGameplayAction& Action, const UWorld* World)
 	{
-		if (!IsInGameThread() || !IsValid(World)) return TEXT("InvalidWorld");
-		if (World->GetNetMode() == NM_Client) return TEXT("ClientCannotPublish");
-		if (!IsValid(Action.Instigator.Get())) return TEXT("InvalidInstigator");
-		if (Action.Instigator->GetWorld() != World) return TEXT("WrongInstigatorWorld");
-		if (!Action.Instigator->HasAuthority()) return TEXT("NoAuthority");
-		if (Action.Target && (!IsValid(Action.Target.Get()) || Action.Target->GetWorld() != World)) return TEXT("InvalidTarget");
-		if (!Action.ActionTag.IsValid()) return TEXT("InvalidActionTag");
+		if (!IsInGameThread())
+			return { TEXT("NotOnGameThread"), TEXT("send it from the game thread") };
+		if (!IsValid(Action.Instigator.Get()))
+			return { TEXT("InvalidInstigator"), TEXT("set Instigator to an actor that still exists") };
+		if (!IsValid(World))
+			return { TEXT("InvalidWorld"), TEXT("there is no world to send it in") };
+		if (World->GetNetMode() == NM_Client)
+			return { TEXT("ClientCannotPublish"), TEXT("only the server may send gameplay actions") };
+		if (Action.Instigator->GetWorld() != World)
+			return { TEXT("WrongInstigatorWorld"), TEXT("the instigator is in another world") };
+		if (!Action.Instigator->HasAuthority())
+			return { TEXT("NoAuthority"), TEXT("this machine has no authority over the instigator") };
+		if (Action.Target && (!IsValid(Action.Target.Get()) || Action.Target->GetWorld() != World))
+			return { TEXT("InvalidTarget"), TEXT("the target is in another world or is being destroyed") };
+		if (!Action.ActionTag.IsValid())
+			return { TEXT("InvalidActionTag"), TEXT("set ActionTag to the outcome") };
 		if (!FMath::IsFinite(Action.Magnitude) || Action.Magnitude <= 0.f ||
-			static_cast<double>(Action.Magnitude) > MAX_int32) return TEXT("InvalidMagnitude");
-		if (Action.PublisherId.IsNone() ? Action.Sequence != 0 : Action.Sequence <= 0) return TEXT("InvalidPublisherSequence");
-		return nullptr;
+			static_cast<double>(Action.Magnitude) > MAX_int32)
+			return { TEXT("InvalidMagnitude"), TEXT("Magnitude must be above 0 and at most 2147483647") };
+		if (Action.PublisherId.IsNone() ? Action.Sequence != 0 : Action.Sequence <= 0)
+			return { TEXT("InvalidPublisherSequence"), TEXT("set a PublisherId and a Sequence above 0, or neither") };
+		return {};
 	}
 }
 
 bool FEFGameplayAction::IsValidForWorld(const UWorld* World) const
 {
-	return EFGameplayActions::ValidationError(*this, World) == nullptr;
+	return !EFGameplayActions::Validate(*this, World);
 }
 
 bool FEFGameplayAction::Publish() const
@@ -47,16 +59,19 @@ bool FEFGameplayAction::Publish() const
 
 bool FEFGameplayAction::PublishFrom(const UObject* Source) const
 {
-	if (!IsInGameThread()) return false;
-	const bool bHasActor = IsValid(Instigator.Get());
-	const TCHAR* Error = bHasActor ? EFGameplayActions::ValidationError(*this, Instigator->GetWorld()) : TEXT("InvalidInstigator");
-	UEFMessageSubsystem* Messages = Error ? nullptr : UEFMessageSubsystem::Get(Instigator.Get());
-	if (!Messages)
+	const bool bGameThread = IsInGameThread();
+	const AActor* Actor = bGameThread && IsValid(Instigator.Get()) ? Instigator.Get() : nullptr;
+	FEFMessageRefusal Refusal = EFGameplayActions::Validate(*this, Actor ? Actor->GetWorld() : nullptr);
+	// The source still tells which game refused an action without an instigator.
+	const UObject* Context = Actor ? Actor : Source;
+	UEFMessageSubsystem* Messages = bGameThread ? UEFMessageSubsystem::Get(Context) : nullptr;
+	if (!Refusal && !Messages) Refusal = { TEXT("NoMessageSubsystem"), TEXT("the instigator's world has no game instance") };
+	if (Refusal)
 	{
 #if !UE_BUILD_SHIPPING
-		EFGameplayTrace::Describe(bHasActor ? Instigator.Get() : Source, EFGameplayTrace::NewId(), *this, Source,
-			EEFTraceOutcome::Rejected, Error ? Error : TEXT("NoMessageSubsystem"));
+		EFGameplayTrace::Describe(Context, EFGameplayTrace::NewId(), *this, Source, EEFTraceOutcome::Rejected, Refusal.Reason);
 #endif
+		UEFMessageSubsystem::WarnRefused(Messages, ActionTag, bGameThread ? Source : nullptr, Refusal.Reason, Refusal.Help);
 		return false;
 	}
 	return Messages->PublishFrom(Source, EFGameplayActions::Channel, *this) == EEFMessageResult::Sent;

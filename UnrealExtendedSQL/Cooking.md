@@ -34,7 +34,7 @@ The default behavior registers Unreal asset packages. To also build and stage ma
 
 ## Foundation asset audit
 
-With Foundation 1.9 or newer, explicitly including dynamic sources in the editor audit runs **Validate SQL Cook Profiles**. Each discovered package appears as a root labelled `SQL`. The audit reads published source files in a temporary workspace, even when automatic catalog builds are enabled. It leaves staged bundles, packaging settings and cook lists unchanged.
+Explicitly including dynamic sources in the editor audit runs **Validate SQL Cook Profiles**. Each discovered package appears as a root labelled `SQL`. The audit reads published source files in a temporary workspace, even when automatic catalog builds are enabled. It leaves staged bundles, packaging settings and cook lists unchanged.
 
 No configured profiles, a failed catalog check or disabled **Scan Text** are reported as coverage gaps. A failed profile suppresses the whole SQL result. Text matches are hints for existing packages. Supply paths assembled at runtime separately.
 

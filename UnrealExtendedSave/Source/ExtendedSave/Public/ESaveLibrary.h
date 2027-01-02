@@ -18,7 +18,7 @@ class EXTENDEDSAVE_API UESaveLibrary : public UBlueprintFunctionLibrary
 	GENERATED_BODY()
 
 public:
-	/** Every save slot, newest first, for a load menu. */
+	/** Every save slot, newest first, for a load menu. Load Save Slot Thumbnail reads the image of one. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static TArray<FESaveSlotInfo> GetSaveSlots(const UObject* WorldContextObject);
 

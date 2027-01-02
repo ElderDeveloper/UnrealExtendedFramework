@@ -5,8 +5,7 @@
 #include "Async/Async.h"
 #include "Async/TaskGraphInterfaces.h"
 #include "PerfSentinelTraceController.h"
-#include "EFFoundationVersion.h"
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #endif
 
@@ -97,7 +96,7 @@ void FPerfSentinelAnalysisManager::CompleteOnGameThread(bool bSucceeded, FPerfSe
 	{
 		UE_LOG(LogPerfSentinel, Error, TEXT("AnalysisManager: Analysis failed: %s"), *LastError);
 	}
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 	EFGameplayTrace::RecordLocal(EFGameplayTrace::ELocalScope::Process, TEXT("UnrealExtendedPerfSentinel"),
 		TEXT("PerfSentinel.Analysis"), bCancelled ? EEFTraceOutcome::Skipped :
 		bSucceeded ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Rejected);
@@ -105,7 +104,7 @@ void FPerfSentinelAnalysisManager::CompleteOnGameThread(bool bSucceeded, FPerfSe
 	CompletedEvent.Broadcast(bSucceeded, Result, Error);
 }
 
-#if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Testing/EFTestHelpers.h"

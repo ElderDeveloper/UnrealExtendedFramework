@@ -4,7 +4,6 @@
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EAStudioSettings.h"
-#include "EFFoundationVersion.h"
 #include "HAL/Event.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformProperties.h"
@@ -200,26 +199,12 @@ public:
 
     bool Owned() const
     {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         return Stream.IsValid() && Stream->HasSink(GetSinkName(), this);
-#else
-        if (Stream.IsValid())
-            for (const auto& Sink : Stream->GetSinks())
-                if (&Sink.Get() == this) return true;
-        return false;
-#endif
     }
 
     bool Registered() const
     {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         return Stream.IsValid() && Stream->HasSink(GetSinkName());
-#else
-        if (Stream.IsValid())
-            for (const auto& Sink : Stream->GetSinks())
-                if (Sink->GetSinkName() == GetSinkName()) return true;
-        return false;
-#endif
     }
 
     bool CanAttach() const
@@ -237,9 +222,7 @@ public:
     {
         if (!Active || !Owned() || !Enabled() || !Session.Equals(Stream->GetSessionId(), ESearchCase::CaseSensitive))
             return false;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         if (Stream->IsInvalidatingCapture() || !Stream->MatchesUserId(Expected)) return false;
-#endif
         const auto& C = Active->Policy;
         const auto* S = GetDefault<UEAStudioSettings>();
         if (C.Project != EAStudio::Ascii(S->ProjectId) || C.Build != EAStudio::Ascii(S->BuildLabel) ||
@@ -288,10 +271,8 @@ public:
             return FEFResult::Failure(Source, TEXT("CollectionDisabled"), TEXT("Foundation analytics collection is disabled."));
         if (!Enabled())
             return FEFResult::Failure(Source, TEXT("ConsentRequired"), TEXT("Recording requires granted Foundation consent."));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         if (Stream->IsInvalidatingCapture())
             return FEFResult::Failure(Source, TEXT("AccountTransition"), TEXT("Wait for the current permission change to finish."));
-#endif
         return FEFResult::Success(Source);
     }
 
@@ -307,15 +288,9 @@ public:
         if (!Setup.IsSuccess()) return Setup;
         C.Session = EAStudio::Ascii(Stream->GetSessionId());
         C.StartedUtc = EAStudio::Ascii(FDateTime::UtcNow().ToIso8601());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         if (!Stream->MatchesUserId(ExpectedUser))
             return FEFResult::Failure(Source, TEXT("AccountMismatch"), TEXT("The host grant does not match the Foundation account."));
         C.Cutoff = Stream->GetLastSequence();
-#else
-        // Older Foundation copies expose only the sequence on the latest debug row.
-        const auto& Recent = Stream->GetRecentEvents();
-        C.Cutoff = Recent.IsEmpty() ? 0 : Recent.Last().Sequence;
-#endif
         if (!C.Valid()) return FEFResult::InvalidArgument(Source, TEXT("Check the saved folder and session metadata."));
         auto Job = std::make_shared<EARecording::FJournal>(std::move(C));
         if (!Submit(Job, Id))
@@ -612,10 +587,7 @@ FString UEAStudioSubsystem::GetDestinationSummary() const
         else ++Unknown;
     }
     const auto* S = UEFAnalyticsSettings::Get();
-    FString ActiveRoots;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
-    ActiveRoots = FString::Printf(TEXT("Active forwarding roots=%d. "), Stream->GetForwardedMessageRootCount());
-#endif
+    const FString ActiveRoots = FString::Printf(TEXT("Active forwarding roots=%d. "), Stream->GetForwardedMessageRootCount());
     return FString::Printf(TEXT("LocalAnalytics %s. Foundation other sinks %d%s (%d unknown). Configured File=%d Http=%d Log=%d forwarded channels=%d. %s")
         TEXT("Review independent copies, SDK collection and duplicate forwarding before authorizing. External SDK state unknown."),
         Local, Other, *Names, Unknown, S->bFileSink ? 1 : 0, S->HttpEndpoint.IsEmpty() ? 0 : 1,

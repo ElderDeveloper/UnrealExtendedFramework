@@ -10,8 +10,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Http/EFHttpClient.h"
-#include "EFFoundationVersion.h"
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #endif
 #include "Misc/Base64.h"
@@ -43,7 +42,7 @@ struct FExtendedAtlassianPendingRequest
 
 namespace ExtendedAtlassianClientPrivate
 {
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 	static void Observe(const TCHAR* Stage, EEFTraceOutcome Outcome)
 	{
 		// The shared transport has no owning game. Even during PIE the workspace belongs to the editor.
@@ -54,7 +53,7 @@ namespace ExtendedAtlassianClientPrivate
 
 	static void Complete(const FExtendedAtlassianResponseDelegate& Callback, const FExtendedAtlassianResponse& Response)
 	{
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 		const bool bDiscarded = Response.Error.Code == TEXT("Cancelled") || Response.Error.Code == TEXT("StaleAuthRequest");
 		Observe(TEXT("Atlassian.Request"), Response.IsSuccess() ? EEFTraceOutcome::Accepted :
 			bDiscarded ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected);
@@ -413,7 +412,7 @@ void FExtendedAtlassianClient::SetAuthState(EExtendedAtlassianAuthState NewState
 	}
 
 	AuthState = NewState;
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if !UE_BUILD_SHIPPING
 	const TCHAR* Stage = NewState == EExtendedAtlassianAuthState::Verified ? TEXT("Atlassian.Auth.Verified") :
 		NewState == EExtendedAtlassianAuthState::Unverified ? TEXT("Atlassian.Auth.Unverified") :
 		NewState == EExtendedAtlassianAuthState::Failed ? TEXT("Atlassian.Auth.Failed") : TEXT("Atlassian.Auth.NotConfigured");

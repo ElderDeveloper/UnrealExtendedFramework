@@ -6,7 +6,7 @@ the Steam Web API and publishing tools, for Win64, Linux and macOS. The
 
 ## Foundation messages
 
-With Foundation 1.16 or newer, listen for `Extended.Steam.ConnectionChanged` on the game instance.
+Listen for `Extended.Steam.ConnectionChanged` on the game instance.
 `FESteamConnectionChangedMessage.bConnected` reports a connection, disconnect or final connection
 failure. Repeated status callbacks and retries produce no additional messages. The Steam User
 delegates still report individual attempts and SDK errors.
@@ -19,7 +19,7 @@ follow the platform lobby channels separately.
 repeats among the latest 128 order IDs in this Steam client session. Verify payment and delivery
 on a trusted server before granting any entitlement.
 
-Foundation 1.17 adds `Extended.Platform.OverlayChanged`. Filter `FEFPlatformOverlayMessage` by
+`Extended.Platform.OverlayChanged` reports the overlay. Filter `FEFPlatformOverlayMessage` by
 `Provider == "Steam"` and read `bActive`. Losing the Steam client closes an active overlay.
 The platform's **Broadcast Messages** setting controls this shared channel.
 

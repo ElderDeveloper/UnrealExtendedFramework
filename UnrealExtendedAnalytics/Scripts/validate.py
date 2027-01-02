@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 sys.dont_write_bytecode = True
+import verify_host
 import verify_recorder
 import report
 
@@ -45,9 +46,10 @@ def check_plugin():
             "Review the runtime dependency list")
     foundation = ROOT.parent / "UnrealExtendedFoundation/UnrealExtendedFoundation.uplugin"
     if foundation.exists():
-        version = json.loads(foundation.read_text(encoding="utf-8-sig"))["VersionName"]
-        major, minor, *_ = map(int, version.split("."))
-        require(major == 1 and minor >= 10, "Expected Foundation 1.10 or later in the 1.x series")
+        try:
+            version = verify_host.foundation_version(foundation.parent)
+        except ValueError as error:
+            raise SystemExit(str(error))
         print("Foundation descriptor", version, flush=True)
     else:
         print("Sibling Foundation descriptor absent. Running standalone checks only.", flush=True)

@@ -1,7 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #pragma once
 
-#include "EFFoundationVersion.h"
 #include "ESGContext.h"
 #include "ESGPlan.h"
 
@@ -47,7 +46,6 @@ namespace ESG
 					TEXT("quest_changed quest_recovered quest_held quest_repaired quest_reward_assigned quest_reward_forfeited quest_penalty_paid"));
 				Add(TEXT("dialogue"), Dialogue, TEXT("SQL.Dialogue"),
 					TEXT("dialogue_started dialogue_ended dialogue_completed dialogue_option_selected dialogue_revised dialogue_suspended"));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 				Add(TEXT("items"), Inventory, TEXT("SQL.Inventory"),
 					TEXT("item_container_defined item_container_changed item_container_removed item_opened item_closed item_access_revoked ")
 					TEXT("item_reserved item_released item_hold_expired item_hold_settled item_job_started item_job_claim item_job_collected ")
@@ -96,7 +94,6 @@ namespace ESG
 				Add(TEXT("simulation"), Simulation, TEXT("SQL.Simulation"),
 					TEXT("activity_changed production_changed scene_resolved simulation_job_resolved simulation_job_offered simulation_ticket_changed ")
 					TEXT("simulation_place_changed simulation_need_reached simulation_credit_taken"));
-#endif
 				return Result;
 			}();
 			return Lookup;

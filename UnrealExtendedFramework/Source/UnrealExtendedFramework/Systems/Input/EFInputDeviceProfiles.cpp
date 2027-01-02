@@ -1,11 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Systems/Input/EFInputDeviceProfiles.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
 #include "Engine/GameInstance.h"
-#endif
 #include "Curves/CurveFloat.h"
 #include "Engine/LocalPlayer.h"
 #include "Kismet/GameplayStatics.h"
@@ -112,7 +109,6 @@ void UEFInputDeviceProfiles::DeviceChanged(FName Device)
 			return;
 		}
 		LastAppliedDevice = bApplied ? Device : NAME_None;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
 		{
 			FEFInputProfileResultMessage Result;
@@ -121,7 +117,6 @@ void UEFInputDeviceProfiles::DeviceChanged(FName Device)
 			Bus->PublishFrom(this, EFFrameworkMessages::InputProfileResult, Result);
 		}
 		if (!Devices.IsValid() || GetLocalPlayer()->GetPlatformUserId() != Id) return;
-#endif
 		OnDeviceProfileResult.Broadcast(Device, bApplied);
 		if (!Devices.IsValid()) return;
 		Device = Devices->GetDeviceProfileKey();

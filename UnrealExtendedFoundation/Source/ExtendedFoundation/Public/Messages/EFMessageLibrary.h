@@ -35,7 +35,8 @@ public:
 
 	/**
 	 * Sends a message to everything listening on Channel in this game instance. Build the payload
-	 * with Make Instanced Struct, or leave it empty for a message that carries no data.
+	 * with Make Instanced Struct, or leave it empty for a message that carries no data. A message with
+	 * the wrong payload, or a server-only message from a client, is not sent: the log says why.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Framework|Messages", meta = (WorldContext = "WorldContextObject", AutoCreateRefTerm = "Payload"))
 	static void BroadcastMessage(const UObject* WorldContextObject, FGameplayTag Channel, const FInstancedStruct& Payload);

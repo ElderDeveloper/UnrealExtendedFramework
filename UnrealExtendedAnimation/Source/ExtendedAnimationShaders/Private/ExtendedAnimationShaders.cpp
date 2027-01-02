@@ -1,12 +1,13 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedAnimation");
+
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "ShaderCore.h"
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedAnimation");
 
 class FExtendedAnimationShadersModule final : public IModuleInterface
 {

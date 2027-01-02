@@ -9,7 +9,6 @@
 #include "Analytics/EPFAnalyticsSinkSubsystem.h"
 #include "Analytics/EPFAnalyticsSubsystem.h"
 #include "Dom/JsonObject.h"
-#include "EFFoundationVersion.h"
 #include "Http/EFHttpMock.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -263,7 +262,6 @@ bool FEPFAnalyticsSinkDeliveryTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EPFAnalyticsSinkTest
 {
 	struct FConfiguredSession
@@ -434,6 +432,5 @@ bool FEPFAnalyticsSinkAccountRetryTest::RunTest(const FString&)
 	}));
 	return true;
 }
-#endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS

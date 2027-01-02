@@ -3,13 +3,8 @@
 #include "ESQLAssets.h"
 #include "ESQLAssetPath.h"
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/GameInstance.h"
-#else
-#include "Assets/EFAssetLoading.h"
-#endif
 #include "Misc/PackageName.h"
 
 namespace ESQL::Assets
@@ -108,7 +103,6 @@ int64 UESQLAssetSubsystem::Start(int32 Count, TFunctionRef<const FESQLValue*(int
 	}
 
 	const TWeakObjectPtr<UESQLAssetSubsystem> Weak(this);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 	// A missing or incompatible field must not discard the successful rows' lease.
 	TArray<FEFAssetItem> Items;
 	Items.Reserve(Paths.Num());
@@ -171,23 +165,6 @@ int64 UESQLAssetSubsystem::Start(int32 Count, TFunctionRef<const FESQLValue*(int
 	{
 		if (Service.IsValid()) Service->CancelRequest(AssetTicket);
 	};
-#else
-	// Foundation 1.3–1.8 has only the process-wide preload API.
-	TSharedPtr<FStreamableHandle> Handle = EFAssets::Preload(Paths.Array(), [Weak, Ticket]
-	{
-		if (auto* Owner = Weak.Get()) Owner->Complete(Ticket, false);
-	}, Options.Priority);
-	FRequest* Current = Pending.Find(Ticket);
-	if (!Current) return 0;
-	const bool bCancelled = Handle && Handle->WasCanceled();
-	if (!Handle || bCancelled)
-	{
-		Complete(Ticket, bCancelled);
-		return 0;
-	}
-	Current->CancelLoad = [Handle]() { if (Handle->IsActive()) Handle->CancelHandle(); };
-	Handle->BindCancelDelegate(FStreamableDelegate::CreateUObject(this, &UESQLAssetSubsystem::Complete, Ticket, true));
-#endif
 	return Ticket;
 }
 

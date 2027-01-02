@@ -1,26 +1,18 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "EMetaSink.h"
-#include "EFFoundationVersion.h"
 #include "Analytics/EFAnalyticsSettings.h"
 
 FEMetaSink::FEMetaSink(UEFAnalyticsSubsystem& Source, TSharedRef<IEMetaBridge> InBridge, bool bInTrackingRequired)
     : Analytics(&Source), Bridge(InBridge), Session(Source.GetSessionId()), bTrackingRequired(bInTrackingRequired)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
     Window.Open(Source.GetLastSequence());
-#else
-    const auto& Recent = Source.GetRecentEvents();
-    Window.Open(Recent.IsEmpty() ? 0 : Recent.Last().Sequence);
-#endif
 }
 
 bool FEMetaSink::Active() const
 {
     return Window.Active && Analytics.IsValid() && Analytics->GetConsent() == EEFAnalyticsConsent::Granted
         && Analytics->IsCollecting()
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
         && !Analytics->IsInvalidatingCapture()
-#endif
         && (!bTrackingRequired || Bridge->TrackingPermitted())
         && !UEFAnalyticsSettings::Get()->DisabledSinks.Contains(GetSinkName());
 }

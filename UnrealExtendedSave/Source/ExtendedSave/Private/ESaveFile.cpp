@@ -129,6 +129,10 @@ namespace ESaveFilePrivate
 		{
 			Ar << Info.EarlierRevisions;
 		}
+		if (Ar.IsLoading())
+		{
+			Info.bHasThumbnail = Info.Thumbnail.Num() > 0;  // the file holds the image itself
+		}
 	}
 
 	/** The seal knows some of it better: a save from another machine gets its place in this machine's order through it. */

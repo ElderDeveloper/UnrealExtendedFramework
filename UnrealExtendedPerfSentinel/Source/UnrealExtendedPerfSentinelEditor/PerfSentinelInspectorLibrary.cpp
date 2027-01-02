@@ -3,14 +3,12 @@
 #include "PerfSentinelInspectorLibrary.h"
 
 #include "Dom/JsonObject.h"
-#include "EFFoundationVersion.h"
 #include "HAL/FileManager.h"
 #include "Json/EFJsonTypes.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PerfSentinelSettings.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 #include "Assets/EFAssetInspectorBridge.h"
 
 namespace PerfSentinelInspector
@@ -69,20 +67,14 @@ namespace PerfSentinelInspector
 		return Path;
 	}
 }
-#endif
 
 bool UPerfSentinelInspectorLibrary::IsFoundationInspectorAvailable()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 	return FEFAssetInspectorBridge::IsAvailable();
-#else
-	return false;
-#endif
 }
 
 bool UPerfSentinelInspectorLibrary::OpenFoundationAssetInspector(const FPerfSentinelTraceSelection& Selection)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
 	if (!FEFAssetInspectorBridge::IsAvailable()) { return false; }
 	FEFAssetInspectorSelection Target;
 	if (FMath::IsFinite(Selection.StartSeconds) && FMath::IsFinite(Selection.EndSeconds) &&
@@ -104,12 +96,9 @@ bool UPerfSentinelInspectorLibrary::OpenFoundationAssetInspector(const FPerfSent
 	Target.StartSeconds = Selection.StartSeconds;
 	Target.EndSeconds = Selection.EndSeconds;
 	return FEFAssetInspectorBridge::Open(Target);
-#else
-	return false;
-#endif
 }
 
-#if WITH_DEV_AUTOMATION_TESTS && EF_FOUNDATION_VERSION_AT_LEAST(1, 14)
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPerfSentinelInspectorSelectionTest,

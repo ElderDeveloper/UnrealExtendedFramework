@@ -3,9 +3,10 @@
 #include "ExtendedFirebaseSharedModule.h"
 
 #include "EFFoundationVersion.h"
-#include "Modules/ModuleManager.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 4, "UnrealExtendedFirebase");
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedFirebase");
+
+#include "Modules/ModuleManager.h"
 
 void FExtendedFirebaseSharedModule::StartupModule()
 {

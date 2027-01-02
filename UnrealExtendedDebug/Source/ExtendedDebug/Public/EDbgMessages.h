@@ -3,12 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "EDbgMessages.generated.h"
 
 /** Development build notifications. Commands and project bindings stay private to their executors. */
-#if EXTENDED_DEBUG_ENABLED && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if EXTENDED_DEBUG_ENABLED
 namespace EDbgMessages
 {
 	EXTENDEDDEBUG_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(CheatExecuted);

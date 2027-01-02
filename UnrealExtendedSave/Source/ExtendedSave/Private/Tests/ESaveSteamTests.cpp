@@ -572,6 +572,7 @@ bool FESaveSteamStaleIndexTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Compare]()
 	{
 		UESaveSubsystem* Save = State->GetSave();
+		Save->SetNextSaveThumbnail({ 8, 9 });
 		TestTrue(TEXT("the common save is listed"), Save->SaveNow(State->Slot).IsSuccess());
 		const FESaveSlotInfo& Common = Save->GetActiveData()->Info;
 		TestTrue(TEXT("a newer local copy arrived without its index"), UGameplayStatics::SaveDataToSlot(
@@ -605,6 +606,25 @@ bool FESaveSteamStaleIndexTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("the player is offered both actual revisions"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::CloudConflict)
 			&& State->GetSave()->GetCloudConflict(State->Slot, Local, Remote)
 			&& Local.Revision == State->LocalRevision && Remote.Revision == State->RemoteRevision);
+		const TArray<uint8> Image = { 8, 9 };
+		TestTrue(TEXT("with the images in their files"), Local.Thumbnail == Image && Remote.Thumbnail == Image);
+
+		// The other machine saves again. An upload compares with that without reading the slot first.
+		TestTrue(TEXT("the remote changed once more"), State->Game->GetSubsystem<UEFLocalPlatformProvider>()
+			->WriteCloudFileNow(State->GetCloudFileName(), State->NextVersion(Remote, State->RemoteRevision)).IsSuccess());
+		State->Saved.Reset();
+		State->GetSave()->UploadSlotToCloud(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the refused upload"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		FESaveSlotInfo Local;
+		FESaveSlotInfo Remote;
+		TestTrue(TEXT("the player is offered the newer revision"), State->Saved.IsSet() && State->Saved->HasCode(ESaveResultCodes::CloudConflict)
+			&& State->GetSave()->GetCloudConflict(State->Slot, Local, Remote)
+			&& Local.Revision == State->LocalRevision && Remote.Revision == State->RemoteRevision);
+		const TArray<uint8> Image = { 8, 9 };
+		TestTrue(TEXT("with both images again"), Local.Thumbnail == Image && Remote.Thumbnail == Image);
 		const UESaveGameData* Latest = State->GetSave()->PeekSlot(State->Slot);
 		TestTrue(TEXT("the unlisted copy was not overwritten"), Latest && Latest->Info.Revision == State->LocalRevision);
 		const TArray<uint8> DamagedBackup = { 'E', 'S', 'A', 'V' };
@@ -634,6 +654,7 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 	GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
 	UESaveSubsystem* Save = State->GetSave();
 	ESaveTest::Step(Save) = TEXT("here");
+	Save->SetNextSaveThumbnail({ 1, 2 });
 	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save without Steam"), [State]() { return State->Saved.IsSet(); }));
@@ -646,6 +667,7 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		UESaveGameData* Other = NewObject<UESaveGameData>();
 		Other->Info.SlotName = State->Slot;
 		Other->Info.DisplayName = TEXT("Elsewhere");
+		Other->Info.Thumbnail = { 3, 4, 5 };
 		Other->Info.SaveTimeUtc = FDateTime::UtcNow();
 		Other->Info.SchemaVersion = 1;
 		FESaveRecord Progress;
@@ -682,6 +704,9 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("a menu can show both"), LatentSave->GetCloudConflict(State->Slot, Here, There));
 		TestEqual(TEXT("the one from here"), Here.DisplayName, State->Slot);
 		TestEqual(TEXT("and the one from Steam"), There.DisplayName, FString(TEXT("Elsewhere")));
+		const TArray<uint8> ImageHere = { 1, 2 };
+		const TArray<uint8> ImageThere = { 3, 4, 5 };
+		TestTrue(TEXT("each with its image"), Here.Thumbnail == ImageHere && There.Thumbnail == ImageThere);
 
 		// While the menu is open, the other computer saves again. The old answer must not overwrite it.
 		FESaveSeal Seal;

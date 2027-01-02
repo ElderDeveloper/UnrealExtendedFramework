@@ -2,10 +2,7 @@
 
 #include "Systems/Input/EFInputDeviceSubsystem.h"
 
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EFFrameworkMessages.h"
-#endif
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -208,7 +205,6 @@ void UEFInputDeviceSubsystem::SetGamepadTypeOverride(EEFInputDeviceType Device)
 
 FEFMessageListenerHandle UEFInputDeviceSubsystem::ListenForDeviceChanges(UObject* Owner, TFunction<void(FName)> Callback)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	if (!IsInGameThread() || bClosing || !IsValid(Owner) || !Callback) return {};
 	if (auto* Bus = UEFMessageSubsystem::Get(this))
 	{
@@ -220,7 +216,6 @@ FEFMessageListenerHandle UEFInputDeviceSubsystem::ListenForDeviceChanges(UObject
 					Changed(CurrentProfile);
 			}, Owner);
 	}
-#endif
 	return {};
 }
 
@@ -236,7 +231,6 @@ void UEFInputDeviceSubsystem::ReportInputDevice(EEFInputDeviceType Device)
 	CurrentDevice = Device;
 	CurrentProfile = Key;
 	const int64 Revision = ++DeviceRevision;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (auto* Bus = UEFMessageSubsystem::Get(this))
 	{
 		FEFInputDeviceChangedMessage Event;
@@ -245,7 +239,6 @@ void UEFInputDeviceSubsystem::ReportInputDevice(EEFInputDeviceType Device)
 		Event.Revision = Revision;
 		Bus->PublishFrom(this, EFFrameworkMessages::InputDeviceChanged, Event);
 	}
-#endif
 	if (bClosing || Revision != DeviceRevision) return;
 	OnDeviceChanged.Broadcast(Key);
 	if (!bClosing && Revision == DeviceRevision) OnInputDeviceChanged.Broadcast(Device, Key);

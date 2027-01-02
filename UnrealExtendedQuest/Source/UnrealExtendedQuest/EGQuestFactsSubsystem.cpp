@@ -1,10 +1,7 @@
 // Copyright Devil of the Plague. All Rights Reserved.
 #include "EGQuestFactsSubsystem.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EGQuestMessages.h"
-#endif
 
 #include "EGQuestFactsReplicationRelay.h"
 #include "EGQuestPluginSettings.h"
@@ -134,7 +131,6 @@ bool UEGQuestFactsSubsystem::SetFactInternal(FGameplayTag Tag, int32 Value, EEGQ
 	{
 		PushFactToRelay(Tag, Value, Scope, PlayerId);
 	}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (!bFromReplication)
 	{
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
@@ -147,7 +143,6 @@ bool UEGQuestFactsSubsystem::SetFactInternal(FGameplayTag Tag, int32 Value, EEGQ
 			Bus->PublishFrom(this, EGQuestMessages::FactChanged, Message);
 		}
 	}
-#endif
 	OnFactChanged.Broadcast(Tag, OldValue, Value, Scope, BroadcastPlayer, Instigator);
 	return true;
 }

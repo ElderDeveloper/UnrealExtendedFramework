@@ -11,11 +11,8 @@
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/EFTestHelpers.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "EAnimMessages.h"
-#endif
 
 namespace EAnimTests
 {
@@ -69,7 +66,6 @@ bool FEAnimCueSwitchTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimMessageTest, "UnrealExtendedAnimation.Runtime.Messages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
 
@@ -125,7 +121,6 @@ bool FEAnimMessageTest::RunTest(const FString&)
 	Runtime->Release(Handle);
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimLifetimeTest, "UnrealExtendedAnimation.Runtime.Lifetime",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)

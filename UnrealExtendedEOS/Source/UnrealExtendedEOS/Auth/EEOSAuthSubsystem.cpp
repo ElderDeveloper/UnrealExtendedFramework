@@ -14,13 +14,10 @@
 #include "Status/EFServiceStatus.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
 
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSSessionChanged, "Extended.EOS.SessionChanged");
-#endif
 
 #if WITH_EOS_SDK
 #include "IEOSSDKManager.h"
@@ -35,9 +32,7 @@ UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSSessionChanged, "Extended.EOS.SessionChang
 void UEEOSAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Collection.InitializeDependency<UEFMessageSubsystem>();
-#endif
 
 	// Extended.Status: login and game-services state for this game instance. No tokens.
 	TWeakObjectPtr<UEEOSAuthSubsystem> WeakThis(this);
@@ -1601,7 +1596,6 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 
 void UEEOSAuthSubsystem::PublishSessionIfChanged()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Raw Connect, adopted native sessions and the existing liveness check can all observe the
 	// same edge. Read the committed state after legacy callbacks, including any nested operation.
 	if (bShuttingDown || !IsInGameThread() || IdentityLease.IsValid() || ConnectLease.IsValid() ||
@@ -1616,5 +1610,4 @@ void UEEOSAuthSubsystem::PublishSessionIfChanged()
 		EFCallContext::FScope NoContext(0);
 		Messages->PublishFrom(this, TAG_EEOSSessionChanged, LastReportedSession);
 	}
-#endif
 }

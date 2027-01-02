@@ -136,18 +136,29 @@ level that unloads is kept in memory, so it comes back with the level and is par
 | To | Use | |
 |:--|:--|:--|
 | Save now and hear when it is done | **Save Game To Slot (Extended)**, `SaveSlot` | The game goes on while it is written |
-| Save whenever something changed | **Request Save** | Requests close together become one save, half a second after the first (`RequestSaveDelaySeconds`). It goes into the slot that is played, or into the autosave slot |
+| Save whenever something changed | **Request Save** | Requests close together become one save, half a second after the first (`RequestSaveDelaySeconds`). It goes into the slot that is played, or into the autosave slot when there is none yet |
 | Save before something ends | **Save Game Now**, `SaveNow` | The game waits until the file is written. `SaveProfileNow` does it for the profile alone |
 | Allow no save for a while | **Set Saving Blocked** (Reason, true/false) | For a cutscene or the final fight. A requested save waits; the profile is still saved |
 | Load | **Load Game From Slot (Extended)**, `LoadSlot` | In one of three modes, see below |
 | Start over | **Start New Save Game In Level** | Objects get their defaults, and the first level opens |
-| Show a load menu | **Get Save Slots** | Newest first, with name, time, play time, level and thumbnail, without loading them |
+| Show a load menu | **Get Save Slots** | Newest first, with name, time, play time and level, without loading them |
+| Show the image of a slot | **Load Save Slot Thumbnail**, `LoadSlotThumbnail` | The one that **Set Next Save Thumbnail** stored with the save. **Has Thumbnail** in the list says whether there is one |
 | Delete | **Delete Save Slot** | On this machine and on Steam |
 
 ```cpp
 Save->SetSlotExtra(TEXT("Difficulty"), TEXT("Hard"));  // anything a load menu should show
+Save->SetNextSaveThumbnail(PngBytes);                  // and its image
 Save->SaveSlot(TEXT("Slot1"), [](const FEFResult& Result) { ... }, TEXT("Chapter 3 - The Docks"));
 Save->LoadSlot(TEXT("Slot1"), EESaveLoadMode::OpenSavedLevel);
+```
+
+**Images in a load menu.** Every save writes the whole list of slots, so the list has no images in it. Ask for the image
+of each slot that the menu shows, and again after **On Slots Changed**. It comes as the PNG or JPEG bytes that were stored,
+and Unreal's **Import Buffer as Texture 2D** makes a texture of them. Before 0.4 **Get Save Slots** gave the images too, so
+a menu that showed them needs the new node. The images in older saves are still there.
+
+```cpp
+Save->LoadSlotThumbnail(Slot.SlotName, [this](const FEFResult& Result, const TArray<uint8>& ImageBytes) { ... });
 ```
 
 The three ways to load:
@@ -199,18 +210,20 @@ pending write once. A late callback cannot submit the same snapshot again.
 
 Whatever was asked for is still written: a save that waits for its turn, a requested save, and the profile. Turn on
 **Save When Game Closes** and the game also saves then, into the autosave slot or one of its own (`ClosingSlotName`). It
-does not in a main menu, during a load, or while saving is blocked. This works when the player quits or closes the window, and when
+does not in a main menu, during a load, or while saving is blocked. Like an [autosave](#autosave) it is a copy beside
+the slot that is played. This works when the player quits or closes the window, and when
 play-in-editor stops. A crash or a killed process saves nothing more.
 
 Phones and consoles may end an app that is in the background without another word. So the same is written when the app
 goes there. Since it may also come back, nothing is given up:
 
 - A load that waits still runs then, and so do the saves that were asked for after it.
-- The game goes on in the slot it was in, also after **Save When Game Closes** has saved another one.
 - While saving is blocked, slot saves keep waiting. Only the profile is written.
 
 ### Autosave
 
+- **An autosave is a copy beside the slot that is played.** **Request Save**, and **Save Now** without a name, go on to
+  save into that slot. Only a game that has no slot yet goes on in its autosave.
 - `AutosaveIntervalSeconds` saves to `AutosaveSlotName` on a timer. The timer skips the levels in
   `LevelsWithoutAutosave`. It also skips a level without saveable actors when the save holds actors,
   or when no game was started, loaded or saved yet, so a main menu never overwrites the autosave.
@@ -490,6 +503,8 @@ place of Steam, and cover:
 - the app in the background: what is written, what keeps its turn, and what the next start finds
   (`UnrealExtendedSave.EnterBackground`);
 - deletes and autosaves asked for while a save runs, and Save Now in between;
+- autosaves and the save on closing beside the slot that is played, and requested saves that still go into it;
+- thumbnails: read from the slot or its backup, left out of the list, and taken out of a list that an older version wrote;
 - native settings files sharing the save directory and pending destination checks at shutdown
 - a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks
 - malformed lengths, oversized collections, invalid build data and interrupted slot list updates

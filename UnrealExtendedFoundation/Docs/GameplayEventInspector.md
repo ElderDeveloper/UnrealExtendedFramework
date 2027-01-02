@@ -70,7 +70,8 @@ Use `channel:Extended.Platform.Lobby` for a channel subtree. Narrow a result wit
 or `scope:Process` to separate game deliveries from local tool diagnostics. An editor
 or process observation has no PIE owner. It cannot trigger a game listener.
 
-A `Bus` rejection has no delivery. A skipped delivery with `NoListeners` is a successful
+A `Bus` rejection has no delivery. The log explains the first one of each channel and reason in a
+game, and the inspector lists them all. A skipped delivery with `NoListeners` is a successful
 publication. Look for a separate `Changed` observation to establish a gameplay effect.
 `chain:` groups related work. `publication:` selects a message within the owning instance.
 Publication numbers are allocated before callbacks so a nested result may appear first.

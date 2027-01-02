@@ -8,7 +8,7 @@ From the Analytics plugin folder, run the following in PowerShell with Python 3.
 
 ```powershell
 python -B Tests/test_host.py
-python -B Scripts/verify_host.py 'D:\Trials\Inspect-110' --foundation 'D:\Suite110\UnrealExtendedFoundation'
+python -B Scripts/verify_host.py 'D:\Trials\Inspect-Other' --foundation 'D:\OtherCheckout\UnrealExtendedFoundation'
 python -B Scripts/verify_host.py 'D:\Trials\Inspect-UE59' --engine-version 5.9 --pie --packages
 ```
 
@@ -23,14 +23,14 @@ The [project descriptor](https://dev.epicgames.com/documentation/en-us/unreal-en
 On Windows with UE 5.8 or 5.9, the Win64 C++ toolchain and a trusted source checkout, pass a fresh directory and `--run`. The engine argument is the installation root containing `Engine`. Each run can build code and execute tests from the selected plugins.
 
 ```powershell
-python -B Scripts/verify_host.py 'D:\Trials\UE58-110' --foundation 'D:\Suite110\UnrealExtendedFoundation' --engine 'D:\UE_5.8' --run
+python -B Scripts/verify_host.py 'D:\Trials\UE58-Other' --foundation 'D:\OtherCheckout\UnrealExtendedFoundation' --engine 'D:\UE_5.8' --run
 python -B Scripts/verify_host.py 'D:\Trials\UE58-Current' --engine 'D:\UE_5.8' --run --pie
 python -B Scripts/verify_host.py 'D:\Trials\UE59-Current' --engine 'D:\UE_5.9' --run --pie --packages
 ```
 
 The verifier detects the engine version from `Engine/Build/Build.version` whenever available. Every `--run` requires this file. To pin a CI job to a specific release, also pass `--engine-version 5.8` or `--engine-version 5.9`. A mismatch, unsupported version or malformed major or minor value stops the run before staging. The verifier checks both project associations against the installed engine again before launching UnrealBuildTool.
 
-Run the Foundation matrix in separate directories for each engine. Exercise 1.10.0 (the minimum), 1.11.0, 1.12.0, 1.13.0, 1.14.0 and 1.15.0. Keep 1.9.0 as a negative compatibility probe and record the expected compile-time guard failure. Omit `--foundation` to test the adjacent checkout. The script compares `VersionName` with the version header and preserves the plugin's compile-time guard. See the [verification record](Verification.md) for the combinations that have actually run.
+Use a separate directory for each engine. Omit `--foundation` to test the adjacent checkout. The script accepts the Foundation that the plugin requires at compile time, or a newer release with the same major version. It also compares `VersionName` with the version header. See the [verification record](Verification.md) for the combinations that have actually run.
 
 The script invokes UnrealBuildTool directly for Development Editor, Development game and Shipping game on each side. Each target has a dedicated log. The [headless editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-command-line-arguments-reference?application_version=5.8) then runs [automation](https://dev.epicgames.com/documentation/en-us/unreal-engine/run-automation-tests-in-unreal-engine?application_version=5.8) with `Automation RunTests` and exits when the test queue empties. Each report directory must be fresh. Missing, duplicate, skipped, unexpected and failing results in any `index.json` fail verification.
 

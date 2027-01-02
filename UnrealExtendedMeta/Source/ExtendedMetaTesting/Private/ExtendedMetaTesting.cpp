@@ -5,7 +5,6 @@ IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMetaTesting)
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "EMetaSubsystem.h"
-#include "EFFoundationVersion.h"
 #include "EMetaAsyncAction.h"
 #include "Engine/GameInstance.h"
 #include "Testing/EFTestHelpers.h"
@@ -279,14 +278,12 @@ bool FEMetaConsentTest::RunTest(const FString&)
     Source->RecordEvent(TEXT("tutorial_completed"), Tutorial);
     Source->Flush();
     TestEqual(TEXT("Reentrant flush stops old batch and skips gap"), Fake->Sent.Num(), 3);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 15)
     Source->RecordEvent(TEXT("tutorial_completed"), Tutorial);
     Source->SetUserId(TEXT("new-local-account"));
     TestFalse(TEXT("Foundation account changes close measurement immediately"), Fake->bAllowed);
     Meta->SetMeasurementAllowed(true, true, true, false);
     Source->Flush();
     TestEqual(TEXT("A fresh grant never sends the prior account batch"), Fake->Sent.Num(), 3);
-#endif
     const FGuid Login = Meta->Execute(TEXT("Mobile.Login"),{},[](FEMetaReply){});
     TestFalse(TEXT("Login closes prior account window"), Fake->bAllowed);
     Meta->SetMeasurementAllowed(true, true, true, false);

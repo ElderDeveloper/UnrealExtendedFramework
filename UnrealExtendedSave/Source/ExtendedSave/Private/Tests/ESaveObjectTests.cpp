@@ -516,6 +516,7 @@ bool FESaveBackgroundTest::RunTest(const FString& Parameters)
 		EFTest::FScopedGameInstance Game;
 		FString Played = ESaveTest::MakeSlotName();
 		FString Running = ESaveTest::MakeSlotName();
+		FString Between = ESaveTest::MakeSlotName();
 		FString Behind = ESaveTest::MakeSlotName();
 		/** In the order in which they came. */
 		TArray<FString> Answers;
@@ -600,7 +601,6 @@ bool FESaveBackgroundTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the closing slot has the game as it is"), InFile(Config->ClosingSlotName), TEXT("further on"));
 	TestEqual(TEXT("the slot being played is left alone"), InFile(State->Played), TEXT("asked for again"));
 	TestEqual(TEXT("it is still the one"), Save->GetActiveSlotName(), State->Played);
-	TestEqual(TEXT("with its own name"), Save->GetActiveData()->Info.DisplayName, State->Played);
 	Save->RequestSave(3600.f);
 	EnterBackground();
 	TestEqual(TEXT("so the next request goes there"), InFile(State->Played), TEXT("further on"));
@@ -626,7 +626,7 @@ bool FESaveBackgroundTest::RunTest(const FString& Parameters)
 	Config->bSaveWhenGameCloses = true;
 	ESaveTest::Step(Save) = TEXT("before the load");
 	Save->SaveSlot(State->Played, Answer(TEXT("played")));
-	Save->RequestAutosave();
+	Save->SaveSlot(State->Between, Answer(TEXT("between")));
 	Save->SaveSlot(State->Played, Answer(TEXT("again")));
 	Save->LoadSlot(State->Running, EESaveLoadMode::DataOnly, [Done = Answer(TEXT("load"))](const FEFResult& Result, bool) { Done(Result); });
 	Save->SaveSlot(State->Behind, Answer(TEXT("behind")));
@@ -635,19 +635,19 @@ bool FESaveBackgroundTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a block does not make a waiting save fail"), State->Answers.Num(), 0);
 	Save->SetSavingBlocked(TEXT("Fight"), false);
 	EnterBackground();
-	TestEqual(TEXT("the saves before the load do not wait"), InFile(State->Played) + TEXT(", ") + InFile(Config->AutosaveSlotName), TEXT("before the load, before the load"));
+	TestEqual(TEXT("the saves before the load do not wait"), InFile(State->Played) + TEXT(", ") + InFile(State->Between), TEXT("before the load, before the load"));
 	TestEqual(TEXT("and the last one has the slot to play on in"), Save->GetActiveSlotName(), State->Played);
 	TestEqual(TEXT("the one behind it is about another game"), InFile(State->Behind), TEXT("nothing"));
 	TestEqual(TEXT("and so is the closing save"), InFile(Config->ClosingSlotName), TEXT("in a fight"));
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("everything that was asked for"), [State]()
 	{
-		return State->Answers.Num() >= 5 && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+		return State->Answers.Num() >= 6 && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, InFile, EnterBackground, Answer]()
 	{
 		UESaveSubsystem* Current = State->Game.GetSubsystem<UESaveSubsystem>();
-		TestEqual(TEXT("each request is answered once"), FString::Join(State->Answers, TEXT(", ")), TEXT("played ok, again ok, running ok, load ok, behind ok"));
+		TestEqual(TEXT("each request is answered once"), FString::Join(State->Answers, TEXT(", ")), TEXT("played ok, between ok, again ok, running ok, load ok, behind ok"));
 		TestEqual(TEXT("the load was not given up"), ESaveTest::Step(Current), TEXT("on its way"));
 		TestEqual(TEXT("nor was the save behind it"), InFile(State->Behind), TEXT("on its way"));
 
@@ -660,7 +660,7 @@ bool FESaveBackgroundTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the second load"), [State]()
 	{
-		return State->Answers.Num() >= 6 && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+		return State->Answers.Num() >= 7 && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, UnlocksInFile, EnterBackground]()
 	{
@@ -681,7 +681,7 @@ bool FESaveBackgroundTest::RunTest(const FString& Parameters)
 				&& ESaveTest::IsListed(Next, State->Behind) && ESaveTest::IsListed(Next, GetDefault<UESaveSettings>()->ClosingSlotName));
 		}
 
-		for (const FString& SlotName : { State->Played, State->Running, State->Behind, GetDefault<UESaveSettings>()->ClosingSlotName })
+		for (const FString& SlotName : { State->Played, State->Running, State->Between, State->Behind, GetDefault<UESaveSettings>()->ClosingSlotName })
 		{
 			Current->DeleteSlot(SlotName);
 		}

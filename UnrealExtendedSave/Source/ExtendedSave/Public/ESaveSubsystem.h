@@ -86,6 +86,7 @@ public:
 	using FOnLoaded = TFunction<void(const FEFResult& Result, bool bRestoredFromBackup)>;
 	using FOnCloudSynced = TFunction<void(const FEFResult& Result, bool bDownloaded)>;
 	using FOnSteamSynced = TFunction<void(const FEFResult& Result, int32 Downloaded, int32 Uploaded)>;
+	using FOnThumbnailLoaded = TFunction<void(const FEFResult& Result, const TArray<uint8>& ImageBytes)>;
 
 	static UESaveSubsystem* Get(const UObject* WorldContextObject);
 
@@ -139,9 +140,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	bool DeleteSlot(const FString& SlotName);
 
-	/** Every slot, newest first, without loading them. */
+	/** Every slot, newest first, without loading them. Their thumbnails are left out: LoadSlotThumbnail reads one. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	TArray<FESaveSlotInfo> GetSlots() const;
+
+	/**
+	 * Reads the image that the game stored with the slot's save, without loading the slot. The game goes on meanwhile.
+	 * ImageBytes is empty for a save without one, which bHasThumbnail in the slot list says as well. Call it for the
+	 * slots that a load menu shows, and again after OnSlotsChanged.
+	 */
+	void LoadSlotThumbnail(const FString& SlotName, FOnThumbnailLoaded OnDone);
 
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	bool DoesSlotExist(const FString& SlotName) const;
@@ -162,7 +170,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	bool StartNewGameInLevel(TSoftObjectPtr<UWorld> Level);
 
-	/** The slot last saved or loaded, or empty. */
+	/**
+	 * The slot that is being played: the one last loaded, or saved by the game. An autosave, or the save when the game
+	 * closes, is a copy beside it. Only a game that has no slot yet goes on in its autosave. Empty before the first save.
+	 */
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	FString GetActiveSlotName() const { return ActiveSlotName; }
 
@@ -200,7 +211,7 @@ public:
 
 	// Slot metadata
 
-	/** An image (PNG or JPEG bytes) stored with the next save, for slot lists. */
+	/** An image (PNG or JPEG bytes) stored with the next save, for load menus. LoadSlotThumbnail reads it back. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void SetNextSaveThumbnail(const TArray<uint8>& ImageBytes);
 
@@ -322,7 +333,10 @@ public:
 
 	// Autosave
 
-	/** Saves to the autosave slot now, or once the running save or load is done, unless autosave is blocked. */
+	/**
+	 * Saves to the autosave slot now, or once the running save or load is done, unless autosave is blocked. RequestSave
+	 * goes on to save into the slot that is being played.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Autosave")
 	void RequestAutosave();
 
@@ -499,8 +513,13 @@ private:
 	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent);
 	/** bReported: everyone but the caller knows already. */
 	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
-	/** Saves the slot while the game waits. bSelect: it becomes the slot that is being played, as after any save the game asked for. */
-	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false, bool bSelect = true);
+	/** Saves the slot while the game waits. bAutosave: see SelectSavedSlot. */
+	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false, bool bAutosave = false);
+	/**
+	 * The slot was saved, and is the one that is being played from now on. An autosave, or the save when the game closes,
+	 * only takes that place when the next requested save would go there anyway.
+	 */
+	void SelectSavedSlot(const FString& SlotName, bool bAutosave);
 	/** Why the saves that wait are done at once, which decides what becomes of the other requests. */
 	enum class EFinishFor : uint8
 	{
@@ -529,7 +548,7 @@ private:
 	/** The same when the app goes to the background, where a phone may end it without another word. Nothing is given up: it may also come back. */
 	void SaveForBackground();
 	/** The save of Save When Game Closes, if that is on. */
-	void SaveClosingSlot(bool bGameGoesOn);
+	void SaveClosingSlot();
 	/** Whether a load or a new level is under way or next, so that a save now would be about a game that is being left. */
 	bool IsGameAboutToChange() const;
 	/** bRepaired: the slot was just fetched from Steam because no copy here could be read; that is tried once. */
@@ -585,6 +604,8 @@ private:
 	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then);
 	/** Lists the newest of the copies that were read. Returns false when none can be used. */
 	bool LearnSlot(const FString& SlotName, const TArray<FESaveCopy>& Copies);
+	/** The image of the save that the slot holds, when that save is the active one. Null when only its file has the image. */
+	const TArray<uint8>* FindThumbnail(const FString& SlotName) const;
 
 	// The list of slots
 
@@ -836,6 +857,7 @@ private:
 	/** The slot the running operation saves, or empty. */
 	FString SavingSlot;
 	FString SavingDisplayName;
+	bool bSavingAutosave = false;
 	/** The result of the running save, when it was finished on the game thread before it came to write. */
 	TOptional<FEFResult> EarlyResult;
 	FRequested RequestedSave;

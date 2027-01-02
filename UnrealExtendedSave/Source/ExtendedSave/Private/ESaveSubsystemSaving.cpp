@@ -59,7 +59,7 @@ void UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& Displa
 	}
 	else if (Info.DisplayName.IsEmpty() || ActiveSlotName != SlotName || Info.SlotName != SlotName)
 	{
-		// The active save may carry another slot's name, also while that one is still being written: keep the name this slot already has.
+		// The active save may carry another slot's name, such as the autosave's: keep the name this slot already has.
 		Info.DisplayName = Listed && !Listed->DisplayName.IsEmpty() ? Listed->DisplayName : SlotName;
 	}
 	Info.PlayTimeSeconds = GetPlayTimeSeconds();
@@ -71,6 +71,7 @@ void UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& Displa
 	if (NextThumbnail.Num() > 0)
 	{
 		Info.Thumbnail = MoveTemp(NextThumbnail);
+		Info.bHasThumbnail = true;
 		NextThumbnail.Reset();
 	}
 	UnloadCapture.Reset();  // it remembers the place of its build, which writing the save may change
@@ -113,6 +114,15 @@ void UESaveSubsystem::ReportSaved(const FString& SlotName, const FEFResult& Resu
 	{
 		NotifySlotsChanged(SlotName);
 	}
+}
+
+void UESaveSubsystem::SelectSavedSlot(const FString& SlotName, const bool bAutosave)
+{
+	if (!bAutosave || GetSlotToSave() == SlotName)
+	{
+		ActiveSlotName = SlotName;
+	}
+	bGameInProgress = true;
 }
 
 // While the game goes on
@@ -168,6 +178,7 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 	SavingGame = GameGeneration;
 	SavingSlot = SlotName;
 	SavingDisplayName = DisplayName;
+	bSavingAutosave = Request.bAutosave;
 	bStateTaken = false;
 	// Which copy is the older one must be certain before it is written over.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
@@ -257,8 +268,7 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 
 		if (This->SlotSelection == Selection && This->SavingGame == This->GameGeneration)
 		{
-			This->ActiveSlotName = SlotName;
-			This->bGameInProgress = true;
+			This->SelectSavedSlot(SlotName, Request.bAutosave);
 		}
 		This->SyncAfterSave(SlotName, Write.Bytes, [WeakThis, SlotName, Result, Request]()
 		{
@@ -322,7 +332,7 @@ FEFResult UESaveSubsystem::SaveNow(const FString& SlotName)
 	return Result;
 }
 
-FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& DisplayName, const bool bAnswerWaiting, const bool bSelect)
+FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& DisplayName, const bool bAnswerWaiting, const bool bAutosave)
 {
 	if (!IsValidSlotName(SlotName))
 	{
@@ -331,12 +341,13 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	if (!IsIndexUserCurrent()) return FEFResult::Cancelled(ESavePrivate::Source);
 	if (ClosedSlots.Contains(SlotName))
 	{
-		if (bSelect)
+		// The game is closing or going to the background, and nothing has changed since. It may still come back.
+		if (!bAutosave)
 		{
 			++SlotSelection;
-			ActiveSlotName = SlotName;
 		}
-		return FEFResult::Success(ESavePrivate::Source);  // the game is closing or going to the background, and nothing has changed since
+		SelectSavedSlot(SlotName, bAutosave);
+		return FEFResult::Success(ESavePrivate::Source);
 	}
 	// Slot events can enqueue work, including a delete or another save. Keep it behind this capture.
 	const bool bOwnsQueue = !bOperationRunning;
@@ -376,7 +387,7 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 		FESaveSlotInfo Before = ActiveData->Info;
 		CaptureSlot(SlotName, Label);
 		Result = WriteSlotNow(SlotName, *ActiveData).GetResult();
-		if (!Result.IsSuccess() || !bSelect)  // the name and the picture belong to the slot that is being played
+		if (!Result.IsSuccess())
 		{
 			UndoSlotCapture(Before);
 		}
@@ -384,12 +395,11 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	TArray<TFunction<void(const FEFResult&)>> Answers;
 	if (Result.IsSuccess())
 	{
-		if (bSelect)
+		if (!bAutosave)
 		{
-			++SlotSelection;
-			ActiveSlotName = SlotName;
+			++SlotSelection;  // an earlier save that is still being written no longer selects its slot
 		}
-		bGameInProgress = true;
+		SelectSavedSlot(SlotName, bAutosave);
 		if (bClosing)
 		{
 			ClosedSlots.Add(SlotName);
@@ -431,7 +441,7 @@ void UESaveSubsystem::FinishCurrentCapture()
 	if (!SavingSlot.IsEmpty() && !bStateTaken && !EarlyResult.IsSet())
 	{
 		bStateTaken = true;  // also covers a reset requested during the save's completion events
-		EarlyResult = SaveSlotNow(SavingSlot, SavingDisplayName);
+		EarlyResult = SaveSlotNow(SavingSlot, SavingDisplayName, /*bAnswerWaiting*/ false, bSavingAutosave);
 	}
 }
 
@@ -575,6 +585,7 @@ void UESaveSubsystem::SetBlocked(TSet<FName>& Blockers, const FName Reason, cons
 void UESaveSubsystem::RequestAutosave()
 {
 	const TSharedRef<FESaveWriteRequest> Request = MakeShared<FESaveWriteRequest>();
+	Request->bAutosave = true;
 #if !UE_BUILD_SHIPPING
 	Request->Observe(this, bOperationRunning && !IsAutosaveBlocked() && !bAutosaveQueued, TEXT("Autosave"));
 #endif
@@ -626,7 +637,8 @@ void UESaveSubsystem::RequestAutosave()
 		if (This)
 		{
 			This->bAutosaveQueued = false;
-			Request->Complete(This->IsAutosaveBlocked() ? FEFResult::Cancelled(ESavePrivate::Source) : This->SaveSlotNow(SlotName, FString()));
+			Request->Complete(This->IsAutosaveBlocked() ? FEFResult::Cancelled(ESavePrivate::Source)
+				: This->SaveSlotNow(SlotName, FString(), /*bAnswerWaiting*/ false, /*bAutosave*/ true));
 		}
 	};
 	Operation.Cancel = [WeakThis, Request](const FEFResult& Result)
@@ -721,7 +733,7 @@ void UESaveSubsystem::SaveForClosing()
 	Unschedule(RequestedProfileSave);  // the profile is saved below in any case
 	if (bInGame)
 	{
-		SaveClosingSlot(/*bGameGoesOn*/ false);
+		SaveClosingSlot();
 	}
 	SaveProfileNow();
 	bClosingIndexWritten = FinishWrites();
@@ -736,7 +748,7 @@ void UESaveSubsystem::SaveForClosing()
 	ClosedSlots.Reset();  // the game may still change something and save again
 }
 
-void UESaveSubsystem::SaveClosingSlot(const bool bGameGoesOn)
+void UESaveSubsystem::SaveClosingSlot()
 {
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	if (!Settings->bSaveWhenGameCloses)
@@ -746,9 +758,7 @@ void UESaveSubsystem::SaveClosingSlot(const bool bGameGoesOn)
 	const FString SlotName = Settings->ClosingSlotName.IsEmpty() ? Settings->AutosaveSlotName : Settings->ClosingSlotName;
 	if (IsValidSlotName(SlotName))
 	{
-		// A game that goes on does so in the slot that it was in. Otherwise its next Request Save would end up in this one.
-		const bool bSelect = !bGameGoesOn || SlotName == GetSlotToSave();
-		SaveSlotNow(SlotName, FString(), /*bAnswerWaiting*/ false, bSelect);
+		SaveSlotNow(SlotName, FString(), /*bAnswerWaiting*/ false, /*bAutosave*/ true);
 	}
 	else
 	{
@@ -782,7 +792,7 @@ void UESaveSubsystem::SaveForBackground()
 		}
 		if (bInGame)
 		{
-			SaveClosingSlot(/*bGameGoesOn*/ true);
+			SaveClosingSlot();
 		}
 	}
 	if (SaveProfileNow().IsSuccess() && RequestedProfileSave.Serial == LastProfileRequest)

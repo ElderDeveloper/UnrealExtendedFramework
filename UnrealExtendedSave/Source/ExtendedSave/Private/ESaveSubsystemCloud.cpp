@@ -784,6 +784,7 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 	CheckSyncedWith(*Cloud);
 	Sync->bCloudExists = false;
 	Sync->bLearned = false;
+	Sync->LocalThumbnail.Empty();
 	Sync->CloudBytes.Empty();
 	Sync->CloudSeal = FESaveSeal();
 	Sync->CloudInfo.Reset();
@@ -1015,6 +1016,11 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 				}
 				This->WriteIndex();
 			}
+			FESaveSlotInfo OnDisk;
+			if (ESaveFile::UnpackInfoVerified(Copies[0].Bytes, Copies[0].Seal, OnDisk))
+			{
+				Sync->LocalThumbnail = MoveTemp(OnDisk.Thumbnail);
+			}
 			Sync->bLearned = true;
 			Copies.Reset();  // release both local files before decoding the download
 			This->CompareSlot(Sync);
@@ -1133,8 +1139,28 @@ EESaveSyncAction UESaveSubsystem::ResolveConflict(FESaveSlotSync& Sync, const FE
 				FESaveSlotInfo Offered = Sync.CloudInfo.Get(FESaveSlotInfo());
 				Offered.SlotName = Sync.SlotName;
 				Offered.Revision = Sync.CloudSeal.Revision;
-				CloudConflicts.Add(Sync.SlotName, FCloudConflict{ Local, Offered });
-				OnCloudConflict.Broadcast(Sync.SlotName, Local, Offered);
+				// The list leaves the image out. It is in memory while this save is the active one, and in the slot's file.
+				FESaveSlotInfo Mine = Local;
+				if (const TArray<uint8>* Thumbnail = FindThumbnail(Sync.SlotName))
+				{
+					Mine.Thumbnail = *Thumbnail;
+				}
+				else if (Local.bHasThumbnail)
+				{
+					if (Sync.LocalThumbnail.IsEmpty())
+					{
+						// An upload compares without reading the slot first. Conflicts are rare, so the game waits for the file here.
+						FESaveSlotInfo OnDisk;
+						const bool bFound = ReadCopiesNow(Sync.SlotName).ContainsByPredicate([&Local, &OnDisk](const FESaveCopy& Copy)
+						{
+							return Copy.Seal.Revision == Local.Revision && ESaveFile::UnpackInfoVerified(Copy.Bytes, Copy.Seal, OnDisk);
+						});
+						Sync.LocalThumbnail = bFound ? MoveTemp(OnDisk.Thumbnail) : TArray<uint8>();
+					}
+					Mine.Thumbnail = MoveTemp(Sync.LocalThumbnail);
+				}
+				CloudConflicts.Add(Sync.SlotName, FCloudConflict{ Mine, Offered });
+				OnCloudConflict.Broadcast(Sync.SlotName, Mine, Offered);
 			}
 			return EESaveSyncAction::None;
 		}

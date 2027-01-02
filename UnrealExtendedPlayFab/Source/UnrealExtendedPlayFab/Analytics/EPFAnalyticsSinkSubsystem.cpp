@@ -5,7 +5,6 @@
 #include "Shared/EPFSettings.h"
 
 #include "Analytics/EFAnalyticsSubsystem.h"
-#include "EFFoundationVersion.h"
 #include "Async/EFCallContext.h"
 #include "HAL/PlatformTime.h"
 
@@ -57,14 +56,11 @@ void FEPFAnalyticsSink::SendEvents(const TArray<FEFAnalyticsEvent>& Events)
 
 	CheckOutboxOwner();
 	Outbox.Reserve(Outbox.Num() + Events.Num());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const auto* Analytics = PlayFabAnalytics.Get();
 	const auto* Stream = Analytics ? UEFAnalyticsSubsystem::Get(Analytics) : nullptr;
 	const FString Session = Stream ? Stream->GetSessionId() : FString();
-#endif
 	for (const FEFAnalyticsEvent& Event : Events)
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		if (Stream && Event.SessionId == Session &&
 			(Event.Sequence <= Analytics->GetFoundationCutoff() ||
 			(!Event.UserId.IsEmpty() && !Stream->MatchesUserId(Event.UserId))))
@@ -72,7 +68,6 @@ void FEPFAnalyticsSink::SendEvents(const TArray<FEFAnalyticsEvent>& Events)
 			++DroppedCount;
 			continue;
 		}
-#endif
 		Outbox.Add(ToTelemetryEvent(Event));
 	}
 	TrimOutbox();
@@ -358,13 +353,11 @@ void UEPFAnalyticsSinkSubsystem::Initialize(FSubsystemCollectionBase& Collection
 		Sink = MakeShared<FEPFAnalyticsSink>(PlayFabAnalytics);
 		Analytics->AddSink(Sink.ToSharedRef());
 		RegisteredWith = Analytics;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		Analytics->OnCaptureInvalidated.AddWeakLambda(this, [this]()
 		{
 			// Changes to the local account/permission invalidate only this sink's retries.
 			if (Sink) Sink->DiscardPending();
 		});
-#endif
 	}
 }
 
@@ -372,9 +365,7 @@ void UEPFAnalyticsSinkSubsystem::Deinitialize()
 {
 	if (UEFAnalyticsSubsystem* Analytics = RegisteredWith.Get())
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		Analytics->OnCaptureInvalidated.RemoveAll(this);
-#endif
 		Analytics->RemoveSink(FEPFAnalyticsSink::StaticSinkName());
 	}
 	if (Sink.IsValid())

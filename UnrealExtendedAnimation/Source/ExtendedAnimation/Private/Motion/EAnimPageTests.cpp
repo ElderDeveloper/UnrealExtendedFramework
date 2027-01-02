@@ -5,12 +5,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/World.h"
 #include "Testing/EFTestHelpers.h"
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimPageTests, "UnrealExtendedAnimation.Motion.PageLifetimes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
@@ -85,7 +82,6 @@ bool FEAnimPageTests::RunTest(const FString& Parameters)
 	Pool->Release(Lease);
 	TestTrue(TEXT("Retired world cannot issue reads"), !Pool->BytesInUse() && !Pool->Reserve(Split, Error));
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 	// An invalid subobject allows a deterministic cold request without touching the filesystem.
 	{
 		EFTest::FScopedGameInstance Game;
@@ -123,7 +119,6 @@ bool FEAnimPageTests::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Retiring a world cancels outstanding page reads"), Last && !Stream->BytesInUse() &&
 			Initial.PendingRequests == Final.PendingRequests && Initial.ActiveLeases == Final.ActiveLeases);
 	}
-#endif
 	auto OtherWorld = MakeShared<FEAnimPagePool>(Set.Get(), 2, 2 * PerPage);
 	Assets[0]->Pixels.Texels[0].A = FFloat16(0.f);
 	TestFalse(TEXT("Corrupt client payload rejected"), Assets[0]->Validate(Error));

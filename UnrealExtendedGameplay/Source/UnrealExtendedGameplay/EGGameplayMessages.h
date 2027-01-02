@@ -3,20 +3,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "EFFoundationVersion.h"
 #include "NativeGameplayTags.h"
 #include "UnrealExtendedGameplay/Animation/Events/EGAnimEventTypes.h"
 #include "EGGameplayMessages.generated.h"
 
 class AActor;
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 namespace EGGameplayMessages
 {
 	UNREALEXTENDEDGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AnimNotify);
 	UNREALEXTENDEDGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(MeleeHit);
 }
-#endif
 
 /** One local trigger or window boundary per mesh dispatch. Receiver payloads stay local. */
 USTRUCT(BlueprintType)

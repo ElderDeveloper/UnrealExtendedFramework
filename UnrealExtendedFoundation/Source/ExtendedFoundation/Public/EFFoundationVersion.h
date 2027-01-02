@@ -11,9 +11,13 @@
  * A dependent plugin states the oldest foundation it supports once, in its module .cpp:
  *
  *     #include "EFFoundationVersion.h"
- *     EF_REQUIRE_FOUNDATION_VERSION(1, 0, "UnrealExtendedPlayFab");
+ *     EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedPlayFab");
  *
- * A mismatched copy then fails with a readable message instead of a wall of missing symbols.
+ * A mismatched copy then fails with a readable message instead of a wall of missing symbols. Put both
+ * lines above the other foundation includes, because the compiler stops at the first missing header.
+ *
+ * The plugins in this repository are built together. When one starts to use newer API, raise its
+ * number. Do not keep code for older foundations behind EF_FOUNDATION_VERSION_AT_LEAST.
  */
 #define EF_FOUNDATION_VERSION_MAJOR 1
 #define EF_FOUNDATION_VERSION_MINOR 19
@@ -25,6 +29,8 @@
 #define EF_FOUNDATION_VERSION_AT_LEAST(Major, Minor) \
 	(EF_FOUNDATION_VERSION_MAJOR == (Major) && EF_FOUNDATION_VERSION_MINOR >= (Minor))
 
+/** The second check makes the compiler report the first one before it opens the next header, which may be missing. */
 #define EF_REQUIRE_FOUNDATION_VERSION(Major, Minor, PluginName) \
 	static_assert(EF_FOUNDATION_VERSION_AT_LEAST(Major, Minor), \
-		PluginName " needs UnrealExtendedFoundation " #Major "." #Minor " or a newer " #Major ".x release.")
+		PluginName " needs UnrealExtendedFoundation " #Major "." #Minor " or a newer " #Major ".x release."); \
+	static_assert(true)

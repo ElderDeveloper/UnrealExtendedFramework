@@ -1,9 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
-#include "EFFoundationVersion.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if WITH_DEV_AUTOMATION_TESTS
 
 #include "Engine/GameInstance.h"
 #include "Messages/EFMessageCatalog.h"
@@ -11,19 +10,15 @@
 #include "Social/ESteamFriendsSubsystem.h"
 #include "Testing/EFTestHelpers.h"
 #include "User/ESteamUserSubsystem.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESteamMessageTest, "UnrealExtendedSteam.Messages.Lifecycle",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FESteamMessageTest::RunTest(const FString&)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	TGuardValue<bool> Enabled(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true);
-#endif
 	EFTest::FScopedGameInstance Game;
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Steam message bus"), Bus)) return false;
@@ -76,7 +71,6 @@ bool FESteamMessageTest::RunTest(const FString&)
 	Joins.Unregister();
 	TestEqual(TEXT("Two distinct actions carry no friend ID or connection string"), Requests, 2);
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	TArray<bool> States;
 	auto OverlayListener = Bus->RegisterListener<FEFPlatformOverlayMessage>(EFPlatformMessages::OverlayChanged,
 		[&States](FGameplayTag, const FEFPlatformOverlayMessage& Message)
@@ -90,7 +84,6 @@ bool FESteamMessageTest::RunTest(const FString&)
 	Friends->HandleOverlayChange(false);
 	OverlayListener.Unregister();
 	TestTrue(TEXT("One shared overlay edge on open and client loss"), States == TArray<bool>({true, false}));
-#endif
 	return true;
 }
 

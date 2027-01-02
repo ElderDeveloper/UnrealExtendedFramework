@@ -6,7 +6,6 @@
 
 #if !UE_BUILD_SHIPPING
 #include "ESGInspection.h"
-#include "EFFoundationVersion.h"
 #include "Misc/ScopeExit.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -46,13 +45,9 @@ bool FESGInspectionTest::RunTest(const FString&)
 	TestTrue(TEXT("Final commit has elapsed time"), Rows.Num() >= 4 && Rows[3].Id == Claim.Id &&
 		Rows[3].Stage == TEXT("SQL.Result") && Rows[3].Outcome == EEFTraceOutcome::Changed &&
 		Rows[3].ElapsedMs >= 0. && Rows[3].Operation == Rows[2].Operation);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	TestTrue(TEXT("Only the approved fact kind follows the commit"), Rows.Num() == 5 &&
 		Rows.Last().Stage == TEXT("SQL.Rules") && Rows.Last().Id == Claim.Id &&
 		Rows.Last().Detail == TEXT("fact_changed  Events=1"));
-#else
-	TestEqual(TEXT("Legacy inspector has no rules summary"), Rows.Num(), 4);
-#endif
 	if (!Fixture.Reopen()) return false;
 	TestTrue(TEXT("Stored receipt after restart"), Fixture.Run(R).bReplay);
 	TestTrue(TEXT("A replay is not a second commit"), !Rows.IsEmpty() && Rows.Last().Outcome == EEFTraceOutcome::Duplicate);

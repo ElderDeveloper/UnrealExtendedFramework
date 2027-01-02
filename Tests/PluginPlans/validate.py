@@ -21,7 +21,7 @@ finally:
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.Messages": "Routing Reentrancy Contracts SourceRouting Observation AssetResult PlayerNotice Benchmark BlueprintNode",
+    "ExtendedFoundation.Messages": "Routing Reentrancy Contracts Refusals SourceRouting Observation AssetResult PlayerNotice Benchmark BlueprintNode",
     "ExtendedFoundation.Analytics": "ConsentAndBatching ForwardedMessages",
     "ExtendedFoundation.Assets": (
         "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint "

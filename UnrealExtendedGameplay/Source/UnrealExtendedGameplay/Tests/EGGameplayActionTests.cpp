@@ -3,15 +3,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "UnrealExtendedGameplay/Systems/Minigames/Chess/Table/EGChessTableActor.h"
 #include "UnrealExtendedGameplay/Animation/Events/EGAnimEventComponent.h"
 #include "UnrealExtendedGameplay/Combat/EGMeleeDamagePolicy.h"
 #include "UnrealExtendedGameplay/Combat/EGMeleeTraceComponent.h"
 #include "UnrealExtendedGameplay/EGGameplayMessages.h"
 #include "Components/SkeletalMeshComponent.h"
-#endif
 #include "Components/SceneComponent.h"
 #include "EGActionTestInteractable.h"
 #include "Engine/World.h"
@@ -188,7 +185,6 @@ bool FEGPlacementActionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGAnimationAndMeleeMessageTest, "UnrealExtendedGameplay.Actions.AnimationAndMelee",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -286,6 +282,5 @@ bool FEGChessMessageTest::RunTest(const FString&)
 	TestEqual(TEXT("No synthetic player action"), Actions, 0);
 	return true;
 }
-#endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -8,11 +8,8 @@
 #include "EDiscordProtocol.h"
 #include "EDiscordSettings.h"
 #include "Engine/GameInstance.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
-#endif
 #include "ExtendedDiscordModule.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -23,11 +20,9 @@
 
 namespace EDiscordSubsystemPrivate
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(ConnectionChanged, "Extended.Discord.ConnectionChanged");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(JoinRequestReceived, "Extended.Discord.JoinRequestReceived");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(JoinRequested, "Extended.Discord.JoinRequested");
-#endif
 	const FName Source(TEXT("Discord"));
 
 	/** How often the game looks for news from the connection. */
@@ -52,9 +47,7 @@ UEDiscordSubsystem* UEDiscordSubsystem::Get(const UObject* WorldContextObject)
 void UEDiscordSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Collection.InitializeDependency<UEFMessageSubsystem>();
-#endif
 	StartedUtc = FDateTime::UtcNow();
 
 	TWeakObjectPtr<UEDiscordSubsystem> WeakThis(this);
@@ -206,16 +199,13 @@ void UEDiscordSubsystem::SetState(EEDiscordState NewState)
 	}
 	const bool bWasConnected = IsConnected();
 	State = NewState;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const uint64 Revision = ++StateRevision;
-#endif
 	if (IsConnected()) OnConnected.Broadcast(User);
 	else
 	{
 		User = FEDiscordUser();
 		if (bWasConnected) OnDisconnected.Broadcast();
 	}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// A legacy listener may already have disconnected, reconnected or torn down this instance.
 	if (Revision != StateRevision) return;
 	if (auto* Messages = UEFMessageSubsystem::Get(this))
@@ -224,7 +214,6 @@ void UEDiscordSubsystem::SetState(EEDiscordState NewState)
 		Change.State = NewState;
 		Messages->PublishFrom(this, EDiscordSubsystemPrivate::ConnectionChanged, Change);
 	}
-#endif
 }
 
 bool UEDiscordSubsystem::Tick(float DeltaSeconds)
@@ -295,7 +284,6 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 		if (bPending) PendingJoin = Item.Text;
 		else OnJoin.Broadcast(Item.Text);
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		// Announce the intent once, at receipt. Consuming the secret must not publish again.
 		if (auto* Messages = UEFMessageSubsystem::Get(this))
 		{
@@ -303,18 +291,15 @@ void UEDiscordSubsystem::HandleNews(const FEDiscordNews& Item)
 			Notice.bPending = bPending;
 			Messages->PublishFrom(this, EDiscordSubsystemPrivate::JoinRequested, Notice);
 		}
-#endif
 		break;
 	}
 
 	case FEDiscordNews::EKind::JoinRequest:
 		UE_LOG(LogExtendedDiscord, Log, TEXT("A player asks to join through Discord."));
 		OnJoinRequest.Broadcast(Item.User);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		// Someone else asks to join. This is separate from accepting an invitation (ACTIVITY_JOIN).
 		if (auto* Messages = UEFMessageSubsystem::Get(this))
 			Messages->PublishFrom(this, EDiscordSubsystemPrivate::JoinRequestReceived, FInstancedStruct());
-#endif
 		break;
 	}
 }

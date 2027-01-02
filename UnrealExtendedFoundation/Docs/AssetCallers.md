@@ -48,8 +48,7 @@ Yeni sahipli iş [RequestAssets](../Source/ExtendedFoundation/Private/Assets/EFA
 | Gameplay, `EGAnimationSet.cpp` | Preload ve Resolve | Veri varlığı bir dünyaya bağlı değildir. ResolveAnimation eşzamanlı kalır. |
 | Gameplay, `EGSoftCollisionSubsystem.cpp` | Preload ve Resolve | Varsayılan profil dünya başlarken ısıtılır. Bileşen ilk kullanımda profili hemen alır. |
 | Placement, `EGPlacementSessionComponent.cpp` | Preload | Takip kapalıyken hazır seçimler hemen başlar. |
-| [Animation, EAnimAssetLoading.cpp](../../UnrealExtendedAnimation/Source/ExtendedAnimation/Private/EAnimAssetLoading.cpp) | Preload | GameInstance bulunmayan editör ve bağımsız havuzlar ile Foundation 1.9 öncesi sürümler. Reddedilmiş takipli iş yeniden gönderilmez. |
-| SQL, `ESQLAssets.cpp` | Preload | Yalnız Foundation 1.3–1.8 için derlenir. SQL’in eski sürüm desteği korunur. |
+| [Animation, EAnimAssetLoading.cpp](../../UnrealExtendedAnimation/Source/ExtendedAnimation/Private/EAnimAssetLoading.cpp) | Preload | GameInstance bulunmayan editör önizlemeleri ve bağımsız havuzlar. Reddedilmiş takipli iş yeniden gönderilmez. |
 
 ## Eşzamanlı erişim ve doğrudan çağrılar
 

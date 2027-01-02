@@ -159,8 +159,9 @@ compiles both old and new calls, executes them in the VM and compares them with 
   The last 64 summaries retain metadata only. Query the original subsystem for current state.
 - `Sent` includes zero listeners. A failed call returns `InvalidChannel`, `Unregistered`,
   `WrongPayload`, `WrongWorld`, `Unauthorized`, `InvalidAction`, `DepthLimit` or `Unavailable`.
-  Rejections never reach the channel, history or all-channel observers. The non-Shipping
-  inspector can explain them.
+  Rejections never reach the channel, history or all-channel observers. Development builds log a
+  warning with the reason and the fix, once per channel and reason in each game instance, so look
+  there first when a listener stays silent. The inspector lists every rejection.
 - Existing `BroadcastMessage` and Blueprint pins remain available. Registering a protected
   channel closes the source-less path unless the contract itself validates an authoritative
   instigator. Use `PublishFrom` when the producer matters.
@@ -200,10 +201,8 @@ only the event name and normal Analytics envelope. Existing project channels wit
 retain the prior whole-struct conversion when explicitly forwarded. Register them before enabling
 a broad parent. Avoid tokens, user IDs and free-form strings in labels, tags and allowed fields.
 
-Install Foundation 1.18 first and rebuild dependent binaries. Existing plugin version floors remain
-in place. Use `EF_FOUNDATION_VERSION_AT_LEAST(1, 16)` for the catalog and `(1, 17)` for the overlay
-bridge and active forwarding root count. Use `(1, 18)` for source filters and `NotifyMatchFound`.
-The complete integration trial uses 1.18. Keep older Blueprint calls while testing.
+Install Foundation 1.18 together with the plugins from the same checkout and rebuild them. Every
+plugin except Save stops the build on an older Foundation. Keep older Blueprint calls while testing.
 Remove duplicate application-side bridges from delegates or provider callbacks before enabling
 their replacement. To roll back, disable optional notices, remove new subscriptions and restore the
 previous single producer. Preserve receipts, saved data and reader positions.

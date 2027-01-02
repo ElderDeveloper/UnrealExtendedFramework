@@ -49,9 +49,9 @@ BeginPlay. The cheat goes away when the object that owns the event is destroyed.
 - **Run On Server** cheats travel from a client to the server through `UEDbgCheatComponent`. The
   plugin adds that component to every player controller when the player logs in. Register these
   cheats on the server too.
-- By default each execution records one `debug_cheat` analytics event. On Foundation 1.16 or later,
-  forwarding `Extended.Debug.CheatExecuted` or a parent channel gives Analytics ownership of that
-  event and suppresses the compatibility event.
+- By default each execution records one `debug_cheat` analytics event. Forwarding
+  `Extended.Debug.CheatExecuted` or a parent channel gives Analytics ownership of that event and
+  suppresses the default one.
 
 **Built in** (category Extended):
 
@@ -65,7 +65,7 @@ BeginPlay. The cheat goes away when the object that owns the event is destroyed.
 
 ### Development notifications
 
-With Foundation 1.16 or later, use **Listen For Message** with the types in
+Use **Listen For Message** with the types in
 [EDbgMessages.h](Source/ExtendedDebug/Public/EDbgMessages.h). Each notification stays in the
 game instance that performed the work. A client requesting a server command does not emit a second copy.
 

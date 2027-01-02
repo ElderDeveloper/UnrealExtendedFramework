@@ -1,6 +1,10 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EAnimToolkit.h"
+#include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedAnimation");
+
 #include "EAnimRecords.h"
 #include "Studio/SEAnimStudio.h"
 #include "EFEditorMenu.h"
@@ -10,14 +14,11 @@
 #include "Textures/SlateIcon.h"
 #include "ToolMenu.h"
 
-#include "EFFoundationVersion.h"
 #include "Engine/DataAsset.h"
 #include "Modules/ModuleManager.h"
 #include "UObject/ObjectSaveContext.h"
 #include "UObject/UObjectGlobals.h"
 #include "Widgets/Docking/SDockTab.h"
-
-EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedAnimation");
 
 class FExtendedAnimationEditorModule : public IModuleInterface
 {

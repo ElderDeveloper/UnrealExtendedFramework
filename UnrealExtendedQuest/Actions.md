@@ -5,8 +5,7 @@ The server sends one action per commit, even if the ability has several asset ta
 
 ## Set up the first objective
 
-1. Use Foundation 1.8 or later in the 1.x series for Quest. Enable Quest and the producer you use, Gameplay
-   or GAS. Neither producer requires Quest.
+1. Enable Quest and the producer you use, Gameplay or GAS. Neither producer requires Quest.
 2. Register the project tags `Ability.Dash` and `Quest.Event.DashUsed`. Add `Ability.Dash` to
    the ability's asset tags. Use `UEGASAbilitySystemComponent` and commit the ability on the server.
 3. In the Content Browser, create a **Data Asset** of class **Quest Gameplay Action Routes**

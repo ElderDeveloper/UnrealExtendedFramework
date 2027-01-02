@@ -4,8 +4,7 @@
 
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "CoreGlobals.h"
-#include "EFFoundationVersion.h"
-#if EXTENDED_DEBUG_ENABLED && EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+#if EXTENDED_DEBUG_ENABLED
 #include "EDbgMessages.h"
 #include "Messages/EFMessageSubsystem.h"
 #endif
@@ -409,9 +408,7 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 	// Copy: the handler may register or unregister cheats.
 	const FCheatEntry Entry = *Found;
 	UE_LOG(LogExtendedDebug, Log, TEXT("Cheat %s (%d arguments)"), *CheatName.ToString(), Arguments.Num());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const TWeakObjectPtr<APlayerController> ExecutingPlayer(Player);
-#endif
 
 	if (Entry.Handler)
 	{
@@ -432,7 +429,6 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 	if (bClosing || !GetGameInstance()) return true;
 	TGuardValue<bool> Reporting(bReportingCheat, true);
 	UEFAnalyticsSubsystem* Analytics = GetGameInstance()->GetSubsystem<UEFAnalyticsSubsystem>();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const bool bForwarded = Analytics && Analytics->IsMessageForwarded(EDbgMessages::CheatExecuted);
 	if (auto* Bus = GetGameInstance()->GetSubsystem<UEFMessageSubsystem>())
 	{
@@ -443,7 +439,6 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 		Bus->PublishFrom(Source, EDbgMessages::CheatExecuted, Event);
 	}
 	if (bForwarded || bClosing) return true;
-#endif
 	// Preserve the existing analytics event for projects without a forwarded Debug channel.
 	if (IsValid(Analytics))
 	{

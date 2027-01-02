@@ -70,6 +70,9 @@ The list only makes things quick. It is written before the slot it is about, and
 After a crash the slot's own files are looked at. So the list never promises a save that is not there, and never misses one.
 When the list is lost, it is put together again from the slots.
 
+Every save writes the whole list, on the game thread. So a thumbnail stays in its slot's file, and the list says only
+whether there is one. A list from before 0.4 may still hold images. They are left out as it is read.
+
 A delete takes the older file away first. After a crash in between, the slot still has its last save. With Steam the list
 says first what is to go, because Steam would bring the slot back otherwise. The next start then finishes the delete.
 

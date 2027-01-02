@@ -16,13 +16,10 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "Testing/EFTestHelpers.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "ESGMessages.h"
 #include "ESGCommitEvents.h"
 #include "Messages/EFMessageCatalog.h"
 #include "ESGSQLFixture.h"
-#endif
 #include "TimerManager.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGViewChangesTest, "UnrealExtendedSQLGameplay.Rules.ViewChanges",
@@ -517,7 +514,6 @@ bool FESGTicketTest::RunTest(const FString&)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGCommitMessageTest, "UnrealExtendedSQLGameplay.Rules.CommitMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -595,7 +591,6 @@ bool FESGCommitMessageTest::RunTest(const FString&)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDomainMessagesTest, "UnrealExtendedSQLGameplay.Rules.DomainMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -677,7 +672,6 @@ bool FESGDomainMessagesTest::RunTest(const FString&)
 	TestTrue(TEXT("No ticks, refusals, cues, alternate spelling or project event"), !ESG::FCommitEvents(Untrusted).Changes);
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGAlarmMessageTest, "UnrealExtendedSQLGameplay.Rules.AlarmMessages",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -729,7 +723,6 @@ bool FESGAlarmMessageTest::RunTest(const FString&)
 	Owner->CloseSession(TEXT("alarm_b"));
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGHostNodesTest, "UnrealExtendedSQLGameplay.Rules.HostNodes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

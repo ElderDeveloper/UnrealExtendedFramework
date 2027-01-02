@@ -39,6 +39,8 @@ bool FEFMessageContractTest::RunTest(const FString&)
 	const FGameplayTag Tag = EnemyKilled.GetTag();
 	const FName Key = Tag.GetTagName();
 	ON_SCOPE_EXIT { EFMessages::UnregisterOwner(Owner); };
+	// WrongPayload on two channels, and Unregistered, WrongWorld, AuthorityRequired, InvalidInstigator and InvalidTarget on one.
+	AddExpectedMessage(TEXT("was not sent ("), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 7, false);
 
 	Bus->bRequireRegisteredChannels = false;
 	TestTrue(TEXT("Unregistered legacy delivery"), Bus->PublishFrom(Game.Get(), Tag, FEFTestMessage()) == EEFMessageResult::Sent);
@@ -86,6 +88,52 @@ bool FEFMessageContractTest::RunTest(const FString&)
 	TestTrue(TEXT("Derived value"), Bus->PublishFrom(nullptr, Tag, FEFTestChildMessage()) == EEFMessageResult::Sent);
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFMessageRefusalTest, "ExtendedFoundation.Messages.Refusals",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFMessageRefusalTest::RunTest(const FString&)
+{
+	using namespace EFContractTests;
+	const FName Owner(TEXT("EFRefusalTests"));
+	if (!EFMessages::Register<FEFTestMessage>(EnemyKilled.GetTag().GetTagName(), Owner) ||
+		!EFMessages::RegisterSignal(Restricted.GetTag().GetTagName(), Owner, true)) return false;
+	ON_SCOPE_EXIT { EFMessages::UnregisterOwner(Owner); };
+
+	// The log names the message, the reason and the fix. Two games report once each, however often they refuse.
+	const auto Expect = [this](const TCHAR* Line, int32 Count)
+	{
+		AddExpectedMessage(Line, ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, Count, false);
+	};
+	Expect(TEXT("Message Game.Test.Combat.EnemyKilled was not sent (WrongPayload): it carries EFTestOtherMessage, but this channel takes EFTestMessage. Repeats are not logged."), 2);
+	Expect(TEXT("Message Game.Test.Restricted was not sent (AuthorityRequired): only the server may send it, and it names no source in a world. Use PublishFrom."), 2);
+	Expect(TEXT("Message Extended.Action.ItemCollected from EFMessageSubsystem was not sent (InvalidInstigator): set Instigator to an actor that still exists. Repeats are not logged."), 2);
+	// Without an instigator or a source there is no game to remember it, so each call reports.
+	Expect(TEXT("Message Extended.Action.EnemyKilled was not sent (InvalidInstigator): set Instigator to an actor that still exists."), 2);
+
+	for (int32 Run = 0; Run < 2; ++Run)
+	{
+		EFTest::FScopedGameInstance Game;
+		auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
+		if (!TestNotNull(TEXT("Message bus"), Bus)) return false;
+		const int32 Before = Bus->GetRecentMessages().Num();
+		FEFGameplayAction Action;
+		Action.ActionTag = EFGameplayActions::ItemCollected;
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			Bus->BroadcastMessage(EnemyKilled, FEFTestOtherMessage());
+			Bus->BroadcastMessage(Restricted, FInstancedStruct());
+			TestFalse(TEXT("No instigator"), Action.PublishFrom(Bus));
+		}
+		Bus->BroadcastMessage(EnemyKilled, FEFTestMessage());
+		TestEqual(TEXT("Only the valid message was sent"), Bus->GetRecentMessages().Num(), Before + 1);
+		Action.ActionTag = EFGameplayActions::EnemyKilled;
+		TestFalse(TEXT("No instigator and no source"), Action.Publish());
+	}
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFMessageSourceTest, "ExtendedFoundation.Messages.SourceRouting",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -219,6 +267,7 @@ bool FEFMessageNoticeTest::RunTest(const FString&)
 	EFTest::FScopedGameInstance Game;
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
 	if (!Bus) return false;
+	AddExpectedMessage(TEXT("was not sent (NoticeRequiresOwnerRoute)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	const auto Tag = FGameplayTag::RequestGameplayTag(TEXT("Extended.Message.PlayerNotice"));
 	auto* Component = NewObject<UEFPlayerNoticeComponent>();
 	TestFalse(TEXT("No replication by default"), Component->GetIsReplicated());

@@ -1,10 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EGChessTableActor.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "Internationalization/StringTableRegistry.h"
 
 #include "Camera/CameraComponent.h"
@@ -2198,13 +2195,11 @@ void AEGChessTableActor::EndGame(const FEGChessResult& NewResult)
 		OnRep_DrawOffer();
 	}
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	FEGChessGameEndedMessage Finished;
 	Finished.Table = this;
 	Finished.GameIndex = GameIndex;
 	Finished.Plies = MoveHistory.Num();
 	Finished.Result = NewResult;
-#endif
 	Result = NewResult;
 	OnRep_Result();
 	SetPhase(EEGChessPhase::GameOver);
@@ -2230,7 +2225,6 @@ void AEGChessTableActor::EndGame(const FEGChessResult& NewResult)
 	{
 		Timers.SetTimer(RestartTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { BeginStarting(true); }), FMath::Max(0.1f, ActiveRules.AIvsAIRestartDelay), false);
 	}
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Publish after the phase change and restart scheduling. Replication and multicast
 	// presentation can replay an outcome but never author a new one.
 	if (Finished.Result.IsOver())
@@ -2238,7 +2232,6 @@ void AEGChessTableActor::EndGame(const FEGChessResult& NewResult)
 		if (auto* Bus = UEFMessageSubsystem::Get(this))
 			Bus->PublishFrom(this, EGChessMessages::GameEnded, Finished);
 	}
-#endif
 }
 
 void AEGChessTableActor::ForfeitSeat(EEGChessSeat Seat)

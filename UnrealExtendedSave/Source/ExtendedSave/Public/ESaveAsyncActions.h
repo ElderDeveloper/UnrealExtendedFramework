@@ -9,6 +9,7 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FESaveSucceededPin);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FESaveLoadedPin, bool, bRestoredFromBackup);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FESaveThumbnailPin, const TArray<uint8>&, ImageBytes);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FESaveCloudSyncedPin, bool, bDownloaded);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FESaveSteamSyncedPin, int32, Downloaded, int32, Uploaded);
 
@@ -68,6 +69,27 @@ protected:
 private:
 	FString RequestedSlotName;
 	EESaveLoadMode RequestedMode = EESaveLoadMode::ApplyToCurrentWorld;
+};
+
+UCLASS()
+class EXTENDEDSAVE_API UESaveAsyncLoadThumbnail : public UESaveAsyncActionBase
+{
+	GENERATED_BODY()
+
+public:
+	/** Image Bytes: the PNG or JPEG that the game stored with the save. Empty when it has none. */
+	UPROPERTY(BlueprintAssignable)
+	FESaveThumbnailPin OnLoaded;
+
+	/** Reads the image of a slot for a load menu, without loading the slot. Import Buffer as Texture 2D turns it into a texture. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Load Save Slot Thumbnail"))
+	static UESaveAsyncLoadThumbnail* LoadSaveSlotThumbnail(UObject* WorldContextObject, const FString& SlotName, float TimeoutSeconds = 0.f);
+
+protected:
+	virtual void ExecuteAction() override;
+
+private:
+	FString RequestedSlotName;
 };
 
 UCLASS()

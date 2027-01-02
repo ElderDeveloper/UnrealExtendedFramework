@@ -123,6 +123,14 @@ namespace ESaveTest
 	{
 		return Save->GetSaveObject<UESaveTestProgress>()->Step;
 	}
+
+	/** The same as it was saved in the slot; empty when there is no such save. */
+	inline FString ReadStep(UESaveSubsystem* Save, const FString& SlotName)
+	{
+		FString Step;
+		const UESaveGameData* Saved = Save->PeekSlot(SlotName);
+		return Saved && Saved->GetSavedVariable(UESaveGameData::GetSaveObjectId(UESaveTestProgress::StaticClass()), TEXT("Step"), Step) ? Step : FString();
+	}
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS

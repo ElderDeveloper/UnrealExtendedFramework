@@ -7,14 +7,11 @@
 #include "OnlineSubsystem.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "eos_connect.h"
-#include "EFFoundationVersion.h"
 #include "Misc/ScopeExit.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "NativeGameplayTags.h"
 
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_EEOSPendingInvitesChanged, "Extended.EOS.PendingInvitesChanged");
-#endif
 
 #if WITH_EOS_SDK
 #include "IEOSSDKManager.h"
@@ -391,7 +388,6 @@ void UEEOSCustomInvitesSubsystem::Deinitialize()
 
 void UEEOSCustomInvitesSubsystem::PublishPendingIfChanged()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	// Read final counts after any synchronous response on a legacy delegate. A local dismissal
 	// can change the badge even if its SDK submission fails. It does not announce a lobby join.
 	if (bShuttingDown || !IsInGameThread() ||
@@ -405,7 +401,6 @@ void UEEOSCustomInvitesSubsystem::PublishPendingIfChanged()
 		LastPending.JoinRequestCount = PendingJoinRequests.Num();
 		Bus->PublishFrom(this, TAG_EEOSPendingInvitesChanged, LastPending);
 	}
-#endif
 }
 
 void UEEOSCustomInvitesSubsystem::HandleCustomInviteReceived(const FString& SenderId, const FString& CustomInviteId, const FString& Payload)

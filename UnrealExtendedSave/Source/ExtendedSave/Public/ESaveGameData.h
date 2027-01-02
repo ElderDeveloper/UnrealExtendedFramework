@@ -169,7 +169,8 @@ struct FESaveDeletedSlot
  * The list of slots, kept in its own small save so menus can list slots without loading them.
  *
  * It is written twice, and the slots' own files have the last word: which copy of a slot is the
- * newer is read from the files, and a lost list is put together from them again.
+ * newer is read from the files, and a lost list is put together from them again. Every save writes the
+ * whole list on the game thread, so what may be large stays out of it: a thumbnail is only in its slot's file.
  */
 UCLASS()
 class EXTENDEDSAVE_API UESaveIndex : public USaveGame
@@ -240,7 +241,7 @@ public:
 	FESaveSlotInfo* FindSlot(const FString& SlotName);
 	const FESaveSlotInfo* FindSlot(const FString& SlotName) const;
 
-	/** Lists the slot, or replaces what is listed for it. Copy is the file (0 or 1) that holds this save. */
+	/** Lists the slot without its thumbnail, or replaces what is listed for it. Copy is the file (0 or 1) that holds this save. */
 	void RecordSlot(const FESaveSlotInfo& Info, int32 Copy);
 
 	void RemoveSlot(const FString& SlotName);

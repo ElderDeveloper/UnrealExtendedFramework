@@ -7,10 +7,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 #include "Platform/EFPlatformSubsystem.h"
-#endif
 
 void UEPFMatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -105,10 +102,8 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 		FOnPlayFabResponseDetailed::CreateLambda([this, QueueName, TicketId](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
 		{
 			FEPFMatchmakingResult MatchResult;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 			const uint64 Account = GetSessionGeneration();
 			bool bNew = false;
-#endif
 			if (Result.bSuccess && Response.IsValid())
 			{
 				if (!Response->TryGetStringField(TEXT("TicketId"), MatchResult.TicketId) ||
@@ -168,7 +163,6 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 				LastResult = MatchResult;
 				if (MatchResult.Status == EEPFMatchmakingStatus::Matched)
 				{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 					bNew = !AnnouncedTickets.ContainsByPredicate([&TicketId](const FString& Seen)
 					{
 						return Seen.Equals(TicketId, ESearchCase::CaseSensitive);
@@ -178,19 +172,16 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 						if (AnnouncedTickets.Num() >= 64) AnnouncedTickets.RemoveAt(0);
 						AnnouncedTickets.Add(TicketId);
 					}
-#endif
 					// Legacy callbacks still receive each successful response and the private details.
 					OnMatchFound.Broadcast(MatchResult);
 				}
 			}
 			OnTicketStatusReceived.Broadcast(Result, Result.bSuccess ? LastResult : FEPFMatchmakingResult());
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 			if (bNew && Account == GetSessionGeneration() &&
 				LastResult.TicketId.Equals(TicketId, ESearchCase::CaseSensitive) && LastResult.Status == EEPFMatchmakingStatus::Matched)
 			{
 				if (auto* Platform = UEFPlatformSubsystem::Get(this)) Platform->NotifyMatchFound(TEXT("PlayFab"));
 			}
-#endif
 		})
 
 	);

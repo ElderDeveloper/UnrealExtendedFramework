@@ -1,9 +1,18 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGAlarm.h"
 #include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedSQLGameplay");
+
 #include "Messages/EFMessageCatalog.h"
 #include "ESGMessages.h"
+#include "ESGContent.h"
+#include "ESGContext.h"
+#include "ESGRetention.h"
+#include "ESGStorage.h"
+#include "ESGTransfer.h"
+#include "Modules/ModuleManager.h"
+#include "Misc/ConfigCacheIni.h"
 
 namespace ESGMessages
 {
@@ -11,7 +20,6 @@ namespace ESGMessages
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(QuestChanged, "Extended.SQLGameplay.QuestChanged", "A committed scope revision changed a SQL quest.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RewardCommitted, "Extended.SQLGameplay.RewardCommitted", "A committed transaction granted a reward.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InventoryChanged, "Extended.SQLGameplay.InventoryChanged", "A committed transaction changed inventory.");
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RulesChanged, "Extended.SQLGameplay.RulesChanged", "A committed transaction changed a rule, fact or world state.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AttributesChanged, "Extended.SQLGameplay.AttributesChanged", "A committed transaction changed an attribute or its ownership.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(EffectsChanged, "Extended.SQLGameplay.EffectsChanged", "A committed transaction changed an effect or its lifetime.");
@@ -22,18 +30,8 @@ namespace ESGMessages
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(DirectorChanged, "Extended.SQLGameplay.DirectorChanged", "A committed transaction changed an encounter or a director entry.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ScenariosChanged, "Extended.SQLGameplay.ScenariosChanged", "A committed transaction changed a scenario or its outcome.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SimulationChanged, "Extended.SQLGameplay.SimulationChanged", "A committed transaction changed a simulation activity or its output.");
-#endif
 }
-#endif
-#include "ESGContent.h"
-#include "ESGContext.h"
-#include "ESGRetention.h"
-#include "ESGStorage.h"
-#include "ESGTransfer.h"
-#include "Modules/ModuleManager.h"
-#include "Misc/ConfigCacheIni.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedSQLGameplay");
 DEFINE_LOG_CATEGORY(LogExtendedSQLGameplay);
 
 namespace ESG::Scheduler { int64 NextWake(const FJsonObject& Root, int64 Now); }
@@ -56,12 +54,10 @@ class FExtendedSQLRulesModule final : public IModuleInterface
 public:
 	void StartupModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.RewardCommitted"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.DialogueChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.QuestChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.InventoryChanged"), TEXT("ExtendedSQLRules"), true);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.RulesChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.AttributesChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.EffectsChanged"), TEXT("ExtendedSQLRules"), true);
@@ -72,8 +68,6 @@ public:
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.DirectorChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.ScenariosChanged"), TEXT("ExtendedSQLRules"), true);
 		EFMessages::Register<FESGCommitMessage>(TEXT("Extended.SQLGameplay.SimulationChanged"), TEXT("ExtendedSQLRules"), true);
-#endif
-#endif
 		ESG::Storage::StartCleaner();
 		RegisterESGRules();
 		RegisterESGNamedRules();
@@ -106,9 +100,7 @@ public:
 
 	void ShutdownModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 		EFMessages::UnregisterOwner(TEXT("ExtendedSQLRules"));
-#endif
 		ESG::Content::Unregister(TEXT("rules"));
 		ESG::UnregisterAlarm(TEXT("rules"));
 		ESG::UnregisterPortable(TEXT("rules"));

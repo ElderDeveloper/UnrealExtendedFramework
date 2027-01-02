@@ -6,19 +6,14 @@
 
 #include "Analytics/EPFAnalyticsSubsystem.h"
 #include "Auth/EPFAuthSubsystem.h"
-#include "EFFoundationVersion.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "Messages/EFMessageCatalog.h"
 #include "Messages/EPFMessagesSubsystem.h"
 #include "Matchmaking/EPFMatchmakingSubsystem.h"
-#endif
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
-#endif
 #include "Leaderboards/EPFLeaderboardSubsystem.h"
 #include "Tests/EPFTestAsyncListener.h"
 #include "Http/EFHttpMock.h"
@@ -29,15 +24,12 @@
 #include "Tests/EPFSharedAuthTestScope.h"
 #include "TimerManager.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFMessageRoutingTest,
 	"UnrealExtendedPlayFab.Messages.Routing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FEPFMessageRoutingTest::RunTest(const FString&)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	TGuardValue<bool> Enabled(GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true);
-#endif
 	FEPFSharedAuthTestScope Title;
 	Title.ConfigureTitle(TEXT("EPFTEST"), TEXT("https://epf.test"));
 	FEFScopedHttpMock Mock;
@@ -73,7 +65,6 @@ bool FEPFMessageRoutingTest::RunTest(const FString&)
 	Inbox->HandleHttpResponse(Response, Inbox->PendingRequestQueue.Pop(), 0);
 	TestTrue(TEXT("One alert for repeated identical polls"), Alerts == TArray<int32>({1}));
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	int32 Found = 0;
 	auto MatchListener = Bus->RegisterListener<FEFPlatformMatchFoundMessage>(EFPlatformMessages::MatchFound,
 		[&Found](FGameplayTag, const FEFPlatformMatchFoundMessage& Notice)
@@ -90,7 +81,6 @@ bool FEPFMessageRoutingTest::RunTest(const FString&)
 	};
 	if (!Reply(TEXT("wrong")) || !Reply(TEXT("t1")) || !Reply(TEXT("t1"))) return false;
 	TestEqual(TEXT("Only one valid ticket produces an offer"), Found, 1);
-#endif
 	Title.SignIn(Game, TEXT("ticket-B"), TEXT("B"), TEXT("token-B"), TEXT("entity-B"));
 	Response.Body = Unread;
 	Inbox->FetchMessages();
@@ -98,14 +88,11 @@ bool FEPFMessageRoutingTest::RunTest(const FString&)
 	Inbox->HandleHttpResponse(Response, Inbox->PendingRequestQueue.Pop(), 0);
 	Listener.Unregister();
 	TestTrue(TEXT("Another account starts a new baseline"), Alerts == TArray<int32>({1, 1}));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	if (!Reply(TEXT("t1"))) return false;
 	MatchListener.Unregister();
 	TestEqual(TEXT("Match suppression is account-local"), Found, 2);
-#endif
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEPFSessionOwnershipTest,
 	"UnrealExtendedPlayFab.Session.Ownership", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -212,7 +199,6 @@ bool FEPFSessionOwnershipTest::RunTest(const FString& Parameters)
 	Auth->Logout();
 	Auth->ClearCredentialProvider();
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const auto Sessions = MakeShared<TArray<FEPFSessionChangedMessage>>();
 	auto* Messages = First.GetSubsystem<UEFMessageSubsystem>();
 	if (!Messages) return false;
@@ -238,7 +224,6 @@ bool FEPFSessionOwnershipTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Direct switch"), (*Sessions)[1].bAuthenticated && (*Sessions)[1].bReplacedAccount);
 		TestFalse(TEXT("Signed out"), (*Sessions)[2].bAuthenticated);
 	}
-#endif
 	return true;
 }
 

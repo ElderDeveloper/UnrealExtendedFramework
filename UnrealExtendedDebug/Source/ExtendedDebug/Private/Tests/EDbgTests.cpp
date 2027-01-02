@@ -5,15 +5,12 @@
 #if WITH_DEV_AUTOMATION_TESTS && EXTENDED_DEBUG_ENABLED
 
 #include "EDbgLibrary.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Analytics/EFAnalyticsSettings.h"
 #include "Analytics/EFAnalyticsSubsystem.h"
 #include "EDbgMessages.h"
 #include "Messages/EFGameplayTrace.h"
 #include "Messages/EFMessageCatalog.h"
 #include "Messages/EFMessageSubsystem.h"
-#endif
 #include "EDbgMenu.h"
 #include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
@@ -71,13 +68,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgCheatTest, "UnrealExtendedDebug.Cheats",
 
 bool FEDbgCheatTest::RunTest(const FString& Parameters)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const FGameplayTag Channel = EDbgMessages::CheatExecuted;
 	auto* Policy = GetMutableDefault<UEFAnalyticsSettings>();
 	TGuardValue<bool> DisableDelivery(Policy->bEnabled, false);
 	TGuardValue<TArray<FGameplayTag>> Forward(Policy->ForwardedMessageChannels,
 		TArray<FGameplayTag>{Channel, Channel.RequestDirectParent(), Channel});
-#endif
 	EFTest::FScopedGameInstance Game;
 	UEDbgSubsystem* Debug = EDbgTests::RequireEnabledSubsystem(*this, Game);
 	if (!Debug)
@@ -108,7 +103,6 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("once"), Runs, 1);
 	TestTrue(TEXT("with its arguments"), Received.Num() == 1 && Received[0] == TEXT("500"));
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	Policy->ForwardedMessageChannels.Reset();
 	EFTest::FScopedGameInstance Other;
 	auto* Bus = Game.GetSubsystem<UEFMessageSubsystem>();
@@ -163,7 +157,6 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 	const auto Json = EFGameplayTrace::ToJson(Observations, 0);
 	TestFalse(TEXT("Command arguments and names stay out of the trace"),
 		Json.Contains(TEXT("hidden-argument")) || Json.Contains(Info.Name.ToString()));
-#endif
 	Debug->UnregisterCheat(TEXT("ExtendedTestCheat"));
 	TestFalse(TEXT("an unregistered cheat is gone"), Debug->RunCheat(nullptr, TEXT("ExtendedTestCheat"), {}));
 
@@ -187,13 +180,11 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 	int32 GlobalRuns = 0;
 	UEDbgSubsystem::RegisterGlobalCheat(GlobalInfo, [&GlobalRuns](const FEDbgCheatContext&) { ++GlobalRuns; });
 	TestTrue(TEXT("a global cheat runs"), Debug->RunCheat(nullptr, TEXT("ExtendedGlobalTestCheat"), {}) && GlobalRuns == 1);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	auto* OtherDebug = Other.GetSubsystem<UEDbgSubsystem>();
 	auto* OtherAnalytics = Other.GetSubsystem<UEFAnalyticsSubsystem>();
 	TestTrue(TEXT("Compatibility event is retained without forwarding"), OtherDebug && OtherAnalytics &&
 		OtherDebug->RunCheat(nullptr, GlobalInfo.Name, {}) && !OtherAnalytics->GetRecentEvents().IsEmpty() &&
 		OtherAnalytics->GetRecentEvents().Last().Name == TEXT("debug_cheat"));
-#endif
 	UEDbgSubsystem::UnregisterGlobalCheat(TEXT("ExtendedGlobalTestCheat"));
 	TestFalse(TEXT("and is removed everywhere"), Debug->HasCheat(TEXT("ExtendedGlobalTestCheat")));
 

@@ -25,7 +25,6 @@ LEGACY = {
     "EGInteractionComponent.cpp": 1,
     "EGSoftCollisionSubsystem.cpp": 1,
     "EGPlacementSessionComponent.cpp": 1,
-    "ESQLAssets.cpp": 1,
     "EAnimAssetLoading.cpp": 1,
 }
 

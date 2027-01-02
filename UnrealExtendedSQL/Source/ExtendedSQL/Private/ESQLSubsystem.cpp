@@ -2,7 +2,6 @@
 
 #include "ESQLSubsystem.h"
 #include "ESQLPIE.h"
-#include "EFFoundationVersion.h"
 #include "ESQLFormat.h"
 #include "ESQLFileLayer.h"
 #include "Json/EFJsonLibrary.h"
@@ -29,11 +28,7 @@ namespace ESQL::Bundles
 		{
 			FESQLSessionEvent Event;
 			Event.ProfileId = ProfileId;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 			Bus->PublishFrom(Source, Channel, Event);
-#else
-			Bus->BroadcastMessage(Channel, Event);
-#endif
 		}
 	}
 

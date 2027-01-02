@@ -1,6 +1,9 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "EMetaServer.h"
 #include "EFFoundationVersion.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 18, "UnrealExtendedMeta");
+
 #include "Dom/JsonObject.h"
 #include "HAL/PlatformMisc.h"
 #include "Http/EFHttpClient.h"
@@ -8,7 +11,6 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedMeta");
 IMPLEMENT_MODULE(FDefaultModuleImpl, ExtendedMetaServer)
 
 void FEMetaServerCall::Cancel() const

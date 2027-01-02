@@ -4,15 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-#include "EFFoundationVersion.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/Actor.h"
 #include "Testing/EFTestHelpers.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/World.h"
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetsTest, "UnrealExtendedSQL.Assets.Resolve",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -154,8 +151,6 @@ bool FESQLAssetPolicyTest::RunTest(const FString&)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLTrackedFieldsTest, "UnrealExtendedSQL.Assets.TrackedFields",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -271,7 +266,5 @@ bool FESQLAssetLeaseTest::RunTest(const FString&)
 	}));
 	return true;
 }
-
-#endif // EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 
 #endif // WITH_DEV_AUTOMATION_TESTS

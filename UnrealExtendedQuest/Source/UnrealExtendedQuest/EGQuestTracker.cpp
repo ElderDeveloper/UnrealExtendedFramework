@@ -1,9 +1,6 @@
 // Copyright Devil of the Plague. All Rights Reserved.
 #include "EGQuestTracker.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EGQuestMessages.h"
-#endif
 
 #include "EGQuestComponent.h"
 #include "EGQuestFactsSubsystem.h"
@@ -13,7 +10,6 @@
 
 namespace
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	FEFMessageListenerHandle ListenForFacts(UEGQuestTracker* Tracker, UEGQuestFactsSubsystem* Facts,
 		TFunction<void(const FEGQuestFactChangedMessage&)> Refresh)
 	{
@@ -22,23 +18,12 @@ namespace
 		if (!World || World->GetNetMode() == NM_Client) return {};
 		auto* Bus = UEFMessageSubsystem::Get(Facts);
 		if (!Bus || Bus->GetWorld() != World) return {};
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		return Bus->RegisterListenerFrom<FEGQuestFactChangedMessage>(Facts, EGQuestMessages::FactChanged,
 			[Facts, Refresh = MoveTemp(Refresh)](FGameplayTag, const FEGQuestFactChangedMessage& Change)
 			{
 				if (Change.Store.Get() == Facts) Refresh(Change);
 			}, Tracker);
-#else
-		return Bus->RegisterListener<FEGQuestFactChangedMessage>(EGQuestMessages::FactChanged,
-			[Source = TWeakObjectPtr<UEGQuestFactsSubsystem>(Facts), Refresh = MoveTemp(Refresh)]
-			(FGameplayTag, const FEGQuestFactChangedMessage& Change)
-			{
-				// Travel can leave two stores in the same GameInstance briefly.
-				if (Source.IsValid() && Source.Get() == Change.Store.Get()) Refresh(Change);
-			}, EEFMessageMatch::ExactMatch, Tracker);
-#endif
 	}
-#endif
 
 	bool MatchesEvent(const FGameplayTag& Tag, const FGameplayTagQuery& Query, const FGameplayTag& Exact)
 	{
@@ -115,13 +100,11 @@ void UEGQuestTracker_Fact::OnActivated_Implementation(EEGQuestActivationReason R
 		{
 			if (UEGQuestFactsSubsystem* Facts = World->GetSubsystem<UEGQuestFactsSubsystem>())
 			{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 				Facts->OnFactChanged.RemoveDynamic(this, &UEGQuestTracker_Fact::HandleFactChanged);
 				FactListener = ListenForFacts(this, Facts, [this](const FEGQuestFactChangedMessage& Change)
 				{
 					CheckFact(Change.Tag, Change.Scope, Change.Player.Get());
 				});
-#endif
 				if (!FactListener.IsValid()) Facts->OnFactChanged.AddUniqueDynamic(this, &UEGQuestTracker_Fact::HandleFactChanged);
 			}
 		}
@@ -292,13 +275,11 @@ void UEGQuestTracker_Predicate::OnActivated_Implementation(EEGQuestActivationRea
 		if (UWorld* World = Context.Component->GetWorld())
 			if (UEGQuestFactsSubsystem* Facts = World->GetSubsystem<UEGQuestFactsSubsystem>())
 			{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 				Facts->OnFactChanged.RemoveDynamic(this, &UEGQuestTracker_Predicate::HandleFactChanged);
 				FactListener = ListenForFacts(this, Facts, [this](const FEGQuestFactChangedMessage& Change)
 				{
 					if (Dependencies.HasTagExact(Change.Tag)) OnPulse_Implementation();
 				});
-#endif
 				if (!FactListener.IsValid()) Facts->OnFactChanged.AddUniqueDynamic(this, &UEGQuestTracker_Predicate::HandleFactChanged);
 			}
 	if (Reason != EEGQuestActivationReason::Restored) OnPulse_Implementation();

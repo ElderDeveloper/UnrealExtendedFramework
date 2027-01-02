@@ -4,8 +4,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Window/ESQLWindowDriver.h"
-#include "EFFoundationVersion.h"
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#if !UE_BUILD_SHIPPING
 #include "Messages/EFGameplayTrace.h"
 #include "Misc/ScopeExit.h"
 #endif
@@ -43,7 +42,7 @@ bool FESQLWindowPublicationTest::RunTest(const FString&)
 	const auto Publish = [&](const TCHAR* Title) { return Stage(Title) && Run(TEXT("sync"), Json({})); };
 	const auto Shown = [&] { return View.Value(TEXT("record:title")); };
 	const FString Original = Window.Project.Revision;
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#if !UE_BUILD_SHIPPING
 	TArray<FEFGameplayTraceEntry> Rows;
 	const auto Observer = EFGameplayTrace::OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Row)
 	{
@@ -59,11 +58,11 @@ bool FESQLWindowPublicationTest::RunTest(const FString&)
 	ESQL::OnWorkbenchPublished().Broadcast({Copy.Source, Copy.Work + TEXT("_other"), {}});
 	View.Settle();
 	TestEqual(TEXT("Ignore other projects and working folders"), Window.Project.Revision, Original);
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#if !UE_BUILD_SHIPPING
 	TestTrue(TEXT("Unpublished drafts do not emit"), Rows.IsEmpty());
 #endif
 	if (!Run(TEXT("sync"), Json({}))) return false;
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 17)
+#if !UE_BUILD_SHIPPING
 	const TCHAR* Scope = GIsEditor && !IsRunningCommandlet() ? TEXT("Editor") : TEXT("Process");
 	TestTrue(TEXT("A single scoped publication without project or revision data"), Rows.Num() == 1 &&
 		Rows[0].Origin.Scope == Scope && Rows[0].Stage == TEXT("SQL.WorkbenchPublished") &&

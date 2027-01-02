@@ -1,18 +1,13 @@
 // Copyright Devil of the Plague. All Rights Reserved.
 #include "EGQuestDirective.h"
-#include "EFFoundationVersion.h"
 #include "Engine/World.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "EGQuestMessages.h"
-#endif
 
 UEFMessageSubsystem* UEGQuestDirectiveSubsystem::ResolveBus()
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const UWorld* World = GetWorld();
 	auto* Bus = World && World->GetNetMode() != NM_Client ? UEFMessageSubsystem::Get(this) : nullptr;
 	if (Bus && Bus->GetWorld() != World) Bus = nullptr;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	// Subscriptions can predate the GameInstance, and travel can temporarily leave two worlds.
 	if (BoundBus.Get() != Bus)
 	{
@@ -35,11 +30,7 @@ UEFMessageSubsystem* UEGQuestDirectiveSubsystem::ResolveBus()
 			if (Bus) BindSubscription(*Bus, Entry);
 		}
 	}
-#endif
 	return Bus;
-#else
-	return nullptr;
-#endif
 }
 
 void UEGQuestDirectiveSubsystem::FSubscription::Deliver(FGuid RunId, const FEGQuestDirective& Directive,
@@ -51,7 +42,6 @@ void UEGQuestDirectiveSubsystem::FSubscription::Deliver(FGuid RunId, const FEGQu
 
 void UEGQuestDirectiveSubsystem::BindSubscription(UEFMessageSubsystem& Bus, FSubscription& Subscription)
 {
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 	// A callback can remove itself or add subscriptions. Never keep a reference into the array.
 	const UObject* Owner = Subscription.Callback.GetUObject();
 	Subscription.Listener = Bus.RegisterListenerFrom<FEGQuestDirectiveMessage>(this, EGQuestMessages::Directive,
@@ -59,7 +49,6 @@ void UEGQuestDirectiveSubsystem::BindSubscription(UEFMessageSubsystem& Bus, FSub
 		{
 			Entry.Deliver(Message.RunId, Message.Directive, Message.Phase);
 		}, Owner ? Owner : this);
-#endif
 }
 
 FDelegateHandle UEGQuestDirectiveSubsystem::Subscribe(const FGameplayTagQuery& Query,
@@ -99,7 +88,6 @@ void UEGQuestDirectiveSubsystem::Dispatch(FGuid QuestInstanceGuid, const FEGQues
 {
 	if (bClosing || !Directive.DirectiveTag.IsValid()) return;
 	const FEGQuestDirective Snapshot = Directive;
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	if (auto* Bus = ResolveBus())
 	{
 		FEGQuestDirectiveMessage Message;
@@ -107,15 +95,10 @@ void UEGQuestDirectiveSubsystem::Dispatch(FGuid QuestInstanceGuid, const FEGQues
 		Message.Directive = Snapshot;
 		Message.Phase = Phase;
 		Bus->PublishFrom(this, EGQuestMessages::Directive, Message);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 18)
 		// Both compatibility paths are bus listeners. Rejected publications stay rejected.
 		return;
-#else
-		if (!IsValid(this) || bClosing) return;
-#endif
 	}
-#endif
-	// Compatibility for older Foundation versions and worlds without an authority bus.
+	// Without an authority bus, for example on a client, deliver directly.
 	OnDirective.Broadcast(QuestInstanceGuid, Snapshot, Phase);
 	if (!IsValid(this) || bClosing) return;
 	const TArray<FSubscription> Copy = Subscriptions;

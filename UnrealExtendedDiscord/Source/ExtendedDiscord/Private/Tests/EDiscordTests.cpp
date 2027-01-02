@@ -11,11 +11,8 @@
 #include "EDiscordSettings.h"
 #include "EDiscordSubsystem.h"
 #include "EDiscordTestListener.h"
-#include "EFFoundationVersion.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 #include "Messages/EFMessageSubsystem.h"
 #include "Platform/EFPlatformMessages.h"
-#endif
 #include "HAL/CriticalSection.h"
 #include "Json/EFJsonTypes.h"
 #include "Misc/ScopeLock.h"
@@ -629,13 +626,11 @@ bool FEDiscordOnAndOffTest::RunTest(const FString& Parameters)
 	using EDiscordTestPrivate::FTestGame;
 	const TSharedRef<FTestGame> Test = MakeShared<FTestGame>(/*bDiscordRunning*/ true);
 	UEDiscordSubsystem* Discord = Test->Get();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const auto States = MakeShared<TArray<EEDiscordState>>();
 	auto* Bus = Test->Game->GetSubsystem<UEFMessageSubsystem>();
 	if (!TestNotNull(TEXT("Discord message bus"), Bus)) return false;
 	Bus->RegisterListener<FEDiscordConnectionChangedMessage>(FGameplayTag::RequestGameplayTag(TEXT("Extended.Discord.ConnectionChanged")),
 		[States](FGameplayTag, const FEDiscordConnectionChangedMessage& Change) { States->Add(Change.State); });
-#endif
 	Discord->SetActivityText(TEXT("On the roofs"), FString());
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the activity"), [Test, Discord]() { return Test->Shows(TEXT("On the roofs")) && Discord->IsConnected(); }));
@@ -695,7 +690,6 @@ bool FEDiscordOnAndOffTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("it stays off"), Discord->GetState() == EEDiscordState::Off);
 		Discord->SetActivityText(TEXT("A"), TEXT("B"));
 	}));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, States]()
 	{
 		using EState = EEDiscordState;
@@ -703,11 +697,9 @@ bool FEDiscordOnAndOffTest::RunTest(const FString& Parameters)
 			EState::Connected, EState::Searching, EState::Off, EState::Searching, EState::Refused, EState::Off };
 		TestTrue(TEXT("Reconnect and refusal produce one notice per transition"), *States == Expected);
 	}));
-#endif
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDiscordReentrantConnectTest, "UnrealExtendedDiscord.Subsystem.ReentrantConnect",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -733,7 +725,6 @@ bool FEDiscordReentrantConnectTest::RunTest(const FString&)
 		States[0] == EEDiscordState::Searching && States[1] == EEDiscordState::Off);
 	return true;
 }
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDiscordInvitesTest, "UnrealExtendedDiscord.Subsystem.Invites",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -745,7 +736,6 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 	const TSharedRef<FTestGame> Test = MakeShared<FTestGame>(/*bDiscordRunning*/ true);
 	UEDiscordSubsystem* Discord = Test->Get();
 	const TSharedRef<FString> JoinSecret = MakeShared<FString>();
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	const auto Notices = MakeShared<TArray<bool>>();
 	const auto Entries = MakeShared<int32>(0);
 	const auto Requests = MakeShared<int32>(0);
@@ -757,7 +747,6 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 		[Notices](FGameplayTag, const FEDiscordJoinRequestedMessage& Notice) { Notices->Add(Notice.bPending); });
 	Bus->RegisterListener<FEFLobbyEnteredMessage>(EFPlatformMessages::LobbyEntered,
 		[Entries](FGameplayTag, const FEFLobbyEnteredMessage&) { ++*Entries; });
-#endif
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Discord"), [Test, Discord]() { return Test->Shows(TEXT("logo")) && Discord->IsConnected(); }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([Test]()
@@ -791,7 +780,6 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 		Test->Other.Reset();
 		Discord->AnswerJoinRequest(Bob, true);
 	}));
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 16)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Notices, Entries, Requests]()
 	{
 		TestTrue(TEXT("Pending and direct delivery each announced once"),
@@ -799,7 +787,6 @@ bool FEDiscordInvitesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("No user data in the separate Ada and Bob requests"), *Requests, 2);
 		TestEqual(TEXT("Neither invite enters a lobby"), *Entries, 0);
 	}));
-#endif
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answer"), [Test]() { return Test->Shows(TEXT("")) && Test->Other.Num() == 1; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test]()
 	{

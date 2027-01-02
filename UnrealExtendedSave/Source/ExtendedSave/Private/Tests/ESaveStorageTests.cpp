@@ -583,6 +583,135 @@ bool FESaveSingleCopyIndexTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveThumbnailTest, "UnrealExtendedSave.SlotThumbnails",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveThumbnailTest::RunTest(const FString& Parameters)
+{
+	struct FAnswer
+	{
+		FEFResult Result;
+		TArray<uint8> Image;
+	};
+	struct FState
+	{
+		UESaveSubsystem* GetSave() const { return Game->GetSubsystem<UESaveSubsystem>(); }
+
+		FESaveSlotInfo GetListed(const FString& SlotName) const
+		{
+			const TArray<FESaveSlotInfo> Slots = GetSave()->GetSlots();
+			const FESaveSlotInfo* Info = Slots.FindByPredicate([&SlotName](const FESaveSlotInfo& Candidate) { return Candidate.SlotName == SlotName; });
+			return Info ? *Info : FESaveSlotInfo();
+		}
+
+		/** The list of slots as it is on disk. */
+		UESaveIndex* ReadList() const
+		{
+			TArray<uint8> Bytes;
+			FESaveSeal Seal;
+			return UGameplayStatics::LoadDataFromSlot(Bytes, ESaveTest::GetFileName(Settings->IndexSlot, 0), UESaveSettings::Get()->UserIndex) && ESaveFile::Check(Bytes, Seal)
+				? Cast<UESaveIndex>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
+		}
+
+		TSharedPtr<ESaveTest::FScopedSettings> Settings = MakeShared<ESaveTest::FScopedSettings>();
+		TSharedPtr<EFTest::FScopedGameInstance> Game = MakeShared<EFTest::FScopedGameInstance>();
+		FString Slot = ESaveTest::MakeSlotName();
+		FString Plain = ESaveTest::MakeSlotName();
+		TArray<uint8> Older = { 1, 2, 3 };
+		TArray<uint8> Newer;
+		TArray<FAnswer> Answers;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->GetSave();
+	if (!TestNotNull(TEXT("the subsystem exists"), Save)) return false;
+	const auto Ask = [State](const FString& SlotName)
+	{
+		State->GetSave()->LoadSlotThumbnail(SlotName, [State](const FEFResult& Result, const TArray<uint8>& Image) { State->Answers.Add({ Result, Image }); });
+	};
+
+	Save->SetNextSaveThumbnail(State->Older);
+	TestTrue(TEXT("a save with an image"), Save->SaveNow(State->Slot).IsSuccess());
+	State->Newer.Init(7, 100000);
+	Save->SetNextSaveThumbnail(State->Newer);
+	TestTrue(TEXT("and another one over it"), Save->SaveNow(State->Slot).IsSuccess());
+	Ask(State->Slot);
+	TestEqual(TEXT("nobody is answered before the call returns"), State->Answers.Num(), 0);
+	TestTrue(TEXT("the list says that there is an image"), State->GetListed(State->Slot).bHasThumbnail);
+	TestTrue(TEXT("and leaves it out"), State->GetListed(State->Slot).Thumbnail.IsEmpty());
+	const UESaveIndex* List = State->ReadList();
+	const FESaveSlotInfo* Written = List ? List->FindSlot(State->Slot) : nullptr;
+	TestTrue(TEXT("on disk as well"), Written && Written->bHasThumbnail && Written->Thumbnail.IsEmpty());
+
+	// Another game has no image of its own.
+	Save->StartNewGame();
+	TestTrue(TEXT("a save without an image"), Save->SaveNow(State->Plain).IsSuccess());
+	TestFalse(TEXT("the list says so"), State->GetListed(State->Plain).bHasThumbnail);
+	Ask(State->Plain);
+	Ask(State->Slot);
+	Ask(TEXT("No such slot"));
+	Ask(TEXT("../Other"));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("five answers"), [State]() { return State->Answers.Num() == 5; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Ask]()
+	{
+		int32 Found = 0;
+		int32 Empty = 0;
+		int32 Missing = 0;
+		int32 Invalid = 0;
+		for (const FAnswer& Answer : State->Answers)
+		{
+			Found += Answer.Result.IsSuccess() && Answer.Image == State->Newer ? 1 : 0;
+			Empty += Answer.Result.IsSuccess() && Answer.Image.IsEmpty() ? 1 : 0;
+			Missing += Answer.Result.HasCode(ESaveResultCodes::NotFound) ? 1 : 0;
+			Invalid += Answer.Result.HasCode(EFResultCodes::InvalidArgument) ? 1 : 0;
+		}
+		TestEqual(TEXT("the newer image comes from the active save and from disk"), Found, 2);
+		TestEqual(TEXT("a slot without one is no failure"), Empty, 1);
+		TestEqual(TEXT("a slot that is not there is"), Missing, 1);
+		TestEqual(TEXT("and so is an invalid name"), Invalid, 1);
+
+		// The newest file is damaged. The menu shows the save that a load would use.
+		const FString Newest = ESaveTest::GetFileName(State->Slot, 1);
+		const int32 User = UESaveSettings::Get()->UserIndex;
+		TArray<uint8> Bytes;
+		TestTrue(TEXT("the newest file is cut short"), UGameplayStatics::LoadDataFromSlot(Bytes, Newest, User));
+		Bytes.SetNum(Bytes.Num() / 2);
+		TestTrue(TEXT("on disk"), UGameplayStatics::SaveDataToSlot(Bytes, Newest, User));
+		State->Answers.Reset();
+		Ask(State->Slot);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the image of a damaged slot"), [State]() { return State->Answers.Num() == 1; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("it is the one in the backup"), State->Answers[0].Result.IsSuccess() && State->Answers[0].Image == State->Older);
+
+		// An earlier version of the plugin wrote the images into the list.
+		State->Game.Reset();
+		UESaveIndex* Old = State->ReadList();
+		FESaveSlotInfo* Entry = Old ? Old->FindSlot(State->Slot) : nullptr;
+		if (!TestNotNull(TEXT("the slot is in the list"), Entry)) return;
+		Entry->bHasThumbnail = false;
+		Entry->Thumbnail = State->Newer;
+		++Old->WriteCount;
+		TArray<uint8> Bytes;
+		TestTrue(TEXT("an old list"), UGameplayStatics::SaveGameToMemory(Old, Bytes));
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::List;
+		Seal.Sequence = Old->WriteCount;
+		Seal.TimeUtc = FDateTime::UtcNow();
+		ESaveFile::Seal(Bytes, Seal);
+		TestTrue(TEXT("is written"), UGameplayStatics::SaveDataToSlot(Bytes, ESaveTest::GetFileName(State->Settings->IndexSlot, 0), UESaveSettings::Get()->UserIndex));
+		State->Game = MakeShared<EFTest::FScopedGameInstance>();
+		TestTrue(TEXT("its image counts"), State->GetListed(State->Slot).bHasThumbnail);
+		TestTrue(TEXT("and is dropped"), State->GetListed(State->Slot).Thumbnail.IsEmpty());
+		TestTrue(TEXT("the next save writes the list"), State->GetSave()->SaveNow(State->Plain).IsSuccess());
+		const UESaveIndex* Now = State->ReadList();
+		const FESaveSlotInfo* Listed = Now ? Now->FindSlot(State->Slot) : nullptr;
+		TestTrue(TEXT("without the image"), Listed && Listed->bHasThumbnail && Listed->Thumbnail.IsEmpty());
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveAdoptionTest, "UnrealExtendedSave.InterruptedSteamAdoption",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
