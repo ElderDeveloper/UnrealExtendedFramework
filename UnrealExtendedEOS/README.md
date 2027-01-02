@@ -61,6 +61,8 @@ Under `[/Script/Engine.GameEngine]` the same lines hold for the game only, and P
 
 Turn on **Enable Voice Chat** under **Extended Framework → Extended EOS**, create the lobby with `bVoiceChat`, and add an **EOS Voice Chat** component to the pawn. It follows the lobby's voice room.
 
+A player who switches to another window is silent until they come back. Turn on **Transmit In Background** on the component, or call `SetTransmitInBackground` from your settings menu, to keep an open microphone open. Push-to-talk closes with the window either way.
+
 ## Foundation messages
 
 Listen for `Extended.EOS.SessionChanged` on the game instance.

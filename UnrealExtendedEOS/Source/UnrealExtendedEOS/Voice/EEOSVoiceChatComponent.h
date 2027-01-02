@@ -117,6 +117,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice|Microphone", meta = (ClampMin = "0.0", ClampMax = "2.0", UIMin = "0.0", UIMax = "2.0"))
 	float MicrophoneVolume = 1.0f;
 	/**
+	 * Keep an open microphone open while another window is in front: voice activation, and a push-to-toggle that is on.
+	 * Off, the player is silent until they come back to the game. Push-to-talk always closes with the window, because
+	 * the game does not see the key come up over there.
+	 * A game's settings layer may replace it at runtime through SetTransmitInBackground.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice|Microphone")
+	bool bTransmitInBackground = false;
+	/**
 	 * Testing aid for the key modes: record what the key captured and play it back on this
 	 * machine once the key is released (push-to-toggle: once it is toggled off). Nothing extra
 	 * reaches the room. With the microphone test
@@ -187,6 +195,9 @@ public:
 	/** 0..2, see MicrophoneVolume. A live local component applies it at once. */
 	UFUNCTION(BlueprintCallable, Category = "Voice|Microphone")
 	void SetMicrophoneVolume(float Volume);
+	/** See bTransmitInBackground. */
+	UFUNCTION(BlueprintCallable, Category = "Voice|Microphone")
+	void SetTransmitInBackground(bool bEnabled);
 	UFUNCTION(BlueprintCallable, Category = "Voice|Microphone")
 	void SetMicrophoneMuted(bool bMuted);
 	UFUNCTION(BlueprintPure, Category = "Voice|Microphone")
@@ -230,6 +241,8 @@ public:
 	void SetInputSuppressed(bool bSuppressed);
 	/** Installs the voice context on the local player if needed. It is never removed by this component. */
 	void EnsureInputMappingRegistered();
+	/** The game's window came to the front, or another one did. Every component hears it from Slate by itself. */
+	void HandleAppFocusChanged(bool bFocused);
 
 	/**
 	 * Attenuation asset — controls all spatial behavior.
@@ -441,6 +454,10 @@ private:
 	bool bPreviousPushToTalkActionHeld = false;
 	FDelegateHandle AppActiveHandle;
 	bool bAppFocused = true;
+	/** Another window in front does not close the microphone. */
+	bool IsHeardFromHere() const { return bAppFocused || bTransmitInBackground; }
+	/** Nor does it close a key gate that stays open without a key being held. */
+	bool KeepsKeyGateInBackground() const { return bTransmitInBackground && InputMode == EEOSVoiceInputMode::PushToToggle; }
 	bool bInputSuppressed = false;
 	bool bPushToTalkHeld = false;
 	bool bMicrophoneMuted = false;

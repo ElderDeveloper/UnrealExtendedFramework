@@ -67,8 +67,9 @@ void UEEOSVoiceChatComponent::BeginPlay()
 	CaptureState = MakeShared<FEEOSVoiceCaptureState, ESPMode::ThreadSafe>();
 	if (FSlateApplication::IsInitialized())
 	{
-		AppActiveHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddWeakLambda(this,
-			[this](bool bActive) { bAppFocused = bActive; if (!bActive) CancelPushToTalk(); RefreshCaptureState(); });
+		// A pawn can spawn while the player is in another window.
+		bAppFocused = FSlateApplication::Get().IsActive();
+		AppActiveHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &UEEOSVoiceChatComponent::HandleAppFocusChanged);
 	}
 
 	if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
@@ -276,9 +277,16 @@ void UEEOSVoiceChatComponent::UnbindRoomEvents()
 	}
 }
 
+void UEEOSVoiceChatComponent::HandleAppFocusChanged(const bool bFocused)
+{
+	bAppFocused = bFocused;
+	if (!bFocused && !KeepsKeyGateInBackground()) CancelPushToTalk();
+	else RefreshTransmitRegistration();
+}
+
 bool UEEOSVoiceChatComponent::WantsTransmit() const
 {
-	return CanSend() && bWantsVoice && GetLocalVoiceController() && bAppFocused && !bInputSuppressed
+	return CanSend() && bWantsVoice && GetLocalVoiceController() && IsHeardFromHere() && !bInputSuppressed
 		&& !bMicrophoneMuted && (bTransmitAllowed || bMicrophoneTest)
 		&& (bMicrophoneTest || InputMode == EEOSVoiceInputMode::VoiceActivation || bPushToTalkHeld);
 }
@@ -886,7 +894,7 @@ void UEEOSVoiceChatComponent::TickComponent(float DeltaTime, ELevelTick TickType
 			PushToTalkReleased();
 		}
 	}
-	else if (bPushToTalkHeld && (!PC || !bAppFocused || bInputSuppressed))
+	else if (bPushToTalkHeld && (!PC || (!bAppFocused && !KeepsKeyGateInBackground()) || bInputSuppressed))
 	{
 		CancelPushToTalk();
 	}
@@ -1139,6 +1147,14 @@ void UEEOSVoiceChatComponent::ApplyMicrophoneVolume()
 	// point sets it. A live room also means the voice user is logged in and its login defaults are done.
 	if (!bIsActive || !CanSend() || !GetLocalVoiceController()) return;
 	if (UEEOSVoiceSubsystem* Voice = GetVoiceSubsystem()) Voice->SetInputVolume(MicrophoneVolume);
+}
+
+void UEEOSVoiceChatComponent::SetTransmitInBackground(const bool bEnabled)
+{
+	if (bTransmitInBackground == bEnabled) return;
+	bTransmitInBackground = bEnabled;
+	// Already in the background: close or open the microphone as the new choice has it.
+	if (!bAppFocused) HandleAppFocusChanged(false);
 }
 
 void UEEOSVoiceChatComponent::SetMicrophoneMuted(bool bMuted)
@@ -1397,9 +1413,9 @@ void UEEOSVoiceChatComponent::RefreshCaptureState()
 		FScopeLock Lock(&CaptureState->Mutex);
 		CaptureState->Rooms.Empty();
 		for (const auto& Room : RegisteredRooms) CaptureState->Rooms.Add(Room.Key);
-		CaptureState->bEnabled = bAppFocused && !bInputSuppressed && !bMicrophoneMuted && (bTransmitAllowed || bMicrophoneTest);
+		CaptureState->bEnabled = IsHeardFromHere() && !bInputSuppressed && !bMicrophoneMuted && (bTransmitAllowed || bMicrophoneTest);
 		CaptureState->bLocalCapture = LocalCapture != nullptr;
-		CaptureState->bLocalEnabled = bAppFocused && !bInputSuppressed && !bMicrophoneMuted;
+		CaptureState->bLocalEnabled = IsHeardFromHere() && !bInputSuppressed && !bMicrophoneMuted;
 		CaptureState->bVoiceActivation = InputMode == EEOSVoiceInputMode::VoiceActivation;
 		CaptureState->bPushToTalkHeld = bPushToTalkHeld;
 		CaptureState->bTest = bMicrophoneTest;
