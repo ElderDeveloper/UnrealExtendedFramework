@@ -70,6 +70,18 @@ Things EOS does differently:
 
 Run `Automation RunTests UnrealExtendedEOS.Platform+UnrealExtendedEOS.Lobbies` in a Development Editor. To focus on [membership and callback ordering](Source/ExtendedEOSTesting/Tests/EEOSLobbySwitchTests.cpp), use `UnrealExtendedEOS.Lobbies.Switch+UnrealExtendedEOS.Lobbies.Lifecycle`. The offline fixture supplies local identity and session data. Verify real member-list delivery, account changes and ownership transfer separately with two EOS clients.
 
+## Ban checks
+
+`UEEOSSanctionsSubsystem::QueryActiveSanctions` checks one player by Product User ID. Several checks can run at the same time, and each call is answered once through `OnSanctionCheckCompleted`:
+
+| Status | Meaning |
+|:--|:--|
+| `Clean` | The check worked and found no active sanction. |
+| `Sanctioned` | At least one sanction is active. A later check that fails does not take this back. |
+| `Unknown` | The check failed. The game decides: refuse the player, or let them in and check again later. |
+
+A check that fails for a reason that may pass, such as a timeout, is repeated first: **Sanction Check Retries** in the project settings, after 2, 4 and 8 seconds. `GetSanctionCheck` and the other queries that take a player answer from the checks made so far. `GetCachedSanctions`, `HasActiveSanctions`, `GetSanctionById` and `GetSanctionCount` are deprecated: they answer about whoever was last checked.
+
 ## Voice room migration
 
 Replace deprecated `SetRoom` and `SetRoomSource` calls on [`UEEOSVoiceChatComponent`](Source/UnrealExtendedEOS/Voice/EEOSVoiceChatComponent.h) with `JoinRoom` and `LeaveRoom`, `AddRoomBinding` and `RemoveRoomBinding`, or `SetFollowLobbyRoom` as appropriate. Check Blueprint references and migrate the Devil of the Plague voice test before removing the old API.

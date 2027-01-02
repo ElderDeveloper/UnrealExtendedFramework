@@ -207,6 +207,17 @@ public:
 	float VoiceBufferMilliseconds = 60.0f;
 
 
+	// ── Sanctions ────────────────────────────────────────────────────────────
+
+	/**
+	 * How often UEEOSSanctionsSubsystem repeats a sanction check that failed for a reason that may pass, such as a
+	 * timeout or a lost connection, before it answers that the check failed. The pauses grow: 2, 4, 8 ... seconds.
+	 */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Sanctions",
+		meta = (DisplayName = "Sanction Check Retries", ClampMin = 0, ClampMax = 8))
+	int32 SanctionCheckRetries = 3;
+
+
 	// ── P2P Settings ─────────────────────────────────────────────────────────
 
 	/** Default relay control mode for P2P: NoRelays, AllowRelays, ForceRelays */

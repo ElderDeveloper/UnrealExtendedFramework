@@ -893,7 +893,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnAsyncPlayerReported);
  * Correlates by target: only the completion carrying THIS node's target PUID completes the
  * node — concurrent queries for other targets are ignored (no cross-target wrong data).
  * OnFailure fires if the query fails (including pre-flight failures such as EOS unavailable or
- * an unparseable target id).
+ * an unparseable target id). A failure that may pass is repeated first (Sanction Check Retries in the
+ * project settings). It means that nobody knows whether the player is banned, not that they are clean.
  */
 UCLASS(meta = (DisplayName = "EOS: Query Sanctions"))
 class EXTENDEDEOSBLUEPRINTS_API UEOSAsyncQuerySanctions : public UEEOSAsyncActionBase

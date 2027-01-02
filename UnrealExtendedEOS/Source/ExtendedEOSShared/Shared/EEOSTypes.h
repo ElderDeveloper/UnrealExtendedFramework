@@ -471,6 +471,50 @@ struct EXTENDEDEOSSHARED_API FEEOSSanction
 
 	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
 	FString Reason;
+
+	/** Whether it still holds: a sanction that was active when it was read can expire since. */
+	bool IsActive(const FDateTime& NowUtc) const { return bIsPermanent || TimeExpires > NowUtc; }
+};
+
+UENUM(BlueprintType)
+enum class EEOSSanctionStatus : uint8
+{
+	/** No check of this player worked yet, or the last one failed. What that means is up to the game. */
+	Unknown,
+	/** The last check worked and found no active sanction. */
+	Clean,
+	/** At least one sanction is active. A later check that fails does not take this back. */
+	Sanctioned
+};
+
+/** What is known about one player's sanctions. */
+USTRUCT(BlueprintType)
+struct EXTENDEDEOSSHARED_API FEEOSSanctionCheck
+{
+	GENERATED_BODY()
+
+	/** The player's bare Product User ID. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
+	FString ProductUserId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
+	EEOSSanctionStatus Status = EEOSSanctionStatus::Unknown;
+
+	/** Whether the last check of this player worked. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
+	bool bSuccess = false;
+
+	/** This player's sanctions from the last check that worked, without the ones that expired since. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
+	TArray<FEEOSSanction> Sanctions;
+
+	/** When the last check that worked was answered, in UTC. Zero when none was. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
+	FDateTime LastSuccessUtc = FDateTime(0);
+
+	/** Why the last check failed. */
+	UPROPERTY(BlueprintReadOnly, Category = "EOS|Sanctions")
+	FString Error;
 };
 
 

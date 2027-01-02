@@ -4,6 +4,7 @@
 #include "Shared/EEOSNativeOperation.h"
 #include "IEOSSDKManager.h"
 #include "Shared/EEOSBlueprintLibrary.h"
+#include "Shared/EEOSSettings.h"
 #include "UnrealExtendedEOS.h"
 #include "Async/EFCallContext.h"
 #include "OnlineSubsystemUtils.h"
@@ -14,6 +15,39 @@
 #include "eos_reports_types.h"
 #include "eos_sdk.h"
 
+namespace
+{
+	/** What EOS holds after a query that worked. False when it does not hand out every one of them. */
+	bool ReadSanctions(const EOS_HSanctions Handle, const EOS_ProductUserId TargetUserId, TArray<FEEOSSanction>& OutSanctions)
+	{
+		if (!Handle) return false;
+		EOS_Sanctions_GetPlayerSanctionCountOptions CountOptions = {};
+		CountOptions.ApiVersion = EOS_SANCTIONS_GETPLAYERSANCTIONCOUNT_API_LATEST;
+		CountOptions.TargetUserId = TargetUserId;
+		const uint32_t Count = EOS_Sanctions_GetPlayerSanctionCount(Handle, &CountOptions);
+		for (uint32_t Index = 0; Index < Count; ++Index)
+		{
+			EOS_Sanctions_CopyPlayerSanctionByIndexOptions CopyOptions = {};
+			CopyOptions.ApiVersion = EOS_SANCTIONS_COPYPLAYERSANCTIONBYINDEX_API_LATEST;
+			CopyOptions.TargetUserId = TargetUserId;
+			CopyOptions.SanctionIndex = Index;
+			EOS_Sanctions_PlayerSanction* Native = nullptr;
+			if (EOS_Sanctions_CopyPlayerSanctionByIndex(Handle, &CopyOptions, &Native) != EOS_EResult::EOS_Success || !Native)
+			{
+				return false;
+			}
+			FEEOSSanction& Sanction = OutSanctions.AddDefaulted_GetRef();
+			Sanction.SanctionId = ANSI_TO_TCHAR(Native->ReferenceId);
+			Sanction.Action = ANSI_TO_TCHAR(Native->Action);
+			Sanction.TimePlaced = FDateTime::FromUnixTimestamp(Native->TimePlaced);
+			Sanction.bIsPermanent = Native->TimeExpires == 0;
+			Sanction.TimeExpires = Native->TimeExpires > 0 ? FDateTime::FromUnixTimestamp(Native->TimeExpires) : FDateTime(0);
+			EOS_Sanctions_PlayerSanction_Release(Native);
+		}
+		return true;
+	}
+}
+
 void UEEOSSanctionsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -22,165 +56,138 @@ void UEEOSSanctionsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UEEOSSanctionsSubsystem::Deinitialize()
 {
 	BeginEOSShutdown();
-	CachedSanctions.Empty();
+	Checks.Empty();
+	LastCheckedPlayer.Empty();
 	Super::Deinitialize();
 }
 
 void UEEOSSanctionsSubsystem::QueryActiveSanctions(const FString& TargetUserId)
 {
-	// Normalize the target up front — accept a bare PUID or a composite
-	// "<EpicAccountId>|<ProductUserId>" net-id string. Every broadcast (including
-	// failures) carries this bare PUID for correlation; empty when unparseable.
-	const FString TargetPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(TargetUserId);
-
-	if (!IsEOSAvailable())
+	FCheckRequest Request;
+	// Accept a bare PUID or a composite "<EpicAccountId>|<ProductUserId>" net-id string. Every answer
+	// (including failures) carries the bare PUID for correlation; empty when unparseable.
+	Request.ProductUserId = UEEOSBlueprintLibrary::ExtractProductUserId(TargetUserId);
+	Request.CallContext = EFCallContext::GetActive();
+	if (Request.ProductUserId.IsEmpty())
 	{
-		LogEOSUnavailable(TEXT("QueryActiveSanctions"));
-		OnSanctionsQueried.Broadcast(false, TargetPUIDStr, TArray<FEEOSSanction>());
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::QueryActiveSanctions — Target '%s' has no Product User ID"), *FEEOSNativeOperationLease::SafeField(TargetUserId));
+		HandleCheckAnswer(Request, false, TArray<FEEOSSanction>(), TEXT("The target has no Product User ID."), /*bMayPass*/ false);
 		return;
 	}
+	StartCheck(Request);
+}
 
-	EOS_HPlatform PlatformHandle = GetPlatformHandle();
-	if (!PlatformHandle)
-	{
-		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("QueryActiveSanctions"), TEXT("CapabilityUnavailable"));
-		OnSanctionsQueried.Broadcast(false, TargetPUIDStr, TArray<FEEOSSanction>());
-		return;
-	}
-
-	EOS_HSanctions SanctionsHandle = EOS_Platform_GetSanctionsInterface(PlatformHandle);
+void UEEOSSanctionsSubsystem::StartCheck(const FCheckRequest& Request)
+{
+	const TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> Platform = GetOwningEOSPlatform();
+	const EOS_HSanctions SanctionsHandle = Platform.IsValid() ? EOS_Platform_GetSanctionsInterface(*Platform) : nullptr;
 	if (!SanctionsHandle)
 	{
 		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("QueryActiveSanctions"), TEXT("CapabilityUnavailable"));
-		OnSanctionsQueried.Broadcast(false, TargetPUIDStr, TArray<FEEOSSanction>());
+		HandleCheckAnswer(Request, false, TArray<FEEOSSanction>(), TEXT("EOS is not available."), /*bMayPass*/ false);
 		return;
 	}
 
-	// The target is required, and EOS_ProductUserId_FromString performs NO
-	// validation, so guard on the extracted string.
-	if (TargetPUIDStr.IsEmpty())
-	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::QueryActiveSanctions — Target '%s' has no Product User ID"), *FEEOSNativeOperationLease::SafeField(TargetUserId));
-		OnSanctionsQueried.Broadcast(false, FString(), TArray<FEEOSSanction>());
-		return;
-	}
-	EOS_ProductUserId TargetPUID = EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*TargetPUIDStr));
-
-	// Get local user ID — LocalUserId is optional for this query, so an absent
-	// identity interface or PUID half just leaves it null (logged for visibility).
-	// ToString() is the composite "<EpicAccountId>|<ProductUserId>".
+	// The asking user is optional for this query, so a user without a PUID just leaves it null.
 	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	IOnlineIdentityPtr Identity = EOSSub ? EOSSub->GetIdentityInterface() : nullptr;
-	if (!Identity.IsValid())
-	{
-		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("QueryActiveSanctions"), TEXT("CapabilityUnavailable"));
-	}
-	FUniqueNetIdPtr LocalUserId = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
-	EOS_ProductUserId LocalPUID = nullptr;
-	if (LocalUserId.IsValid())
-	{
-		const FString LocalPUIDStr = UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString());
-		if (!LocalPUIDStr.IsEmpty())
-		{
-			LocalPUID = EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*LocalPUIDStr));
-		}
-	}
+	const IOnlineIdentityPtr Identity = EOSSub ? EOSSub->GetIdentityInterface() : nullptr;
+	const FUniqueNetIdPtr LocalUserId = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
+	const FString LocalPUIDStr = LocalUserId.IsValid() ? UEEOSBlueprintLibrary::ExtractProductUserId(LocalUserId->ToString()) : FString();
 
+	// EOS_ProductUserId_FromString performs NO validation; QueryActiveSanctions checked the string.
 	EOS_Sanctions_QueryActivePlayerSanctionsOptions Options = {};
 	Options.ApiVersion = EOS_SANCTIONS_QUERYACTIVEPLAYERSANCTIONS_API_LATEST;
-	Options.TargetUserId = TargetPUID;
-	Options.LocalUserId = LocalPUID;
+	Options.TargetUserId = EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*Request.ProductUserId));
+	Options.LocalUserId = LocalPUIDStr.IsEmpty() ? nullptr : EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*LocalPUIDStr));
 
 	struct FQueryContext
 	{
 		TWeakObjectPtr<UEEOSSanctionsSubsystem> Self;
-		FEEOSRequestContext Ownership;
-		FString TargetPuid; // bare PUID — broadcast for correlation
-		int64 CallContext = 0; // EFCallContext of the caller; active again while the result is broadcast
+		TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> Platform;
+		FCheckRequest Request;
 	};
-
-	FQueryContext* Context = new FQueryContext();
-	Context->Self = this; Context->Ownership = CaptureEOSContext();
-	Context->TargetPuid = TargetPUIDStr;
-	Context->CallContext = EFCallContext::GetActive();
-
-	EOS_Sanctions_QueryActivePlayerSanctions(SanctionsHandle, &Options, Context,
+	EOS_Sanctions_QueryActivePlayerSanctions(SanctionsHandle, &Options, new FQueryContext{ this, Platform, Request },
 		[](const EOS_Sanctions_QueryActivePlayerSanctionsCallbackInfo* Data)
 		{
 			if (!Data || !EOS_EResult_IsOperationComplete(Data->ResultCode)) return;
-			TUniquePtr<FQueryContext> Ctx(static_cast<FQueryContext*>(Data->ClientData));
-			if (!Ctx) return;
+			const TUniquePtr<FQueryContext> Ctx(static_cast<FQueryContext*>(Data->ClientData));
+			UEEOSSanctionsSubsystem* Self = Ctx ? Ctx->Self.Get() : nullptr;
+			if (!Self) return;
 
-			UEEOSSanctionsSubsystem* Self = Ctx->Self.Get();
-			FString TargetId = Ctx->TargetPuid;
-
-			if (!Self || !Self->IsEOSContextCurrent(Ctx->Ownership)) return;
-			EFCallContext::FScope CallScope(Ctx->CallContext);
-
-			if (Data->ResultCode == EOS_EResult::EOS_Success)
+			// What EOS says about a player does not depend on who asked, so a login that changed meanwhile is no
+			// reason to drop it. The request kept the platform that holds the answer.
+			TArray<FEEOSSanction> Sanctions;
+			if (Data->ResultCode != EOS_EResult::EOS_Success)
 			{
-				EOS_HPlatform PlatformHandle = Ctx->Ownership.Platform.IsValid() ? static_cast<EOS_HPlatform>(*Ctx->Ownership.Platform) : nullptr;
-				EOS_HSanctions SanctionsHandle = PlatformHandle ? EOS_Platform_GetSanctionsInterface(PlatformHandle) : nullptr;
-				if (!SanctionsHandle)
-				{
-					UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::QueryActiveSanctions — Sanctions interface no longer available for '%s'"), *FEEOSNativeOperationLease::SafeField(TargetId));
-					Self->OnSanctionsQueried.Broadcast(false, TargetId, Self->CachedSanctions);
-					return;
-				}
-
-				// FAIL-CLOSED: rebuild the cache ONLY once the query succeeded and
-				// the results are readable — every failure path above/below keeps
-				// the last-known-good list so a banned player never reads as clean.
-				Self->CachedSanctions.Empty();
-
-				// Get the count of sanctions
-				EOS_Sanctions_GetPlayerSanctionCountOptions CountOptions = {};
-				CountOptions.ApiVersion = EOS_SANCTIONS_GETPLAYERSANCTIONCOUNT_API_LATEST;
-				CountOptions.TargetUserId = Data->TargetUserId;
-
-				uint32_t SanctionCount = EOS_Sanctions_GetPlayerSanctionCount(SanctionsHandle, &CountOptions);
-
-				for (uint32_t i = 0; i < SanctionCount; ++i)
-				{
-					EOS_Sanctions_CopyPlayerSanctionByIndexOptions CopyOptions = {};
-					CopyOptions.ApiVersion = EOS_SANCTIONS_COPYPLAYERSANCTIONBYINDEX_API_LATEST;
-					CopyOptions.TargetUserId = Data->TargetUserId;
-					CopyOptions.SanctionIndex = i;
-
-					EOS_Sanctions_PlayerSanction* OutSanction = nullptr;
-					EOS_EResult CopyResult = EOS_Sanctions_CopyPlayerSanctionByIndex(SanctionsHandle, &CopyOptions, &OutSanction);
-
-					if (CopyResult == EOS_EResult::EOS_Success && OutSanction)
-					{
-						FEEOSSanction Sanction;
-						Sanction.SanctionId = ANSI_TO_TCHAR(OutSanction->ReferenceId);
-						Sanction.Action = ANSI_TO_TCHAR(OutSanction->Action);
-						Sanction.TimePlaced = FDateTime::FromUnixTimestamp(OutSanction->TimePlaced);
-						Sanction.TimeExpires = OutSanction->TimeExpires > 0
-							? FDateTime::FromUnixTimestamp(OutSanction->TimeExpires)
-							: FDateTime(0); // Permanent sanction
-						Sanction.bIsPermanent = (OutSanction->TimeExpires == 0);
-
-						Self->CachedSanctions.Add(Sanction);
-
-						EOS_Sanctions_PlayerSanction_Release(OutSanction);
-					}
-				}
-
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSSanctionsSubsystem: Queried %d active sanctions for '%s'"),
-					Self->CachedSanctions.Num(), *FEEOSNativeOperationLease::SafeField(TargetId));
-				Self->OnSanctionsQueried.Broadcast(true, TargetId, Self->CachedSanctions);
+				const FString Error = ANSI_TO_TCHAR(EOS_EResult_ToString(Data->ResultCode));
+				Self->HandleCheckAnswer(Ctx->Request, false, Sanctions, Error, FEEOSResult::Failure(Error, Error).ToEFResult().bRetryable);
+			}
+			else if (ReadSanctions(EOS_Platform_GetSanctionsInterface(*Ctx->Platform), Data->TargetUserId, Sanctions))
+			{
+				Self->HandleCheckAnswer(Ctx->Request, true, Sanctions, FString(), false);
 			}
 			else
 			{
-				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem::QueryActiveSanctions — Failed for '%s': %s (cached sanctions retained — fail closed)"),
-					*FEEOSNativeOperationLease::SafeField(TargetId), ANSI_TO_TCHAR(EOS_EResult_ToString(Data->ResultCode)));
-				// The RETAINED last-known-good list rides along with bSuccess=false.
-				Self->OnSanctionsQueried.Broadcast(false, TargetId, Self->CachedSanctions);
+				// Leaving the sanction out would let a banned player pass for clean.
+				Self->HandleCheckAnswer(Ctx->Request, false, TArray<FEEOSSanction>(), TEXT("A sanction could not be read."), /*bMayPass*/ true);
 			}
 		});
 
-	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSSanctionsSubsystem::QueryActiveSanctions — Querying sanctions for '%s'..."), *FEEOSNativeOperationLease::SafeField(TargetUserId));
+	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSSanctionsSubsystem::QueryActiveSanctions — Querying sanctions for '%s' (retry %d)..."),
+		*FEEOSNativeOperationLease::SafeField(Request.ProductUserId), Request.Retries);
+}
+
+void UEEOSSanctionsSubsystem::HandleCheckAnswer(const FCheckRequest& Request, bool bWorked, const TArray<FEEOSSanction>& Sanctions, const FString& Error, bool bMayPass)
+{
+	if (IsEOSShuttingDown()) return;
+
+	const FString Player = FEEOSNativeOperationLease::SafeField(Request.ProductUserId);
+	if (!bWorked && bMayPass && Request.Retries < GetEOSSettings()->SanctionCheckRetries)
+	{
+		FCheckRequest Next = Request;
+		++Next.Retries;
+		const float Pause = FMath::Pow(2.0f, static_cast<float>(Next.Retries));
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSSanctionsSubsystem: The sanction check of '%s' failed (%s); it is repeated in %.0f seconds"), *Player, *Error, Pause);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, Next](float)
+		{
+			if (!IsEOSShuttingDown()) StartCheck(Next);
+			return false;
+		}), Pause);
+		return;
+	}
+
+	if (bWorked)
+	{
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSSanctionsSubsystem: '%s' has %d active sanctions"), *Player, Sanctions.Num());
+	}
+	else
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSSanctionsSubsystem: The sanction check of '%s' failed: %s"), *Player, *Error);
+	}
+
+	FEEOSSanctionCheck Result;
+	if (Request.ProductUserId.IsEmpty())
+	{
+		Result.Error = Error;
+	}
+	else
+	{
+		FEEOSSanctionCheck& Check = Checks.FindOrAdd(Request.ProductUserId);
+		Check.ProductUserId = Request.ProductUserId;
+		Check.bSuccess = bWorked;
+		Check.Error = Error;
+		if (bWorked)
+		{
+			Check.Sanctions = Sanctions;
+			Check.LastSuccessUtc = FDateTime::UtcNow();
+			LastCheckedPlayer = Request.ProductUserId;
+		}
+		Result = GetSanctionCheck(Request.ProductUserId);
+	}
+
+	EFCallContext::FScope CallScope(Request.CallContext);
+	OnSanctionCheckCompleted.Broadcast(Result);
+	OnSanctionsQueried.Broadcast(bWorked, Request.ProductUserId, Result.Sanctions);
 }
 
 void UEEOSSanctionsSubsystem::SendPlayerReport(const FString& TargetUserId, const FString& Reason, const FString& Message)
@@ -290,13 +297,12 @@ void UEEOSSanctionsSubsystem::SendPlayerReportWithCategory(const FString& Target
 	struct FReportContext
 	{
 		TWeakObjectPtr<UEEOSSanctionsSubsystem> Self;
-		FEEOSRequestContext Ownership;
 		FString ReportedPuid; // bare PUID — broadcast for correlation
 		int64 CallContext = 0; // EFCallContext of the caller; active again while the result is broadcast
 	};
 
 	FReportContext* Context = new FReportContext();
-	Context->Self = this; Context->Ownership = CaptureEOSContext();
+	Context->Self = this;
 	Context->ReportedPuid = ReportedPUIDStr;
 	Context->CallContext = EFCallContext::GetActive();
 
@@ -307,8 +313,9 @@ void UEEOSSanctionsSubsystem::SendPlayerReportWithCategory(const FString& Target
 			TUniquePtr<FReportContext> Ctx(static_cast<FReportContext*>(Data->ClientData));
 			if (!Ctx) return;
 
+			// Whether the report went out is the answer, whoever is logged in by now.
 			UEEOSSanctionsSubsystem* Self = Ctx->Self.Get();
-			if (!Self || !Self->IsEOSContextCurrent(Ctx->Ownership)) return;
+			if (!Self || Self->IsEOSShuttingDown()) return;
 			EFCallContext::FScope CallScope(Ctx->CallContext);
 
 			bool bSuccess = (Data->ResultCode == EOS_EResult::EOS_Success);
@@ -395,13 +402,14 @@ void UEEOSSanctionsSubsystem::AppealSanction(const FString& SanctionId, EEOSSanc
 	struct FAppealContext
 	{
 		TWeakObjectPtr<UEEOSSanctionsSubsystem> Self;
-		FEEOSRequestContext Ownership;
 		FString SanctionId; // appealed sanction ReferenceId — broadcast for correlation
+		int64 CallContext = 0; // EFCallContext of the caller; active again while the result is broadcast
 	};
 
 	FAppealContext* Context = new FAppealContext();
-	Context->Self = this; Context->Ownership = CaptureEOSContext();
+	Context->Self = this;
 	Context->SanctionId = SanctionId;
+	Context->CallContext = EFCallContext::GetActive();
 
 	EOS_Sanctions_CreatePlayerSanctionAppeal(SanctionsHandle, &Options, Context,
 		[](const EOS_Sanctions_CreatePlayerSanctionAppealCallbackInfo* Data)
@@ -411,7 +419,8 @@ void UEEOSSanctionsSubsystem::AppealSanction(const FString& SanctionId, EEOSSanc
 			if (!Ctx) return;
 
 			UEEOSSanctionsSubsystem* Self = Ctx->Self.Get();
-			if (!Self || !Self->IsEOSContextCurrent(Ctx->Ownership)) return;
+			if (!Self || Self->IsEOSShuttingDown()) return;
+			EFCallContext::FScope CallScope(Ctx->CallContext);
 
 			bool bSuccess = (Data->ResultCode == EOS_EResult::EOS_Success);
 			if (bSuccess)
@@ -434,19 +443,34 @@ void UEEOSSanctionsSubsystem::AppealSanction(const FString& SanctionId, EEOSSanc
 		*FEEOSNativeOperationLease::SafeField(SanctionId), static_cast<int32>(AppealType), TEXT("[payload omitted]"));
 }
 
-TArray<FEEOSSanction> UEEOSSanctionsSubsystem::GetCachedSanctions() const
+FEEOSSanctionCheck UEEOSSanctionsSubsystem::GetSanctionCheck(const FString& TargetUserId) const
 {
-	return CachedSanctions;
+	FEEOSSanctionCheck Result;
+	Result.ProductUserId = UEEOSBlueprintLibrary::ExtractProductUserId(TargetUserId);
+	if (const FEEOSSanctionCheck* Check = Checks.Find(Result.ProductUserId))
+	{
+		Result = *Check;
+		const FDateTime Now = FDateTime::UtcNow();
+		Result.Sanctions.RemoveAll([&Now](const FEEOSSanction& Sanction) { return !Sanction.IsActive(Now); });
+		Result.Status = Result.Sanctions.Num() > 0 ? EEOSSanctionStatus::Sanctioned
+			: Result.bSuccess ? EEOSSanctionStatus::Clean : EEOSSanctionStatus::Unknown;
+	}
+	return Result;
 }
 
-bool UEEOSSanctionsSubsystem::HasActiveSanctions() const
+bool UEEOSSanctionsSubsystem::IsPlayerSanctioned(const FString& TargetUserId) const
 {
-	return CachedSanctions.Num() > 0;
+	return GetSanctionCheck(TargetUserId).Status == EEOSSanctionStatus::Sanctioned;
 }
 
-bool UEEOSSanctionsSubsystem::GetSanctionById(const FString& SanctionId, FEEOSSanction& OutSanction) const
+TArray<FEEOSSanction> UEEOSSanctionsSubsystem::GetPlayerSanctions(const FString& TargetUserId) const
 {
-	for (const auto& Sanction : CachedSanctions)
+	return GetSanctionCheck(TargetUserId).Sanctions;
+}
+
+bool UEEOSSanctionsSubsystem::GetPlayerSanctionById(const FString& TargetUserId, const FString& SanctionId, FEEOSSanction& OutSanction) const
+{
+	for (const FEEOSSanction& Sanction : GetPlayerSanctions(TargetUserId))
 	{
 		if (Sanction.SanctionId == SanctionId)
 		{
@@ -457,7 +481,27 @@ bool UEEOSSanctionsSubsystem::GetSanctionById(const FString& SanctionId, FEEOSSa
 	return false;
 }
 
+int32 UEEOSSanctionsSubsystem::GetPlayerSanctionCount(const FString& TargetUserId) const
+{
+	return GetPlayerSanctions(TargetUserId).Num();
+}
+
+TArray<FEEOSSanction> UEEOSSanctionsSubsystem::GetCachedSanctions() const
+{
+	return GetPlayerSanctions(LastCheckedPlayer);
+}
+
+bool UEEOSSanctionsSubsystem::HasActiveSanctions() const
+{
+	return IsPlayerSanctioned(LastCheckedPlayer);
+}
+
+bool UEEOSSanctionsSubsystem::GetSanctionById(const FString& SanctionId, FEEOSSanction& OutSanction) const
+{
+	return GetPlayerSanctionById(LastCheckedPlayer, SanctionId, OutSanction);
+}
+
 int32 UEEOSSanctionsSubsystem::GetSanctionCount() const
 {
-	return CachedSanctions.Num();
+	return GetPlayerSanctionCount(LastCheckedPlayer);
 }

@@ -146,14 +146,13 @@ bool UEEOSStatsSubsystem::IngestStatsInternal(const TCHAR* FunctionName, const T
 	{
 		// Weak — the EOS platform outlives this subsystem, so the callback can fire after GC
 		TWeakObjectPtr<UEEOSStatsSubsystem> Self;
-		FEEOSRequestContext Ownership;
 		int32 NumStats = 0;
 		/** EFCallContext of the caller; active again while the result is broadcast. */
 		int64 CallContext = 0;
 	};
 
 	FIngestStatsContext* Context = new FIngestStatsContext();
-	Context->Self = this; Context->Ownership = CaptureEOSContext();
+	Context->Self = this;
 	Context->NumStats = IngestData.Num();
 	Context->CallContext = EFCallContext::GetActive();
 
@@ -164,8 +163,9 @@ bool UEEOSStatsSubsystem::IngestStatsInternal(const TCHAR* FunctionName, const T
 			TUniquePtr<FIngestStatsContext> Ctx(static_cast<FIngestStatsContext*>(Data->ClientData));
 			if (!Ctx) return;
 
+			// The stats went to the account that was logged in when they were sent, so the answer holds after another login.
 			UEEOSStatsSubsystem* Self = Ctx->Self.Get();
-			if (!Self || !Self->IsEOSContextCurrent(Ctx->Ownership)) return;
+			if (!Self || Self->IsEOSShuttingDown()) return;
 
 			EFCallContext::FScope CallScope(Ctx->CallContext);
 			const bool bSuccess = Data->ResultCode == EOS_EResult::EOS_Success;

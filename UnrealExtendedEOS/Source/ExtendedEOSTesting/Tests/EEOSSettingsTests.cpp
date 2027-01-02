@@ -61,6 +61,9 @@ bool FEEOSSettingsClampRangesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("DefaultInputVolume within its declared clamp range [0, 1]"),
 		Settings->DefaultInputVolume >= 0.0f && Settings->DefaultInputVolume <= 1.0f);
 
+	TestTrue(TEXT("SanctionCheckRetries within its declared clamp range [0, 8]"),
+		Settings->SanctionCheckRetries >= 0 && Settings->SanctionCheckRetries <= 8);
+
 	return true;
 }
 
@@ -119,6 +122,8 @@ bool FEEOSSettingsConfigSchemaTest::RunTest(const FString& Parameters)
 		TEXT("bPublicSessionsByDefault"), TEXT("bUseLobbiesByDefault"), TEXT("PreferredRegion"),
 		// Voice
 		TEXT("DefaultOutputVolume"), TEXT("DefaultInputVolume"), TEXT("bStartMuted"),
+		// Sanctions
+		TEXT("SanctionCheckRetries"),
 		// P2P
 		TEXT("DefaultRelayMode"),
 		// Developer

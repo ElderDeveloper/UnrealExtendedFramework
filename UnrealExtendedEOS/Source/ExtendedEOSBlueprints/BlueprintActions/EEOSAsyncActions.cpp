@@ -1345,13 +1345,15 @@ void UEOSAsyncQuerySanctions::HandleComplete(bool bSuccess, const FString& Compl
 	// our own target had no parseable PUID (that pre-flight failure echo is ours).
 	if (CompletedTargetUserId != TargetPUID) return;
 
+	const UEEOSSanctionsSubsystem* Sub = Subsystem.Get();
+	const FString Error = Sub ? Sub->GetSanctionCheck(TargetUserId).Error : FString();
 	CancelWork();
 	if (!FinishAction()) return;
 
 	if (bSuccess)
 		OnSuccess.Broadcast(Sanctions);
 	else
-		OnFailure.Broadcast(FString::Printf(TEXT("QuerySanctions failed for '%s'"), *TargetUserId));
+		OnFailure.Broadcast(FString::Printf(TEXT("QuerySanctions failed for '%s': %s"), *TargetUserId, Error.IsEmpty() ? TEXT("no Product User ID") : *Error));
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

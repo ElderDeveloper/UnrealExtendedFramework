@@ -280,7 +280,8 @@ bool UEEOSProgressionSnapshotSubsystem::EndSnapshot(int32 SnapshotId)
 				Self->PendingSnapshots.Remove(InternalId); Self->ActiveSnapshots.Remove(InternalId);
 				Self->SnapshotIdMapping.Remove(InternalId); Self->SnapshotContexts.Remove(InternalId);
 			}
-			if (!Self || !Self->IsEOSContextCurrent(Ownership)) return;
+			// The snapshot went to the account it was made for, so the answer holds after another login.
+			if (!Self || Self->IsEOSShuttingDown()) return;
 
 			bool bSuccess = (Data->ResultCode == EOS_EResult::EOS_Success);
 

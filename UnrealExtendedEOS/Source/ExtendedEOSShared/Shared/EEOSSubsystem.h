@@ -90,6 +90,9 @@ protected:
 	FName GetOwningEOSInstanceName() const;
 	bool IsOwningEOSCreationExhausted() const;
 	void BeginEOSShutdown() { bEOSShuttingDown = true; }
+	/** From then on no gameplay event leaves the subsystem. Until then every accepted call gets its answer, even when the
+	 *  login it started under is gone by the time EOS replies. */
+	bool IsEOSShuttingDown() const { return bEOSShuttingDown; }
 	TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> GetOwningEOSPlatform() const;
 	int64 BeginOperation(FName Operation, const FString& TargetId = FString(), int64 RequestId = 0);
 	void SetOperationPhase(FName Operation, FName Phase);

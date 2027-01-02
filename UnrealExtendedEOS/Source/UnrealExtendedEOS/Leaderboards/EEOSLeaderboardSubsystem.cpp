@@ -399,13 +399,12 @@ bool UEEOSLeaderboardSubsystem::UploadScore(const FString& LeaderboardId, int32 
 	struct FUploadScoreContext
 	{
 		TWeakObjectPtr<UEEOSLeaderboardSubsystem> Self;
-		FEEOSRequestContext Ownership;
 		FString LeaderboardId;
 		int64 CallContext = 0; // EFCallContext of the caller; active again while the result is broadcast
 	};
 
 	FUploadScoreContext* Context = new FUploadScoreContext();
-	Context->Self = this; Context->Ownership = CaptureEOSContext();
+	Context->Self = this;
 	Context->LeaderboardId = LeaderboardId;
 	Context->CallContext = EFCallContext::GetActive();
 
@@ -416,8 +415,9 @@ bool UEEOSLeaderboardSubsystem::UploadScore(const FString& LeaderboardId, int32 
 			TUniquePtr<FUploadScoreContext> Ctx(static_cast<FUploadScoreContext*>(Data->ClientData));
 			if (!Ctx) return;
 
+			// The score went to the account that was logged in when it was sent, so the answer holds after another login.
 			UEEOSLeaderboardSubsystem* Self = Ctx->Self.Get();
-			if (!Self || !Self->IsEOSContextCurrent(Ctx->Ownership)) return;
+			if (!Self || Self->IsEOSShuttingDown()) return;
 
 			EFCallContext::FScope CallScope(Ctx->CallContext);
 			const bool bSuccess = Data->ResultCode == EOS_EResult::EOS_Success;
