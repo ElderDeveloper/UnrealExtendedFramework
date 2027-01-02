@@ -136,7 +136,7 @@ level that unloads is kept in memory, so it comes back with the level and is par
 | To | Use | |
 |:--|:--|:--|
 | Save now and hear when it is done | **Save Game To Slot (Extended)**, `SaveSlot` | The game goes on while it is written |
-| Save whenever something changed | **Request Save** | Requests close together become one save, half a second after the first (`RequestSaveDelaySeconds`). It goes into the slot that is played, or into the autosave slot |
+| Save whenever something changed | **Request Save** | Requests close together become one save, half a second after the first (`RequestSaveDelaySeconds`). It goes into the slot that is played, or into the autosave slot when there is none yet |
 | Save before something ends | **Save Game Now**, `SaveNow` | The game waits until the file is written. `SaveProfileNow` does it for the profile alone |
 | Allow no save for a while | **Set Saving Blocked** (Reason, true/false) | For a cutscene or the final fight. A requested save waits; the profile is still saved |
 | Load | **Load Game From Slot (Extended)**, `LoadSlot` | In one of three modes, see below |
@@ -199,11 +199,14 @@ pending write once. A late callback cannot submit the same snapshot again.
 
 Whatever was asked for is still written: a save that waits for its turn, a requested save, and the profile. Turn on
 **Save When Game Closes** and the game also saves then, into the autosave slot or one of its own (`ClosingSlotName`). It
-does not in a main menu, during a load, or while saving is blocked. This works when the player quits or closes the window, and when
+does not in a main menu, during a load, or while saving is blocked. Like an [autosave](#autosave) it is a copy beside
+the slot that is played. This works when the player quits or closes the window, and when
 play-in-editor stops. A crash or a killed process saves nothing more.
 
 ### Autosave
 
+- **An autosave is a copy beside the slot that is played.** **Request Save**, and **Save Now** without a name, go on to
+  save into that slot. Only a game that has no slot yet goes on in its autosave.
 - `AutosaveIntervalSeconds` saves to `AutosaveSlotName` on a timer. The timer skips the levels in
   `LevelsWithoutAutosave`. It also skips a level without saveable actors when the save holds actors,
   or when no game was started, loaded or saved yet, so a main menu never overwrites the autosave.
@@ -481,6 +484,7 @@ place of Steam, and cover:
 - the profile: beside the slots, written on closing, merged from two computers;
 - requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
 - deletes and autosaves asked for while a save runs, and Save Now in between;
+- autosaves and the save on closing beside the slot that is played, and requested saves that still go into it;
 - native settings files sharing the save directory and pending destination checks at shutdown
 - a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks
 - malformed lengths, oversized collections, invalid build data and interrupted slot list updates

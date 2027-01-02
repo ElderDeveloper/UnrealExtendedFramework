@@ -110,6 +110,8 @@ struct FESaveSlotWrite
 struct FESaveWriteRequest
 {
 	TFunction<void(const FEFResult& Result)> OnDone;
+	/** See UESaveSubsystem::SelectSavedSlot. */
+	bool bAutosave = false;
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FContinuation Trace;
 

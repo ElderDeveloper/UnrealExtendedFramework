@@ -162,7 +162,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	bool StartNewGameInLevel(TSoftObjectPtr<UWorld> Level);
 
-	/** The slot last saved or loaded, or empty. */
+	/**
+	 * The slot that is being played: the one last loaded, or saved by the game. An autosave, or the save when the game
+	 * closes, is a copy beside it. Only a game that has no slot yet goes on in its autosave. Empty before the first save.
+	 */
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	FString GetActiveSlotName() const { return ActiveSlotName; }
 
@@ -322,7 +325,10 @@ public:
 
 	// Autosave
 
-	/** Saves to the autosave slot now, or once the running save or load is done, unless autosave is blocked. */
+	/**
+	 * Saves to the autosave slot now, or once the running save or load is done, unless autosave is blocked. RequestSave
+	 * goes on to save into the slot that is being played.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Autosave")
 	void RequestAutosave();
 
@@ -499,8 +505,13 @@ private:
 	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent);
 	/** bReported: everyone but the caller knows already. */
 	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
-	/** Saves the slot while the game waits. */
-	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false);
+	/** Saves the slot while the game waits. bAutosave: see SelectSavedSlot. */
+	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false, bool bAutosave = false);
+	/**
+	 * The slot was saved, and is the one that is being played from now on. An autosave, or the save when the game closes,
+	 * only takes that place when the next requested save would go there anyway.
+	 */
+	void SelectSavedSlot(const FString& SlotName, bool bAutosave);
 	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
 	void FinishWaitingSaves(bool bForClosing);
 	/** Capture now when the running save is still looking up its slot. Its callback consumes EarlyResult. */
@@ -820,6 +831,7 @@ private:
 	/** The slot the running operation saves, or empty. */
 	FString SavingSlot;
 	FString SavingDisplayName;
+	bool bSavingAutosave = false;
 	/** The result of the running save, when it was finished on the game thread before it came to write. */
 	TOptional<FEFResult> EarlyResult;
 	FRequested RequestedSave;

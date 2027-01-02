@@ -39,7 +39,8 @@ class IntegrationReport(unittest.TestCase):
                      "InterruptedSteamAdoption", "SaveNowAnswersWaiting", "NumericMigration", "SteamUploadIntegrity",
                      "SteamPrefixPersistence", "IndexFileOwnership", "StaleSlotRotation", "ChangedDuringCapture", "LostSingleCopyIndex",
                      "CollectionMigration", "SteamStaleIndex", "RemoteProfileReset", "WorldRestoreReentry",
-                     "VerifiedFileReads", "LargeSlotRotation", "UserIndexDuringSave", "PackForWrite", "LargeSlotTakeover"):
+                     "VerifiedFileReads", "LargeSlotRotation", "UserIndexDuringSave", "PackForWrite", "LargeSlotTakeover",
+                     "AutosaveKeepsSlot"):
             self.assertIn("UnrealExtendedSave." + case, integration.SAVE_TESTS)
         for missing in integration.SAVE_TESTS + ("UnrealExtendedFramework.ModularSettings.LocalEdits",
                                                  "UnrealExtendedFramework.ModularSettings.Listeners",
