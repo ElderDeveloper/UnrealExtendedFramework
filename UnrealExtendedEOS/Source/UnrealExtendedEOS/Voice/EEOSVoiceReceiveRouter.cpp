@@ -114,6 +114,12 @@ bool FEEOSVoiceReceiveRouter::HasStream(const FString& PlayerId) const
 	return Streams.Contains(PlayerId);
 }
 
+void FEEOSVoiceReceiveRouter::RemoveStream(const FString& PlayerId)
+{
+	FScopeLock Lock(&Mutex);
+	Streams.Remove(PlayerId);
+}
+
 void FEEOSVoiceReceiveRouter::RemoveAllStreams()
 {
 	FScopeLock Lock(&Mutex);

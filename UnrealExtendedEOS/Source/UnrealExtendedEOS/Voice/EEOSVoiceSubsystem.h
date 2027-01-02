@@ -455,9 +455,12 @@ private:
 	/** Other players in the joined rooms. */
 	TSet<FString> GetRemoteRoomMembers() const;
 
-	/** Play in 2D the voices nothing else plays, when no local listener point exists; stop the rest. */
+	/** Play in 2D the voices nothing else plays, when no local listener point exists; stop the rest. Lets go of the buses nobody needs. */
 	void RefreshUnplacedVoices();
 	void StopUnplacedVoices();
+
+	/** Drop the bus of everyone outside Members, unless a voice point still plays it. */
+	void ReleaseUnusedVoiceBuses(const TSet<FString>& Members);
 
 	// ── State ────────────────────────────────────────────────────────────────
 
@@ -552,7 +555,7 @@ private:
 	float RequestedOutputVolume = 1.0f;
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> LoadedVoiceSound;
-	/** One bus per player, kept for the subsystem's life so a voice point's bus never goes stale. */
+	/** One bus per player, kept while they share a room with us or a voice point claims it, so a voice point's bus never goes stale. */
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UAudioBus>> VoiceBuses;
 	/** The audio device the current streams feed. */

@@ -66,6 +66,7 @@ public:
 
 	void AddStream(const FString& PlayerId, const TSharedRef<FEEOSVoiceReceiveStream, ESPMode::ThreadSafe>& Stream);
 	bool HasStream(const FString& PlayerId) const;
+	void RemoveStream(const FString& PlayerId);
 	void RemoveAllStreams();
 	/** The listener's own gain for one player, also kept for a stream added later. */
 	void SetPlayerGain(const FString& PlayerId, float Gain);

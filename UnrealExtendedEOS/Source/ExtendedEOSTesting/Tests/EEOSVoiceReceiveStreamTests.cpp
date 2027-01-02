@@ -124,6 +124,13 @@ bool FEEOSVoiceReceiveStreamTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Another player's audio does not reach this stream"), Collector->Samples.Num(), 0);
 		Router->HandleUnmixedAudio(Voice, 48000, 1, false, Room, TEXT("PlayerA"));
 		TestTrue(TEXT("A gain set before the stream existed applies"), Collector->Samples.Num() == 1 && Collector->Samples[0] == 0.0f);
+
+		Router->RemoveStream(TEXT("PlayerA"));
+		Router->HandleUnmixedAudio(Voice, 48000, 1, false, Room, TEXT("PlayerA"));
+		TestTrue(TEXT("A removed stream takes no more audio"), !Router->HasStream(TEXT("PlayerA")) && Collector->Samples.Num() == 1);
+		Router->AddStream(TEXT("PlayerA"), MakeStream(Collector, 48000, 1));
+		Router->HandleUnmixedAudio(Voice, 48000, 1, false, Room, TEXT("PlayerA"));
+		TestTrue(TEXT("The gain is still there when the player comes back"), Collector->Samples.Num() == 2 && Collector->Samples[1] == 0.0f);
 	}
 
 	return true;

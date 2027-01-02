@@ -2171,6 +2171,8 @@ void UEEOSVoiceSubsystem::UnbindVoiceRouting()
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSVoiceSubsystem: Voice back on EOS's own output"));
 	StopUnplacedVoices();
 	OnVoiceRoutingChanged.Broadcast();
+	// The voice points have let go of their buses by now.
+	RefreshUnplacedVoices();
 
 	// EOS plays the voices again: give it back the output volume and the per-player volumes.
 	if (!bTearingDownVoiceUser && CachedVoiceChatUser && bVoiceUserLoggedIn)
@@ -2289,6 +2291,7 @@ void UEEOSVoiceSubsystem::RefreshUnplacedVoices()
 	if (!bVoiceRoutingActive)
 	{
 		StopUnplacedVoices();
+		ReleaseUnusedVoiceBuses({});
 		return;
 	}
 
@@ -2317,10 +2320,11 @@ void UEEOSVoiceSubsystem::RefreshUnplacedVoices()
 
 	// With the local player standing somewhere, a voice that no point plays has nowhere to come from, as with
 	// EOS's own proximity. With nobody standing anywhere (a menu), it is simply heard.
+	const TSet<FString> Members = GetRemoteRoomMembers();
 	TSet<FString> Unplaced;
 	if (LocalListenerPoints.IsEmpty())
 	{
-		for (const FString& Member : GetRemoteRoomMembers())
+		for (const FString& Member : Members)
 		{
 			if (!VoiceBusClaims.Contains(Member))
 			{
@@ -2343,6 +2347,7 @@ void UEEOSVoiceSubsystem::RefreshUnplacedVoices()
 		}
 		It.RemoveCurrent();
 	}
+	ReleaseUnusedVoiceBuses(Members);
 
 	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	for (const FString& Member : Unplaced)
@@ -2380,4 +2385,21 @@ void UEEOSVoiceSubsystem::StopUnplacedVoices()
 		}
 	}
 	UnplacedVoiceAudio.Empty();
+}
+
+void UEEOSVoiceSubsystem::ReleaseUnusedVoiceBuses(const TSet<FString>& Members)
+{
+	for (auto It = VoiceBuses.CreateIterator(); It; ++It)
+	{
+		if (Members.Contains(It->Key) || VoiceBusClaims.Contains(It->Key))
+		{
+			continue;
+		}
+		if (ReceiveRouter)
+		{
+			ReceiveRouter->RemoveStream(It->Key);
+		}
+		// The mixer's side of it ends when the bus is collected (UAudioBus::BeginDestroy).
+		It.RemoveCurrent();
+	}
 }

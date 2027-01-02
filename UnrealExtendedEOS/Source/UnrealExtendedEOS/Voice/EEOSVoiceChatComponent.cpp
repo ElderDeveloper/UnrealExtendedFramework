@@ -17,6 +17,7 @@
 #include "TimerManager.h"
 #include "UnrealExtendedEOS.h"
 #include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -49,6 +50,21 @@ static bool UEEOSVoiceChatComponent_GetLocalListenerLocation(UWorld* World, FVec
 		return true;
 	}
 	return false;
+}
+
+/** The voice points of a world that are live in a room. Looks up this class alone, however many actors the world has. */
+static TArray<UEEOSVoiceChatComponent*> UEEOSVoiceChatComponent_GetActiveVoicePoints(const UWorld* World)
+{
+	TArray<UEEOSVoiceChatComponent*> Points;
+	for (TObjectIterator<UEEOSVoiceChatComponent> It; It; ++It)
+	{
+		// The iterator also finds the points of the editor's world and of other play sessions.
+		if (It->IsVoiceActive() && It->GetWorld() == World && IsValid(*It))
+		{
+			Points.Add(*It);
+		}
+	}
+	return Points;
 }
 
 UEEOSVoiceChatComponent::UEEOSVoiceChatComponent()
@@ -456,17 +472,11 @@ TArray<UEEOSVoiceChatComponent*> UEEOSVoiceChatComponent::GetComponentsInSameRoo
 	UWorld* World = GetWorld();
 	if (!World) return Results;
 
-	for (TActorIterator<AActor> It(World); It; ++It)
+	for (UEEOSVoiceChatComponent* Comp : UEEOSVoiceChatComponent_GetActiveVoicePoints(World))
 	{
-		TArray<UEEOSVoiceChatComponent*> Components;
-		(*It)->GetComponents<UEEOSVoiceChatComponent>(Components);
-
-		for (UEEOSVoiceChatComponent* Comp : Components)
+		if (Comp != this && SharesActiveRoom(Comp))
 		{
-			if (Comp != this && SharesActiveRoom(Comp) && Comp->IsVoiceActive())
-			{
-				Results.Add(Comp);
-			}
+			Results.Add(Comp);
 		}
 	}
 
@@ -572,31 +582,24 @@ void UEEOSVoiceChatComponent::UpdateProximityVolumes()
 	// CONTRIBUTION. The subsystem applies the max across all components, because the VoiceChat
 	// API only has a global per-player volume (see the class comment for the limitation).
 	TSet<FString> FoundPlayers;
-	for (TActorIterator<AActor> It(World); It; ++It)
+	for (UEEOSVoiceChatComponent* OtherComp : UEEOSVoiceChatComponent_GetActiveVoicePoints(World))
 	{
-		TArray<UEEOSVoiceChatComponent*> Components;
-		(*It)->GetComponents<UEEOSVoiceChatComponent>(Components);
+		if (OtherComp == this) continue;
+		if (!SharesActiveRoom(OtherComp)) continue;
+		if (!OtherComp->CanSend()) continue;
 
-		for (UEEOSVoiceChatComponent* OtherComp : Components)
-		{
-			if (OtherComp == this) continue;
-			if (!OtherComp->IsVoiceActive()) continue;
-			if (!SharesActiveRoom(OtherComp)) continue;
-			if (!OtherComp->CanSend()) continue;
+		const FString OtherUserId = OtherComp->GetOwnerUserId();
+		if (OtherUserId.IsEmpty()) continue;
 
-			const FString OtherUserId = OtherComp->GetOwnerUserId();
-			if (OtherUserId.IsEmpty()) continue;
+		// Locally-controlled pawn: source position ↔ my ears (this component). World
+		// fixture: local listener ↔ this fixture, computed once above. Both distances
+		// terminate at the LOCAL player's viewpoint — never at a remote player's.
+		const float Volume = bIsWorldFixture
+			? FixtureVolume
+			: CalculateVolumeAtDistance(FVector::Dist(MyLocation, OtherComp->GetComponentLocation()));
 
-			// Locally-controlled pawn: source position ↔ my ears (this component). World
-			// fixture: local listener ↔ this fixture, computed once above. Both distances
-			// terminate at the LOCAL player's viewpoint — never at a remote player's.
-			const float Volume = bIsWorldFixture
-				? FixtureVolume
-				: CalculateVolumeAtDistance(FVector::Dist(MyLocation, OtherComp->GetComponentLocation()));
-
-			VoiceSub->SetPlayerVolumeContribution(this, OtherUserId, Volume);
-			FoundPlayers.Add(OtherUserId);
-		}
+		VoiceSub->SetPlayerVolumeContribution(this, OtherUserId, Volume);
+		FoundPlayers.Add(OtherUserId);
 	}
 
 	// Room members with no voice point on this machine (not net-relevant, not spawned yet) have no
