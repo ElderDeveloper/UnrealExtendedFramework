@@ -49,7 +49,7 @@ bool FEEOSP2PChannelsTest::RunTest(const FString&)
 	TestTrue(TEXT("without the EOS net driver every channel is the service's"),
 		FAccess::IsServiceChannel(P2P, 0) && FAccess::IsServiceChannel(P2P, DefaultPortChannel) && FAccess::IsServiceChannel(P2P, NameChannel));
 
-	GEngine->NetDriverDefinitions[0].DriverClassName = TEXT("/Script/SocketSubsystemEOS.NetDriverEOSBase");
+	GEngine->NetDriverDefinitions[0].DriverClassName = TEXT("/Script/SocketSubsystemEOS.NetDriverEOS");
 	FAccess::FindNetDrivers(P2P);
 	TestFalse(TEXT("older engines receive on the port of the match"), FAccess::IsServiceChannel(P2P, DefaultPortChannel));
 	TestFalse(TEXT("newer engines receive on a channel that follows from the net driver's name"), FAccess::IsServiceChannel(P2P, NameChannel));

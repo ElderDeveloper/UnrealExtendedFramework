@@ -12,7 +12,9 @@ class USoundBase;
 /**
  * Developer settings for Epic Online Services configuration.
  * These settings appear in Project Settings → Extended Framework → Extended EOS.
- * Properties marked EFSecret warn in the editor when saved to DefaultGame.ini (see UEFDeveloperSettings).
+ *
+ * The credentials (product, sandbox, deployment, client and encryption key) are not here. The engine reads them from
+ * Project Settings → Plugins → Online Subsystem EOS, and this plugin uses the EOS platform that the engine creates with them.
  */
 UCLASS(config=Game, defaultconfig, meta=(DisplayName="Extended EOS"))
 class EXTENDEDEOSSHARED_API UEEOSSettings : public UEFDeveloperSettings
@@ -28,39 +30,6 @@ public:
 #if WITH_EDITOR
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 #endif
-
-	// ── Application Credentials ──────────────────────────────────────────────
-
-	/** The Product ID from the EOS Developer Portal */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Credentials",
-		meta = (DisplayName = "Product ID"))
-	FString ProductId;
-
-	/** The Sandbox ID (environment) from the EOS Developer Portal */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Credentials",
-		meta = (DisplayName = "Sandbox ID"))
-	FString SandboxId;
-
-	/** The Deployment ID from the EOS Developer Portal */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Credentials",
-		meta = (DisplayName = "Deployment ID"))
-	FString DeploymentId;
-
-	/** The Client ID for the application from the EOS Developer Portal */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Credentials",
-		meta = (DisplayName = "Client ID"))
-	FString ClientId;
-
-	/** The Client Secret for the application from the EOS Developer Portal */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Credentials",
-		meta = (DisplayName = "Client Secret", EFSecret))
-	FString ClientSecret;
-
-	/** Encryption key used for player data storage (64 hex characters) */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Credentials",
-		meta = (DisplayName = "Encryption Key", EFSecret))
-	FString EncryptionKey;
-
 
 	// ── Auth Settings ────────────────────────────────────────────────────────
 
@@ -91,16 +60,6 @@ public:
 
 
 	// ── Session Settings ─────────────────────────────────────────────────────
-
-	/** Default maximum players per session */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Sessions",
-		meta = (DisplayName = "Default Max Players", ClampMin = 2, ClampMax = 64))
-	int32 DefaultMaxPlayers = 4;
-
-	/** Default session name for quick-create */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Sessions",
-		meta = (DisplayName = "Default Session Name"))
-	FString DefaultSessionName = TEXT("DefaultGame");
 
 	/**
 	 * Default for UEEOSSessionSubsystem::CreateSession's bShouldAdvertise — false creates
@@ -148,11 +107,6 @@ public:
 	 *  Disable for persistent social lobbies that should survive game disconnections. */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Sessions")
 	bool bLeaveLobbyOnConnectionFailure = true;
-
-	/** Preferred deployment region (empty = auto) */
-	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Sessions",
-		meta = (DisplayName = "Preferred Region"))
-	EEOSRegionInfo PreferredRegion = EEOSRegionInfo::NoSelection;
 
 
 	// ── Voice Settings ───────────────────────────────────────────────────────
@@ -313,6 +267,29 @@ public:
 	bool bEnableAchievements = true;
 
 
+	// ── Removed settings ─────────────────────────────────────────────────────
+	// Nothing ever read these. They are no longer shown or saved and stay empty. Only the names are left, so that
+	// projects which refer to them still compile.
+
+	UPROPERTY(BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Always empty. The credentials are in the engine's Online Subsystem EOS settings."))
+	FString ProductId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Always empty. The credentials are in the engine's Online Subsystem EOS settings."))
+	FString SandboxId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Always empty. The credentials are in the engine's Online Subsystem EOS settings."))
+	FString DeploymentId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Always empty. The credentials are in the engine's Online Subsystem EOS settings."))
+	FString ClientId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Always empty. The credentials are in the engine's Online Subsystem EOS settings."))
+	FString ClientSecret;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Always empty. The credentials are in the engine's Online Subsystem EOS settings."))
+	FString EncryptionKey;
+
+
 	// ── Helpers ──────────────────────────────────────────────────────────────
 
 	/** Get the singleton settings instance */
@@ -328,4 +305,9 @@ public:
 	 * from PostEditChangeProperty so an edit in Project Settings takes effect immediately.
 	 */
 	void ApplyLogVerbosity() const;
+
+#if WITH_EDITOR
+	/** The credentials an older version of this page left in DefaultGame.ini, by key. Nothing reads them, and the file ships with the game. */
+	static TArray<FString> FindLeftoverCredentials();
+#endif
 };

@@ -7,7 +7,7 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // These tests deliberately do NOT assert user-editable config VALUES (e.g.
-// "DefaultMaxPlayers == 4") — those assertions break the moment a developer
+// "P2PChannels == 8") — those assertions break the moment a developer
 // legitimately edits Project Settings. Instead they assert behavior and shape
 // that must hold for ANY legal configuration:
 //   - the settings singleton resolves to the class default object,
@@ -52,9 +52,6 @@ bool FEEOSSettingsClampRangesTest::RunTest(const FString& Parameters)
 	const UEEOSSettings* Settings = UEEOSSettings::Get();
 	if (!TestNotNull(TEXT("Settings must be valid"), Settings)) return false;
 
-	TestTrue(TEXT("DefaultMaxPlayers within its declared clamp range [2, 64]"),
-		Settings->DefaultMaxPlayers >= 2 && Settings->DefaultMaxPlayers <= 64);
-
 	TestTrue(TEXT("DefaultOutputVolume within its declared clamp range [0, 1]"),
 		Settings->DefaultOutputVolume >= 0.0f && Settings->DefaultOutputVolume <= 1.0f);
 
@@ -92,9 +89,6 @@ bool FEEOSSettingsEnumValidityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("DefaultConnectLoginType is a valid EEOSConnectLoginType entry"),
 		StaticEnum<EEOSConnectLoginType>()->IsValidEnumValue(static_cast<int64>(Settings->DefaultConnectLoginType)));
 
-	TestTrue(TEXT("PreferredRegion is a valid EEOSRegionInfo entry"),
-		StaticEnum<EEOSRegionInfo>()->IsValidEnumValue(static_cast<int64>(Settings->PreferredRegion)));
-
 	return true;
 }
 
@@ -114,15 +108,11 @@ bool FEEOSSettingsConfigSchemaTest::RunTest(const FString& Parameters)
 {
 	static const TCHAR* ExpectedConfigProperties[] =
 	{
-		// Credentials
-		TEXT("ProductId"), TEXT("SandboxId"), TEXT("DeploymentId"),
-		TEXT("ClientId"), TEXT("ClientSecret"), TEXT("EncryptionKey"),
 		// Auth
 		TEXT("DefaultLoginType"), TEXT("bAutoLoginOnStart"), TEXT("bAutoConnectLoginOnStart"),
 		TEXT("DefaultConnectLoginType"), TEXT("bAutoCreateProductUser"),
 		// Sessions
-		TEXT("DefaultMaxPlayers"), TEXT("DefaultSessionName"),
-		TEXT("bPublicSessionsByDefault"), TEXT("bUseLobbiesByDefault"), TEXT("PreferredRegion"),
+		TEXT("bPublicSessionsByDefault"), TEXT("bUseLobbiesByDefault"),
 		// Voice
 		TEXT("DefaultOutputVolume"), TEXT("DefaultInputVolume"), TEXT("bStartMuted"),
 		// Sanctions
@@ -148,6 +138,28 @@ bool FEEOSSettingsConfigSchemaTest::RunTest(const FString& Parameters)
 			Property->HasAnyPropertyFlags(CPF_Config));
 	}
 
+	return true;
+}
+
+
+// ── Credentials ─────────────────────────────────────────────────────────────
+// The page used to offer fields for them that nothing read, and a secret typed in there went into DefaultGame.ini,
+// which ships with the game. The engine's Online Subsystem EOS settings are the only place for them.
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSSettingsNoCredentialsTest,
+	"UnrealExtendedEOS.Settings.NoCredentials",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSSettingsNoCredentialsTest::RunTest(const FString& Parameters)
+{
+	for (const TCHAR* PropertyName : { TEXT("ProductId"), TEXT("SandboxId"), TEXT("DeploymentId"), TEXT("ClientId"), TEXT("ClientSecret"), TEXT("EncryptionKey") })
+	{
+		const FProperty* Property = UEEOSSettings::StaticClass()->FindPropertyByName(PropertyName);
+		TestTrue(*FString::Printf(TEXT("'%s' is neither shown nor saved"), PropertyName),
+			!Property || !Property->HasAnyPropertyFlags(CPF_Config | CPF_Edit));
+	}
 	return true;
 }
 

@@ -640,7 +640,7 @@ Find the following settings under **Project Settings → Extended Framework**.
 
 | Provider | Project Settings section | Primary settings class |
 |:--|:--|:--|
-| EOS | Extended Framework → Extended EOS | `UEEOSSettings` |
+| EOS | Extended Framework → Extended EOS. The credentials belong in the engine's Plugins → Online Subsystem EOS, see the [EOS setup](UnrealExtendedEOS/README.md#setup) | `UEEOSSettings` |
 | PlayFab | Extended Framework → Extended PlayFab | `UEPFSettings` |
 | Steam client | Extended Framework → Extended Steam | `UESteamSettings` |
 | Steam Web API | Extended Framework → Extended Steam Web | `UESteamWebSettings` |

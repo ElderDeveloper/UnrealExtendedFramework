@@ -2,6 +2,57 @@
 
 Epic Online Services for Unreal: Auth and Connect login, sessions, lobbies, matchmaking, friends and presence, stats, achievements, leaderboards, player and title storage, voice, anti-cheat and e-commerce. Each service is a game instance subsystem deriving from `UEEOSSubsystem`; settings live under Project Settings → Extended Framework → Extended EOS.
 
+## Setup
+
+EOS itself runs in the engine's Online Subsystem EOS. This plugin adds the services on top and has no credentials of its own.
+
+### 1. Product and credentials
+
+Create a product in the [EOS Developer Portal](https://dev.epicgames.com/portal). Under **Product Settings**, add a client with a client policy: `Peer2Peer` when players host the matches, `GameClient` when dedicated servers do. Then add an entry to **Artifacts** under **Project Settings → Plugins → Online Subsystem EOS** with the IDs from the portal. The page writes `DefaultEngine.ini`, which also needs the first two sections:
+
+```ini
+[OnlineSubsystem]
+DefaultPlatformService=EOS
+
+[OnlineSubsystemEOS]
+bEnabled=True
+
+[/Script/OnlineSubsystemEOS.EOSSettings]
+DefaultArtifactName=MyGame
++Artifacts=(ArtifactName="MyGame",ClientId="",ClientSecret="",ProductId="",SandboxId="",DeploymentId="",ClientEncryptionKey="")
+```
+
+- `ClientEncryptionKey` is 64 hexadecimal digits of your choice. Player and title storage encrypt files with it, so a new key makes the old files unreadable.
+- The file ships with the game. Keep the client of a trusted server out of it.
+
+### 2. How players sign in
+
+Choose by the account your players have. The keys belong to `[/Script/OnlineSubsystemEOS.EOSSettings]`.
+
+| Players have | Keys | Also needed |
+|:--|:--|:--|
+| An Epic account | `bUseEAS=True`<br>`bUseEOSConnect=True` | Epic Account Services, set up for the product in the portal |
+| A Steam account | `bUseEAS=False`<br>`bUseEOSConnect=True`<br>`SteamTokenType=WebApi:epiconlineservices` | `NativePlatformService=Steam` under `[OnlineSubsystem]` and a Steam subsystem that runs. In the portal, Steam as an identity provider, with your App ID and the networking identity `epiconlineservices`, chosen for every sandbox you use |
+
+Call **Login With Defaults** on the EOS auth subsystem, or turn on **Auto Login on Start** under **Extended Framework → Extended EOS**. `OnLoginComplete` tells whether it worked. With `bUseEAS=False` the engine signs in with the platform's ticket, whatever the default login type is. Friends, presence and the overlay need an Epic account. Lobbies, sessions, voice, stats and storage do not.
+
+### 3. Hosting a match
+
+Players reach a host without an open port through the EOS net driver:
+
+```ini
+[/Script/Engine.Engine]
+!NetDriverDefinitions=ClearArray
++NetDriverDefinitions=(DefName="GameNetDriver",DriverClassName="/Script/SocketSubsystemEOS.NetDriverEOS",DriverClassNameFallback="/Script/OnlineSubsystemUtils.IpNetDriver")
++NetDriverDefinitions=(DefName="DemoNetDriver",DriverClassName="/Script/Engine.DemoNetDriver",DriverClassNameFallback="/Script/Engine.DemoNetDriver")
+```
+
+Under `[/Script/Engine.GameEngine]` the same lines hold for the game only, and Play In Editor keeps its IP connections. The [lobby guide](../UnrealExtendedFoundation/Docs/Lobbies.md) covers the rest: creating a lobby, opening the map with `?listen`, announcing it and bringing the members along. Test with two machines and two accounts, because EOS takes one account for one player.
+
+### 4. Voice
+
+Turn on **Enable Voice Chat** under **Extended Framework → Extended EOS**, create the lobby with `bVoiceChat`, and add an **EOS Voice Chat** component to the pawn. It follows the lobby's voice room.
+
 ## Foundation messages
 
 Listen for `Extended.EOS.SessionChanged` on the game instance.
@@ -79,6 +130,8 @@ Run `Automation RunTests UnrealExtendedEOS.Platform+UnrealExtendedEOS.Lobbies` i
 | `Clean` | The check worked and found no active sanction. |
 | `Sanctioned` | At least one sanction is active. A later check that fails does not take this back. |
 | `Unknown` | The check failed. The game decides: refuse the player, or let them in and check again later. |
+
+A host asks about other players, and the predefined client policies do not allow that. Give the client a custom policy with `findActiveSanctionsForAnyUser` under Sanctions, or every check ends as `Unknown`.
 
 A check that fails for a reason that may pass, such as a timeout, is repeated first: **Sanction Check Retries** in the project settings, after 2, 4 and 8 seconds. `GetSanctionCheck` and the other queries that take a player answer from the checks made so far. `GetCachedSanctions`, `HasActiveSanctions`, `GetSanctionById` and `GetSanctionCount` are deprecated: they answer about whoever was last checked.
 
