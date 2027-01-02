@@ -230,7 +230,7 @@ void UESaveSubsystem::DoSaveProfile(const FESaveWriteRequest& Request)
 	}
 
 	bProfileChanged = false;  // what the game changes from here on is for the next time
-	WriteSlot(SlotName, *ProfileData, [WeakThis, SlotName, Request](const FESaveSlotWrite& Write)
+	WriteSlot(SlotName, *ProfileData, TakeSnapshot(*ProfileData), [WeakThis, SlotName, Request](const FESaveSlotWrite& Write)
 	{
 #if !UE_BUILD_SHIPPING
 		EFGameplayTrace::FScope WriteScope(Request.Trace);
@@ -322,7 +322,7 @@ FEFResult UESaveSubsystem::SaveProfileNow()
 		return FEFResult::Success(ESavePrivate::Source);
 	}
 	const TGuardValue<bool> WriteGuard(bInsideProfileSave, true);
-	const FEFResult Result = WriteSlotNow(UESaveSettings::Get()->ProfileSlotName, *ProfileData).GetResult();
+	const FEFResult Result = WriteSlotNow(UESaveSettings::Get()->ProfileSlotName, *ProfileData, TakeSnapshot(*ProfileData)).GetResult();
 	bProfileChanged = !Result.IsSuccess();
 	ReportProfileSaved(Result);
 	return Result;
@@ -587,7 +587,7 @@ void UESaveSubsystem::WriteAndUploadProfile(const TSharedRef<FESaveSlotSync>& Sy
 	}
 	bProfileChanged = false;
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	WriteSlot(Sync->SlotName, *ProfileData, [WeakThis, Sync, Done](const FESaveSlotWrite& Write)
+	WriteSlot(Sync->SlotName, *ProfileData, TakeSnapshot(*ProfileData), [WeakThis, Sync, Done](const FESaveSlotWrite& Write)
 	{
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This || This->bDeinitialized)

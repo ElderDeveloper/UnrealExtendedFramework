@@ -49,6 +49,18 @@ same in every version, in the editor and in a packaged game.
 
 [ESaveValueType.h](../Source/ExtendedSave/Private/ESaveValueType.h) has the exact format.
 
+## How a save works
+
+1. The state is taken within the call: the values of every actor and object as bytes, and what a load menu shows. The
+   next line of the game may open another level. Only a save that is asked for inside a callback of a load or of another
+   save waits for the next tick, because some objects have yet to rebuild what they keep outside of their saved variables.
+2. The slot's two files are read, because the save goes over the older one. That takes a few frames.
+3. The save gets its place behind the newest one, and is packed. A worker packs a large one.
+4. The list of slots is written, and then the slot.
+
+**Save Now**, a new game and the end of the game cannot wait for the second step. They do the rest of such a save at
+once, with the state that it has taken.
+
 ## How a load works
 
 1. Every actor and object is made that the save has and the level has not.
@@ -69,6 +81,14 @@ newer, the time, and an id that no other save has. A file that was cut short has
 The list only makes things quick. It is written before the slot it is about, and says that this slot is still being written.
 After a crash the slot's own files are looked at. So the list never promises a save that is not there, and never misses one.
 When the list is lost, it is put together again from the slots.
+
+The list goes into the older of its two files first. When that one cannot be written, the other one has to do, or the
+list would get old and a new slot would be missing after a restart. Whether it may do is seen in the older file. If that
+is still whole, another program holds it and the write never began. If the write broke off, the disk is full, and the
+other file is the last good list, which nothing may touch.
+
+A new file that is empty or full of zeros is what a full disk or a power cut leaves of a first save. Nobody has anything in
+it, so a save may take its place. Any other file that the plugin does not know stays as it is.
 
 Every save writes the whole list, on the game thread. So a thumbnail stays in its slot's file, and the list says only
 whether there is one. A list from before 0.4 may still hold images. They are left out as it is read.

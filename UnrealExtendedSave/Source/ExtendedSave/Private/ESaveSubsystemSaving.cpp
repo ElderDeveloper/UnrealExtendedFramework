@@ -35,6 +35,11 @@ bool UESaveSubsystem::CanSaveSlot(const FString& SlotName, FEFResult& OutProblem
 		OutProblem = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Blocked, FString::Printf(TEXT("saving is blocked (%s)"), *FString::Join(Reasons, TEXT(", "))));
 		return false;
 	}
+	return CanReplaceSlot(SlotName, OutProblem);
+}
+
+bool UESaveSubsystem::CanReplaceSlot(const FString& SlotName, FEFResult& OutProblem) const
+{
 	const FESaveSlotInfo* Held = SlotIndex->FindSlot(SlotName);
 	if (Held && IsFromNewerVersion(*Held) && DoFilesExist(SlotName))
 	{
@@ -45,22 +50,23 @@ bool UESaveSubsystem::CanSaveSlot(const FString& SlotName, FEFResult& OutProblem
 	return true;
 }
 
-void UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& DisplayName)
+TSharedRef<FESaveSnapshot> UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& DisplayName)
 {
 	const TGuardValue<bool> Capturing(bCapturingSlot, true);
 	Broadcast(ESaveMessages::Saving, SlotName, true, false);
 	CaptureWorldState();
+	UnloadCapture.Reset();  // it remembers the place of its build, which the snapshot may change
 
-	FESaveSlotInfo& Info = ActiveData->Info;
-	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
+	const TSharedRef<FESaveSnapshot> Snapshot = TakeSnapshot(*ActiveData);
+	FESaveSlotInfo& Info = Snapshot->Info;
 	if (!DisplayName.IsEmpty())
 	{
 		Info.DisplayName = DisplayName;
 	}
-	else if (Info.DisplayName.IsEmpty() || ActiveSlotName != SlotName || Info.SlotName != SlotName)
+	else if (ActiveSlotName != SlotName || Info.SlotName != SlotName)
 	{
-		// The active save may carry another slot's name, such as the autosave's: keep the name this slot already has.
-		Info.DisplayName = Listed && !Listed->DisplayName.IsEmpty() ? Listed->DisplayName : SlotName;
+		// The active save may carry another slot's name, such as the autosave's. PrepareWrite looks up this one's own.
+		Info.DisplayName.Reset();
 	}
 	Info.PlayTimeSeconds = GetPlayTimeSeconds();
 	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
@@ -70,22 +76,17 @@ void UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& Displa
 	}
 	if (NextThumbnail.Num() > 0)
 	{
-		Info.Thumbnail = MoveTemp(NextThumbnail);
+		// It is kept: this save may fail, and the later ones of this game have the image too.
+		Info.Thumbnail = NextThumbnail;
 		Info.bHasThumbnail = true;
-		NextThumbnail.Reset();
 	}
-	UnloadCapture.Reset();  // it remembers the place of its build, which writing the save may change
+	return Snapshot;
 }
 
 void UESaveSubsystem::UndoSlotCapture(FESaveSlotInfo& Before)
 {
-	FESaveSlotInfo& Info = ActiveData->Info;
-	Before.Extra = MoveTemp(Info.Extra);
-	if (NextThumbnail.IsEmpty() && Info.Thumbnail != Before.Thumbnail)
-	{
-		NextThumbnail = MoveTemp(Info.Thumbnail);
-	}
-	Info = MoveTemp(Before);
+	Before.Extra = MoveTemp(ActiveData->Info.Extra);
+	ActiveData->Info = MoveTemp(Before);
 }
 
 void UESaveSubsystem::ReportSaved(const FString& SlotName, const FEFResult& Result, const bool bSameGame)
@@ -180,13 +181,18 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 	SavingDisplayName = DisplayName;
 	bSavingAutosave = Request.bAutosave;
 	bStateTaken = false;
-	// Which copy is the older one must be certain before it is written over.
+	if (!IsTransferringState() && !bStartingNewGame)
+	{
+		CaptureAndWrite(SlotName, DisplayName, Request);
+		return;
+	}
+	// The game asks from inside a callback of a load or a save, where its state is not whole.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	RefreshSlotForWrite(SlotName, [WeakThis, SlotName, DisplayName, Request](bool bCurrent)
+	ESavePrivate::NextTick([WeakThis, SlotName, DisplayName, Request]()
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
-			This->CaptureAndWrite(SlotName, DisplayName, Request, bCurrent);
+			This->CaptureAndWrite(SlotName, DisplayName, Request);
 		}
 		else
 		{
@@ -195,50 +201,71 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 	});
 }
 
-void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent)
+void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request)
 {
 #if !UE_BUILD_SHIPPING
 	EFGameplayTrace::FScope CaptureScope(Request.Trace);
-	if (Request.Trace.Id) Request.Trace.Emit(TEXT("Save.Capture"), EEFTraceOutcome::Info, TEXT("Checking local copy"), this);
 #endif
-	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	const auto FinishLater = [WeakThis, SlotName, Request](const FEFResult& Result, const bool bReported)
+	if (FinishEarlySave(SlotName, Request))
 	{
-		// The caller of Save Slot may still be in that call.
-		ESavePrivate::NextTick([WeakThis, SlotName, Request, Result, bReported]()
-		{
-			if (UESaveSubsystem* This = WeakThis.Get())
-			{
-				This->FinishSave(SlotName, Result, Request, bReported);
-			}
-			else
-			{
-				Request.Complete(Result);
-			}
-		});
-	};
-	if (EarlyResult.IsSet())
-	{
-		FinishLater(*EarlyResult, /*bReported*/ true);
-		EarlyResult.Reset();
 		return;
 	}
+#if !UE_BUILD_SHIPPING
+	if (Request.Trace.Id) Request.Trace.Emit(TEXT("Save.Capture"), EEFTraceOutcome::Info, TEXT("Taking the state"), this);
+#endif
 	bStateTaken = true;
-	if (!bCurrent)
+	FEFResult Problem = FEFResult::Cancelled(ESavePrivate::Source);
+	if (!IsIndexUserCurrent() || !CanSaveSlot(SlotName, Problem))
 	{
-		FinishLater(FEFResult::Cancelled(ESavePrivate::Source), /*bReported*/ false);
-		return;
-	}
-	FEFResult Problem = FEFResult::Success(ESavePrivate::Source);
-	if (!CanSaveSlot(SlotName, Problem))
-	{
-		FinishLater(Problem, /*bReported*/ false);
+		FinishSaveLater(SlotName, Problem, Request, /*bReported*/ false);
 		return;
 	}
 
+	// Which of the slot's files is the older one must be certain before it is written over, and looking at them takes a few
+	// frames. The state is taken first: the next line of the game's code may open another level or block saving.
+	SavingSnapshot = CaptureSlot(SlotName, DisplayName);
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	RefreshSlotForWrite(SlotName, [WeakThis, SlotName, Request](bool bCurrent)
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->WriteSavingSnapshot(SlotName, Request, bCurrent);
+		}
+		else
+		{
+			Request.Complete(FEFResult::Cancelled(ESavePrivate::Source));
+		}
+	});
+}
+
+bool UESaveSubsystem::FinishEarlySave(const FString& SlotName, const FESaveWriteRequest& Request)
+{
+	if (!EarlyResult.IsSet())
+	{
+		return false;
+	}
+	FinishSaveLater(SlotName, *EarlyResult, Request, /*bReported*/ true);
+	EarlyResult.Reset();
+	return true;
+}
+
+void UESaveSubsystem::WriteSavingSnapshot(const FString& SlotName, const FESaveWriteRequest& Request, const bool bCurrent)
+{
+	if (FinishEarlySave(SlotName, Request))
+	{
+		return;
+	}
+	const TSharedPtr<FESaveSnapshot> Snapshot = MoveTemp(SavingSnapshot);
+	FEFResult Problem = FEFResult::Cancelled(ESavePrivate::Source);
+	if (!bCurrent || !Snapshot || !CanReplaceSlot(SlotName, Problem))
+	{
+		FinishSaveLater(SlotName, Problem, Request, /*bReported*/ false);
+		return;
+	}
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	const TSharedRef<FESaveSlotInfo> Before = MakeShared<FESaveSlotInfo>(ActiveData->Info);
-	CaptureSlot(SlotName, DisplayName);
-	WriteSlot(SlotName, *ActiveData, [WeakThis, SlotName, Request, Before, Selection = SlotSelection](const FESaveSlotWrite& Write)
+	WriteSlot(SlotName, *ActiveData, Snapshot.ToSharedRef(), [WeakThis, SlotName, Request, Before, Selection = SlotSelection](const FESaveSlotWrite& Write)
 	{
 #if !UE_BUILD_SHIPPING
 		EFGameplayTrace::FScope WriteScope(Request.Trace);
@@ -306,6 +333,22 @@ void UESaveSubsystem::FinishSave(const FString& SlotName, const FEFResult& Resul
 	FinishOperation();
 }
 
+void UESaveSubsystem::FinishSaveLater(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, const bool bReported)
+{
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	ESavePrivate::NextTick([WeakThis, SlotName, Request, Result, bReported]()
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->FinishSave(SlotName, Result, Request, bReported);
+		}
+		else
+		{
+			Request.Complete(Result);
+		}
+	});
+}
+
 // At once
 
 FEFResult UESaveSubsystem::SaveNow(const FString& SlotName)
@@ -323,7 +366,7 @@ FEFResult UESaveSubsystem::SaveNow(const FString& SlotName)
 	}
 	if (IsValidSlotName(Slot))
 	{
-		FinishCurrentCapture();  // a pending lookup must not take a newer snapshot after this save
+		FinishSavingSnapshot();  // an older state must not be written after this one
 		FinishWaitingDeletes(Slot);  // previously requested deletes must not take this save away later
 	}
 	const FEFResult Result = SaveSlotNow(Slot, FString(), /*bAnswerWaiting*/ true);
@@ -332,7 +375,8 @@ FEFResult UESaveSubsystem::SaveNow(const FString& SlotName)
 	return Result;
 }
 
-FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& DisplayName, const bool bAnswerWaiting, const bool bAutosave)
+FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& DisplayName, const bool bAnswerWaiting, const bool bAutosave,
+	const TSharedPtr<FESaveSnapshot>& Taken)
 {
 	if (!IsValidSlotName(SlotName))
 	{
@@ -376,11 +420,12 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	{
 		RefreshSlotForWrite(SlotName);
 	}
-	if (Result.IsSuccess() && CanSaveSlot(SlotName, Result))
+	// What was taken before may be written although saving has been blocked since.
+	if (Result.IsSuccess() && (Taken ? CanReplaceSlot(SlotName, Result) : CanSaveSlot(SlotName, Result)))
 	{
+		const TSharedRef<FESaveSnapshot> Snapshot = Taken ? Taken.ToSharedRef() : CaptureSlot(SlotName, Label);
 		FESaveSlotInfo Before = ActiveData->Info;
-		CaptureSlot(SlotName, Label);
-		Result = WriteSlotNow(SlotName, *ActiveData).GetResult();
+		Result = WriteSlotNow(SlotName, *ActiveData, Snapshot).GetResult();
 		if (!Result.IsSuccess())
 		{
 			UndoSlotCapture(Before);
@@ -394,7 +439,7 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 			++SlotSelection;  // an earlier save that is still being written no longer selects its slot
 		}
 		SelectSavedSlot(SlotName, bAutosave);
-		if (bClosing)
+		if (bClosing && !Taken)
 		{
 			ClosedSlots.Add(SlotName);
 		}
@@ -430,13 +475,16 @@ FEFResult UESaveSubsystem::SaveSlotNow(const FString& SlotName, const FString& D
 	return Result;
 }
 
-void UESaveSubsystem::FinishCurrentCapture()
+void UESaveSubsystem::FinishSavingSnapshot()
 {
-	if (!SavingSlot.IsEmpty() && !bStateTaken && !EarlyResult.IsSet())
+	if (SavingSlot.IsEmpty() || EarlyResult.IsSet() || (bStateTaken && !SavingSnapshot))
 	{
-		bStateTaken = true;  // also covers a reset requested during the save's completion events
-		EarlyResult = SaveSlotNow(SavingSlot, SavingDisplayName, /*bAnswerWaiting*/ false, bSavingAutosave);
+		return;
 	}
+	// An event of this save may ask for a new game, which comes back here.
+	bStateTaken = true;
+	const TSharedPtr<FESaveSnapshot> Taken = MoveTemp(SavingSnapshot);  // none yet when it was asked for inside a callback
+	EarlyResult = SaveSlotNow(SavingSlot, SavingDisplayName, /*bAnswerWaiting*/ false, bSavingAutosave, Taken);
 }
 
 void UESaveSubsystem::FinishWaitingDeletes(const FString& SlotName)
@@ -454,7 +502,7 @@ void UESaveSubsystem::FinishWaitingSaves(const bool bForClosing)
 {
 	// What stands behind a load, or behind a new level, is about another game than the one that is here now.
 	bool bOtherGame = bGameChanges;
-	FinishCurrentCapture();
+	FinishSavingSnapshot();
 	TArray<FOperation> Waiting = MoveTemp(PendingOperations);
 	PendingOperations.Reset();
 	TArray<FOperation> Kept;
@@ -710,7 +758,8 @@ void UESaveSubsystem::SaveForClosing()
 	const TGuardValue<bool> ClosingGuard(bClosing, true);
 	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	// Before a game was started, loaded or saved, this would write a new game over the one that the player has yet to load.
-	const bool bInGame = bGameInProgress && !bGameChanges && !bEnding && IsAutosaveLevel(World);
+	// Its first save may still be running.
+	const bool bInGame = (bGameInProgress || !SavingSlot.IsEmpty()) && !bGameChanges && !bEnding && IsAutosaveLevel(World);
 	const bool bRequested = !bGameChanges && RequestedSave.Ticker.IsValid();
 
 	FinishWaitingSaves(/*bForClosing*/ true);
@@ -738,7 +787,7 @@ void UESaveSubsystem::SaveForClosing()
 	if (bClosingIndexWritten)
 	{
 		SendRestToSteamNow();
-		if (bIndexWriteNeeded)
+		if (bIndexWriteNeeded || bIndexWriteRunning)  // the answer that would say that it failed does not come any more
 		{
 			bClosingIndexWritten = WriteIndexNow(SlotIndex, UserPrefix);
 		}

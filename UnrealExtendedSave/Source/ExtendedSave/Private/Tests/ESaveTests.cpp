@@ -971,6 +971,131 @@ bool FESaveAutosaveTargetTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveStateOfTheCallTest, "UnrealExtendedSave.StateOfTheCall",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveStateOfTheCallTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		UESaveSubsystem* GetSave() const { return Game.GetSubsystem<UESaveSubsystem>(); }
+
+		/** Changes what the game has, and saves it into the slot. */
+		static void SaveStep(const TSharedRef<FState>& State, const TCHAR* Step)
+		{
+			State->Saved.Reset();
+			ESaveTest::Step(State->GetSave()) = Step;
+			State->GetSave()->SetSlotExtra(TEXT("Place"), Step);
+			State->GetSave()->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+		}
+
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		FString Other = ESaveTest::MakeSlotName();
+		TArray<uint8> Image = { 1 };
+		TOptional<FEFResult> Saved;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->GetSave();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save)) return false;
+	const auto Done = [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); };
+
+	// Both files are there, so a save has to look at them before it may write.
+	if (!TestTrue(TEXT("the slot has a backup"), Save->SaveNow(State->Slot).IsSuccess() && Save->SaveNow(State->Slot).IsSuccess())) return false;
+	Save->SetNextSaveThumbnail(State->Image);
+	FState::SaveStep(State, TEXT("door"));
+	TestFalse(TEXT("the caller hears later"), State->Saved.IsSet());
+
+	// What the next lines of the game's code do is not in that save, and does not stop it.
+	ESaveTest::Step(Save) = TEXT("fight");
+	Save->SetSlotExtra(TEXT("Place"), TEXT("fight"));
+	const TArray<uint8> Later = { 2 };
+	Save->SetNextSaveThumbnail(Later);
+	Save->SetSavingBlocked(TEXT("Fight"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save before the fight"), Done));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->GetSave();
+		TestTrue(TEXT("it was asked for before saving was blocked"), State->Saved->IsSuccess());
+		TestEqual(TEXT("it has the state of the call"), ESaveTest::ReadStep(Current, State->Slot), FString(TEXT("door")));
+		const UESaveGameData* Saved = Current->PeekSlot(State->Slot);
+		TestTrue(TEXT("a load menu shows that moment too"), Saved && Saved->Info.Thumbnail == State->Image
+			&& Saved->Info.Extra.FindRef(TEXT("Place")) == TEXT("door"));
+		TestEqual(TEXT("the rest is for the next save"), Current->GetActiveData()->Info.Extra.FindRef(TEXT("Place")), FString(TEXT("fight")));
+		TestTrue(TEXT("a save from now on is blocked"), Current->SaveNow(State->Slot).HasCode(ESaveResultCodes::Blocked));
+
+		// Save Now does not wait until the files were looked at.
+		Current->SetSavingBlocked(TEXT("Fight"), false);
+		FState::SaveStep(State, TEXT("camp"));
+		ESaveTest::Step(Current) = TEXT("bridge");
+		TestTrue(TEXT("another slot is saved at once"), Current->SaveNow(State->Other).IsSuccess());
+		TestEqual(TEXT("the first one has what it was given"), ESaveTest::ReadStep(Current, State->Slot), FString(TEXT("camp")));
+		TestEqual(TEXT("and the other what came after"), ESaveTest::ReadStep(Current, State->Other), FString(TEXT("bridge")));
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save in the camp"), Done));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* Current = State->GetSave();
+		TestTrue(TEXT("its caller was answered"), State->Saved->IsSuccess());
+
+		// Nor does a new game, even if it may not be saved yet.
+		FState::SaveStep(State, TEXT("end"));
+		Current->SetSavingBlocked(TEXT("Intro"), true);
+		Current->StartNewGame();
+		TestEqual(TEXT("the old game was saved to its end"), ESaveTest::ReadStep(Current, State->Slot), FString(TEXT("end")));
+		TestTrue(TEXT("the new one has no slot"), Current->GetActiveSlotName().IsEmpty());
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the last save of the old game"), Done));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("its caller was answered as well"), State->Saved->IsSuccess());
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveInsideCallbackTest, "UnrealExtendedSave.SaveInsideCallback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveInsideCallbackTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		UESaveSubsystem* GetSave() const { return Game.GetSubsystem<UESaveSubsystem>(); }
+
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		TStrongObjectPtr<UESaveTestObject> Observer;
+		TOptional<FEFResult> Saved;
+		int32 CapturedInside = INDEX_NONE;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->GetSave();
+	UESaveTestProgress* Progress = Save ? Save->GetSaveObject<UESaveTestProgress>() : nullptr;
+	if (!TestNotNull(TEXT("the save object exists"), Progress)) return false;
+	State->Observer.Reset(NewObject<UESaveTestObject>());
+	Save->RegisterSaveable(State->Observer.Get(), EESaveTarget::Slot);
+
+	// Other objects may not have heard On After Load yet. On Before Save would then write down what they still have from before.
+	Progress->AfterLoad = [State]()
+	{
+		State->GetSave()->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+		State->CapturedInside = State->Observer->BeforeSaveCalls;
+	};
+	Save->StartNewGame();
+	Progress->AfterLoad = nullptr;
+	TestEqual(TEXT("nothing is captured inside On After Load"), State->CapturedInside, 0);
+	TestTrue(TEXT("the save waits"), Save->IsBusy());
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save"), [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("it was written afterwards"), State->Saved->IsSuccess() && State->GetSave()->DoesSlotExist(State->Slot));
+		TestEqual(TEXT("with one capture"), State->Observer->BeforeSaveCalls, 1);
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNowInTheQueueTest, "UnrealExtendedSave.SaveNowInTheQueue",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

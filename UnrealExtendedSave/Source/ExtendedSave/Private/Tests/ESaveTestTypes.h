@@ -203,9 +203,14 @@ public:
 	UPROPERTY()
 	TObjectPtr<AActor> Partner;
 
+	TFunction<void()> AfterLoad;
 	int32 AfterLoadCalls = 0;
 
-	virtual void OnAfterLoad_Implementation() override { ++AfterLoadCalls; }
+	virtual void OnAfterLoad_Implementation() override
+	{
+		++AfterLoadCalls;
+		if (AfterLoad) AfterLoad();
+	}
 };
 
 /** A large numeric array that goes through normal object capture and restore. */

@@ -227,7 +227,7 @@ bool FESavePackForWriteTest::RunTest(const FString& Parameters)
 	Seal.Revision = FGuid::NewGuid();
 	Seal.TimeUtc = FDateTime::UtcNow();
 	const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>();
-	TFuture<void> Small = ESaveFile::PackForWrite(*Data, Seal, Bytes);
+	TFuture<void> Small = ESaveFile::PackForWrite(FESaveSnapshot(*Data), Seal, Bytes);
 	if (!TestFalse(TEXT("small slots complete inline"), Small.IsValid())) return false;
 	FESaveSeal Checked;
 	TestTrue(TEXT("the small slot is sealed on return"), ESaveFile::Check(*Bytes, Checked) && Checked.Revision == Seal.Revision);
@@ -242,7 +242,7 @@ bool FESavePackForWriteTest::RunTest(const FString& Parameters)
 
 	const bool bCanDispatch = FPlatformProcess::SupportsMultithreading() && GThreadPool != nullptr && !IsEngineExitRequested();
 	const TSharedRef<TOptional<bool>> OnGameThread = MakeShared<TOptional<bool>>();
-	TFuture<void> Large = ESaveFile::PackForWrite(*Data, Seal, Bytes, [OnGameThread]()
+	TFuture<void> Large = ESaveFile::PackForWrite(FESaveSnapshot(*Data), Seal, Bytes, [OnGameThread]()
 	{
 		*OnGameThread = IsInGameThread();
 	});

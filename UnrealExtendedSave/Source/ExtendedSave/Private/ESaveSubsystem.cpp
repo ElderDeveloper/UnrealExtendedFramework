@@ -335,7 +335,7 @@ bool UESaveSubsystem::DoesSlotExist(const FString& SlotName) const
 	{
 		return false;
 	}
-	return SlotIndex->FindSlot(SlotName) || OwnsLocalFiles(SlotName);
+	return SlotIndex->FindSlot(SlotName) || (OwnsLocalFiles(SlotName) && !AreFilesBlank(SlotName));
 }
 
 bool UESaveSubsystem::DeleteSlot(const FString& SlotName)

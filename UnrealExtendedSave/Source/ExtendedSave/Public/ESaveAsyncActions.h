@@ -37,7 +37,10 @@ public:
 	UPROPERTY(BlueprintAssignable)
 	FESaveSucceededPin OnSaved;
 
-	/** Captures the world and writes it to the slot. Display Name is shown in slot lists; empty keeps the slot's previous name. */
+	/**
+	 * Captures the world and writes it to the slot. The save has the state of this moment, whatever the next node does.
+	 * Display Name is shown in slot lists; empty keeps the slot's previous name.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Save Game To Slot (Extended)"))
 	static UESaveAsyncSaveSlot* SaveGameToSlot(UObject* WorldContextObject, const FString& SlotName, const FString& DisplayName, float TimeoutSeconds = 0.f);
 

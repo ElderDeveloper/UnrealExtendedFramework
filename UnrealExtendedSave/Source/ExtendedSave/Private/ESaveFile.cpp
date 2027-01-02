@@ -38,6 +38,8 @@ namespace ESaveFilePrivate
 	/** The generic platform queues writes on this pipe, but posts their callbacks to the game thread. */
 	struct FSaveIO : ISaveGameSystem
 	{
+		static bool HasWork() { return AsyncTaskPipe.HasWork(); }
+
 		static bool WaitForPendingIO()
 		{
 			// A task with no prerequisites follows the writes already queued. Later saves need not finish.
@@ -45,6 +47,9 @@ namespace ESaveFilePrivate
 				|| AsyncTaskPipe.Launch(UE_SOURCE_LOCATION, []() {}).Wait(FTimespan::FromSeconds(MaxWaitSeconds));
 		}
 	};
+
+	/** This platform writes on that pipe. Some have a way of their own. */
+	bool bWritesOnPipe = false;
 
 	/** The first bytes of a slot's file: ESAV. */
 	constexpr uint32 FileMark = 0x56415345;
@@ -276,30 +281,35 @@ bool ESaveFile::CanRead(const int32 Format)
 	return Format >= ESaveFormat::OldestSlot && Format <= ESaveFormat::Slot;
 }
 
+FESaveSnapshot::FESaveSnapshot(UESaveGameData& Data)
+	: Info(Data.Info)
+{
+	FMemoryWriter Writer(Body, /*bIsPersistent*/ true);
+	ESaveFilePrivate::SerializeBody(Writer, Data);
+}
+
 namespace ESaveFilePrivate
 {
-	/** The snapshot owns everything the worker needs. No UObject or record views cross threads. */
-	struct FSlotSnapshot
+	/** The parts of a slot's file, before they are packed. */
+	struct FUnpackedFile
 	{
 		TArray<uint8> Header;
 		TArray<uint8> Plain;
 
-		explicit FSlotSnapshot(UESaveGameData& Data)
+		explicit FUnpackedFile(FESaveSnapshot&& Snapshot)
+			: Plain(MoveTemp(Snapshot.Body))
 		{
-			FMemoryWriter PlainWriter(Plain, /*bIsPersistent*/ true);
-			SerializeBody(PlainWriter, Data);
-
 			FMemoryWriter Writer(Header, /*bIsPersistent*/ true);
 			uint32 Mark = FileMark;
 			Writer << Mark;
-			Serialize(Writer, Data.Info, ESaveFormat::Slot);
+			Serialize(Writer, Snapshot.Info, ESaveFormat::Slot);
 		}
 	};
 
-	TArray<uint8> PackSnapshot(FSlotSnapshot Snapshot)
+	TArray<uint8> PackFile(FUnpackedFile File)
 	{
-		TArray<uint8>& Plain = Snapshot.Plain;
-		TArray<uint8>& Bytes = Snapshot.Header;
+		TArray<uint8>& Plain = File.Plain;
+		TArray<uint8>& Bytes = File.Header;
 		FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
 		Writer.Seek(Bytes.Num());
 
@@ -340,18 +350,18 @@ namespace ESaveFilePrivate
 	}
 
 	template <typename Observer>
-	TFuture<void> QueuePack(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes, Observer BeforeCompression)
+	TFuture<void> QueuePack(FESaveSnapshot&& Snapshot, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes, Observer BeforeCompression)
 	{
 		check(IsInGameThread());
-		FSlotSnapshot Snapshot(Data);
+		FUnpackedFile File(MoveTemp(Snapshot));
 		// Avoid dispatch overhead for small bodies, and never enqueue work during engine teardown.
 		constexpr int32 AsyncThreshold = 256 * 1024;
-		const bool bUsePool = Snapshot.Plain.Num() >= AsyncThreshold && FPlatformProcess::SupportsMultithreading()
+		const bool bUsePool = File.Plain.Num() >= AsyncThreshold && FPlatformProcess::SupportsMultithreading()
 			&& GThreadPool != nullptr && !IsEngineExitRequested();
-		auto Finish = [Owned = MoveTemp(Snapshot), NewSeal, OutBytes, Observe = MoveTemp(BeforeCompression)]() mutable
+		auto Finish = [Owned = MoveTemp(File), NewSeal, OutBytes, Observe = MoveTemp(BeforeCompression)]() mutable
 		{
 			Observe();
-			TArray<uint8> Bytes = PackSnapshot(MoveTemp(Owned));
+			TArray<uint8> Bytes = PackFile(MoveTemp(Owned));
 			ESaveFile::Seal(Bytes, NewSeal);
 			*OutBytes = MoveTemp(Bytes);
 		};
@@ -366,19 +376,19 @@ namespace ESaveFilePrivate
 
 TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
 {
-	return ESaveFilePrivate::PackSnapshot(ESaveFilePrivate::FSlotSnapshot(Data));
+	return ESaveFilePrivate::PackFile(ESaveFilePrivate::FUnpackedFile(FESaveSnapshot(Data)));
 }
 
-TFuture<void> ESaveFile::PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes)
+TFuture<void> ESaveFile::PackForWrite(FESaveSnapshot&& Snapshot, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes)
 {
-	return ESaveFilePrivate::QueuePack(Data, NewSeal, OutBytes, []() {});
+	return ESaveFilePrivate::QueuePack(MoveTemp(Snapshot), NewSeal, OutBytes, []() {});
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
-TFuture<void> ESaveFile::PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes,
+TFuture<void> ESaveFile::PackForWrite(FESaveSnapshot&& Snapshot, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes,
 	TFunction<void()> BeforeCompression)
 {
-	return ESaveFilePrivate::QueuePack(Data, NewSeal, OutBytes, MoveTemp(BeforeCompression));
+	return ESaveFilePrivate::QueuePack(MoveTemp(Snapshot), NewSeal, OutBytes, MoveTemp(BeforeCompression));
 }
 #endif
 
@@ -660,6 +670,11 @@ bool ESaveFile::IsOurs(const TArray<uint8>& Bytes)
 	return Mark == ESaveFilePrivate::FileMark;
 }
 
+bool ESaveFile::IsBlank(const TArray<uint8>& Bytes)
+{
+	return !Bytes.ContainsByPredicate([](const uint8 Byte) { return Byte != 0; });
+}
+
 void ESaveFile::Write(const FString& FileName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void(bool bWritten)> OnDone)
 {
 	ISaveGameSystem* SaveSystem = IPlatformFeaturesModule::Get().GetSaveGameSystem();
@@ -672,12 +687,14 @@ void ESaveFile::Write(const FString& FileName, const TSharedRef<TArray<uint8>>& 
 	const TSharedRef<ESaveFilePrivate::FWriting> Entry = MakeShared<ESaveFilePrivate::FWriting>(ESaveFilePrivate::FWriting{ FileName, UserIndex, Bytes });
 	ESaveFilePrivate::Writing.RemoveAll([](const TWeakPtr<ESaveFilePrivate::FWriting>& Candidate) { return !Candidate.IsValid(); });
 	ESaveFilePrivate::Writing.Add(Entry);
+	const bool bIdle = !ESaveFilePrivate::FSaveIO::HasWork();
 	SaveSystem->SaveGameAsync(/*bAttemptToUseUI*/ false, *FileName, FPlatformMisc::GetPlatformUserForUserIndex(UserIndex), Bytes,
 		[Entry, OnDone = MoveTemp(OnDone)](const FString&, FPlatformUserId, bool bWritten)
 		{
 			Entry->bOver = true;
 			OnDone(bWritten);
 		});
+	ESaveFilePrivate::bWritesOnPipe |= bIdle && ESaveFilePrivate::FSaveIO::HasWork();
 }
 
 bool ESaveFile::WaitForWrites()
@@ -706,9 +723,9 @@ bool ESaveFile::WaitForWrites()
 		const int32 UserIndex = Entry->UserIndex;
 		while (!Entry->bOver)
 		{
-			// Verify the bytes as well. Some platforms implement saves outside the generic pipe.
-			Entry->bOver = UGameplayStatics::DoesSaveGameExist(Entry->FileName, UserIndex)
-				&& UGameplayStatics::LoadDataFromSlot(Bytes, Entry->FileName, UserIndex) && Bytes == *Entry->Bytes;
+			// With nothing left on the pipe it was carried out, or has failed. Without the pipe only the bytes in the file tell.
+			Entry->bOver = (bWritesOnPipe && !FSaveIO::HasWork()) || (UGameplayStatics::DoesSaveGameExist(Entry->FileName, UserIndex)
+				&& UGameplayStatics::LoadDataFromSlot(Bytes, Entry->FileName, UserIndex) && Bytes == *Entry->Bytes);
 			if (!Entry->bOver && FPlatformTime::Seconds() > GiveUp)
 			{
 				UE_LOG(LogExtendedSave, Warning, TEXT("%s is not written after %.0f seconds; the game goes on without it."), *Entry->FileName, MaxWaitSeconds);
@@ -723,23 +740,7 @@ bool ESaveFile::WaitForWrites()
 	return true;
 }
 
-void ESaveFile::Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone)
-{
-	ReadWithStatus(FileName, [OnDone = MoveTemp(OnDone)](bool bRead, const TArray<uint8>& Bytes)
-	{
-		// The conditional operator with an empty temporary would copy the entire successful read.
-		if (bRead)
-		{
-			OnDone(Bytes);
-		}
-		else
-		{
-			OnDone(TArray<uint8>());
-		}
-	});
-}
-
-void ESaveFile::ReadWithStatus(const FString& FileName, TFunction<void(bool bRead, const TArray<uint8>& Bytes)> OnDone)
+void ESaveFile::Read(const FString& FileName, TFunction<void(bool bRead, const TArray<uint8>& Bytes)> OnDone)
 {
 	ISaveGameSystem* SaveSystem = IPlatformFeaturesModule::Get().GetSaveGameSystem();
 	if (!SaveSystem)

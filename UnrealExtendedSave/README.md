@@ -135,10 +135,10 @@ level that unloads is kept in memory, so it comes back with the level and is par
 
 | To | Use | |
 |:--|:--|:--|
-| Save now and hear when it is done | **Save Game To Slot (Extended)**, `SaveSlot` | The game goes on while it is written |
+| Save now and hear when it is done | **Save Game To Slot (Extended)**, `SaveSlot` | The save has the state of this moment. The game goes on while it is written |
 | Save whenever something changed | **Request Save** | Requests close together become one save, half a second after the first (`RequestSaveDelaySeconds`). It goes into the slot that is played, or into the autosave slot when there is none yet |
 | Save before something ends | **Save Game Now**, `SaveNow` | The game waits until the file is written. `SaveProfileNow` does it for the profile alone |
-| Allow no save for a while | **Set Saving Blocked** (Reason, true/false) | For a cutscene or the final fight. A requested save waits; the profile is still saved |
+| Allow no save for a while | **Set Saving Blocked** (Reason, true/false) | For a cutscene or the final fight. A requested save waits, and one that was called before goes on; the profile is still saved |
 | Load | **Load Game From Slot (Extended)**, `LoadSlot` | In one of three modes, see below |
 | Start over | **Start New Save Game In Level** | Objects get their defaults, and the first level opens |
 | Show a load menu | **Get Save Slots** | Newest first, with name, time, play time and level, without loading them |
@@ -173,6 +173,10 @@ The three ways to load:
 Saves, loads, deletes and syncs run one at a time, in the order they were asked for. **On Slots Changed** (on the
 subsystem) says when to refresh a load menu.
 
+**Which state a save has.** **Save Slot** takes the state within the call, so the next line may open another level, start
+a new game or block saving. A save that has to wait for its turn takes the state when it is its turn. One that is asked
+for inside **On After Load** or another callback of a load waits until all of them are done.
+
 Starting a new game finishes pending saves for the outgoing game when saving is allowed. It cancels an unfinished
 load and the slot saves queued behind that load. A successful load discards any delayed **Request Save** from the
 previous game. Deleting the target slot also retires its delayed request. A late write can still report its own
@@ -186,11 +190,13 @@ before replacing a slot or profile and checks both copies before deleting a slot
 settings files and Extended SQL platform saves block replacement with `Blocked`. Asynchronous saves read an
 existing destination through the platform's asynchronous storage API. A blocking save or shutdown can finish an
 outstanding check on the game thread. If a slot write fails, the active slot keeps its previous metadata and
-a pending thumbnail remains available for the next successful write.
+a pending thumbnail remains available for the next successful write. A file with nothing in it, as a full disk or
+a power cut can leave it, blocks nothing.
 
-The slot list also checks each destination, including the mirror. An unrelated file leaves just one usable
-index copy until the name conflict is resolved. An unreadable preferred destination stops the index write.
-A torn list with a matching Unreal header and index class can be repaired without loading its damaged body.
+The slot list also checks each destination, including the mirror. While an unrelated file has one of its two names,
+or another program holds one of its files, the list goes on in the other file alone. On a full disk the last good
+list stays as it is. A torn list with a matching Unreal header and index class can be repaired without loading its
+damaged body.
 
 Call **Save Now** and **Save Profile Now** outside capture and restore callbacks. A nested synchronous save can
 return `Blocked`. Use **Request Save** to schedule a subsequent change.
@@ -198,7 +204,7 @@ return `Blocked`. Use **Request Save** to schedule a subsequent change.
 ### Large saves
 
 Slot and profile writes capture game objects and serialize a private byte snapshot on the game
-thread. For bodies of at least 256 KiB, a worker compresses that snapshot and calculates its
+thread, within the call. For bodies of at least 256 KiB, a worker compresses that snapshot and calculates its
 checksum. The worker has no references to live objects. Smaller bodies, platforms without a usable
 thread pool and new requests during engine exit use the inline path. The file format is unchanged.
 
@@ -235,18 +241,18 @@ callback and the **Extended.Save.Loaded** message then report **Restored From Ba
 
 A slot can reach disk before its list entry. Before rotating the files, Save checks the local copies and
 uses the latest valid revision as the parent of the next save. An existing slot therefore requires extra
-reads before capture. A newer revision appearing during capture blocks the write. Before accepting a cloud
+reads before it is written. A newer revision that appears after them blocks the write. Before accepting a cloud
 replacement or deletion, Save also checks the listed progress against the files on disk.
 
 After a successful rotation in this game instance, the next update normally reads each of the
-two files once. Save verifies the listed revision before capture and checks the destination after
+two files once. Save verifies the listed revision first and checks the destination after
 compression. This saves one full read of the backup. The hint is in memory only. It never grants
 permission to replace a file. The first update after restarting, a missing or damaged source, or a
 mismatch with the list uses the full scan, which can require three reads. These counts exclude the
 slot list, profile, retries and shutdown readback.
 
 An unexpected newer destination blocks the write and leaves that file intact. The next request
-rescans both copies before capture. If the verified source disappears during compression, Save also
+rescans both copies. If the verified source disappears during compression, Save also
 stops the rotation to protect the remaining backup. Loading verifies each file once and reuses the
 result only for that unchanged buffer.
 
@@ -494,6 +500,8 @@ place of Steam, and cover:
   longer read;
 - the profile: beside the slots, written on closing, merged from two computers;
 - requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
+- the state of the call: what the next line of the game does is not in the save and does not stop it;
+- blank files of a slot, the profile or the list of slots, and a list file that another program holds;
 - deletes and autosaves asked for while a save runs, and Save Now in between;
 - autosaves and the save on closing beside the slot that is played, and requested saves that still go into it;
 - thumbnails: read from the slot or its backup, left out of the list, and taken out of a list that an older version wrote;

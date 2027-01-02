@@ -7,8 +7,14 @@
 #include "ESaveFile.h"
 #include "ESaveTestFixture.h"
 #include "ESaveValueList.h"
+#include "GenericPlatform/GenericPlatformFile.h"
+#include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
+#include "Misc/Paths.h"
+#include "PlatformFeatures.h"
+#include "SaveGameSystem.h"
 #include "Testing/EFTestHelpers.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -129,6 +135,187 @@ bool FESaveIndexFileOwnershipTest::RunTest(const FString& Parameters)
 		const FESaveSlotInfo* SavedSlot = List ? List->FindSlot(State->Slot) : nullptr;
 		TestTrue(TEXT("the remaining index contains the latest revision"), SavedSlot
 			&& SavedSlot->Revision == State->Game.GetSubsystem<UESaveSubsystem>()->GetActiveData()->Info.Revision);
+	}));
+	return true;
+}
+
+namespace ESaveStorageTest
+{
+	/** Unlike UGameplayStatics::SaveDataToSlot also when there is nothing to write. */
+	bool PutFile(const FString& FileName, const TArray<uint8>& Bytes)
+	{
+		ISaveGameSystem* SaveSystem = IPlatformFeaturesModule::Get().GetSaveGameSystem();
+		for (int32 Attempt = 0; SaveSystem && Attempt < 50; ++Attempt)
+		{
+			if (SaveSystem->SaveGame(/*bAttemptToUseUI*/ false, *FileName, UESaveSettings::Get()->UserIndex, Bytes))
+			{
+				return true;
+			}
+			FPlatformProcess::Sleep(0.01f);  // the plugin may still be reading it
+		}
+		return false;
+	}
+
+	bool IsWholeList(const FString& FileName)
+	{
+		TArray<uint8> Bytes;
+		FESaveSeal Seal;
+		return UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UESaveSettings::Get()->UserIndex)
+			&& ESaveFile::Check(Bytes, Seal) && Seal.Format == ESaveFormat::List;
+	}
+
+	/** A save file that cannot be written, as if another program held it. */
+	struct FProtectedFile
+	{
+		explicit FProtectedFile(const FString& FileName)
+			: Path(FPaths::ProjectSavedDir() / TEXT("SaveGames") / FileName + TEXT(".sav"))
+		{
+			IPlatformFile& Files = FPlatformFileManager::Get().GetPlatformFile();
+			bProtected = Files.FileExists(*Path) && Files.SetReadOnly(*Path, true);
+		}
+
+		~FProtectedFile()
+		{
+			if (bProtected)
+			{
+				FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*Path, false);
+			}
+		}
+
+		FProtectedFile(const FProtectedFile&) = delete;
+		FProtectedFile& operator=(const FProtectedFile&) = delete;
+
+		FString Path;
+		/** Some platforms keep saves elsewhere. */
+		bool bProtected = false;
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveBlankFilesTest, "UnrealExtendedSave.BlankFiles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveBlankFilesTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		ESaveTest::FScopedSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		FString Slot = ESaveTest::MakeSlotName();
+		TOptional<FEFResult> Saved;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UESaveSubsystem* Save = State->Game.GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the subsystem exists"), Save)) return false;
+	using ESaveStorageTest::PutFile;
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	const FString Profile = ESaveTest::GetFileName(UESaveSettings::Get()->ProfileSlotName, 0);
+
+	// A full disk leaves a new file empty, and a power cut may leave it full of zeros.
+	for (const int32 Size : { 0, 700 })
+	{
+		TArray<uint8> Blank;
+		Blank.SetNumZeroed(Size);
+		const FString Slot = ESaveTest::MakeSlotName();
+		const FString File = ESaveTest::GetFileName(Slot, 0);
+		if (!TestTrue(TEXT("the first save of a slot left a blank file"), PutFile(File, Blank) && UGameplayStatics::DoesSaveGameExist(File, User))) return false;
+		TestFalse(TEXT("there is no save in it"), Save->DoesSlotExist(Slot));
+		TestTrue(TEXT("the slot can be deleted"), Save->DeleteSlot(Slot));
+		TestFalse(TEXT("together with the file"), UGameplayStatics::DoesSaveGameExist(File, User));
+		TestTrue(TEXT("blank again"), PutFile(File, Blank));
+		TestTrue(TEXT("or saved"), Save->SaveNow(Slot).IsSuccess() && ESaveTest::IsListed(Save, Slot));
+
+		for (int32 Copy = 0; Copy < 2; ++Copy)
+		{
+			TestTrue(TEXT("the list of slots is blank"), PutFile(ESaveTest::GetFileName(State->Settings.IndexSlot, Copy), Blank));
+		}
+		TestTrue(TEXT("the next save"), Save->SaveNow(Slot).IsSuccess());
+		TestTrue(TEXT("writes it again"), ESaveStorageTest::IsWholeList(ESaveTest::GetFileName(State->Settings.IndexSlot, 0))
+			&& ESaveStorageTest::IsWholeList(ESaveTest::GetFileName(State->Settings.IndexSlot, 1)));
+	}
+
+	TestTrue(TEXT("the profile is blank"), PutFile(Profile, TArray<uint8>()));
+	Save->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Hat"));
+	TestTrue(TEXT("and is written all the same"), Save->SaveProfileNow().IsSuccess());
+
+	TestTrue(TEXT("one more blank slot"), PutFile(ESaveTest::GetFileName(State->Slot, 0), TArray<uint8>()));
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("an asynchronous save over a blank file"), [State]()
+	{
+		return State->Saved.IsSet() && !State->Game.GetSubsystem<UESaveSubsystem>()->IsBusy();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("it succeeded"), State->Saved->IsSuccess() && State->Game.GetSubsystem<UESaveSubsystem>()->DoesSlotExist(State->Slot));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveListFileHeldTest, "UnrealExtendedSave.ListFileHeld",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveListFileHeldTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		UESaveSubsystem* GetSave() const { return Game->GetSubsystem<UESaveSubsystem>(); }
+
+		ESaveTest::FScopedSettings Settings;
+		TSharedPtr<EFTest::FScopedGameInstance> Game = MakeShared<EFTest::FScopedGameInstance>();
+		TArray<FString> Slots = { ESaveTest::MakeSlotName(), ESaveTest::MakeSlotName(), ESaveTest::MakeSlotName() };
+		FString File = ESaveTest::GetFileName(Settings.IndexSlot, 0);
+		TUniquePtr<ESaveStorageTest::FProtectedFile> Held;
+		TOptional<FEFResult> Saved;
+		TOptional<bool> Written;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	if (!TestNotNull(TEXT("the subsystem exists"), State->GetSave())) return false;
+	const auto Done = [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); };
+	State->GetSave()->SaveSlot(State->Slots[0], [State](const FEFResult& Result) { State->Saved = Result; });
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the first save"), Done));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("the list is written"), State->Saved->IsSuccess());
+		State->Held = MakeUnique<ESaveStorageTest::FProtectedFile>(State->File);
+		if (!State->Held->bProtected)
+		{
+			AddInfo(TEXT("This platform has no file that could be protected."));
+			State->Written = false;
+			return;
+		}
+		const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>();
+		TestTrue(TEXT("the list can still be read"), UGameplayStatics::LoadDataFromSlot(*Bytes, State->File, UESaveSettings::Get()->UserIndex) && Bytes->Num() > 0);
+		Bytes->Pop();
+		// The answer that this failed comes on a later frame. Save Now must neither wait for it nor fail because of it.
+		const double Start = FPlatformTime::Seconds();
+		ESaveFile::Write(State->File, Bytes, [State](bool bWritten) { State->Written = bWritten; });
+		TestTrue(TEXT("a save at once while one file of the list is held"), State->GetSave()->SaveNow(State->Slots[1]).IsSuccess());
+		TestTrue(TEXT("the game did not stand still for it"), FPlatformTime::Seconds() - Start < 2.0);
+		State->Saved.Reset();
+		State->GetSave()->SaveSlot(State->Slots[2], [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("an asynchronous save while the file is held"), [State, Done]()
+	{
+		return State->Written.IsSet() && Done();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		if (!State->Held->bProtected) return;
+		TestFalse(TEXT("the file was held all the time"), *State->Written);
+		TestTrue(TEXT("the slot was saved"), State->Saved->IsSuccess());
+		State->Game.Reset();
+		State->Game = MakeShared<EFTest::FScopedGameInstance>();
+		for (const FString& Slot : State->Slots)
+		{
+			TestTrue(TEXT("the list knows every slot after a restart"), ESaveTest::IsListed(State->GetSave(), Slot));
+		}
+		State->Held.Reset();
+		TestTrue(TEXT("a save when the file is free again"), State->GetSave()->SaveNow(State->Slots[0]).IsSuccess());
+		TArray<uint8> First;
+		TArray<uint8> Other;
+		const int32 User = UESaveSettings::Get()->UserIndex;
+		TestTrue(TEXT("brings both files in line"), ESaveStorageTest::IsWholeList(State->File)
+			&& UGameplayStatics::LoadDataFromSlot(First, State->File, User)
+			&& UGameplayStatics::LoadDataFromSlot(Other, ESaveTest::GetFileName(State->Settings.IndexSlot, 1), User) && First == Other);
 	}));
 	return true;
 }

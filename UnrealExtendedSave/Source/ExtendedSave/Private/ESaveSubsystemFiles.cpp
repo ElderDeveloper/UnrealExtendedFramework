@@ -125,8 +125,9 @@ namespace ESaveFilesPrivate
 			}
 			return true;
 		}
-		// A truncated save may only have the plugin mark left. A listed copy can lose even that.
-		return ESaveFile::IsOurs(Bytes) || Listed != nullptr;
+		// What a crash, a full disk or a power cut leaves of a save: its beginning, its end, or a file with nothing in it.
+		// Of a listed copy there may be even less.
+		return ESaveFile::IsBlank(Bytes) || ESaveFile::IsOurs(Bytes) || ESaveFile::ReadSeal(Bytes, Seal) || Listed != nullptr;
 	}
 
 	bool CheckLocalFile(const FString& FileName, int32 User, const FString& SlotName, const FESaveSlotInfo* Listed, bool bInspectOnly = false)
@@ -141,8 +142,6 @@ namespace ESaveFilesPrivate
 		TArray<uint8> Bytes;
 		return UGameplayStatics::LoadDataFromSlot(Bytes, FileName, User) && CanReplaceBytes(Bytes, SlotName, Listed, bInspectOnly);
 	}
-
-	enum class EIndexTarget : uint8 { Writable, Occupied, Unreadable };
 
 	// A torn index may have lost its seal. Compare the entire native header up through the
 	// class path against one written by this engine, without deserializing the damaged file.
@@ -163,50 +162,65 @@ namespace ESaveFilesPrivate
 		{
 			return false;
 		}
+		// One that was cut off inside the header names no class, so nothing can read it any more.
 		const int32 HeaderSize = static_cast<int32>(Found - Sample.GetData()) + ClassField.Num();
-		return Bytes.Num() >= HeaderSize && FMemory::Memcmp(Bytes.GetData(), Sample.GetData(), HeaderSize) == 0;
+		const int32 Compared = FMath::Min(Bytes.Num(), HeaderSize);
+		return Compared > 0 && FMemory::Memcmp(Bytes.GetData(), Sample.GetData(), Compared) == 0;
 	}
 
-	EIndexTarget IndexTarget(const TArray<uint8>& Bytes)
+	/** An earlier list, whole or damaged, or a file with nothing in it. */
+	bool CanReplaceIndex(const TArray<uint8>& Bytes)
 	{
-		// The async storage API also returns no bytes on a failed read. Do not risk the last
-		// known good list when the other destination could simply be unavailable for a moment.
-		if (Bytes.IsEmpty()) return EIndexTarget::Unreadable;
-		if (Bytes.Num() < 4 || FMemory::Memcmp(Bytes.GetData(), "GVAS", 4) != 0) return EIndexTarget::Occupied;
 		FESaveSeal Seal;
-		const bool bOurs = ESaveFile::Check(Bytes, Seal)
+		return ESaveFile::IsBlank(Bytes) || (ESaveFile::ReadSeal(Bytes, Seal)
 			? Seal.Format == ESaveFormat::List && !Seal.bDeleted && !Seal.Revision.IsValid()
-			: HasIndexHeader(Bytes);
-		return bOurs ? EIndexTarget::Writable : EIndexTarget::Occupied;
+			: HasIndexHeader(Bytes));
 	}
 
-	EIndexTarget IndexTargetNow(const FString& FileName, int32 User)
+	bool CanReplaceIndexNow(const FString& FileName, int32 User)
 	{
-		if (!UGameplayStatics::DoesSaveGameExist(FileName, User)) return EIndexTarget::Writable;
 		TArray<uint8> Bytes;
-		return UGameplayStatics::LoadDataFromSlot(Bytes, FileName, User) ? IndexTarget(Bytes) : EIndexTarget::Unreadable;
+		return !UGameplayStatics::DoesSaveGameExist(FileName, User)
+			|| (UGameplayStatics::LoadDataFromSlot(Bytes, FileName, User) && CanReplaceIndex(Bytes));
 	}
 
-	void CheckIndexFile(const FString& FileName, TFunction<void(EIndexTarget)> Done)
+	void CheckIndexFile(const FString& FileName, TFunction<void(bool bReplace)> Done)
 	{
 		if (!UGameplayStatics::DoesSaveGameExist(FileName, UESaveSettings::Get()->UserIndex))
 		{
-			Done(EIndexTarget::Writable);
+			Done(true);
 			return;
 		}
-		ESaveFile::Read(FileName, [Done = MoveTemp(Done)](const TArray<uint8>& Bytes) { Done(IndexTarget(Bytes)); });
+		ESaveFile::Read(FileName, [Done = MoveTemp(Done)](bool bRead, const TArray<uint8>& Bytes) { Done(bRead && CanReplaceIndex(Bytes)); });
+	}
+
+	/**
+	 * After a write that failed: whether it never began, because the file is protected or another program holds it. Then the
+	 * file is as it was. One that broke off says that the disk is full.
+	 */
+	bool WasRefused(bool bRead, const TArray<uint8>& Bytes)
+	{
+		FESaveSeal Seal;
+		return !bRead || ESaveFile::Check(Bytes, Seal);
+	}
+
+	bool WasRefusedNow(const FString& FileName, int32 User)
+	{
+		TArray<uint8> Bytes;
+		return !UGameplayStatics::DoesSaveGameExist(FileName, User)
+			|| WasRefused(UGameplayStatics::LoadDataFromSlot(Bytes, FileName, User), Bytes);
 	}
 
 	/** A failed read used to retry both copies synchronously, even for a damaged file.
 	 * Retry just the failed platform operation once. Corrupt bytes are handled by the caller. */
 	void ReadWithRetry(const FString& FileName, TFunction<void(bool, const TArray<uint8>&)> Done)
 	{
-		ESaveFile::ReadWithStatus(FileName, [FileName, User = UESaveSettings::Get()->UserIndex, Done = MoveTemp(Done)]
+		ESaveFile::Read(FileName, [FileName, User = UESaveSettings::Get()->UserIndex, Done = MoveTemp(Done)]
 			(bool bRead, const TArray<uint8>& Bytes)
 		{
 			if (!bRead && User == UESaveSettings::Get()->UserIndex)
 			{
-				ESaveFile::ReadWithStatus(FileName, Done);
+				ESaveFile::Read(FileName, Done);
 				return;
 			}
 			Done(bRead, Bytes);
@@ -370,6 +384,22 @@ bool UESaveSubsystem::OwnsLocalFiles(const FString& SlotName) const
 	const int32 User = UESaveSettings::Get()->UserIndex;
 	return ESaveFilesPrivate::CheckLocalFile(GetFileName(SlotName, 0), User, SlotName, Listed, /*bInspectOnly*/ true)
 		&& ESaveFilesPrivate::CheckLocalFile(GetFileName(SlotName, 1), User, SlotName, Listed, /*bInspectOnly*/ true);
+}
+
+bool UESaveSubsystem::AreFilesBlank(const FString& SlotName) const
+{
+	const int32 User = UESaveSettings::Get()->UserIndex;
+	for (int32 Copy = 0; Copy < 2; ++Copy)
+	{
+		TArray<uint8> Bytes;
+		const FString FileName = GetFileName(SlotName, Copy);
+		if (UGameplayStatics::DoesSaveGameExist(FileName, User)
+			&& !(UGameplayStatics::LoadDataFromSlot(Bytes, FileName, User) && ESaveFile::IsBlank(Bytes)))
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 int32 UESaveSubsystem::GetCopyToWrite(const FString& SlotName) const
@@ -544,7 +574,7 @@ void UESaveSubsystem::RefreshSlotForWrite(const FString& SlotName, TFunction<voi
 	const auto Current = [WeakThis, Owner, User, SlotName, Revision = GetListedRevision(SlotName)]()
 	{
 		const UESaveSubsystem* Save = WeakThis.Get();
-		return Save && !Save->bDeinitialized && !Save->bStateTaken && Owner.IsValid() && Save->SlotIndex.Get() == Owner.Get()
+		return Save && !Save->bDeinitialized && Save->SavingSnapshot && Owner.IsValid() && Save->SlotIndex.Get() == Owner.Get()
 			&& UESaveSettings::Get()->UserIndex == User && Save->GetListedRevision(SlotName) == Revision;
 	};
 	const auto Finish = [WeakThis, Current, Scan, Then = MoveTemp(Then)]()
@@ -573,7 +603,7 @@ void UESaveSubsystem::RefreshSlotForWrite(const FString& SlotName, TFunction<voi
 		const FString File = bCurrent ? WeakThis->GetFileName(SlotName, Copy) : FString();
 		if (File.IsEmpty() || !UGameplayStatics::DoesSaveGameExist(File, User))
 		{
-			// Let the platform release the borrowed buffer before capturing a large new save.
+			// Let the platform release the borrowed buffer before packing a large new save.
 			if (bInReadCallback) ESavePrivate::NextTick(Finish);
 			else Finish();
 			return;
@@ -683,7 +713,13 @@ void UESaveSubsystem::LoadSlotThumbnail(const FString& SlotName, FOnThumbnailLoa
 	});
 }
 
-TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotName, UESaveGameData& Data, FESavePendingPack& Pack)
+TSharedRef<FESaveSnapshot> UESaveSubsystem::TakeSnapshot(UESaveGameData& Data)
+{
+	Data.RemoveUnusedBuilds();
+	return MakeShared<FESaveSnapshot>(Data);
+}
+
+TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotName, UESaveGameData& Data, FESaveSnapshot& Snapshot, FESavePendingPack& Pack)
 {
 	const TSharedRef<FESaveSlotWrite> Write = MakeShared<FESaveSlotWrite>();
 	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
@@ -697,8 +733,12 @@ TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotNam
 	Write->Copy = GetCopyToWrite(SlotName);
 	Write->bDeferredBackup = !IsProfile(SlotName) && SlotIndex->RecentRotations.Contains(SlotName);
 
-	FESaveSlotInfo& Info = Data.Info;
+	FESaveSlotInfo& Info = Snapshot.Info;
 	Info.SlotName = SlotName;
+	if (Info.DisplayName.IsEmpty() && !IsProfile(SlotName))
+	{
+		Info.DisplayName = Listed && !Listed->DisplayName.IsEmpty() ? Listed->DisplayName : SlotName;
+	}
 	Info.SaveTimeUtc = FDateTime::UtcNow();
 	Info.SchemaVersion = UESaveSettings::Get()->CurrentSchemaVersion;
 	Info.FileFormat = ESaveFormat::Slot;
@@ -709,17 +749,21 @@ TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotNam
 	Info.EarlierRevisions.SetNum(FMath::Min(Info.EarlierRevisions.Num(), ESavePrivate::MaxEarlierRevisions));
 	Write->Revision = Info.Revision;
 
-	Data.RemoveUnusedBuilds();
+	SlotIndex->RecordSlot(Info, Write->Copy);
+	SlotIndex->BeingWritten.Add(SlotName);
+	NoteUploadDue(SlotName);
+
+	// Data goes on as this save. What the game has given it since the snapshot is for the next one.
+	TMap<FString, FString> Extra = MoveTemp(Data.Info.Extra);
+	Data.Info = Info;
+	Data.Info.Extra = MoveTemp(Extra);
+
 	FESaveSeal Seal;
 	Seal.Format = Info.FileFormat;
 	Seal.Sequence = Info.SaveSequence;
 	Seal.Revision = Info.Revision;
 	Seal.TimeUtc = Info.SaveTimeUtc;
-	Pack.Task = ESaveFile::PackForWrite(Data, Seal, Write->Bytes);
-
-	SlotIndex->RecordSlot(Info, Write->Copy);
-	SlotIndex->BeingWritten.Add(SlotName);
-	NoteUploadDue(SlotName);
+	Pack.Task = ESaveFile::PackForWrite(MoveTemp(Snapshot), Seal, Write->Bytes);
 	return Write;
 }
 
@@ -748,7 +792,7 @@ void UESaveSubsystem::TakeBackWrite(const FESaveSlotWrite& Write)
 	}
 }
 
-void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone)
+void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, const TSharedRef<FESaveSnapshot>& Snapshot, TFunction<void(const FESaveSlotWrite& Write)> OnDone)
 {
 	// Capture callbacks can change the platform user before a provisional revision is created.
 	if (!IsIndexUserCurrent())
@@ -764,7 +808,7 @@ void UESaveSubsystem::WriteSlot(const FString& SlotName, UESaveGameData& Data, T
 		return;
 	}
 	const TSharedRef<FESavePendingPack> Pack = MakeShared<FESavePendingPack>();
-	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data, *Pack);
+	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data, *Snapshot, *Pack);
 	SlotIndex->PendingLocalWrites.Add(SlotName);
 	if (!Pack->Task.IsValid() || Pack->Task.IsReady())
 	{
@@ -882,7 +926,7 @@ void UESaveSubsystem::StartPreparedWrite(const TSharedRef<FESaveSlotWrite>& Writ
 	});
 }
 
-FESaveSlotWrite UESaveSubsystem::WriteSlotNow(const FString& SlotName, UESaveGameData& Data)
+FESaveSlotWrite UESaveSubsystem::WriteSlotNow(const FString& SlotName, UESaveGameData& Data, const TSharedRef<FESaveSnapshot>& Snapshot)
 {
 	if (!FinishWrites() || !IsIndexUserCurrent())
 	{
@@ -891,8 +935,12 @@ FESaveSlotWrite UESaveSubsystem::WriteSlotNow(const FString& SlotName, UESaveGam
 		Failed.bProtected = !IsIndexUserCurrent();
 		return Failed;
 	}
+	if (IsProfile(SlotName) && SlotIndex->BeingWritten.Contains(SlotName))
+	{
+		RefreshSlotForWrite(SlotName);  // the last write is over, but may have failed: its answer has yet to come
+	}
 	FESavePendingPack Pack;
-	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data, Pack);
+	const TSharedRef<FESaveSlotWrite> Write = PrepareWrite(SlotName, Data, *Snapshot, Pack);
 	if (Pack.Task.IsValid()) Pack.Task.Wait();
 	// Recheck the destination after compression, using the revision from before PrepareWrite.
 	if (!ESaveFilesPrivate::CheckLocalFile(GetFileName(SlotName, Write->Copy), IndexUser,
@@ -1123,8 +1171,8 @@ void UESaveSubsystem::AdoptSlots(const UESaveIndex& Shared)
 			{
 				// Only finish a partial write of this exact source. Never replace unrelated user bytes.
 				TArray<uint8> Partial;
-				bReady = UGameplayStatics::LoadDataFromSlot(Partial, Destination, UserIndex)
-					&& Partial.Num() <= Bytes.Num() && (Partial.IsEmpty() || FMemory::Memcmp(Partial.GetData(), Bytes.GetData(), Partial.Num()) == 0);
+				bReady = UGameplayStatics::LoadDataFromSlot(Partial, Destination, UserIndex) && (ESaveFile::IsBlank(Partial)
+					|| (Partial.Num() <= Bytes.Num() && FMemory::Memcmp(Partial.GetData(), Bytes.GetData(), Partial.Num()) == 0));
 			}
 			if (!bReady || !ESaveFilesPrivate::Insist([&]()
 			{
@@ -1298,17 +1346,17 @@ void UESaveSubsystem::StartIndexWrite()
 		}
 		This->WriteCheckedIndex(Copy);
 	};
-	using ESaveFilesPrivate::EIndexTarget;
-	ESaveFilesPrivate::CheckIndexFile(GetFileName(Name, First), [First, Other, Ready](EIndexTarget Target)
+	ESaveFilesPrivate::CheckIndexFile(GetFileName(Name, First), [First, Other, Ready](bool bReplace)
 	{
-		if (Target != EIndexTarget::Occupied)
+		if (bReplace)
 		{
-			Ready(Target == EIndexTarget::Writable ? First : INDEX_NONE);
+			Ready(First);
 			return;
 		}
-		ESaveFilesPrivate::CheckIndexFile(Other, [First, Ready](EIndexTarget Alternate)
+		// Something else has that name, or another program holds the file. The list goes on in the other one alone.
+		ESaveFilesPrivate::CheckIndexFile(Other, [First, Ready](bool bReplaceOther)
 		{
-			Ready(Alternate == EIndexTarget::Writable ? 1 - First : INDEX_NONE);
+			Ready(bReplaceOther ? 1 - First : INDEX_NONE);
 		});
 	});
 }
@@ -1347,23 +1395,55 @@ void UESaveSubsystem::WriteCheckedIndex(int32 First)
 		return Save && !Save->bDeinitialized && !Save->bEnding && Owner.IsValid() && Save->SlotIndex.Get() == Owner.Get()
 			&& Save->SlotIndex->WriteCount == Sequence && UESaveSettings::Get()->UserIndex == UserIndex && UESaveSettings::Get()->IndexSlotName == Name;
 	};
-	ESaveFile::Write(GetFileName(Name, First), Bytes, [WeakThis, Finish, Current, First, Mirror, Bytes](bool bWritten)
+	// bListed: one complete copy is already on disk.
+	const auto WriteMirror = [WeakThis, Finish, Current, First, Mirror, Bytes](bool bListed)
 	{
-		if (!bWritten || !Current())
+		ESaveFilesPrivate::CheckIndexFile(Mirror, [WeakThis, Finish, Current, First, Mirror, Bytes, bListed](bool bReplace)
+		{
+			// A blocking save can supersede the list during either platform callback.
+			if (!bReplace || !Current())
+			{
+				Finish(bListed);
+				return;
+			}
+			ESaveFile::Write(Mirror, Bytes, [WeakThis, Finish, Current, First, bListed](bool bWritten)
+			{
+				if (bWritten && !bListed && Current())
+				{
+					WeakThis->NewestIndexCopies.Add(WeakThis->UserPrefix, 1 - First);
+				}
+				Finish(bListed || bWritten);
+			});
+		});
+	};
+	const FString FirstFile = GetFileName(Name, First);
+	ESaveFile::Write(FirstFile, Bytes, [WeakThis, Finish, Current, WriteMirror, First, FirstFile](bool bWritten)
+	{
+		if (!Current())
 		{
 			Finish(bWritten);
 			return;
 		}
-		WeakThis->NewestIndexCopies.Add(WeakThis->UserPrefix, First);
-		ESaveFilesPrivate::CheckIndexFile(Mirror, [Current, Finish, Mirror, Bytes](ESaveFilesPrivate::EIndexTarget Target)
+		if (bWritten)
 		{
-			// A blocking save can supersede the list during either platform callback.
-			if (Target != ESaveFilesPrivate::EIndexTarget::Writable || !Current())
+			WeakThis->NewestIndexCopies.Add(WeakThis->UserPrefix, First);
+			WriteMirror(true);
+			return;
+		}
+		if (!UGameplayStatics::DoesSaveGameExist(FirstFile, UESaveSettings::Get()->UserIndex))
+		{
+			WriteMirror(false);
+			return;
+		}
+		// See WriteIndexNow.
+		ESaveFile::Read(FirstFile, [Finish, Current, WriteMirror](bool bRead, const TArray<uint8>& Left)
+		{
+			if (Current() && ESaveFilesPrivate::WasRefused(bRead, Left))
 			{
-				Finish(true);  // one complete copy is already on disk
+				WriteMirror(false);
 				return;
 			}
-			ESaveFile::Write(Mirror, Bytes, [Finish](bool) { Finish(true); });
+			Finish(false);
 		});
 	});
 	StartSlotWrites();
@@ -1434,33 +1514,34 @@ bool UESaveSubsystem::WriteIndexNow(UESaveIndex* Index, const FString& Prefix)
 	bool bWritten = false;
 	if (SealIndex(Index, Bytes))
 	{
-		const UESaveSettings* Settings = UESaveSettings::Get();
-		const int32 Preferred = 1 - NewestIndexCopies.FindRef(Prefix);
-		const FString First = Prefix + GetCopyFileName(Settings->IndexSlotName, Preferred);
-		const FString Other = Prefix + GetCopyFileName(Settings->IndexSlotName, 1 - Preferred);
-		const int32 User = Settings->UserIndex;
-		using ESaveFilesPrivate::EIndexTarget;
-		const EIndexTarget Target = ESaveFilesPrivate::IndexTargetNow(First, User);
-		if (Target == EIndexTarget::Writable)
+		// The older file first, so that the newer one is whole until then. When something else has that name, or another
+		// program holds the file, the list goes on in the newer one alone. Otherwise it would get old, and a new slot would
+		// be missing after a restart.
+		const int32 Older = 1 - NewestIndexCopies.FindRef(Prefix);
+		ESaveFilesPrivate::Insist([this, &Prefix, &Bytes, &bWritten, Older, User = UESaveSettings::Get()->UserIndex]()
 		{
-			bWritten = UGameplayStatics::SaveDataToSlot(Bytes, First, User);
-			if (bWritten)
+			for (const int32 Copy : { Older, 1 - Older })
 			{
-				NewestIndexCopies.Add(Prefix, Preferred);
-				if (ESaveFilesPrivate::IndexTargetNow(Other, User) == EIndexTarget::Writable)
+				const FString FileName = Prefix + GetCopyFileName(UESaveSettings::Get()->IndexSlotName, Copy);
+				if (!ESaveFilesPrivate::CanReplaceIndexNow(FileName, User))
 				{
-					UGameplayStatics::SaveDataToSlot(Bytes, Other, User);
+					continue;
+				}
+				if (UGameplayStatics::SaveDataToSlot(Bytes, FileName, User))
+				{
+					if (!bWritten)
+					{
+						NewestIndexCopies.Add(Prefix, Copy);
+					}
+					bWritten = true;
+				}
+				else if (!ESaveFilesPrivate::WasRefusedNow(FileName, User))
+				{
+					return true;  // the disk is full, and the other file is the last good list
 				}
 			}
-		}
-		else if (Target == EIndexTarget::Occupied && ESaveFilesPrivate::IndexTargetNow(Other, User) == EIndexTarget::Writable)
-		{
-			bWritten = UGameplayStatics::SaveDataToSlot(Bytes, Other, User);
-			if (bWritten)
-			{
-				NewestIndexCopies.Add(Prefix, 1 - Preferred);
-			}
-		}
+			return bWritten;
+		});
 	}
 	if (!bWritten)
 	{

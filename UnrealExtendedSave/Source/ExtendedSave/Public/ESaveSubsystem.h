@@ -28,6 +28,7 @@ class ULevel;
 class UWorld;
 struct FWorldContext;
 struct FESaveCopy;
+struct FESaveSnapshot;
 struct FESaveWriteRequest;
 struct FESaveCloudRequest;
 struct FESaveSlotSync;
@@ -95,7 +96,11 @@ public:
 
 	// Slots
 
-	/** Captures the world and writes it to SlotName. DisplayName is shown in slot lists; empty keeps the previous one. */
+	/**
+	 * Captures the world and writes it to SlotName. DisplayName is shown in slot lists; empty keeps the previous one.
+	 * The save has the state of this call. What comes after it, such as another level or blocked saving, does not change
+	 * it. Only while another save or load runs, or from inside one's callback, it waits and takes the state then.
+	 */
 	void SaveSlot(const FString& SlotName, FOnSaved OnDone = nullptr, const FString& DisplayName = FString());
 
 	/**
@@ -502,19 +507,28 @@ private:
 	bool IsTransferringState() const;
 	/** False when saving is blocked, or the slot holds a save of a newer version. */
 	bool CanSaveSlot(const FString& SlotName, FEFResult& OutProblem) const;
-	/** Takes the state of the game into the active save, as it goes into that slot. */
-	void CaptureSlot(const FString& SlotName, const FString& DisplayName);
-	/** Roll back provisional slot metadata without dropping game edits made while writing. */
+	/** False when the slot holds a save of a newer version. */
+	bool CanReplaceSlot(const FString& SlotName, FEFResult& OutProblem) const;
+	/** Takes the state of the game into the active save, and returns it as it goes into that slot. An empty display name keeps the slot's own. */
+	TSharedRef<FESaveSnapshot> CaptureSlot(const FString& SlotName, const FString& DisplayName);
+	/** The write failed: the active save is again what it was, with what the game has given it meanwhile. */
 	void UndoSlotCapture(FESaveSlotInfo& Before);
 	/** Tells everyone but the caller how a save went. */
 	void ReportSaved(const FString& SlotName, const FEFResult& Result, bool bSameGame = true);
 	void DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
-	/** Captures the world into the active save and writes it, together with the list of slots. */
-	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request, bool bCurrent);
+	/** Takes the state of the game, and has it written as soon as it is known which of the slot's files is the older one. */
+	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
+	/** Writes SavingSnapshot, together with the list of slots. bCurrent: the slot's files were looked at. */
+	void WriteSavingSnapshot(const FString& SlotName, const FESaveWriteRequest& Request, bool bCurrent);
 	/** bReported: everyone but the caller knows already. */
 	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
-	/** Saves the slot while the game waits. bAutosave: see SelectSavedSlot. */
-	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false, bool bAutosave = false);
+	/** The same on the next tick: the caller of Save Slot may still be in that call. */
+	void FinishSaveLater(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request, bool bReported);
+	/** Goes on behind a save that FinishSavingSnapshot has written. Returns false when there was none. */
+	bool FinishEarlySave(const FString& SlotName, const FESaveWriteRequest& Request);
+	/** Saves the slot while the game waits. bAutosave: see SelectSavedSlot. Taken: the state to save, when it was taken before. */
+	FEFResult SaveSlotNow(const FString& SlotName, const FString& DisplayName, bool bAnswerWaiting = false, bool bAutosave = false,
+		const TSharedPtr<FESaveSnapshot>& Taken = nullptr);
 	/**
 	 * The slot was saved, and is the one that is being played from now on. An autosave, or the save when the game closes,
 	 * only takes that place when the next requested save would go there anyway.
@@ -522,8 +536,8 @@ private:
 	void SelectSavedSlot(const FString& SlotName, bool bAutosave);
 	/** Does the saves that wait for their turn, as long as they are about the game that runs now. bForClosing: gives up on everything else. */
 	void FinishWaitingSaves(bool bForClosing);
-	/** Capture now when the running save is still looking up its slot. Its callback consumes EarlyResult. */
-	void FinishCurrentCapture();
+	/** Writes the running save now when it is not on its way to the disk yet. Its callback consumes EarlyResult. */
+	void FinishSavingSnapshot();
 	/** Deletes the slot now if that waits for its turn. */
 	void FinishWaitingDeletes(const FString& SlotName);
 	/** The slot that is being played, or the autosave slot. */
@@ -562,6 +576,8 @@ private:
 		const TSharedPtr<FESaveSlotWrite>& Pending = nullptr, bool bFinishOnShutdown = true);
 	/** An explicit delete can remove a later version of this slot, but never a different file. */
 	bool OwnsLocalFiles(const FString& SlotName) const;
+	/** Whether nothing is in the files that the slot has: its first save never got that far. */
+	bool AreFilesBlank(const FString& SlotName) const;
 	/** Deletes the slot's files, the newer one last: when the game crashes in between, the slot still has its last save. */
 	bool DeleteFiles(const FString& SlotName) const;
 	/** Deletes the slot's files and takes it off the list. */
@@ -572,16 +588,18 @@ private:
 	void ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone, bool bReportDamage = true);
 	/** The same, and the game waits for it. */
 	TArray<FESaveCopy> ReadCopiesNow(const FString& SlotName) const;
-	/** Gives Data its place among the saves, packs it, and lists it as the slot's newest copy. */
-	TSharedRef<FESaveSlotWrite> PrepareWrite(const FString& SlotName, UESaveGameData& Data, FESavePendingPack& Pack);
+	/** Data as it is now, for a write that may begin later. */
+	static TSharedRef<FESaveSnapshot> TakeSnapshot(UESaveGameData& Data);
+	/** Gives the snapshot of Data its place among the saves, packs it, and lists it as the slot's newest copy. */
+	TSharedRef<FESaveSlotWrite> PrepareWrite(const FString& SlotName, UESaveGameData& Data, FESaveSnapshot& Snapshot, FESavePendingPack& Pack);
 	/** Start the list and destination checks only after the sealed buffer has been published. */
 	void StartPreparedWrite(const TSharedRef<FESaveSlotWrite>& Write, TFunction<void(const FESaveSlotWrite&)> OnDone);
 	/** The write did not happen: the slot still holds what it held before. */
 	void TakeBackWrite(const FESaveSlotWrite& Write);
-	/** Writes Data off the game thread as the slot's newest copy, together with the list of slots. */
-	void WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone);
+	/** Writes a snapshot of Data off the game thread as the slot's newest copy, together with the list of slots. */
+	void WriteSlot(const FString& SlotName, UESaveGameData& Data, const TSharedRef<FESaveSnapshot>& Snapshot, TFunction<void(const FESaveSlotWrite& Write)> OnDone);
 	/** The same, and the game waits for it. */
-	FESaveSlotWrite WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
+	FESaveSlotWrite WriteSlotNow(const FString& SlotName, UESaveGameData& Data, const TSharedRef<FESaveSnapshot>& Snapshot);
 	/** Check the disk before rotating a slot. A prior write can have succeeded without updating the list. */
 	void RefreshSlotForWrite(const FString& SlotName, TFunction<void(bool)> Then = nullptr);
 	/** Discover the latest valid revision when the slot is missing from the list. */
@@ -842,6 +860,8 @@ private:
 	FString SavingSlot;
 	FString SavingDisplayName;
 	bool bSavingAutosave = false;
+	/** What the running save has taken, while its slot's files are looked at. */
+	TSharedPtr<FESaveSnapshot> SavingSnapshot;
 	/** The result of the running save, when it was finished on the game thread before it came to write. */
 	TOptional<FEFResult> EarlyResult;
 	FRequested RequestedSave;

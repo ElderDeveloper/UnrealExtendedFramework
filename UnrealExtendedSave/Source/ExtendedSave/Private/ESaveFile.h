@@ -4,10 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "ESaveTypes.h"
 #include "Serialization/MemoryReader.h"
 
 class UESaveGameData;
-struct FESaveSlotInfo;
 
 /** Limit both reads and the sizes that Unreal's serializers may allocate for length-prefixed fields. */
 class FESaveBoundedReader final : public FMemoryReader
@@ -74,6 +74,19 @@ struct FESaveSeal
 	uint32 VerifiedChecksum = 0;
 };
 
+/**
+ * A save as it was at one moment. The game can go on meanwhile, and a worker can pack it: it has no references to
+ * objects or records.
+ */
+struct FESaveSnapshot
+{
+	explicit FESaveSnapshot(UESaveGameData& Data);
+
+	FESaveSlotInfo Info;
+	/** Everything but the info, as it goes into the file. */
+	TArray<uint8> Body;
+};
+
 namespace ESaveFile
 {
 	/** Whether this build reads slots of that format. */
@@ -83,14 +96,14 @@ namespace ESaveFile
 	TArray<uint8> Pack(UESaveGameData& Data);
 
 	/**
-	 * Snapshot Data on the game thread. Compression and sealing may run on the thread pool.
+	 * Call it on the game thread. Compression and sealing may run on the thread pool.
 	 * Do not access OutBytes until the returned future is ready. An invalid future means that
 	 * the complete sealed file is already in OutBytes. Waiting requires no game thread callbacks.
 	 */
-	TFuture<void> PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes);
+	TFuture<void> PackForWrite(FESaveSnapshot&& Snapshot, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes);
 #if WITH_DEV_AUTOMATION_TESTS
 	/** Observe the compression thread for this invocation only. */
-	TFuture<void> PackForWrite(UESaveGameData& Data, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes,
+	TFuture<void> PackForWrite(FESaveSnapshot&& Snapshot, const FESaveSeal& NewSeal, const TSharedRef<TArray<uint8>>& OutBytes,
 		TFunction<void()> BeforeCompression);
 #endif
 
@@ -131,20 +144,25 @@ namespace ESaveFile
 	/** Whether Bytes were a slot or a deleted slot's mark once, though they may be damaged or cut short now. */
 	bool IsOurs(const TArray<uint8>& Bytes);
 
+	/** Whether there is nothing in Bytes. A full disk or a power cut can leave a new file empty, or full of zeros. */
+	bool IsBlank(const TArray<uint8>& Bytes);
+
 	/**
 	 * Writes a save file off the game thread. OnDone runs on the game thread. Two writes of one file must not be under
 	 * way together, and WaitForWrites comes before anything that writes it on the game thread.
 	 */
 	void Write(const FString& FileName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void(bool bWritten)> OnDone);
 
-	/** Reads a save file off the game thread. OnDone runs on the game thread; Bytes is empty when it could not be read. */
-	void Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone);
-	/** Preserves the platform result even for a successful zero-length read. Bytes live only during the callback. */
-	void ReadWithStatus(const FString& FileName, TFunction<void(bool bRead, const TArray<uint8>& Bytes)> OnDone);
+	/**
+	 * Reads a save file off the game thread. OnDone runs on the game thread. bRead tells a file that is empty from one that
+	 * could not be read. Bytes live only during the callback.
+	 */
+	void Read(const FString& FileName, TFunction<void(bool bRead, const TArray<uint8>& Bytes)> OnDone);
 
 	/**
-	 * Returns when everything that Write was given is in its file, or after a few seconds. The answers of these writes
-	 * still come on their own, on the game thread that waits here. False means an outstanding write timed out.
+	 * Returns when the platform is done with everything that Write was given, or after a few seconds. The answers of these
+	 * writes still come on their own, on the game thread that waits here, and only they tell which of them failed. False
+	 * means an outstanding write timed out.
 	 */
 	bool WaitForWrites();
 }
