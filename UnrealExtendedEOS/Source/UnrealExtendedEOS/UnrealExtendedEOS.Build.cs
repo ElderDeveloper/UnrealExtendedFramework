@@ -1,7 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 using UnrealBuildTool;
-using System.IO;
 
 public class UnrealExtendedEOS : ModuleRules
 {
@@ -9,22 +8,12 @@ public class UnrealExtendedEOS : ModuleRules
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		// EOS SDK Include path from Thirdparty
-		string ThirdPartyPath = Path.Combine(ModuleDirectory, "..", "..", "Thirdparty", "EOS", "SDK", "Include");
-
 		PublicIncludePaths.AddRange(
 			new string[] {
 				ModuleDirectory
 			}
 			);
 				
-		
-		PrivateIncludePaths.AddRange(
-			new string[] {
-				ThirdPartyPath
-			}
-			);
-			
 		
 		PublicDependencyModuleNames.AddRange(
 			new string[]
@@ -43,6 +32,8 @@ public class UnrealExtendedEOS : ModuleRules
 				// (handle maps, id members). Dependent modules (Blueprints, Testing) that include
 				// those headers must see WITH_EOS_SDK=1 and the SDK include path consistently, or
 				// they hit C4668 / an ODR mismatch on the class layout.
+				// EOSSDK brings the headers of the SDK that the engine links. The plugin has no copy of its own:
+				// another version could declare what that library does not have.
 				"EOSShared",
 				"EOSSDK",
 				// Public: the Blueprint library exposes FEFResult, and the subsystems propagate

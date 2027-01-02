@@ -40,7 +40,7 @@ public class ExtendedEOSEditor : ModuleRules
 				"ExtendedFoundationEditor",
 				"Json",				// credentials_<env>.json parsing
 				"Sockets",			// liveness probe on the tool's local port
-				"Projects",			// IPluginManager — locating the bundled tool
+				"Projects",			// IPluginManager — a Dev Auth Tool left in the plugin's folder
 				// FOnlineAccountStoredCredentials (Public header, exported Encrypt/Decrypt).
 				// UOnlinePIESettings itself is Private in this module, so its CDO is reached
 				// through reflection — see EEOSPIELoginSync.cpp.

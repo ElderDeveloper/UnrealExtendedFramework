@@ -2,6 +2,7 @@
 
 #include "EEOSDevAuthTool.h"
 
+#include "EEOSPIELoginSettings.h"
 #include "Shared/EEOSLog.h"
 
 #include "Dom/JsonValue.h"
@@ -22,36 +23,55 @@ const TCHAR* FEEOSDevAuthTool::ToString(EEnvironment Environment)
 	return Environment == EEnvironment::GameDev ? TEXT("gamedev") : TEXT("prod");
 }
 
-FString FEEOSDevAuthTool::FindToolExecutable()
+FString FEEOSDevAuthTool::FindToolExecutable(FString* OutProblem)
 {
-	const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedEOS"));
-	if (!Plugin.IsValid())
+	const TCHAR* const ExeName = TEXT("EOS_DevAuthTool.exe");
+
+	// Chosen by the developer. A folder is fine as well.
+	FString Chosen = GetDefault<UEEOSPIELoginSettings>()->ToolLocation.FilePath.TrimStartAndEnd();
+	if (!Chosen.IsEmpty())
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("DevAuthTool: plugin 'UnrealExtendedEOS' not found — cannot locate the tool."));
+		Chosen = FPaths::ConvertRelativePathToFull(Chosen);
+		if (FPaths::DirectoryExists(Chosen))
+		{
+			Chosen /= ExeName;
+		}
+		if (FPaths::FileExists(Chosen))
+		{
+			return Chosen;
+		}
+		if (OutProblem)
+		{
+			*OutProblem = FString::Printf(TEXT("There is no file '%s'. Correct Tool Location under Project Settings > Extended Framework > Extended EOS - PIE Logins."), *Chosen);
+		}
 		return FString();
 	}
 
-	const FString ToolsDir = FPaths::Combine(Plugin->GetBaseDir(), TEXT("Thirdparty"), TEXT("EOS"), TEXT("SDK"), TEXT("Tools"));
-
-	// The tool ships in a version-stamped folder (EOS_DevAuthTool-win32-x64-1.2.1). Discover it
-	// rather than hardcoding, so bumping the SDK does not silently disable the launcher.
-	TArray<FString> CandidateDirs;
-	IFileManager::Get().FindFiles(CandidateDirs, *(ToolsDir / TEXT("EOS_DevAuthTool*")), false, true);
-
-	// Newest-looking first: the names sort lexicographically by version well enough for this,
-	// and a single entry is the overwhelmingly common case.
-	CandidateDirs.Sort([](const FString& A, const FString& B) { return A > B; });
-
-	for (const FString& Dir : CandidateDirs)
+	// Older versions of the plugin came with the zip file, and the tool was unpacked next to it. The folder has the
+	// tool's version in its name (EOS_DevAuthTool-win32-x64-1.2.1).
+	if (const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedEOS")))
 	{
-		const FString ExePath = ToolsDir / Dir / TEXT("EOS_DevAuthTool.exe");
-		if (FPaths::FileExists(ExePath))
+		const FString ToolsDir = FPaths::Combine(Plugin->GetBaseDir(), TEXT("Thirdparty"), TEXT("EOS"), TEXT("SDK"), TEXT("Tools"));
+		TArray<FString> CandidateDirs;
+		IFileManager::Get().FindFiles(CandidateDirs, *(ToolsDir / TEXT("EOS_DevAuthTool*")), false, true);
+
+		// Newest-looking first: the names sort lexicographically by version well enough for this,
+		// and a single entry is the overwhelmingly common case.
+		CandidateDirs.Sort([](const FString& A, const FString& B) { return A > B; });
+		for (const FString& Dir : CandidateDirs)
 		{
-			return FPaths::ConvertRelativePathToFull(ExePath);
+			const FString ExePath = ToolsDir / Dir / ExeName;
+			if (FPaths::FileExists(ExePath))
+			{
+				return FPaths::ConvertRelativePathToFull(ExePath);
+			}
 		}
 	}
 
-	UE_LOG(LogExtendedEOS, Warning, TEXT("DevAuthTool: no EOS_DevAuthTool.exe under '%s'."), *ToolsDir);
+	if (OutProblem)
+	{
+		*OutProblem = TEXT("The Dev Auth Tool is not set up. It is in Epic's EOS C SDK, which the EOS Developer Portal offers for download: unpack EOS_DevAuthTool-win32-x64 from its SDK/Tools folder, then set Tool Location under Project Settings > Extended Framework > Extended EOS - PIE Logins.");
+	}
 	return FString();
 }
 
@@ -94,11 +114,17 @@ bool FEEOSDevAuthTool::IsToolListening(int32 Port, int32 TimeoutMs)
 	return bConnected;
 }
 
-bool FEEOSDevAuthTool::LaunchTool(EEnvironment Environment)
+bool FEEOSDevAuthTool::LaunchTool(EEnvironment Environment, FString* OutProblem)
 {
-	const FString ExePath = FindToolExecutable();
+	FString Problem;
+	const FString ExePath = FindToolExecutable(&Problem);
 	if (ExePath.IsEmpty())
 	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("DevAuthTool: %s"), *Problem);
+		if (OutProblem)
+		{
+			*OutProblem = Problem;
+		}
 		return false;
 	}
 
@@ -115,6 +141,10 @@ bool FEEOSDevAuthTool::LaunchTool(EEnvironment Environment)
 	if (!Handle.IsValid())
 	{
 		UE_LOG(LogExtendedEOS, Error, TEXT("DevAuthTool: failed to launch '%s'."), *ExePath);
+		if (OutProblem)
+		{
+			*OutProblem = FString::Printf(TEXT("'%s' could not be started."), *ExePath);
+		}
 		return false;
 	}
 

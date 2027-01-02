@@ -105,3 +105,6 @@ DerivedDataCache/*
 # Python bytecode from Scripts/ and the plugin tools
 __pycache__/
 *.pyc
+
+# Epic's EOS SDK and tools may not be passed on. Older versions of the plugin had them here.
+UnrealExtendedEOS/Thirdparty/

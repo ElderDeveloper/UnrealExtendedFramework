@@ -37,7 +37,7 @@ private:
 
 	void BuildMenu(UToolMenu* Menu);
 
-	/** Menu action: launch the bundled tool (no-op with a notice if already listening). */
+	/** Menu action: launch the Dev Auth Tool (no-op with a notice if already listening), or show where to set it up. */
 	void ExecuteOpenDevAuthTool();
 
 	/** Menu action: read the tool's account list and write it to the engine's PIE logins. */

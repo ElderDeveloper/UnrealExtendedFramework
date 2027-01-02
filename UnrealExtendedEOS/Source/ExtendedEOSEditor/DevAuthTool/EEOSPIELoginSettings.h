@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
 #include "Settings/EFDeveloperSettings.h"
 #include "EEOSPIELoginSettings.generated.h"
 
@@ -25,8 +26,11 @@
  * client is its own process — Editor Preferences → Level Editor → Play → Multiplayer Options →
  * uncheck "Run Under One Process". With one shared process every client shares one command
  * line, so they would all sign in as the same account.
+ *
+ * SAVED PER DEVELOPER, because the tool is somewhere else on every machine. Values that a project
+ * has in DefaultEditorPerProjectUserSettings.ini remain the ones everybody starts with.
  */
-UCLASS(config = EditorPerProjectUserSettings, defaultconfig, meta = (DisplayName = "Extended EOS - PIE Logins"))
+UCLASS(config = EditorPerProjectUserSettings, meta = (DisplayName = "Extended EOS - PIE Logins"))
 class UEEOSPIELoginSettings : public UEFDeveloperSettings
 {
 	GENERATED_BODY()
@@ -34,6 +38,14 @@ class UEEOSPIELoginSettings : public UEFDeveloperSettings
 public:
 
 	UEEOSPIELoginSettings();
+
+	/**
+	 * EOS_DevAuthTool.exe on this machine. The tool is part of Epic's EOS C SDK, which the EOS Developer Portal offers
+	 * for download: unpack EOS_DevAuthTool-win32-x64 from its SDK/Tools folder wherever you like and choose the file here.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Dev Auth Tool",
+		meta = (DisplayName = "Tool Location", FilePathFilter = "exe"))
+	FFilePath ToolLocation;
 
 	/**
 	 * Use the tool's non-production account service (its own "-gamedev" switch). Also selects
@@ -44,8 +56,8 @@ public:
 	bool bUseGameDevEnvironment = false;
 
 	/**
-	 * Start the bundled EOS_DevAuthTool.exe when a PIE session begins and nothing is listening
-	 * on the configured port. Without the tool running, every Developer-type PIE login fails.
+	 * Start the Dev Auth Tool when a PIE session begins and nothing is listening on the configured
+	 * port. Without the tool running, every Developer-type PIE login fails.
 	 */
 	UPROPERTY(config, EditAnywhere, Category = "Dev Auth Tool",
 		meta = (DisplayName = "Auto-Launch Tool on Play"))
@@ -102,7 +114,7 @@ public:
 	UFUNCTION(CallInEditor, Category = "Status", meta = (DisplayName = "Refresh Status"))
 	void RefreshStatus();
 
-	/** Launch the bundled Dev Auth Tool (no-op if it is already listening). */
+	/** Launch the Dev Auth Tool (no-op if it is already listening). */
 	UFUNCTION(CallInEditor, Category = "Actions", meta = (DisplayName = "Open Dev Auth Tool"))
 	void OpenDevAuthTool();
 

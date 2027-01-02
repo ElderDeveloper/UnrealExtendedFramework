@@ -5,7 +5,8 @@
 #include "CoreMinimal.h"
 
 /**
- * Helpers for the EOS Developer Authentication Tool that ships in the plugin's Thirdparty tree.
+ * Helpers for the EOS Developer Authentication Tool. It is part of Epic's EOS C SDK and does not come with this plugin:
+ * every developer unpacks it and sets where it is (UEEOSPIELoginSettings::ToolLocation).
  *
  * WHAT THE TOOL IS (from its own unpacked bundle, resources/app/.webpack/main):
  * two halves that are worth keeping straight.
@@ -42,22 +43,21 @@ public:
 	};
 
 	/**
-	 * Absolute path to the bundled EOS_DevAuthTool.exe, or empty when it cannot be found.
-	 * The Thirdparty folder is version-stamped (EOS_DevAuthTool-win32-x64-1.2.1), so the
-	 * versioned directory is discovered by wildcard rather than hardcoded — upgrading the SDK
-	 * must not silently break the launcher.
+	 * Absolute path to EOS_DevAuthTool.exe: the one the developer chose, or a copy still unpacked in the plugin's
+	 * Thirdparty folder, where older versions of the plugin had it. Empty when there is neither. OutProblem then says
+	 * what to do.
 	 */
-	static FString FindToolExecutable();
+	static FString FindToolExecutable(FString* OutProblem = nullptr);
 
 	/** True when something is listening on 127.0.0.1:Port (i.e. the tool's server is up). */
 	static bool IsToolListening(int32 Port, int32 TimeoutMs = 250);
 
 	/**
-	 * Launch the bundled tool detached, if it is not already listening. Returns false when the
-	 * executable could not be found or the process could not be created. Does NOT wait for the
-	 * port — use WaitForTool for that.
+	 * Launch the tool detached. Returns false, with OutProblem, when the executable could not be
+	 * found or the process could not be created. Does NOT wait for the port — use WaitForTool for
+	 * that.
 	 */
-	static bool LaunchTool(EEnvironment Environment);
+	static bool LaunchTool(EEnvironment Environment, FString* OutProblem = nullptr);
 
 	/**
 	 * Poll the port until it accepts a connection or TimeoutSeconds elapses. Returns true once

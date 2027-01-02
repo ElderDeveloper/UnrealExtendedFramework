@@ -36,6 +36,8 @@ Choose by the account your players have. The keys belong to `[/Script/OnlineSubs
 
 Call **Login With Defaults** on the EOS auth subsystem, or turn on **Auto Login on Start** under **Extended Framework → Extended EOS**. `OnLoginComplete` tells whether it worked. With `bUseEAS=False` the engine signs in with the platform's ticket, whatever the default login type is. Friends, presence and the overlay need an Epic account. Lobbies, sessions, voice, stats and storage do not.
 
+In the editor, every client of a play session can sign in to its own Epic account through Epic's Developer Authentication Tool. It comes with the EOS C SDK, which the Developer Portal offers for download, not with this plugin. Unpack `EOS_DevAuthTool-win32-x64` from the SDK's `SDK/Tools` folder and choose its exe as **Tool Location** under **Extended Framework → Extended EOS - PIE Logins**. The setting is saved per developer. Then run **Extended Framework → EOS → Open Dev Auth Tool**, add one account per client, and run **Sync PIE Logins from Dev Auth Tool**.
+
 ### 3. Hosting a match
 
 Players reach a host without an open port through the EOS net driver:

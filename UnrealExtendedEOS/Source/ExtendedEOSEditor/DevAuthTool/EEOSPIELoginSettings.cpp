@@ -99,11 +99,7 @@ void UEEOSPIELoginSettings::OpenDevAuthTool()
 			? FEEOSDevAuthTool::EEnvironment::GameDev
 			: FEEOSDevAuthTool::EEnvironment::Prod;
 
-		if (!FEEOSDevAuthTool::LaunchTool(Environment))
-		{
-			UE_LOG(LogExtendedEOS, Error,
-				TEXT("DevAuthTool: could not launch the tool. Check EOS_DevAuthTool.exe exists under Thirdparty/EOS/SDK/Tools."));
-		}
+		FEEOSDevAuthTool::LaunchTool(Environment); // Logs what went wrong.
 	}
 
 	RefreshStatus();

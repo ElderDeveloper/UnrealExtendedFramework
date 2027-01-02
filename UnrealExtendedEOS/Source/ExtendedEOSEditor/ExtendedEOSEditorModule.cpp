@@ -77,8 +77,9 @@ void FExtendedEOSEditorModule::BuildMenu(UToolMenu* Menu)
 		TEXT("EEOSOpenDevAuthTool"),
 		LOCTEXT("OpenDevAuthTool", "Open Dev Auth Tool"),
 		LOCTEXT("OpenDevAuthToolTooltip",
-			"Launch the EOS Developer Authentication Tool bundled with the plugin (no-op if it is already "
-			"running). Add one account per PIE client there, then run \"Sync PIE Logins\"."),
+			"Launch the EOS Developer Authentication Tool (no-op if it is already running). Add one account per "
+			"PIE client there, then run \"Sync PIE Logins\". The tool comes with Epic's EOS SDK; the PIE Logins "
+			"settings say where it is on your machine."),
 		FSlateIcon(),
 		FUIAction(FExecuteAction::CreateRaw(this, &FExtendedEOSEditorModule::ExecuteOpenDevAuthTool)));
 
@@ -165,17 +166,18 @@ void FExtendedEOSEditorModule::ExecuteOpenDevAuthTool()
 	const int32 Port = UEEOSPIELoginSettings::GetDevAuthToolPort();
 	const bool bWasRunning = FEEOSDevAuthTool::IsToolListening(Port);
 
-	GetMutableDefault<UEEOSPIELoginSettings>()->OpenDevAuthTool();
+	UEEOSPIELoginSettings* Settings = GetMutableDefault<UEEOSPIELoginSettings>();
+	Settings->OpenDevAuthTool();
 
+	FString Problem;
 	if (bWasRunning)
 	{
 		Notify(LOCTEXT("ToolAlreadyUp", "Extended EOS: the Dev Auth Tool is already running."), true);
 	}
-	else if (FEEOSDevAuthTool::FindToolExecutable().IsEmpty())
+	else if (FEEOSDevAuthTool::FindToolExecutable(&Problem).IsEmpty())
 	{
-		Notify(LOCTEXT("ToolMissing",
-			"Extended EOS: EOS_DevAuthTool.exe was not found under "
-			"Plugins/ExtendedFramework/UnrealExtendedEOS/Thirdparty/EOS/SDK/Tools."), false);
+		Notify(FText::Format(LOCTEXT("ToolMissing", "Extended EOS: {0}"), FText::FromString(Problem)), false);
+		Settings->OpenInEditor();
 	}
 	else
 	{
