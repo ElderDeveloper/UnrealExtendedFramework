@@ -2,6 +2,18 @@
 
 [Geçiş kılavuzu](MessageMigration.md) · [Kabul listesi](UnifiedEventSystem.md) · [Ölçüm tablosu](MessageBenchmark.csv)
 
+## Foundation 1.18.1
+
+Gönderilmeyen ileti artık günlükte uyarı veriyor. Save dışındaki eklentiler Foundation 1.18 istiyor, eski sürümler için tutulan kod dalları kaldırıldı. Bu dallara ait on kayıt silinince [envanterde](../../Tests/PluginPlans/events.txt) 250 kaynak kaydı kaldı.
+
+| Kontrol | Sonuç |
+|---|---|
+| `python -B -m unittest discover -s Tests/PluginPlans` | 66 test geçti. Yeni test, eklentilere eski sürüm dalı eklenirse başarısız oluyor. |
+| Önişlemci karşılaştırması | Değişen C++ dosyalarının eski ve yeni hali, Foundation 1.18 ile derleyicinin göreceği biçimde karşılaştırıldı. Bilerek değiştirilen 16 dosya dışında fark yok. |
+| Bağımsız C++20 denemesi | İleti sistemi, oynanış eylemi, olay izi ve katalog kaynakları ile 12 testi, motor yerine kullanılan sınıflarla derlenip geçti. ASan, UBSan ve TSan hata bildirmedi. Yeni uyarı beklentileri önceki kodda başarısız oldu. |
+
+UHT ve Unreal derlemesi çalıştırılmadı. Motor kurulumunda `ExtendedFoundation.Messages.Refusals` ile `Messages.Contracts`, `GameplayTrace` ve `QuestPlugin.Actions` gruplarını çalıştır.
+
 ## Foundation 1.18
 
 Save dışındaki 18 eklentinin yayın ve abonelik yolları yeniden incelendi. [Envanter](../../Tests/PluginPlans/events.txt) 19 eklenti, 72 modül, 94 kanal ve 260 kaynak kaydı içeriyor. Mevcut dört Save sözleşmesi değişmedi. On eski dinleyici bağlantısı uyumluluk için envanterde `compat:` ile işaretli.

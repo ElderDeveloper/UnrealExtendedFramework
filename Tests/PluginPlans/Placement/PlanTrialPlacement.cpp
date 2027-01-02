@@ -356,6 +356,10 @@ bool FPlanTrialNetworkMessages::RunTest(const FString&)
 		&& FString(FApp::GetProjectName()) == TEXT("PlanTrial"))) return false;
 	const auto Trial = MakeShared<FSession>();
 	const FGameplayTag Channel = FGameplayTag::RequestGameplayTag(TEXT("Extended.Message.PlayerNotice"));
+	// The trial provokes each of these refusals. The log names every one once.
+	for (const TCHAR* Reason : { TEXT("(ClientCannotPublish)"), TEXT("(InvalidInstigator)"), TEXT("(InvalidTarget)"),
+		TEXT("(WrongWorld)"), TEXT("(NoticeRequiresOwnerRoute)") })
+		AddExpectedMessage(Reason, ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	FRequestPlaySessionParams Play;
 	auto* Settings = NewObject<ULevelEditorPlaySettings>();
 	Settings->SetPlayNetMode(PIE_ListenServer);

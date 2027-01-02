@@ -159,8 +159,9 @@ compiles both old and new calls, executes them in the VM and compares them with 
   The last 64 summaries retain metadata only. Query the original subsystem for current state.
 - `Sent` includes zero listeners. A failed call returns `InvalidChannel`, `Unregistered`,
   `WrongPayload`, `WrongWorld`, `Unauthorized`, `InvalidAction`, `DepthLimit` or `Unavailable`.
-  Rejections never reach the channel, history or all-channel observers. The non-Shipping
-  inspector can explain them.
+  Rejections never reach the channel, history or all-channel observers. Development builds log a
+  warning with the reason and the fix, once per channel and reason in each game instance, so look
+  there first when a listener stays silent. The inspector lists every rejection.
 - Existing `BroadcastMessage` and Blueprint pins remain available. Registering a protected
   channel closes the source-less path unless the contract itself validates an authoritative
   instigator. Use `PublishFrom` when the producer matters.

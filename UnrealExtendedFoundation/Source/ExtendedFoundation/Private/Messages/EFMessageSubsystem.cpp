@@ -8,9 +8,12 @@
 #include "Messages/EFPlayerNoticeComponent.h"
 #include "GameFramework/Actor.h"
 #include "Messages/EFGameplayTraceInternal.h"
+#include "Messages/EFMessageRefusal.h"
+#include "HAL/CriticalSection.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/ScopeExit.h"
+#include "Misc/ScopeLock.h"
 #include "Subsystems/EFSubsystems.h"
 
 namespace EFMessagesPrivate
@@ -25,6 +28,9 @@ namespace EFMessagesPrivate
 		TEXT("Extended.Messages.Log"),
 		LogMessages,
 		TEXT("1 logs every message sent through the Extended message bus (channel, payload type, listener count)."));
+
+	/** Guards ReportedRefusals: a call from the wrong thread is a refusal too. */
+	FCriticalSection RefusalMutex;
 #endif
 }
 
@@ -80,15 +86,37 @@ EEFMessageResult UEFMessageSubsystem::PublishFrom(const UObject* Source, FGamepl
 	return BroadcastInternal(Channel, Payload, Source);
 }
 
+void UEFMessageSubsystem::WarnRefused(UEFMessageSubsystem* Bus, FGameplayTag Name, const UObject* Source, const TCHAR* Reason, const TCHAR* Help)
+{
+#if !UE_BUILD_SHIPPING
+	if (Bus)
+	{
+		FScopeLock Lock(&EFMessagesPrivate::RefusalMutex);
+		bool bKnown = false;
+		Bus->ReportedRefusals.Add(TPair<FName, FName>(Name.GetTagName(), FName(Reason)), &bKnown);
+		if (bKnown) return;
+	}
+	const FString From = Source ? TEXT(" from ") + Source->GetClass()->GetName() : FString();
+	UE_LOG(LogExtendedFoundation, Warning, TEXT("Message %s%s was not sent (%s): %s.%s"),
+		*Name.ToString(), *From, Reason, Help, Bus ? TEXT(" Repeats are not logged.") : TEXT(""));
+#endif
+}
+
 EEFMessageResult UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source, bool bNotice)
 {
-	if (!IsInGameThread() || bClosed) return EEFMessageResult::Unavailable;
+	if (!IsInGameThread())
+	{
+		WarnRefused(this, Channel, nullptr, TEXT("NotOnGameThread"), TEXT("send it from the game thread"));
+		return EEFMessageResult::Unavailable;
+	}
+	if (bClosed) return EEFMessageResult::Unavailable;  // the game is ending
 
 	const UScriptStruct* PayloadStruct = Payload.GetScriptStruct();
 	const FEFMessageContract* Contract = EFMessages::Find(Channel.GetTagName());
 	const FName OwnerName = Contract ? Contract->Owner : NAME_None;
-	const auto Reject = [&](EEFMessageResult Result, const TCHAR* Reason)
+	const auto Reject = [&](EEFMessageResult Result, const TCHAR* Reason, const TCHAR* Help = nullptr)
 	{
+		if (Help) WarnRefused(this, Channel, Source, Reason, Help);
 #if !UE_BUILD_SHIPPING
 		if (EFGameplayTrace::IsEnabled())
 		{
@@ -114,41 +142,60 @@ EEFMessageResult UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, co
 	if (!Contract)
 	{
 		if (bRequireRegisteredChannels)
-			return Reject(EEFMessageResult::Unregistered, TEXT("Unregistered"));
+			return Reject(EEFMessageResult::Unregistered, TEXT("Unregistered"),
+				TEXT("no loaded module registers this channel, and bRequireRegisteredChannels is on"));
 		UE_LOG(LogExtendedFoundation, Verbose, TEXT("Unregistered project message: %s"), *Channel.ToString());
 	}
 	else if (!Contract->Accepts(PayloadStruct))
 	{
-		return Reject(EEFMessageResult::WrongPayload, TEXT("WrongPayload"));
+		FString Help;
+#if !UE_BUILD_SHIPPING
+		const UScriptStruct* Expected = Contract->Resolve ? Contract->Resolve() : nullptr;
+		Help = FString::Printf(TEXT("it carries %s, but this channel takes %s"),
+			PayloadStruct ? *PayloadStruct->GetName() : TEXT("no payload"), Expected ? *Expected->GetName() : TEXT("no payload"));
+#endif
+		return Reject(EEFMessageResult::WrongPayload, TEXT("WrongPayload"), *Help);
 	}
 
-	if (Source && !IsValid(Source)) return Reject(EEFMessageResult::Unavailable, TEXT("InvalidSource"));
+	if (Source && !IsValid(Source))
+		return Reject(EEFMessageResult::Unavailable, TEXT("InvalidSource"), TEXT("its source is being destroyed"));
 	const UWorld* SourceWorld = Source ? Source->GetWorld() : nullptr;
 	if (Source)
 	{
 		const UGameInstance* SourceGame = EF::GetGameInstance(Source);
 		if ((SourceGame && SourceGame != GetGameInstance()) ||
 			(SourceWorld && SourceWorld != GetWorld()))
-			return Reject(EEFMessageResult::WrongWorld, TEXT("WrongWorld"));
+			return Reject(EEFMessageResult::WrongWorld, TEXT("WrongWorld"), TEXT("its source belongs to another game or world"));
 	}
 
 	if (!bNotice && PayloadStruct && PayloadStruct->IsChildOf(FEFPlayerNotice::StaticStruct()))
-		return Reject(EEFMessageResult::Unauthorized, TEXT("NoticeRequiresOwnerRoute"));
+		return Reject(EEFMessageResult::Unauthorized, TEXT("NoticeRequiresOwnerRoute"),
+			TEXT("only UEFPlayerNoticeComponent::SendPlayerNotice sends player notices"));
 	const FEFGameplayAction* Action = nullptr;
 	if (Channel == EFGameplayActions::Channel)
 	{
 		// The generic API must enforce exactly the same trust boundary as PublishGameplayAction.
 		Action = Payload.GetPtr<FEFGameplayAction>();
 		const UWorld* World = GetWorld();
-		if (!Action || !Action->IsValidForWorld(World) || World->GetGameInstance() != GetGameInstance())
+		FEFMessageRefusal Refusal;
+		if (!Action) Refusal = { TEXT("WrongPayload"), TEXT("this channel takes EFGameplayAction") };
+		else Refusal = EFGameplayActions::Validate(*Action, World);
+		if (!Refusal && World->GetGameInstance() != GetGameInstance())
+			Refusal = { TEXT("WrongWorld"), TEXT("the world of this game is not set up yet") };
+		if (Refusal)
+		{
+			WarnRefused(this, Action ? Action->ActionTag : Channel, Source, Refusal.Reason, Refusal.Help);
 			return Reject(EEFMessageResult::InvalidAction, TEXT("InvalidAction"));
+		}
 	}
 	else if (Contract && Contract->bAuthorityOnly)
 	{
 		const AActor* Actor = Cast<AActor>(Source);
 		if (!SourceWorld || SourceWorld->GetNetMode() == NM_Client ||
 			SourceWorld->GetGameInstance() != GetGameInstance() || (Actor && !Actor->HasAuthority()))
-			return Reject(EEFMessageResult::Unauthorized, TEXT("AuthorityRequired"));
+			return Reject(EEFMessageResult::Unauthorized, TEXT("AuthorityRequired"), SourceWorld
+				? TEXT("only the server may send it")
+				: TEXT("only the server may send it, and it names no source in a world. Use PublishFrom"));
 	}
 
 	FEFMessageRecord Record;

@@ -279,6 +279,7 @@ bool FEGQuestActionRoutingTest::RunTest(const FString& Parameters)
 	// Generic dispatch must reject an invalid action even on older buses without a catalog.
 	FEFGameplayAction Invalid = Action;
 	Invalid.Magnitude = 0;
+	AddExpectedMessage(TEXT("was not sent (InvalidMagnitude)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	Messages->BroadcastMessage(EFGameplayActions::Channel, Invalid);
 	TestEqual(TEXT("An invalid amount cannot become a completion tick"), ActionTestCount(Personal, PersonalId), 0);
 
@@ -331,6 +332,7 @@ bool FEGQuestActionRoutingTest::RunTest(const FString& Parameters)
 	Action.Instigator = OtherGame.GetWorld()->SpawnActor<APlayerState>();
 	if (!TestNotNull(TEXT("Foreign instigator"), Action.Instigator.Get())) return false;
 	Action.Target = nullptr;
+	AddExpectedMessage(TEXT("was not sent (WrongInstigatorWorld)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	Messages->BroadcastMessage(EFGameplayActions::Channel, Action);
 	TestEqual(TEXT("Shared credit cannot cross worlds"), ActionTestCount(Shared, SharedId), 1);
 	return true;
@@ -357,6 +359,7 @@ bool FEGQuestActionRestoreTest::RunTest(const FString& Parameters)
 	Action.ActionTag = EFGameplayActions::ItemCollected;
 	Action.Instigator = Player;
 	Action.Sequence = 7;
+	AddExpectedMessage(TEXT("was not sent (InvalidPublisherSequence)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	TestFalse(TEXT("A sequence needs a publisher"), Action.Publish());
 	Action.PublisherId = TEXT("Tests.Inventory");
 	Action.Sequence = 0;

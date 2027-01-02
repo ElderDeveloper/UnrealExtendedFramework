@@ -74,6 +74,14 @@ observe the whole game instance. Read **Get Current Message** during the callbac
 Blueprint: **Broadcast Message** (payload from **Make Instanced Struct**) and the **Listen For
 Message** async node (read the payload with **Get Instanced Struct Value**).
 
+A message with the wrong payload, or a server-only message from a client, is not delivered. Development
+builds log a warning that names the channel, the reason and the fix, once per channel and reason in
+each game instance:
+
+```text
+Message Game.Combat.EnemyKilled from BP_Goblin_C was not sent (WrongPayload): it carries MyHitInfo, but this channel takes MyEnemyKilled. Repeats are not logged.
+```
+
 `Extended.Messages.Log 1` logs every message, and the debug plugin shows the latest ones.
 Messages stay inside the game instance. For confirmed gameplay actions, open
 **Extended Framework → Foundation → [Gameplay Event Inspector](Docs/GameplayEventInspector.md)**
