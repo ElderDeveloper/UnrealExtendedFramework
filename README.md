@@ -64,7 +64,7 @@ The **19 plugins** in this repository declare **72 modules**. Start with the fea
 |:--|:--|:--|:--:|
 | [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [asset loading, packaging and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.18.1` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
-| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.3.0` beta |
+| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves, cloud sync | `0.4.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
 | [**UnrealExtendedAnalytics**](UnrealExtendedAnalytics/README.md) | Offline playtest analysis | Opt-in local recorder and Analytics Studio. Inspect retries, funnels and economy, save report definitions, compare builds and export filtered reports. [Verification](UnrealExtendedAnalytics/Docs/Verification.md) | `0.9.1` experimental |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
@@ -256,7 +256,7 @@ Save games for any genre, standalone on the foundation. Steam is optional:
   - objects that implement `IESaveable`.
 - **Exact values:** every kind of variable, also in structs, lists and maps, and objects that live in them. Renamed and changed variables of old saves still find their place.
 - **A profile beside the slots** for unlocks and lifetime stats. Loading an old slot takes nothing away from it, and the profiles of two machines are merged.
-- **Slots for menus:** each slot carries its display name, time, play time, level, a thumbnail and extra fields, and can be listed without loading it.
+- **Slots for menus:** each slot carries its display name, time, play time, level, a thumbnail and extra fields, and can be listed without loading it. A thumbnail is read when a menu asks for it.
 - **Crash-safe:** each save writes over the older of two copies and ends with a checksum. Loading falls back to the backup when the newest copy is damaged or cut short.
 - **Versioned:** `UESaveMigration` steps upgrade old saves, and saves from newer builds are refused.
 - **Streaming levels:** their state is kept while they are unloaded.

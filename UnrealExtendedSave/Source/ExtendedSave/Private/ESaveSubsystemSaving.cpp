@@ -71,6 +71,7 @@ void UESaveSubsystem::CaptureSlot(const FString& SlotName, const FString& Displa
 	if (NextThumbnail.Num() > 0)
 	{
 		Info.Thumbnail = MoveTemp(NextThumbnail);
+		Info.bHasThumbnail = true;
 		NextThumbnail.Reset();
 	}
 	UnloadCapture.Reset();  // it remembers the place of its build, which writing the save may change

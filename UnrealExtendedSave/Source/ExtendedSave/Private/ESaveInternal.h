@@ -224,6 +224,9 @@ struct FESaveSlotSync : FESaveCloudRequest
 	/** The slot's newest file when the caller has it at hand; read from disk otherwise. */
 	TSharedPtr<TArray<uint8>> LocalBytes;
 
+	/** The image of this machine's save, once its file was read. The list of slots does not have it, and a conflict shows both saves. */
+	TArray<uint8> LocalThumbnail;
+
 	/** Last completed upload for this slot when the cloud was asked for its save. */
 	int64 ReadAfter = 0;
 	bool bCloudExists = false;

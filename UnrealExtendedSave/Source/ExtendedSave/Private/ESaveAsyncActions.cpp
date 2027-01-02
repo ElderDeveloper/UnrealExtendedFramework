@@ -54,6 +54,30 @@ void UESaveAsyncLoadSlot::ExecuteAction()
 	}));
 }
 
+UESaveAsyncLoadThumbnail* UESaveAsyncLoadThumbnail::LoadSaveSlotThumbnail(UObject* WorldContextObject, const FString& SlotName, float TimeoutSeconds)
+{
+	UESaveAsyncLoadThumbnail* Action = NewObject<UESaveAsyncLoadThumbnail>();
+	Action->RequestedSlotName = SlotName;
+	Action->InitAsyncAction(WorldContextObject, TimeoutSeconds);
+	return Action;
+}
+
+void UESaveAsyncLoadThumbnail::ExecuteAction()
+{
+	UESaveSubsystem* Save = RequireGameInstanceSubsystem<UESaveSubsystem>();
+	if (!Save)
+	{
+		return;
+	}
+	Save->LoadSlotThumbnail(RequestedSlotName, MakeWeakCallback<const FEFResult&, const TArray<uint8>&>([this](const FEFResult& Result, const TArray<uint8>& ImageBytes)
+	{
+		if (FinishAction())
+		{
+			Result.IsSuccess() ? OnLoaded.Broadcast(ImageBytes) : OnFailure.Broadcast(Result);
+		}
+	}));
+}
+
 UESaveAsyncSyncFromCloud* UESaveAsyncSyncFromCloud::SyncSlotFromCloud(UObject* WorldContextObject, const FString& SlotName, float TimeoutSeconds)
 {
 	UESaveAsyncSyncFromCloud* Action = NewObject<UESaveAsyncSyncFromCloud>();

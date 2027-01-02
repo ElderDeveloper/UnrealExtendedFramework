@@ -141,13 +141,24 @@ level that unloads is kept in memory, so it comes back with the level and is par
 | Allow no save for a while | **Set Saving Blocked** (Reason, true/false) | For a cutscene or the final fight. A requested save waits; the profile is still saved |
 | Load | **Load Game From Slot (Extended)**, `LoadSlot` | In one of three modes, see below |
 | Start over | **Start New Save Game In Level** | Objects get their defaults, and the first level opens |
-| Show a load menu | **Get Save Slots** | Newest first, with name, time, play time, level and thumbnail, without loading them |
+| Show a load menu | **Get Save Slots** | Newest first, with name, time, play time and level, without loading them |
+| Show the image of a slot | **Load Save Slot Thumbnail**, `LoadSlotThumbnail` | The one that **Set Next Save Thumbnail** stored with the save. **Has Thumbnail** in the list says whether there is one |
 | Delete | **Delete Save Slot** | On this machine and on Steam |
 
 ```cpp
 Save->SetSlotExtra(TEXT("Difficulty"), TEXT("Hard"));  // anything a load menu should show
+Save->SetNextSaveThumbnail(PngBytes);                  // and its image
 Save->SaveSlot(TEXT("Slot1"), [](const FEFResult& Result) { ... }, TEXT("Chapter 3 - The Docks"));
 Save->LoadSlot(TEXT("Slot1"), EESaveLoadMode::OpenSavedLevel);
+```
+
+**Images in a load menu.** Every save writes the whole list of slots, so the list has no images in it. Ask for the image
+of each slot that the menu shows, and again after **On Slots Changed**. It comes as the PNG or JPEG bytes that were stored,
+and Unreal's **Import Buffer as Texture 2D** makes a texture of them. Before 0.4 **Get Save Slots** gave the images too, so
+a menu that showed them needs the new node. The images in older saves are still there.
+
+```cpp
+Save->LoadSlotThumbnail(Slot.SlotName, [this](const FEFResult& Result, const TArray<uint8>& ImageBytes) { ... });
 ```
 
 The three ways to load:
@@ -485,6 +496,7 @@ place of Steam, and cover:
 - requested saves, saves at once, blocked saves, and closing the game with saves still waiting;
 - deletes and autosaves asked for while a save runs, and Save Now in between;
 - autosaves and the save on closing beside the slot that is played, and requested saves that still go into it;
+- thumbnails: read from the slot or its backup, left out of the list, and taken out of a list that an older version wrote;
 - native settings files sharing the save directory and pending destination checks at shutdown
 - a new game during a write or load, delayed saves at shutdown, and reentrant slot and profile callbacks
 - malformed lengths, oversized collections, invalid build data and interrupted slot list updates

@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "0.3.0",
+	"VersionName": "0.4.0",
 	"FriendlyName": "Unreal Extended Save",
 	"Description": "Save games: slots and a player profile, save objects and saveable actors, crash-safe backups, versioned migrations, autosave, optional Steam saves and cloud sync through the platform layer.",
 	"Category": "Extended",

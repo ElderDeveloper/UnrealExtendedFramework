@@ -86,6 +86,7 @@ public:
 	using FOnLoaded = TFunction<void(const FEFResult& Result, bool bRestoredFromBackup)>;
 	using FOnCloudSynced = TFunction<void(const FEFResult& Result, bool bDownloaded)>;
 	using FOnSteamSynced = TFunction<void(const FEFResult& Result, int32 Downloaded, int32 Uploaded)>;
+	using FOnThumbnailLoaded = TFunction<void(const FEFResult& Result, const TArray<uint8>& ImageBytes)>;
 
 	static UESaveSubsystem* Get(const UObject* WorldContextObject);
 
@@ -139,9 +140,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	bool DeleteSlot(const FString& SlotName);
 
-	/** Every slot, newest first, without loading them. */
+	/** Every slot, newest first, without loading them. Their thumbnails are left out: LoadSlotThumbnail reads one. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	TArray<FESaveSlotInfo> GetSlots() const;
+
+	/**
+	 * Reads the image that the game stored with the slot's save, without loading the slot. The game goes on meanwhile.
+	 * ImageBytes is empty for a save without one, which bHasThumbnail in the slot list says as well. Call it for the
+	 * slots that a load menu shows, and again after OnSlotsChanged.
+	 */
+	void LoadSlotThumbnail(const FString& SlotName, FOnThumbnailLoaded OnDone);
 
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	bool DoesSlotExist(const FString& SlotName) const;
@@ -203,7 +211,7 @@ public:
 
 	// Slot metadata
 
-	/** An image (PNG or JPEG bytes) stored with the next save, for slot lists. */
+	/** An image (PNG or JPEG bytes) stored with the next save, for load menus. LoadSlotThumbnail reads it back. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save")
 	void SetNextSaveThumbnail(const TArray<uint8>& ImageBytes);
 
@@ -580,6 +588,8 @@ private:
 	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then);
 	/** Lists the newest of the copies that were read. Returns false when none can be used. */
 	bool LearnSlot(const FString& SlotName, const TArray<FESaveCopy>& Copies);
+	/** The image of the save that the slot holds, when that save is the active one. Null when only its file has the image. */
+	const TArray<uint8>* FindThumbnail(const FString& SlotName) const;
 
 	// The list of slots
 

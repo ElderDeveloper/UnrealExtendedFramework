@@ -141,13 +141,27 @@ struct EXTENDEDSAVE_API FESaveSlotInfo
 	UPROPERTY()
 	TArray<FGuid> EarlierRevisions;
 
-	/** A screenshot or any image the game attached (PNG or JPEG bytes). */
+	/** Whether the game attached a screenshot or another image to this save. */
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
+	bool bHasThumbnail = false;
+
+	/**
+	 * That image (PNG or JPEG bytes). Slot lists leave it empty, because every save writes the whole list: Load Save Slot
+	 * Thumbnail reads it for the slots that a menu shows. The two saves of a cloud conflict come with theirs.
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	TArray<uint8> Thumbnail;
 
 	/** Anything else the game wants to show in a slot list: difficulty, character name, ... */
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	TMap<FString, FString> Extra;
+
+	/** For the list of slots: keeps only whether there is an image. */
+	void LeaveOutThumbnail()
+	{
+		bHasThumbnail |= Thumbnail.Num() > 0;
+		Thumbnail.Empty();
+	}
 };
 
 /**

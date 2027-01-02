@@ -624,6 +624,65 @@ void UESaveSubsystem::WithKnownSlot(const FString& SlotName, TFunction<void()> T
 	});
 }
 
+// Thumbnails
+
+const TArray<uint8>* UESaveSubsystem::FindThumbnail(const FString& SlotName) const
+{
+	const FESaveSlotInfo& Info = ActiveData->Info;
+	return Info.Revision.IsValid() && Info.SlotName == SlotName && Info.Revision == GetListedRevision(SlotName) ? &Info.Thumbnail : nullptr;
+}
+
+void UESaveSubsystem::LoadSlotThumbnail(const FString& SlotName, FOnThumbnailLoaded OnDone)
+{
+	if (!OnDone)
+	{
+		return;
+	}
+	const FESaveSlotInfo* Listed = IsIndexUserCurrent() && !IsAboutToBeDeleted(SlotName) ? SlotIndex->FindSlot(SlotName) : nullptr;
+	const FEFResult Problem = !IsValidSlotName(SlotName)
+		? FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName))
+		: !Listed ? FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NotFound, FString::Printf(TEXT("there is no save in slot %s"), *SlotName))
+		: FEFResult::Success(ESavePrivate::Source);
+	const TArray<uint8>* Known = Problem.IsSuccess() ? FindThumbnail(SlotName) : nullptr;
+	if (!Problem.IsSuccess() || !Listed->bHasThumbnail || Known)
+	{
+		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), Problem, Image = Known ? *Known : TArray<uint8>()]() { OnDone(Problem, Image); });
+		return;
+	}
+
+	// One file is enough as long as it holds the save that the list names.
+	const TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TWeakObjectPtr<UESaveIndex> Owner(SlotIndex.Get());
+	ESaveFilesPrivate::ReadWithRetry(GetFileName(SlotName, SlotIndex->NewestCopy.FindRef(SlotName)),
+		[WeakThis, Owner, SlotName, Revision = Listed->Revision, OnDone = MoveTemp(OnDone)](bool bRead, const TArray<uint8>& Bytes)
+	{
+		FESaveSlotInfo Info;
+		if (bRead && ESaveFile::UnpackInfo(Bytes, Info) && Info.Revision == Revision)
+		{
+			OnDone(FEFResult::Success(ESavePrivate::Source), Info.Thumbnail);
+			return;
+		}
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This || !This->IsIndexUserCurrent() || This->SlotIndex.Get() != Owner.Get())
+		{
+			OnDone(FEFResult::Cancelled(ESavePrivate::Source), TArray<uint8>());
+			return;
+		}
+		// It is damaged, or another save is taking its place. A load would use the newest copy that is whole.
+		This->ReadCopies(SlotName, [SlotName, OnDone](TArray<FESaveCopy>& Copies, bool)
+		{
+			FESaveSlotInfo Found;
+			const bool bFound = Copies.ContainsByPredicate([&SlotName, &Found](const FESaveCopy& Copy)
+			{
+				return ESaveFile::UnpackInfoVerified(Copy.Bytes, Copy.Seal, Found) && (!ESaveFile::CanRead(Found.FileFormat) || Found.SlotName == SlotName);
+			});
+			Copies.Reset();
+			OnDone(bFound ? FEFResult::Success(ESavePrivate::Source) : FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt,
+				FString::Printf(TEXT("no copy of %s could be read"), *SlotName)), bFound ? Found.Thumbnail : TArray<uint8>());
+		}, /*bReportDamage*/ false);
+	});
+}
+
 TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotName, UESaveGameData& Data, FESavePendingPack& Pack)
 {
 	const TSharedRef<FESaveSlotWrite> Write = MakeShared<FESaveSlotWrite>();
@@ -1126,6 +1185,14 @@ UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix)
 		{
 			Newest = Index;
 			NewestIndexCopies.Add(Prefix, Copy);
+		}
+	}
+	if (Newest)
+	{
+		// Before 0.4 the list held the images too. Its next write is without them.
+		for (FESaveSlotInfo& Info : Newest->Slots)
+		{
+			Info.LeaveOutThumbnail();
 		}
 	}
 	return Newest;
