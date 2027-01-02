@@ -7,6 +7,7 @@
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
@@ -32,6 +33,7 @@ namespace EFPlatformTestPrivate
 			bSavedEnableLocal = Settings->bEnableLocalProvider;
 			bSavedLocalCloud = Settings->bLocalProviderCloudStorage;
 			bSavedQueue = Settings->bQueueWritesWhileUnavailable;
+			bSavedKeepQueue = Settings->bKeepQueuedWrites;
 			SavedMaxQueued = Settings->MaxQueuedWrites;
 			SavedRetryInterval = Settings->QueueRetryIntervalSeconds;
 			SavedFeatureProviders = Settings->FeatureProviders;
@@ -40,6 +42,7 @@ namespace EFPlatformTestPrivate
 			Settings->bEnableLocalProvider = true;
 			Settings->bLocalProviderCloudStorage = true;
 			Settings->bQueueWritesWhileUnavailable = true;
+			Settings->bKeepQueuedWrites = true;
 			Settings->QueueRetryIntervalSeconds = 0.5f;
 			Settings->FeatureProviders.Reset();
 			Settings->AlsoSendTo.Reset();
@@ -54,6 +57,7 @@ namespace EFPlatformTestPrivate
 			Settings->bEnableLocalProvider = bSavedEnableLocal;
 			Settings->bLocalProviderCloudStorage = bSavedLocalCloud;
 			Settings->bQueueWritesWhileUnavailable = bSavedQueue;
+			Settings->bKeepQueuedWrites = bSavedKeepQueue;
 			Settings->MaxQueuedWrites = SavedMaxQueued;
 			Settings->QueueRetryIntervalSeconds = SavedRetryInterval;
 			Settings->FeatureProviders = SavedFeatureProviders;
@@ -66,6 +70,7 @@ namespace EFPlatformTestPrivate
 		bool bSavedEnableLocal = true;
 		bool bSavedLocalCloud = false;
 		bool bSavedQueue = true;
+		bool bSavedKeepQueue = true;
 		int32 SavedMaxQueued = 256;
 		float SavedRetryInterval = 5.f;
 		TMap<EEFPlatformFeature, FName> SavedFeatureProviders;
@@ -86,10 +91,16 @@ namespace EFPlatformTestPrivate
 		return Local;
 	}
 
-	/** A platform layer that knows only the providers a test adds. */
-	struct FTestPlatform
+	struct FTestSettings
 	{
-		FTestPlatform()
+		FScopedPlatformTestSettings Settings;
+		TGuardValue<TArray<FName>> RegistrationOrder{ GetMutableDefault<UEFPlatformSettings>()->ProviderOrder, TArray<FName>() };
+	};
+
+	/** A game whose platform layer knows only the providers a test adds. It needs FTestSettings, which several games in a row can share. */
+	struct FTestGame
+	{
+		FTestGame()
 		{
 			for (UEFPlatformProviderSubsystem* Provider : Get()->GetProviders())
 			{
@@ -120,11 +131,14 @@ namespace EFPlatformTestPrivate
 			return [Into, Index](const FEFResult& Result) { (*Into)[Index] = Result.IsSuccess() ? Result.Source.ToString() : Result.Code; };
 		}
 
-		FScopedPlatformTestSettings Settings;
-		TGuardValue<TArray<FName>> RegistrationOrder{ GetMutableDefault<UEFPlatformSettings>()->ProviderOrder, TArray<FName>() };
 		EFTest::FScopedGameInstance Game;
 		TArray<TStrongObjectPtr<UEFTestPlatformProvider>> Added;
 		TSharedRef<TArray<FString>> Results = MakeShared<TArray<FString>>();
+	};
+
+	/** One game with its settings, which outlive it. */
+	struct FTestPlatform : FTestSettings, FTestGame
+	{
 	};
 }
 
@@ -354,6 +368,245 @@ bool FEFPlatformQueueTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("the queue is empty"), State->Game->GetSubsystem<UEFPlatformSubsystem>()->GetQueuedWriteCount(), 0);
 		State->Game.Reset();
 		State->Settings.Reset();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformKeptQueueTest, "ExtendedFoundation.Platform.QueuedWritesBetweenSessions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformKeptQueueTest::RunTest(const FString& Parameters)
+{
+	using EFPlatformTestPrivate::FTestGame;
+	struct FState
+	{
+		EFPlatformTestPrivate::FTestSettings Test;
+		TGuardValue<bool> Broadcast{ GetMutableDefault<UEFPlatformSettings>()->bBroadcastMessages, true };
+		TStrongObjectPtr<UEFPlatformCatalog> Catalog{ NewObject<UEFPlatformCatalog>() };
+		TStrongObjectPtr<UEFTestAsyncAction> Listener{ NewObject<UEFTestAsyncAction>() };
+		TSharedPtr<FTestGame> LastGame;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UEFPlatformSettings* Settings = GetMutableDefault<UEFPlatformSettings>();
+	const TArray<EEFPlatformFeature> Features = { EEFPlatformFeature::Achievements, EEFPlatformFeature::Stats, EEFPlatformFeature::Leaderboards };
+	const FString File = FPaths::Combine(State->Test.Settings.Root, TEXT("QueuedWrites.json"));
+	const auto IsFileThere = [File]() { return IFileManager::Get().FileExists(*File); };
+	const FString Kept(EFPlatformResultCodes::KeptForNextSession);
+
+	// No store is ready before the game ends.
+	TSharedPtr<TArray<FString>> Answers;
+	{
+		FTestGame Game;
+		UEFPlatformSubsystem* Platform = Game.Get();
+		Answers = Game.Results;
+		FEFStatUpdate Kills, Best;
+		Kills.Id = TEXT("Kills");
+		Kills.Value = 3;
+		Kills.Mode = EEFStatUpdateMode::Increment;
+		Best.Id = TEXT("Best");
+		Best.Value = -7;
+		Best.Mode = EEFStatUpdateMode::Set;
+		Platform->UnlockAchievement(TEXT("First"), Game.Record());
+		Platform->SetAchievementProgress(TEXT("Half"), .5f, Game.Record());
+		Platform->UpdateStats({ Kills, Best }, Game.Record());
+		Platform->SubmitScore(TEXT("Arena"), 9007199254740993, Game.Record());  // more than a JSON number can hold
+		auto* Node = UEFAsyncUnlockAchievement::UnlockAchievement(Game.Game.Get(), TEXT("Node"));
+		Node->OnFailure.AddDynamic(State->Listener.Get(), &UEFTestAsyncAction::ReceivePlatformFailure);
+		Node->Activate();
+		UEFAsyncUnlockAchievement::UnlockAchievement(Game.Game.Get(), TEXT("Impatient"), 60.f)->Activate();
+		auto* Cancelled = UEFAsyncUnlockAchievement::UnlockAchievement(Game.Game.Get(), TEXT("Cancelled"));
+		Cancelled->Activate();
+		Cancelled->Cancel();
+
+		TestFalse(TEXT("nothing is written at once"), IsFileThere());
+		FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Broadcast();
+		TestTrue(TEXT("a phone may end the app in the background, so there it is"), IsFileThere());
+		FCoreDelegates::ApplicationHasEnteredForegroundDelegate.Broadcast();
+		FTestGame Second;
+		TestEqual(TEXT("a second copy of the game leaves the file to the first"), Second.Get()->GetQueuedWriteCount(), 0);
+	}
+	TestEqual(TEXT("each caller hears that it need not repeat the call"), FString::Join(*Answers, TEXT(" ")), FString::Join(TArray<FString>({ Kept, Kept, Kept, Kept }), TEXT(" ")));
+	TestTrue(TEXT("and so does a node"), State->Listener->FailureCount == 1 && State->Listener->LastFailure.Code == Kept);
+	{
+		FTestGame Game;
+		TestEqual(TEXT("they wait, but not for a node with a timeout or a cancelled one"), Game.Get()->GetQueuedWriteCount(), 5);
+	}
+	{
+		FTestGame Game;
+		FEFPlatformCatalogEntry& Entry = State->Catalog->Achievements.AddDefaulted_GetRef();
+		Entry.Id = TEXT("First");
+		Entry.ProviderIds.Add(TEXT("Steam"), TEXT("ACH_FIRST"));
+		Game.Get()->SetCatalogOverride(State->Catalog.Get());
+		const auto Told = MakeShared<TArray<FString>>();
+		UEFMessageSubsystem* Bus = Game.Game.GetSubsystem<UEFMessageSubsystem>();
+		Bus->RegisterListener<FEFAchievementUnlockedMessage>(EFPlatformMessages::AchievementUnlocked,
+			[Told](FGameplayTag, const FEFAchievementUnlockedMessage& Event) { Told->Add(Event.AchievementId.ToString()); });
+		Bus->RegisterListener<FEFAchievementProgressMessage>(EFPlatformMessages::AchievementProgressSubmitted,
+			[Told](FGameplayTag, const FEFAchievementProgressMessage& Event) { Told->Add(FString::Printf(TEXT("%s %.2f"), *Event.AchievementId.ToString(), Event.Progress)); });
+		Bus->RegisterListener<FEFStatsSubmittedMessage>(EFPlatformMessages::StatsSubmitted,
+			[Told](FGameplayTag, const FEFStatsSubmittedMessage& Event) { Told->Add(FString::Printf(TEXT("%d stats"), Event.StatIds.Num())); });
+		Bus->RegisterListener<FEFScoreSubmittedMessage>(EFPlatformMessages::ScoreSubmitted,
+			[Told](FGameplayTag, const FEFScoreSubmittedMessage& Event) { Told->Add(Event.LeaderboardId.ToString()); });
+
+		UEFTestPlatformProvider* Steam = Game.Add(TEXT("Steam"), Features);
+		Game.Get()->UnlockAchievement(TEXT("New"));
+		TestEqual(TEXT("the older ones go first, in their order, with the ids that the store has now"), Steam->TakeCalls(),
+			TEXT("Unlock ACH_FIRST, Progress Half, Kills 3 Best -7, Score Arena 9007199254740993, Unlock Node, Unlock New"));
+		TestTrue(TEXT("a stat is still set or increased"), Steam->LastUpdates.Num() == 2
+			&& Steam->LastUpdates[0].Mode == EEFStatUpdateMode::Increment && Steam->LastUpdates[1].Mode == EEFStatUpdateMode::Set);
+		TestEqual(TEXT("the game hears of each, once"), FString::Join(*Told, TEXT(", ")), TEXT("First, Half 0.50, 2 stats, Arena, Node, New"));
+		TestFalse(TEXT("and they have left the file"), IsFileThere());
+	}
+
+	// What belongs to an account waits for that account.
+	const auto QueueFor = [&Features](const TCHAR* Account, FName AchievementId)
+	{
+		FTestGame Game;
+		Game.Add(TEXT("EOS"), Features, /*bReady*/ false)->Account = Account;
+		Game.Get()->UnlockAchievement(AchievementId);
+	};
+	QueueFor(TEXT("Player1"), TEXT("Mine"));
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Eos = Game.Add(TEXT("EOS"), Features);
+		Eos->Account = TEXT("player1");  // somebody else: ids can differ only in case
+		Game.Get()->FlushQueuedWrites();
+		Game.Get()->UnlockAchievement(TEXT("Theirs"));
+		TestEqual(TEXT("another player does not get it"), Eos->TakeCalls(), TEXT("Unlock Theirs"));
+		TestTrue(TEXT("and it has not left the file for that"), IsFileThere());
+		TestEqual(TEXT("their sign-out does not cancel it"), Game.Get()->DiscardQueuedWritesForProvider(TEXT("EOS"), Eos->Account), 0);
+	}
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Eos = Game.Add(TEXT("EOS"), Features);
+		Eos->Account = TEXT("Player1");
+		Game.Get()->FlushQueuedWrites();
+		TestEqual(TEXT("its own player does"), Eos->TakeCalls(), TEXT("Unlock Mine"));
+	}
+	QueueFor(TEXT("Player1"), TEXT("Mine"));
+	TestTrue(TEXT("another one waits"), IsFileThere());
+	{
+		FTestGame Game;
+		TestEqual(TEXT("signing out cancels those of earlier sessions too"), Game.Get()->DiscardQueuedWritesForProvider(TEXT("EOS"), TEXT("Player1")), 1);
+	}
+	TestFalse(TEXT("for good"), IsFileThere());
+
+	// However many sessions it takes, each store gets a write once, and the one that serves it speaks for it.
+	Settings->AlsoSendTo = { { EEFPlatformFeature::Stats, TEXT("EOS") }, { EEFPlatformFeature::Achievements, TEXT("EOS") } };
+	{
+		FTestGame Game;
+		Game.Add(TEXT("Steam"), Features, /*bReady*/ false);
+		Game.Add(TEXT("EOS"), Features, /*bReady*/ false);
+		Game.Get()->UpdateStat(TEXT("Kills"), 1, EEFStatUpdateMode::Increment);
+		Game.Get()->UnlockAchievement(TEXT("Both"));
+	}
+	const auto Play = [&Features](const bool bSteamReady, const bool bSteamAnswers)
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Steam = Game.Add(TEXT("Steam"), Features, bSteamReady);
+		UEFTestPlatformProvider* Eos = Game.Add(TEXT("EOS"), Features);
+		Steam->bHold = !bSteamAnswers;
+		const auto Unlocks = MakeShared<int32>(0);
+		Game.Game.GetSubsystem<UEFMessageSubsystem>()->RegisterListener<FEFAchievementUnlockedMessage>(EFPlatformMessages::AchievementUnlocked,
+			[Unlocks](FGameplayTag, const FEFAchievementUnlockedMessage&) { ++*Unlocks; });
+		Game.Get()->FlushQueuedWrites();
+		return FString::Printf(TEXT("Steam: %s. EOS: %s. Announced: %d"), *Steam->TakeCalls(), *Eos->TakeCalls(), *Unlocks);
+	};
+	TestEqual(TEXT("the store that is ready gets both"), Play(/*bSteamReady*/ false, true), TEXT("Steam: . EOS: Kills 1, Unlock Both. Announced: 1"));
+	TestEqual(TEXT("the other one in the next session"), Play(true, /*bSteamAnswers*/ false), TEXT("Steam: Kills 1, Unlock Both. EOS: . Announced: 0"));
+	TestEqual(TEXT("and again what it has not confirmed"), Play(true, true), TEXT("Steam: Unlock Both. EOS: . Announced: 0"));
+	Settings->AlsoSendTo.Reset();
+	{
+		FTestGame Game;
+		Game.Add(TEXT("Steam"), Features, /*bReady*/ false);
+		UEFTestPlatformProvider* Companion = Game.Add(TEXT("Discord"), Features, /*bReady*/ true, /*bCompanion*/ true);
+		Game.Get()->UpdateStat(TEXT("Kills"), 2, EEFStatUpdateMode::Increment);
+		TestEqual(TEXT("a companion does not wait for the store"), Companion->TakeCalls(), TEXT("Kills 2"));
+	}
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Companion = Game.Add(TEXT("Discord"), Features, /*bReady*/ true, /*bCompanion*/ true);
+		Game.Get()->FlushQueuedWrites();
+		TestEqual(TEXT("it has the write, also when it stands in for the store later"), Companion->TakeCalls(), TEXT(""));
+	}
+	TestFalse(TEXT("nothing waits any more"), IsFileThere());
+
+	// Without an answer, the store may have got it or not.
+	{
+		FTestGame Game;
+		Game.Get()->UnlockAchievement(TEXT("Again"));
+		Game.Get()->UpdateStat(TEXT("Kills"), 9, EEFStatUpdateMode::Increment);
+	}
+	AddExpectedMessage(TEXT("from an earlier session went to Steam, which answered"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Steam = Game.Add(TEXT("Steam"), Features);
+		Steam->bHold = true;
+		Game.Get()->FlushQueuedWrites();
+		TestEqual(TEXT("both are sent"), Steam->TakeCalls(), TEXT("Unlock Again, Kills 9"));
+		TestTrue(TEXT("what is not confirmed is back in the file at once"), IsFileThere());
+	}
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Steam = Game.Add(TEXT("Steam"), Features);
+		Steam->bHold = true;
+		Game.Get()->FlushQueuedWrites();
+		TestEqual(TEXT("an achievement is sent again, a stat would count twice"), Steam->TakeCalls(), TEXT("Unlock Again"));
+		if (TestTrue(TEXT("the store holds its answer"), !!Steam->PendingReply))
+		{
+			Steam->PendingReply(FEFResult::TimedOut(Steam->Store, 1.f));
+		}
+	}
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Steam = Game.Add(TEXT("Steam"), Features);
+		Steam->bFails = true;
+		Game.Get()->FlushQueuedWrites();
+		TestEqual(TEXT("and again after a timeout"), Steam->TakeCalls(), TEXT("Unlock Again"));
+	}
+	TestFalse(TEXT("but not after a clear no"), IsFileThere());
+
+	// A file that something else has changed.
+	AddExpectedMessage(TEXT("QueuedWrites.json is damaged"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	FFileHelper::SaveStringToFile(TEXT("{ \"writes\": [ { \"type\": \"Unl"), *File);
+	{
+		FTestGame Game;
+		TestEqual(TEXT("half a file says nothing"), Game.Get()->GetQueuedWriteCount(), 0);
+	}
+	TestFalse(TEXT("and does not stay"), IsFileThere());
+	FFileHelper::SaveStringToFile(FString(TEXT("{ \"writes\": [ 7, { \"type\": \"Unlock\", \"id\": \"NoTarget\" },"))
+		+ TEXT("{ \"type\": \"Dance\", \"id\": \"A\", \"targets\": [ {} ] },")
+		+ TEXT("{ \"type\": \"Score\", \"id\": \"B\", \"score\": \"many\", \"targets\": [ {} ] },")
+		+ TEXT("{ \"type\": \"Stats\", \"stats\": [ { \"id\": \"C\" } ], \"targets\": [ {} ] },")
+		+ TEXT("{ \"type\": \"Unlock\", \"id\": \"NoStore\", \"targets\": [ { \"extra\": true } ] },")
+		+ TEXT("{ \"type\": \"Unlock\", \"id\": \"Good\", \"targets\": [ {} ] } ] }"), *File);
+	{
+		FTestGame Game;
+		UEFTestPlatformProvider* Steam = Game.Add(TEXT("Steam"), Features);
+		Game.Get()->FlushQueuedWrites();
+		TestEqual(TEXT("only what can be used is"), Steam->TakeCalls(), TEXT("Unlock Good"));
+	}
+
+	Settings->bKeepQueuedWrites = false;
+	{
+		FTestGame Game;
+		Answers = Game.Results;
+		Game.Get()->UnlockAchievement(TEXT("Lost"), Game.Record());
+	}
+	TestEqual(TEXT("without the setting the write is cancelled"), Answers->Last(), FString(EFResultCodes::Cancelled));
+	TestFalse(TEXT("and not written down"), IsFileThere());
+	Settings->bKeepQueuedWrites = true;
+
+	// While the game runs, the queue looks after the file by itself.
+	State->LastGame = MakeShared<FTestGame>();
+	State->LastGame->Get()->UnlockAchievement(TEXT("Waiting"));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the file, in case the game crashes"), IsFileThere));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State, Features]() { State->LastGame->Add(TEXT("Steam"), Features); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the store"), [State]() { return State->LastGame->Added[0]->Unlocks.Num() > 0; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, IsFileThere]()
+	{
+		TestFalse(TEXT("the file goes as soon as nothing waits"), IsFileThere());
+		State->LastGame.Reset();
 	}));
 	return true;
 }

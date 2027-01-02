@@ -4,15 +4,23 @@
 
 #include "Assets/EFAssetLoading.h"
 #include "Async/Async.h"
+#include "CoreGlobals.h"
+#include "Engine/GameInstance.h"
 #include "ExtendedFoundationModule.h"
+#include "HAL/FileManager.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Optional.h"
+#include "Misc/Paths.h"
+#include "Platform/EFLocalPlatformProvider.h"
 #include "Platform/EFPlatformAsyncActions.h"
 #include "Platform/EFPlatformCallbacks.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
 #include "Platform/EFPlatformWriteControl.h"
+#include "Platform/EFPlatformWrites.h"
 #include "Status/EFServiceStatus.h"
 #include "Subsystems/EFSubsystems.h"
 
@@ -47,6 +55,16 @@ namespace EFPlatformPrivate
 			if (IsInGameThread()) Settle(Result);
 			else AsyncTask(ENamedThreads::GameThread, [Settle, Result]() { Settle(Result); });
 		};
+	}
+
+	const TCHAR* const LockExtension = TEXT(".lock");
+
+	/** The store may have got the write, or not: the connection broke, or the answer never came. */
+	bool IsOutcomeUnknown(const FEFResult& Result)
+	{
+		return Result.IsTimedOut() || Result.IsCancelled() || Result.HasCode(TEXT("DeadlineExceeded"))
+			|| Result.HasCode(TEXT("ConnectionFailure")) || Result.HasCode(TEXT("Unavailable"))
+			|| Result.HttpStatus == 408 || Result.HttpStatus >= 500;
 	}
 
 	/**
@@ -159,6 +177,22 @@ void UEFPlatformSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		}
 		return Status;
 	});
+
+	QueueFile = FindQueueFile();
+	if (!QueueFile.IsEmpty())
+	{
+		// Two copies of the game, or two players of one play-in-editor session, would both send what waits in the file.
+		// It belongs to the first, which keeps this open as long as it runs.
+		QueueLock.Reset(IFileManager::Get().CreateFileWriter(*(QueueFile + EFPlatformPrivate::LockExtension), FILEWRITE_Silent));
+		if (!QueueLock) QueueFile.Reset();
+	}
+	if (!QueueFile.IsEmpty())
+	{
+		// A phone may end an app that is in the background, and a forced exit comes without Deinitialize.
+		BackgroundHandle = FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddUObject(this, &UEFPlatformSubsystem::HandleAppLeaving);
+		TerminateHandle = FCoreDelegates::GetApplicationWillTerminateDelegate().AddUObject(this, &UEFPlatformSubsystem::HandleAppLeaving);
+		RestoreQueuedWrites();
+	}
 }
 
 void UEFPlatformSubsystem::Deinitialize()
@@ -173,8 +207,14 @@ void UEFPlatformSubsystem::Deinitialize()
 		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
 		QueueTickerHandle.Reset();
 	}
+	FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Remove(BackgroundHandle);
+	BackgroundHandle.Reset();
+	FCoreDelegates::GetApplicationWillTerminateDelegate().Remove(TerminateHandle);
+	TerminateHandle.Reset();
 
-	// Callers may be tearing down too; answer them, with a clear Cancelled.
+	// Callers may be tearing down too; answer them, with a clear Cancelled. A caller whose write is kept must not
+	// take that for a reason to repeat it, so it hears another code.
+	const bool bSaved = SaveQueuedWrites();
 	PresenceDue.Reset();
 	TArray<FQueuedWrite> Pending = MoveTemp(QueuedWrites);
 	QueuedWrites.Reset();
@@ -182,10 +222,19 @@ void UEFPlatformSubsystem::Deinitialize()
 	{
 		if (Write.OnDone)
 		{
-			Write.OnDone(FEFResult::Cancelled(EFPlatformPrivate::Source));
+			Write.OnDone(bSaved && CanKeep(Write)
+				? FEFResult::Failure(EFPlatformPrivate::Source, EFPlatformResultCodes::KeptForNextSession, TEXT("The game shut down. The write is sent in a later session."))
+				: FEFResult::Cancelled(EFPlatformPrivate::Source));
 		}
 	}
 
+	Unconfirmed.Reset();
+	if (QueueLock)
+	{
+		QueueLock.Reset();
+		IFileManager::Get().Delete(*(QueueFile + EFPlatformPrivate::LockExtension), false, true, true);
+		QueueFile.Reset();
+	}
 	Providers.Reset();
 	PendingWrites.Reset();
 	WriteCounters.Reset();
@@ -442,9 +491,7 @@ UEFPlatformSubsystem::FOnResult UEFPlatformSubsystem::TrackWrite(uint64 Id, FNam
 				++Counts.Unknown;
 				++Counts.Late;
 			}
-			else if (Result.IsTimedOut() || Result.IsCancelled() || Result.HasCode(TEXT("DeadlineExceeded"))
-				|| Result.HasCode(TEXT("ConnectionFailure")) || Result.HasCode(TEXT("Unavailable"))
-				|| Result.HttpStatus == 408 || Result.HttpStatus >= 500)
+			else if (EFPlatformPrivate::IsOutcomeUnknown(Result))
 			{
 				++Counts.Unknown;
 			}
@@ -510,8 +557,9 @@ void UEFPlatformSubsystem::DescribeWrites(TMap<FString, FString>& Details) const
 	}
 }
 
-void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FWriteSuccess Announce, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
+void UEFPlatformSubsystem::RouteWrite(const FEFPlatformWrite& What, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
 {
+	const EEFPlatformFeature Feature = What.GetFeature();
 	if (QueuedWrites.ContainsByPredicate([Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature; }))
 	{
 		// A provider became available before the queue's next retry. Send the older writes first, so a
@@ -520,11 +568,11 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 	}
 
 	FQueuedWrite Write;
+	Write.What = MakeShared<FEFPlatformWrite>(What);
 	Write.Started = FPlatformTime::Seconds();
 	Write.Feature = Feature;
 	if (Owner) Write.Control = Owner->WriteControl;
-	Write.Description = Description;
-	Write.Send = MoveTemp(Call);
+	Write.Description = What.Describe();
 
 	TArray<FQueuedWrite> Copies;
 	for (const UEFPlatformProviderSubsystem* Extra : GetExtraProviders(Feature))
@@ -538,8 +586,6 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 		Copy.ProviderName = Extra->GetProviderName();
 	}
 
-	// Mirrors have no authority to announce the result of this operation.
-	Write.Announce = MoveTemp(Announce);
 	Write.OnDone = MoveTemp(OnDone);
 	SendOrQueue(MoveTemp(Write));
 	for (FQueuedWrite& Copy : Copies)
@@ -560,6 +606,23 @@ UEFPlatformProviderSubsystem* UEFPlatformSubsystem::FindTarget(const FQueuedWrit
 	return Provider && Provider->IsFeatureAvailable(Write.Feature) ? Provider : nullptr;
 }
 
+bool UEFPlatformSubsystem::IsReady(const FQueuedWrite& Write) const
+{
+	const UEFPlatformProviderSubsystem* Provider = FindTarget(Write);
+	if (!Provider || Write.UserId.IsEmpty())
+	{
+		return Provider != nullptr;
+	}
+	const FEFPlatformUser User = Provider->GetLocalUser();
+	if (!User.bSignedIn || User.UserId.IsEmpty())
+	{
+		return false;
+	}
+	// With another player signed in, a write of this session is cancelled and its caller told. One from an earlier
+	// session has no caller: it waits until its own player is back.
+	return !Write.bRestored || User.UserId.Equals(Write.UserId, ESearchCase::CaseSensitive);
+}
+
 void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueuedWrite&& Write)
 {
 	// Recheck after resolving the provider. A prior callback may have cancelled
@@ -578,8 +641,9 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 		}
 	}
 
+	const uint64 Id = ++NextWriteId;
 	FOnResult Done = MoveTemp(Write.OnDone);
-	if (Write.bExtra)
+	if (Write.bExtra && !Write.bRestored)
 	{
 		Done = [Description = Write.Description, Name](const FEFResult& Result)
 		{
@@ -589,17 +653,17 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 			}
 		};
 	}
-	const auto Account = Write.Announce ? Provider.GetLocalUser() : FEFPlatformUser();
-	const uint64 Id = ++NextWriteId;
+	const auto Account = Write.bExtra ? FEFPlatformUser() : Provider.GetLocalUser();
 	PendingWrites.Add(Id, FDispatchedWrite{ Name, Write.Started, Write.Control, Account.UserId });
 	Done = TrackWrite(Id, Name, MoveTemp(Done));
 	const TSharedRef<bool> bReturned = MakeShared<bool>(false);
 	auto Finish = Deferred<const FEFResult&>(MoveTemp(Done), bReturned);
-	if (Write.Announce)
+	// Mirrors have no authority to announce the result of this operation.
+	if (!Write.bExtra)
 	{
 		Finish = [Weak = TWeakObjectPtr<UEFPlatformSubsystem>(this), Store = TWeakObjectPtr<UEFPlatformProviderSubsystem>(&Provider),
 			Name, Id, bSignedIn = Account.bSignedIn,
-			Announce = MoveTemp(Write.Announce), Complete = MoveTemp(Finish)](const FEFResult& Result)
+			What = Write.What, Complete = MoveTemp(Finish)](const FEFResult& Result)
 		{
 			auto* Self = Weak.Get();
 			const auto* Source = Store.Get();
@@ -611,13 +675,71 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 				const FDispatchedWrite* Sent = Self->PendingWrites.Find(Id);
 				if (Sent && Sent->bMayAnnounce && (!Sent->Control || Sent->Control->CanDispatch()) &&
 					Current.bSignedIn == bSignedIn && Current.UserId.Equals(Sent->UserId, ESearchCase::CaseSensitive))
-					Announce(*Self, Name);
+					Self->Announce(*What, Name);
 			}
 			Complete(Result);
 		};
 	}
-	Write.Send(Provider, EFPlatformPrivate::OnceOnGameThread(MoveTemp(Finish)));
+	if (Write.bRestored)
+	{
+		Finish = FollowRestoredWrite(Id, Provider, Write, MoveTemp(Finish));
+	}
+	CallProvider(Provider, *Write.What, EFPlatformPrivate::OnceOnGameThread(MoveTemp(Finish)));
 	*bReturned = true;
+}
+
+void UEFPlatformSubsystem::CallProvider(UEFPlatformProviderSubsystem& Provider, const FEFPlatformWrite& What, FOnResult Done) const
+{
+	const FName ProviderName = Provider.GetProviderName();
+	switch (What.Kind)
+	{
+	case FEFPlatformWrite::EKind::Unlock:
+		Provider.UnlockAchievement(ToProviderId(EEFPlatformCatalogKind::Achievement, What.Id, ProviderName), MoveTemp(Done));
+		break;
+	case FEFPlatformWrite::EKind::Progress:
+		Provider.SetAchievementProgress(ToProviderId(EEFPlatformCatalogKind::Achievement, What.Id, ProviderName), What.Progress, MoveTemp(Done));
+		break;
+	case FEFPlatformWrite::EKind::Stats:
+	{
+		TArray<FEFStatUpdate> Mapped = What.Stats;
+		for (FEFStatUpdate& Update : Mapped)
+		{
+			Update.ProviderId = ToProviderId(EEFPlatformCatalogKind::Stat, Update.Id, ProviderName);
+		}
+		Provider.UpdateStats(Mapped, MoveTemp(Done));
+		break;
+	}
+	case FEFPlatformWrite::EKind::Score:
+		Provider.SubmitScore(ToProviderId(EEFPlatformCatalogKind::Leaderboard, What.Id, ProviderName), What.Score, MoveTemp(Done));
+		break;
+	}
+}
+
+void UEFPlatformSubsystem::Announce(const FEFPlatformWrite& What, FName ProviderName)
+{
+	switch (What.Kind)
+	{
+	case FEFPlatformWrite::EKind::Unlock:
+		BroadcastAchievementUnlocked(What.Id, ProviderName);
+		break;
+	case FEFPlatformWrite::EKind::Progress:
+		if (What.Progress >= 1.f) BroadcastAchievementUnlocked(What.Id, ProviderName);
+		else EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::AchievementProgressSubmitted,
+			FEFAchievementProgressMessage{ ProviderName, What.Id, What.Progress });
+		break;
+	case FEFPlatformWrite::EKind::Stats:
+	{
+		TArray<FName> StatIds;
+		StatIds.Reserve(What.Stats.Num());
+		for (const FEFStatUpdate& Update : What.Stats) StatIds.Add(Update.Id);
+		EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::StatsSubmitted, FEFStatsSubmittedMessage{ ProviderName, StatIds });
+		break;
+	}
+	case FEFPlatformWrite::EKind::Score:
+		EFPlatformPrivate::SendOnBus(*this, EFPlatformMessages::ScoreSubmitted,
+			FEFScoreSubmittedMessage{ What.Id, What.Score, ProviderName });
+		break;
+	}
 }
 
 void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
@@ -705,6 +827,7 @@ void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
 	}
 	if (SkipCancelled(Write)) return;
 	QueuedWrites.Add(MoveTemp(Write));
+	bQueueChanged = true;
 	EnsureQueueTicker();
 }
 
@@ -715,6 +838,7 @@ void UEFPlatformSubsystem::CancelQueuedWrite(const UEFPlatformAsyncWriteBase* Ow
 	{
 		return Write.Control == Owner->WriteControl && SkipCancelled(Write);
 	});
+	bQueueChanged = true;
 	MarkAbandoned(Owner->WriteControl);
 	StopQueueTickerWhenIdle();
 }
@@ -735,13 +859,22 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, c
 		if ((ProviderName.IsNone() || Sent.Provider == ProviderName) && Sent.UserId.Equals(UserId, ESearchCase::CaseSensitive))
 			Sent.bMayAnnounce = false;
 	}
+	const auto IsOfUser = [ProviderName, &UserId](const FQueuedWrite& Write)
+	{
+		return (ProviderName.IsNone() || Write.ProviderName == ProviderName) && Write.UserId.Equals(UserId, ESearchCase::CaseSensitive);
+	};
+	for (auto It = Unconfirmed.CreateIterator(); It; ++It)
+	{
+		if (IsOfUser(It.Value())) It.RemoveCurrent();
+	}
+	bQueueChanged = true;
 	if (QueuedWrites.IsEmpty()) return 0;
 
 	TArray<FQueuedWrite> Discarded;
 	TArray<FQueuedWrite> Remaining;
 	for (FQueuedWrite& Write : QueuedWrites)
 	{
-		if ((ProviderName.IsNone() || Write.ProviderName == ProviderName) && Write.UserId.Equals(UserId, ESearchCase::CaseSensitive))
+		if (IsOfUser(Write))
 		{
 			Discarded.Add(MoveTemp(Write));
 		}
@@ -763,6 +896,8 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, c
 
 int32 UEFPlatformSubsystem::DiscardAllQueuedWrites()
 {
+	Unconfirmed.Reset();
+	bQueueChanged = true;
 	if (QueuedWrites.Num() == 0)
 	{
 		return 0;
@@ -791,9 +926,17 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 	TArray<FQueuedWrite> Ready;
 	for (FQueuedWrite& Write : Pending)
 	{
-		const bool bReady = FindTarget(Write) != nullptr;
+		const bool bReady = IsReady(Write);
 		if (SkipCancelled(Write)) continue;
 		(bReady ? Ready : QueuedWrites).Add(MoveTemp(Write));
+	}
+
+	if (Ready.Num() > 0)
+	{
+		// Out of the file before they go out, whatever it takes. If the game ends right after, the next session must not
+		// count a stat again.
+		if (!SaveQueuedWrites()) RemoveQueueFile();
+		bQueueChanged = true;
 	}
 
 	for (FQueuedWrite& Write : Ready)
@@ -817,6 +960,11 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 			// Account ids are opaque and can differ only in case.
 			if (!CurrentUser.UserId.Equals(Write.UserId, ESearchCase::CaseSensitive))
 			{
+				if (Write.bRestored)
+				{
+					QueuedWrites.Add(MoveTemp(Write));  // see IsReady
+					continue;
+				}
 				UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: discarding queued %s because the active user changed."), *Write.Description);
 				RecordCancellation(Write.ProviderName);
 				AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
@@ -826,6 +974,10 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: sending queued %s to %s."), *Write.Description, *Provider->GetProviderName().ToString());
 		SendNow(*Provider, MoveTemp(Write));
 	}
+
+	// Back in with an achievement that the store has not answered for yet. Not before the call: one that crashes the
+	// game must not do so at every start.
+	if (Ready.Num() > 0 && Unconfirmed.Num() > 0) SaveQueuedWrites();
 
 	// A cancellation while Pending was detached could have stopped the ticker
 	// just before another provider deferred its write.
@@ -841,9 +993,15 @@ void UEFPlatformSubsystem::EnsureQueueTicker()
 	}
 }
 
+bool UEFPlatformSubsystem::IsQueueIdle() const
+{
+	// Not while the file is still about to change: what it lists may have been sent, answered or cancelled since.
+	return QueuedWrites.Num() == 0 && PresenceDue.Num() == 0 && Unconfirmed.Num() == 0 && SavedQueue.IsEmpty();
+}
+
 void UEFPlatformSubsystem::StopQueueTickerWhenIdle()
 {
-	if (QueuedWrites.Num() == 0 && PresenceDue.Num() == 0 && QueueTickerHandle.IsValid())
+	if (IsQueueIdle() && QueueTickerHandle.IsValid())
 	{
 		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
 		QueueTickerHandle.Reset();
@@ -853,11 +1011,187 @@ void UEFPlatformSubsystem::StopQueueTickerWhenIdle()
 bool UEFPlatformSubsystem::TickQueue(float DeltaTime)
 {
 	FlushQueuedWrites();
-	if (QueuedWrites.Num() == 0 && PresenceDue.Num() == 0)
+	// Only then: something may wait all the time, for a store that the player never signs in to.
+	if (bQueueChanged) SaveQueuedWrites();
+	if (IsQueueIdle())
 	{
 		QueueTickerHandle.Reset();
 		return false;
 	}
+	return true;
+}
+
+// The queue between sessions
+
+FString UEFPlatformSubsystem::FindQueueFile() const
+{
+	const UEFPlatformSettings* Settings = UEFPlatformSettings::Get();
+	UGameInstance* Game = GetGameInstance();
+	if (!Settings->bQueueWritesWhileUnavailable || !Settings->bKeepQueuedWrites || !Game || Game->IsDedicatedServerInstance())
+	{
+		return FString();
+	}
+#if WITH_DEV_AUTOMATION_TESTS
+	// What a test leaves waiting must never reach the developer's own stores.
+	if (GIsAutomationTesting && !UEFLocalPlatformProvider::HasStorageRootForTests())
+	{
+		return FString();
+	}
+#endif
+	return FPaths::Combine(UEFLocalPlatformProvider::GetStorageRoot(), TEXT("QueuedWrites.json"));
+}
+
+bool UEFPlatformSubsystem::CanKeep(const FQueuedWrite& Write) const
+{
+	// A node with a timeout has its own answer to a store that is not there. Its graph goes on with that.
+	return !Write.Control || (!Write.Control->bCancelled && Write.Control->Deadline == 0.);
+}
+
+void UEFPlatformSubsystem::RestoreQueuedWrites()
+{
+	if (!FFileHelper::LoadFileToString(SavedQueue, *QueueFile) || SavedQueue.IsEmpty())
+	{
+		SavedQueue.Reset();
+		return;
+	}
+	bQueueChanged = true;  // entries that cannot be used leave the file
+	EnsureQueueTicker();
+
+	TArray<FEFPlatformWaitingWrite> Waiting;
+	if (!EFPlatformPrivate::WaitingWritesFromJson(SavedQueue, Waiting))
+	{
+		UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: %s is damaged; the writes that waited in it are lost."), *QueueFile);
+		return;
+	}
+	for (const FEFPlatformWaitingWrite& Entry : Waiting)
+	{
+		FQueuedWrite Write;
+		Write.What = Entry.What;
+		Write.Feature = Entry.What->GetFeature();
+		Write.Description = Entry.What->Describe();
+		Write.Started = FPlatformTime::Seconds();
+		Write.bRestored = true;
+		if (Entry.Targets.Num() > 1 || Entry.SentTo.Num() > 0)
+		{
+			Write.SentTo = MakeShared<TSet<FName>>(Entry.SentTo);
+		}
+		for (const FEFPlatformWaitingWrite::FTarget& Target : Entry.Targets)
+		{
+			FQueuedWrite& Copy = QueuedWrites.Add_GetRef(Write);
+			Copy.ProviderName = Target.Provider;
+			Copy.UserId = Target.UserId;
+			Copy.bExtra = Target.bExtra;
+		}
+	}
+	if (QueuedWrites.Num() > 0)
+	{
+		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: %d write(s) from an earlier session still wait for a store."), QueuedWrites.Num());
+	}
+}
+
+UEFPlatformSubsystem::FOnResult UEFPlatformSubsystem::FollowRestoredWrite(uint64 Id, const UEFPlatformProviderSubsystem& Provider, const FQueuedWrite& Write, FOnResult Done)
+{
+	// Nobody is left to try again. An achievement can be unlocked twice without harm, so it stays in the file until a store
+	// has answered. A stat or a score could count twice: it is sent this once.
+	const FName Name = Provider.GetProviderName();
+	const bool bRepeatable = Write.Feature == EEFPlatformFeature::Achievements
+		&& Unconfirmed.Num() < FMath::Max(UEFPlatformSettings::Get()->MaxQueuedWrites, 1);
+	if (bRepeatable)
+	{
+		// From here on it belongs to this store, and to whoever is signed in there.
+		const FEFPlatformUser User = Provider.GetLocalUser();
+		FQueuedWrite& Sent = Unconfirmed.Add(Id, Write);
+		Sent.ProviderName = Name;
+		Sent.UserId = User.bSignedIn ? User.UserId : FString();
+	}
+	return [Weak = TWeakObjectPtr<UEFPlatformSubsystem>(this), Id, bRepeatable, Description = Write.Description, Name, Done = MoveTemp(Done)](const FEFResult& Result)
+	{
+		const bool bAgain = bRepeatable && (Result.bRetryable || Result.HasCode(EFPlatformResultCodes::NotSignedIn) || EFPlatformPrivate::IsOutcomeUnknown(Result));
+		UEFPlatformSubsystem* Self = Weak.Get();
+		if (Self && !bAgain && Self->Unconfirmed.Remove(Id) > 0)
+		{
+			Self->bQueueChanged = true;
+		}
+		if (!Result.IsSuccess() && !Result.IsCancelled())
+		{
+			UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: %s from an earlier session went to %s, which answered: %s%s"), *Description, *Name.ToString(),
+				*Result.ToString(), bAgain ? TEXT(" It is sent again in the next session.") : TEXT(""));
+		}
+		Done(Result);
+	};
+}
+
+bool UEFPlatformSubsystem::SaveQueuedWrites()
+{
+	if (QueueFile.IsEmpty() || !IsInGameThread())
+	{
+		return false;
+	}
+	bQueueChanged = false;
+
+	TArray<FEFPlatformWaitingWrite> Waiting;
+	const auto Note = [&Waiting](const FQueuedWrite& Write, const bool bSent)
+	{
+		// The copies of one call stay together, so that no store gets it twice.
+		FEFPlatformWaitingWrite* Entry = Waiting.FindByPredicate([&Write](const FEFPlatformWaitingWrite& Known) { return Known.What == Write.What; });
+		if (!Entry)
+		{
+			Entry = &Waiting.AddDefaulted_GetRef();
+			Entry->What = Write.What;
+			if (Write.SentTo.IsValid()) Entry->SentTo = Write.SentTo->Array();
+		}
+		if (bSent) Entry->SentTo.Remove(Write.ProviderName);  // without an answer it does not count
+		Entry->Targets.Add({ Write.ProviderName, Write.UserId, Write.bExtra });
+	};
+	for (const TPair<uint64, FQueuedWrite>& Pair : Unconfirmed)
+	{
+		Note(Pair.Value, true);
+	}
+	for (const FQueuedWrite& Write : QueuedWrites)
+	{
+		if (CanKeep(Write)) Note(Write, false);
+	}
+
+	const FString Text = EFPlatformPrivate::WaitingWritesToJson(Waiting);
+	if (Text.Equals(SavedQueue, ESearchCase::CaseSensitive))
+	{
+		return true;
+	}
+	bool bSaved = false;
+	if (Text.IsEmpty())
+	{
+		bSaved = RemoveQueueFile();
+	}
+	else
+	{
+		// By way of a second file, so that a game that ends in the middle of this does not leave half of one.
+		const FString Staged = QueueFile + TEXT(".tmp");
+		bSaved = FFileHelper::SaveStringToFile(Text, *Staged, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+			&& IFileManager::Get().Move(*QueueFile, *Staged, /*bReplace*/ true);
+		if (bSaved)
+		{
+			SavedQueue = Text;
+		}
+		else
+		{
+			// The older file is better than none: everything in it still waits.
+			IFileManager::Get().Delete(*Staged, false, true, true);
+			if (!IFileManager::Get().FileExists(*QueueFile)) SavedQueue.Reset();
+			UE_CLOG(!bSaveFailed, LogExtendedFoundation, Warning, TEXT("Platform: could not write %s; writes that were queued since then are lost if the game ends now."), *QueueFile);
+		}
+		bSaveFailed = !bSaved;
+	}
+	bQueueChanged = !bSaved;  // another try with the next tick
+	return bSaved;
+}
+
+bool UEFPlatformSubsystem::RemoveQueueFile()
+{
+	if (QueueFile.IsEmpty() || (IFileManager::Get().FileExists(*QueueFile) && !IFileManager::Get().Delete(*QueueFile, false, true, true)))
+	{
+		return false;
+	}
+	SavedQueue.Reset();
 	return true;
 }
 
@@ -933,19 +1267,10 @@ void UEFPlatformSubsystem::UnlockAchievementInternal(FName AchievementId, FOnRes
 		return;
 	}
 
-	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
-	RouteWrite(EEFPlatformFeature::Achievements, FString::Printf(TEXT("UnlockAchievement %s"), *AchievementId.ToString()),
-		[WeakThis, AchievementId](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
-		{
-			const FName ProviderName = Provider.GetProviderName();
-			const UEFPlatformSubsystem* This = WeakThis.Get();
-			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Achievement, AchievementId, ProviderName) : AchievementId.ToString();
-			Provider.UnlockAchievement(ProviderId, MoveTemp(Done));
-		},
-		[AchievementId](UEFPlatformSubsystem& Platform, FName ProviderName)
-		{
-			Platform.BroadcastAchievementUnlocked(AchievementId, ProviderName);
-		}, MoveTemp(OnDone), Owner);
+	FEFPlatformWrite Write;
+	Write.Kind = FEFPlatformWrite::EKind::Unlock;
+	Write.Id = AchievementId;
+	RouteWrite(Write, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::SetAchievementProgress(FName AchievementId, float Progress, FOnResult OnDone)
@@ -967,22 +1292,11 @@ void UEFPlatformSubsystem::SetAchievementProgressInternal(FName AchievementId, f
 		return;
 	}
 
-	const float Clamped = FMath::Clamp(Progress, 0.f, 1.f);
-	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
-	RouteWrite(EEFPlatformFeature::Achievements, FString::Printf(TEXT("SetAchievementProgress %s %.2f"), *AchievementId.ToString(), Clamped),
-		[WeakThis, AchievementId, Clamped](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
-		{
-			const FName ProviderName = Provider.GetProviderName();
-			const UEFPlatformSubsystem* This = WeakThis.Get();
-			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Achievement, AchievementId, ProviderName) : AchievementId.ToString();
-			Provider.SetAchievementProgress(ProviderId, Clamped, MoveTemp(Done));
-		},
-		[AchievementId, Clamped](UEFPlatformSubsystem& Platform, FName ProviderName)
-		{
-			if (Clamped >= 1.f) Platform.BroadcastAchievementUnlocked(AchievementId, ProviderName);
-			else EFPlatformPrivate::SendOnBus(Platform, EFPlatformMessages::AchievementProgressSubmitted,
-				FEFAchievementProgressMessage{ ProviderName, AchievementId, Clamped });
-		}, MoveTemp(OnDone), Owner);
+	FEFPlatformWrite Write;
+	Write.Kind = FEFPlatformWrite::EKind::Progress;
+	Write.Id = AchievementId;
+	Write.Progress = FMath::Clamp(Progress, 0.f, 1.f);
+	RouteWrite(Write, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::QueryAchievements(FOnAchievements OnDone)
@@ -1046,26 +1360,10 @@ void UEFPlatformSubsystem::UpdateStatsInternal(const TArray<FEFStatUpdate>& Upda
 		return;
 	}
 
-	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
-	TArray<FName> StatIds;
-	StatIds.Reserve(Updates.Num());
-	for (const auto& Update : Updates) StatIds.Add(Update.Id);
-	RouteWrite(EEFPlatformFeature::Stats, FString::Printf(TEXT("UpdateStats (%d)"), Updates.Num()),
-		[WeakThis, Updates](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
-		{
-			const FName ProviderName = Provider.GetProviderName();
-			const UEFPlatformSubsystem* This = WeakThis.Get();
-			TArray<FEFStatUpdate> Mapped = Updates;
-			for (FEFStatUpdate& Update : Mapped)
-			{
-				Update.ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Stat, Update.Id, ProviderName) : Update.Id.ToString();
-			}
-			Provider.UpdateStats(Mapped, MoveTemp(Done));
-		},
-		[StatIds = MoveTemp(StatIds)](UEFPlatformSubsystem& Platform, FName ProviderName)
-		{
-			EFPlatformPrivate::SendOnBus(Platform, EFPlatformMessages::StatsSubmitted, FEFStatsSubmittedMessage{ ProviderName, StatIds });
-		}, MoveTemp(OnDone), Owner);
+	FEFPlatformWrite Write;
+	Write.Kind = FEFPlatformWrite::EKind::Stats;
+	Write.Stats = Updates;
+	RouteWrite(Write, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::QueryStats(const TArray<FName>& StatIds, FOnStats OnDone)
@@ -1120,20 +1418,11 @@ void UEFPlatformSubsystem::SubmitScoreInternal(FName LeaderboardId, int64 Score,
 		return;
 	}
 
-	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
-	RouteWrite(EEFPlatformFeature::Leaderboards, FString::Printf(TEXT("SubmitScore %s %lld"), *LeaderboardId.ToString(), Score),
-		[WeakThis, LeaderboardId, Score](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
-		{
-			const FName ProviderName = Provider.GetProviderName();
-			const UEFPlatformSubsystem* This = WeakThis.Get();
-			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Leaderboard, LeaderboardId, ProviderName) : LeaderboardId.ToString();
-			Provider.SubmitScore(ProviderId, Score, MoveTemp(Done));
-		},
-		[LeaderboardId, Score](UEFPlatformSubsystem& Platform, FName ProviderName)
-		{
-			EFPlatformPrivate::SendOnBus(Platform, EFPlatformMessages::ScoreSubmitted,
-				FEFScoreSubmittedMessage{ LeaderboardId, Score, ProviderName });
-		}, MoveTemp(OnDone), Owner);
+	FEFPlatformWrite Write;
+	Write.Kind = FEFPlatformWrite::EKind::Score;
+	Write.Id = LeaderboardId;
+	Write.Score = Score;
+	RouteWrite(Write, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::QueryLeaderboard(FName LeaderboardId, EEFLeaderboardRange Range, int32 Count, FOnLeaderboard OnDone)

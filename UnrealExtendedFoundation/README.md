@@ -162,6 +162,24 @@ The older `DiscardQueuedWritesForUser(UserId)` matches that id across all provid
 A provider under `AlsoSendTo` has its own copy of the write, which waits for that provider and its
 account in the same way. No provider gets a write twice.
 
+Since Foundation 1.19, writes that still wait when the game closes are sent in a later session
+(`bKeepQueuedWrites`, on by default). `Saved/ExtendedPlatform/QueuedWrites.json` holds them. It is brought up
+to date while the game runs, when the app goes to the background and when the game closes.
+
+- A write from before sign-in goes to the first account that signs in, in a later session too. Call
+  `DiscardAllQueuedWrites()` when another player takes over. A write that belongs to an account waits until
+  that account is signed in again.
+- A kept stat or score is sent once. If the game ends before the store has answered, it is not sent again,
+  because it could count twice. A kept achievement is sent in each session until the store has answered.
+- A stat with the mode `Set` is sent with the value from back then. It can replace a newer one from another
+  device until the game sets the stat again.
+- As the game closes, the callback of a kept write gets `KeptForNextSession` instead of `Cancelled`. Do not
+  repeat such a write.
+- Writes of Blueprint nodes with a timeout are not kept. Dedicated servers keep none.
+- When several copies of the game run on one machine, only the first one uses the file.
+- The file is plain JSON, which a player can edit, like the Local provider's `Profile.json`. A platform that
+  does not keep the `Saved` folder does not keep the writes either.
+
 Cancelling a Blueprint write or reaching its positive timeout removes all pending copies
 of that node's write from the Foundation queue. Other nodes and independent C++ writes
 keep their place. After the primary store succeeds, offline stores in `AlsoSendTo`
@@ -240,6 +258,7 @@ The rules for using these across the suite are in [ARCHITECTURE.md](../ARCHITECT
 - message routing and re-entrancy;
 - analytics consent, batching, forwarding, the HTTP sink against the mock, and persistence of
   unsent batches;
-- the Local provider end to end, id mapping, the write queue, and writes to several providers;
+- the Local provider end to end, id mapping, the write queue, also from one session to the next, and
+  writes to several providers;
 - lobbies between three players on the Local provider, also when it behaves like a store that knows
   less (`ExtendedFoundation.Platform.Lobbies`).

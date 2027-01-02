@@ -136,6 +136,7 @@ REQUIRED = GROUPS + SAVE_TESTS + FOUNDATION_CASES + (
     "UnrealExtendedFramework.ModularSettings.Inspector",
     "UnrealExtendedSQL.Session.ProfileAndLifecycle",
     "ExtendedFoundation.Platform.CloudFileAtOnce",
+    "ExtendedFoundation.Platform.QueuedWritesBetweenSessions",
     "UnrealExtendedGameplay.Placement.Geometry",
     "UnrealExtendedGameplay.Placement.Decision",
     "UnrealExtendedGameplay.Placement.PreviewComparison",

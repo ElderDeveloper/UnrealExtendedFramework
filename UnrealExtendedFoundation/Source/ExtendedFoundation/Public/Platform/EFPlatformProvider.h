@@ -246,8 +246,13 @@ namespace EFPlatformResultCodes
 	inline constexpr const TCHAR* NotFound = TEXT("NotFound");
 	/** The provider has no signed-in user. */
 	inline constexpr const TCHAR* NotSignedIn = TEXT("NotSignedIn");
-	/** The write was queued and dropped because the queue was full or the game shut down. */
+	/** The write was queued and dropped because the queue was full. */
 	inline constexpr const TCHAR* QueueFull = TEXT("QueueFull");
+	/**
+	 * The game shut down before a store could take the write. It is kept on this machine and sent in a later
+	 * session, so do not repeat it (Foundation 1.19).
+	 */
+	inline constexpr const TCHAR* KeptForNextSession = TEXT("KeptForNextSession");
 
 	// Lobbies
 

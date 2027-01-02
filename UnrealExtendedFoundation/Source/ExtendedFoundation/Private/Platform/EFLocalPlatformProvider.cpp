@@ -81,6 +81,11 @@ void UEFLocalPlatformProvider::SetStorageRootForTests(const FString& Root)
 	EFLocalPlatformPrivate::StorageRootOverride = Root;
 }
 
+bool UEFLocalPlatformProvider::HasStorageRootForTests()
+{
+	return !EFLocalPlatformPrivate::StorageRootOverride.IsEmpty();
+}
+
 FString UEFLocalPlatformProvider::GetProfilePath() const
 {
 	return FPaths::Combine(StorageRoot, TEXT("Profile.json"));

@@ -46,6 +46,7 @@ public:
 	}
 	virtual void UpdateStats(const TArray<FEFStatUpdate>& Updates, FOnResult OnDone) override
 	{
+		LastUpdates = Updates;
 		TArray<FString> Parts;
 		for (const FEFStatUpdate& Update : Updates)
 		{
@@ -81,6 +82,7 @@ public:
 	bool bHold = false;
 	FOnResult PendingReply;
 	TArray<FString> Unlocks;
+	TArray<FEFStatUpdate> LastUpdates;
 
 private:
 	void Answer(const FString& Call, const FOnResult& OnDone)

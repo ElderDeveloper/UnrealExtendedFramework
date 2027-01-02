@@ -80,11 +80,14 @@ public:
 	 */
 	static void SetBareLobbyStoreForTests(bool bBare);
 
-	/** Folder holding Profile.json and the Cloud folder. */
+	/** Folder holding Profile.json and the Cloud folder, and the platform subsystem's QueuedWrites.json. */
 	static FString GetStorageRoot();
 
 	/** Points storage at another folder, e.g. a throwaway one in tests. Empty restores the default. Takes effect for providers initialized afterwards. */
 	static void SetStorageRootForTests(const FString& Root);
+
+	/** Whether SetStorageRootForTests points storage at another folder now. */
+	static bool HasStorageRootForTests();
 
 	/** Best scores kept per leaderboard. */
 	static constexpr int32 MaxScoresPerLeaderboard = 100;

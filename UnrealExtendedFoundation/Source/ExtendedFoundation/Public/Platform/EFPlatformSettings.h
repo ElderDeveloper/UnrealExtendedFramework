@@ -104,6 +104,15 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Writes")
 	bool bQueueWritesWhileUnavailable = true;
 
+	/**
+	 * Keeps the writes that still wait when the game closes, or goes to the background, in a file under
+	 * Saved/ExtendedPlatform, and sends them once a store can take them in a later session. One that belongs to
+	 * an account waits until that account is signed in again; one from before sign-in goes to the first account
+	 * that signs in. Writes of Blueprint nodes with a timeout are not kept.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Writes", meta = (EditCondition = "bQueueWritesWhileUnavailable"))
+	bool bKeepQueuedWrites = true;
+
 	/** Writes held at most; the oldest fails with QueueFull when a new one would exceed it. */
 	UPROPERTY(config, EditAnywhere, Category = "Writes", meta = (ClampMin = "1", EditCondition = "bQueueWritesWhileUnavailable"))
 	int32 MaxQueuedWrites = 256;
