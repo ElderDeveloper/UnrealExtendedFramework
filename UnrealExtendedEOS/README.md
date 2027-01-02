@@ -82,6 +82,14 @@ Run `Automation RunTests UnrealExtendedEOS.Platform+UnrealExtendedEOS.Lobbies` i
 
 A check that fails for a reason that may pass, such as a timeout, is repeated first: **Sanction Check Retries** in the project settings, after 2, 4 and 8 seconds. `GetSanctionCheck` and the other queries that take a player answer from the checks made so far. `GetCachedSanctions`, `HasActiveSanctions`, `GetSanctionById` and `GetSanctionCount` are deprecated: they answer about whoever was last checked.
 
+## Custom packets between players
+
+`UEEOSP2PSubsystem` sends small packets straight to another player, next to the game's own connection. Turn on **Enable P2P** to use it. The EOS net driver does not need that option.
+
+Both use the same EOS interface for the same player, so the service keeps to itself: it has its own socket, and it sends and reads only channels 0 to 7 (**P2P Channels** sets how many). `SendPacket` refuses any other channel. The net driver receives on a channel that follows from its name or, in older engines such as UE 5.6, from the port of the match. Port 7777 gives channel 97. If one of the service's channels is the net driver's, the log names it and the service does without it.
+
+**Default Relay Mode** holds for every EOS connection, the net driver's too, and works without Enable P2P. `ForceRelays` hides the players' IP addresses from each other.
+
 ## Voice room migration
 
 Replace deprecated `SetRoom` and `SetRoomSource` calls on [`UEEOSVoiceChatComponent`](Source/UnrealExtendedEOS/Voice/EEOSVoiceChatComponent.h) with `JoinRoom` and `LeaveRoom`, `AddRoomBinding` and `RemoveRoomBinding`, or `SetFollowLobbyRoom` as appropriate. Check Blueprint references and migrate the Devil of the Plague voice test before removing the old API.

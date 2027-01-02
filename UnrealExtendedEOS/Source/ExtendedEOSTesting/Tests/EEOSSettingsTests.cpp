@@ -64,6 +64,9 @@ bool FEEOSSettingsClampRangesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("SanctionCheckRetries within its declared clamp range [0, 8]"),
 		Settings->SanctionCheckRetries >= 0 && Settings->SanctionCheckRetries <= 8);
 
+	TestTrue(TEXT("P2PChannels within its declared clamp range [1, 64]"),
+		Settings->P2PChannels >= 1 && Settings->P2PChannels <= 64);
+
 	return true;
 }
 
@@ -125,7 +128,7 @@ bool FEEOSSettingsConfigSchemaTest::RunTest(const FString& Parameters)
 		// Sanctions
 		TEXT("SanctionCheckRetries"),
 		// P2P
-		TEXT("DefaultRelayMode"),
+		TEXT("DefaultRelayMode"), TEXT("P2PChannels"),
 		// Developer
 		TEXT("DevAuthToolAddress"), TEXT("DevAuthCredentialName"), TEXT("bEnableVerboseLogging"),
 		// Features

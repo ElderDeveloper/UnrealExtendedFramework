@@ -220,10 +220,23 @@ public:
 
 	// ── P2P Settings ─────────────────────────────────────────────────────────
 
-	/** Default relay control mode for P2P: NoRelays, AllowRelays, ForceRelays */
+	/**
+	 * How players reach each other: NoRelays, AllowRelays or ForceRelays. ForceRelays hides their IP addresses from each
+	 * other and adds some delay. The mode holds for the whole EOS platform, so also for the EOS net driver and without
+	 * Enable P2P. AllowRelays changes nothing: EOS starts that way, and RelayControl under [SocketSubsystemEOS] in
+	 * DefaultEngine.ini, the engine's own setting, stays in force.
+	 */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "P2P",
-		meta = (DisplayName = "Default Relay Mode", EditCondition = "bEnableP2P"))
+		meta = (DisplayName = "Default Relay Mode"))
 	FString DefaultRelayMode = TEXT("AllowRelays");
+
+	/**
+	 * How many channels UEEOSP2PSubsystem has, counted from 0. It reads no others, because the EOS net driver receives
+	 * the game's own packets on one of them. Each costs a little time per frame.
+	 */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "P2P",
+		meta = (DisplayName = "P2P Channels", EditCondition = "bEnableP2P", ClampMin = 1, ClampMax = 64))
+	int32 P2PChannels = 8;
 
 
 	// ── Developer / Debug ────────────────────────────────────────────────────
@@ -276,7 +289,7 @@ public:
 		meta = (DisplayName = "Enable Voice Chat"))
 	bool bEnableVoiceChat = false;
 
-	/** Enable P2P Networking functionality */
+	/** Enable UEEOSP2PSubsystem: custom packets between players, next to the game's own connection. The EOS net driver does not need it. */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Features",
 		meta = (DisplayName = "Enable P2P"))
 	bool bEnableP2P = false;

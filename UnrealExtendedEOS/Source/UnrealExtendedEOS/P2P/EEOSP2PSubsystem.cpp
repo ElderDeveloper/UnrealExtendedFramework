@@ -7,8 +7,13 @@
 #include "Shared/EEOSBlueprintLibrary.h"
 #include "OnlineSubsystem.h"
 #include "Shared/EEOSSettings.h"
+#include "Async/EFCallContext.h"
 #include "UnrealExtendedEOS.h"
 #include "IEOSSDKManager.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/PendingNetGame.h"
+#include "Engine/World.h"
 
 #include "eos_p2p.h"
 #include "eos_p2p_types.h"
@@ -25,6 +30,26 @@ struct FEEOSP2PNotifyContext
 	TWeakObjectPtr<UEEOSP2PSubsystem> Self;
 	FEEOSRequestContext Ownership;
 };
+
+namespace EEOSP2P
+{
+	/** The one socket of this service. The engine's are named after their net drivers, such as GameNetDriver. */
+	static const char* const SocketName = "ExtendedEOS";
+
+	static EOS_P2P_SocketId MakeSocketId()
+	{
+		EOS_P2P_SocketId SocketId = {};
+		SocketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
+		FCStringAnsi::Strncpy(SocketId.SocketName, SocketName, EOS_P2P_SOCKETID_SOCKETNAME_SIZE);
+		return SocketId;
+	}
+
+	/** Whether a caller who names a socket means this service's. Empty does. */
+	static bool IsOwnSocket(const FString& Name)
+	{
+		return Name.IsEmpty() || Name.Equals(ANSI_TO_TCHAR(SocketName), ESearchCase::CaseSensitive);
+	}
+}
 
 /** Parse the DefaultRelayMode settings string ("NoRelays" | "AllowRelays" | "ForceRelays", case-insensitive).
  *  Unknown values warn and fall back to AllowRelays. */
@@ -61,21 +86,37 @@ void UEEOSP2PSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 
 	const UEEOSSettings* Settings = GetEOSSettings();
-	if (Settings && !Settings->bEnableP2P)
+	const EEOSRelayControl DefaultRelayMode = UEEOSP2PSubsystem_ParseRelayMode(Settings->DefaultRelayMode);
+	if (DefaultRelayMode != EEOSRelayControl::AllowRelays)
+	{
+		WantedRelayMode = DefaultRelayMode;
+		StartTicker();
+	}
+
+	if (!Settings->bEnableP2P)
 	{
 		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: P2P is disabled in settings"));
 		return;
 	}
 
+	FindNetDrivers();
+	StartTicker();
+	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: Initialization deferred until the EOS platform and Connect login are ready"));
+}
+
+void UEEOSP2PSubsystem::StartTicker()
+{
 	// Every P2P SDK call and notification registration requires the local user's Product
 	// User ID, but Connect login happens after subsystem Initialize. The ticker therefore
 	// drives lazy initialization: each tick it retries TryLazyInitNotifications() until the
 	// EOS platform handle and a logged-in Connect user are both available (this also covers
 	// the platform handle itself not being ready yet), then drains incoming packets.
-	ReceiveTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
-		FTickerDelegate::CreateUObject(this, &UEEOSP2PSubsystem::PollIncomingPackets), 0.0f);
-
-	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: Initialization deferred until the EOS platform and Connect login are ready"));
+	// Without Enable P2P it only waits for a platform that has to get the relay mode.
+	if (!ReceiveTickerHandle.IsValid() && !IsEOSShuttingDown())
+	{
+		ReceiveTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &UEEOSP2PSubsystem::PollIncomingPackets), GetEOSSettings()->bEnableP2P ? 0.0f : 0.25f);
+	}
 }
 
 void UEEOSP2PSubsystem::Deinitialize()
@@ -98,16 +139,51 @@ void UEEOSP2PSubsystem::Deinitialize()
 	TeardownNotifications(TEXT("Shutdown"));
 
 	ConnectedPeers.Empty();
-	PeerSockets.Empty();
 	Super::Deinitialize();
 }
 
-// ── Lazy Initialization ──────────────────────────────────────────────────────
+// ── Channels ─────────────────────────────────────────────────────────────────
 
-EOS_HPlatform UEEOSP2PSubsystem::GetPlatformHandleQuiet() const
+void UEEOSP2PSubsystem::FindNetDrivers()
 {
-	return GetPlatformHandle();
+	bHasEOSNetDriver = false;
+	NetDriverNameChannels.Reset();
+	if (!GEngine) return;
+	for (const FNetDriverDefinition& Definition : GEngine->NetDriverDefinitions)
+	{
+		if (Definition.DriverClassName.ToString().Contains(TEXT("EOS")))
+		{
+			bHasEOSNetDriver = true;
+			NetDriverNameChannels.AddUnique(static_cast<uint8>(GetTypeHash(Definition.DefName.ToString())));
+		}
+	}
 }
+
+bool UEEOSP2PSubsystem::IsNetDriverChannel(uint8 Channel) const
+{
+	// FSocketEOS receives on a channel that follows from the net driver's name (newer engines) or from the port of
+	// the match (older ones, UE 5.6 among them). Both are left alone on every version.
+	if (!bHasEOSNetDriver) return false;
+	if (NetDriverNameChannels.Contains(Channel) || Channel == static_cast<uint8>(FURL::UrlConfig.DefaultPort)) return true;
+
+	const FWorldContext* Context = GetGameInstance() ? GetGameInstance()->GetWorldContext() : nullptr;
+	const UWorld* World = Context ? Context->World() : nullptr;
+	const UPendingNetGame* Pending = Context ? Context->PendingNetGame : nullptr;
+	return (World && Channel == static_cast<uint8>(World->URL.Port)) || (Pending && Channel == static_cast<uint8>(Pending->URL.Port));
+}
+
+int32 UEEOSP2PSubsystem::GetNumChannels() const
+{
+	// EOS numbers them with a byte.
+	return FMath::Clamp(GetEOSSettings()->P2PChannels, 1, 256);
+}
+
+bool UEEOSP2PSubsystem::IsServiceChannel(int32 Channel) const
+{
+	return Channel >= 0 && Channel < GetNumChannels() && !IsNetDriverChannel(static_cast<uint8>(Channel));
+}
+
+// ── Lazy Initialization ──────────────────────────────────────────────────────
 
 bool UEEOSP2PSubsystem::IsPlatformStillActive(EOS_HPlatform PlatformHandle)
 {
@@ -203,7 +279,6 @@ void UEEOSP2PSubsystem::TeardownNotifications(const FString& CloseReason)
 	// back into this subsystem (e.g. CloseConnection) and mutate the arrays.
 	TArray<FString> ClosedPeers = MoveTemp(ConnectedPeers);
 	ConnectedPeers.Reset();
-	PeerSockets.Reset();
 	for (const FString& PeerId : ClosedPeers)
 	{
 		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: Connection to %s ended with the local identity — %s"), *FEEOSNativeOperationLease::SafeField(PeerId), *FEEOSNativeOperationLease::SafeField(CloseReason));
@@ -222,8 +297,7 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 		return true;
 	}
 
-	// Quiet lookup — this runs every tick until the platform comes up (see GetPlatformHandleQuiet).
-	EOS_HPlatform PlatformHandle = GetPlatformHandleQuiet();
+	EOS_HPlatform PlatformHandle = GetPlatformHandle();
 	if (!PlatformHandle)
 	{
 		return false; // Platform not up yet — retry next tick
@@ -244,11 +318,14 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 	// Shared heap context with a weak self pointer for all persistent notifications
 	NotifyContext = new FEEOSP2PNotifyContext{this, CaptureEOSContext()};
 
+	// Only connections on the service's own socket. The others belong to the game's net driver.
+	const EOS_P2P_SocketId ServiceSocket = EEOSP2P::MakeSocketId();
+
 	// Register connection request notification so incoming connections trigger OnConnectionRequest
 	EOS_P2P_AddNotifyPeerConnectionRequestOptions RequestOptions = {};
 	RequestOptions.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST_API_LATEST;
 	RequestOptions.LocalUserId = LocalUserId;
-	RequestOptions.SocketId = nullptr; // Accept from any socket
+	RequestOptions.SocketId = &ServiceSocket;
 
 	ConnectionRequestNotifId = EOS_P2P_AddNotifyPeerConnectionRequest(P2PHandle, &RequestOptions, NotifyContext,
 		[](const EOS_P2P_OnIncomingConnectionRequestInfo* Data)
@@ -273,7 +350,7 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 	EOS_P2P_AddNotifyPeerConnectionClosedOptions ClosedOptions = {};
 	ClosedOptions.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONCLOSED_API_LATEST;
 	ClosedOptions.LocalUserId = LocalUserId;
-	ClosedOptions.SocketId = nullptr;
+	ClosedOptions.SocketId = &ServiceSocket;
 
 	ConnectionClosedNotifId = EOS_P2P_AddNotifyPeerConnectionClosed(P2PHandle, &ClosedOptions, NotifyContext,
 		[](const EOS_P2P_OnRemoteConnectionClosedInfo* Data)
@@ -288,7 +365,6 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 			{
 				FString RemoteId = ANSI_TO_TCHAR(RemoteUserIdStr);
 				Self->ConnectedPeers.Remove(RemoteId);
-				Self->PeerSockets.Remove(RemoteId);
 
 				FString ReasonStr = TEXT("Unknown");
 				switch (Data->Reason)
@@ -317,7 +393,7 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 	EOS_P2P_AddNotifyPeerConnectionEstablishedOptions EstOptions = {};
 	EstOptions.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONESTABLISHED_API_LATEST;
 	EstOptions.LocalUserId = LocalUserId;
-	EstOptions.SocketId = nullptr;
+	EstOptions.SocketId = &ServiceSocket;
 
 	ConnectionEstablishedNotifId = EOS_P2P_AddNotifyPeerConnectionEstablished(P2PHandle, &EstOptions, NotifyContext,
 		[](const EOS_P2P_OnPeerConnectionEstablishedInfo* Data)
@@ -333,32 +409,24 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 				FString RemoteId = ANSI_TO_TCHAR(RemoteUserIdStr);
 				FString SocketName = Data->SocketId ? ANSI_TO_TCHAR(Data->SocketId->SocketName) : FString();
 
-				if (!Self->ConnectedPeers.Contains(RemoteId))
-				{
-					Self->ConnectedPeers.Add(RemoteId);
-				}
-				// Track the socket this peer's connection runs on so SendPacket targets it
-				if (!SocketName.IsEmpty())
-				{
-					Self->PeerSockets.Add(RemoteId, SocketName);
-				}
-
+				Self->ConnectedPeers.AddUnique(RemoteId);
 				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: Connection established with %s on socket '%s'"), *FEEOSNativeOperationLease::SafeField(RemoteId), *FEEOSNativeOperationLease::SafeField(SocketName));
 				Self->OnConnectionEstablished.Broadcast(RemoteId, SocketName);
 			}
 		});
 
-	// Apply the configured default relay mode now that the platform is ready. Routed through
-	// SetRelayControl so CurrentRelayControl only reflects what the SDK actually accepted.
-	if (const UEEOSSettings* Settings = GetEOSSettings())
-	{
-		SetRelayControl(UEEOSP2PSubsystem_ParseRelayMode(Settings->DefaultRelayMode));
-	}
-
 	// Pin the identity and platform this registration is bound to: the notifications are
 	// per-local-user filtered SDK-side, and removal must target this exact platform later.
 	RegisteredLocalUserId = LocalUserId;
 	RegisteredPlatform = PlatformHandle;
+
+	for (int32 Channel = 0; Channel < GetNumChannels(); ++Channel)
+	{
+		if (IsNetDriverChannel(static_cast<uint8>(Channel)))
+		{
+			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem: The game's EOS net driver receives on P2P channel %d, so this service does without it"), Channel);
+		}
+	}
 
 	bNotificationsInitialized = true;
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem: Lazy initialization complete — P2P notifications registered for the local Connect user"));
@@ -369,6 +437,12 @@ bool UEEOSP2PSubsystem::TryLazyInitNotifications()
 
 bool UEEOSP2PSubsystem::PollIncomingPackets(float DeltaTime)
 {
+	ApplyRelayMode();
+	if (!GetEOSSettings()->bEnableP2P)
+	{
+		return true;
+	}
+
 	// While registered, verify the registration is still current BEFORE anything else:
 	// the SDK notifications are bound to (RegisteredPlatform, RegisteredLocalUserId).
 	if (bNotificationsInitialized)
@@ -399,26 +473,41 @@ bool UEEOSP2PSubsystem::PollIncomingPackets(float DeltaTime)
 		return true; // Keep ticking
 	}
 
+	// A listener can end the registration, for example by logging the player out.
+	for (int32 Channel = 0; Channel < GetNumChannels() && bNotificationsInitialized; ++Channel)
+	{
+		if (IsServiceChannel(Channel))
+		{
+			ReceivePackets(static_cast<uint8>(Channel));
+		}
+	}
+
+	return true; // Keep ticking
+}
+
+void UEEOSP2PSubsystem::ReceivePackets(uint8 Channel)
+{
 	// Receive on the platform/identity the notifications are registered with — never the
 	// current GetPlatformHandle(), which may point at a different platform instance. The
-	// checks above guarantee RegisteredPlatform is active and RegisteredLocalUserId current.
+	// platform is held, because a listener can also end the game.
+	const TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> Platform = NotifyContext->Ownership.Platform;
 	EOS_HP2P P2PHandle = EOS_Platform_GetP2PInterface(RegisteredPlatform);
-	if (!P2PHandle) return true;
+	if (!P2PHandle) return;
 
-	EOS_ProductUserId LocalUserId = RegisteredLocalUserId;
+	const EOS_ProductUserId LocalUserId = RegisteredLocalUserId;
 
 	// Drain all available packets in this frame
-	while (true)
+	while (bNotificationsInitialized && RegisteredLocalUserId == LocalUserId)
 	{
 		// Check if there is a packet to receive
 		EOS_P2P_GetNextReceivedPacketSizeOptions SizeOptions = {};
 		SizeOptions.ApiVersion = EOS_P2P_GETNEXTRECEIVEDPACKETSIZE_API_LATEST;
 		SizeOptions.LocalUserId = LocalUserId;
-		SizeOptions.RequestedChannel = nullptr; // any channel
+		SizeOptions.RequestedChannel = &Channel;
 
 		uint32_t PacketSize = 0;
 		EOS_EResult SizeResult = EOS_P2P_GetNextReceivedPacketSize(P2PHandle, &SizeOptions, &PacketSize);
-		if (SizeResult != EOS_EResult::EOS_Success || PacketSize == 0)
+		if (SizeResult != EOS_EResult::EOS_Success)
 		{
 			break; // No more packets
 		}
@@ -428,10 +517,11 @@ bool UEEOSP2PSubsystem::PollIncomingPackets(float DeltaTime)
 		RecvOptions.ApiVersion = EOS_P2P_RECEIVEPACKET_API_LATEST;
 		RecvOptions.LocalUserId = LocalUserId;
 		RecvOptions.MaxDataSizeBytes = PacketSize;
-		RecvOptions.RequestedChannel = nullptr; // any channel
+		RecvOptions.RequestedChannel = &Channel;
 
+		// An empty packet has to be taken out as well. Left where it is, it would hold up the ones behind it.
 		TArray<uint8> Buffer;
-		Buffer.SetNumUninitialized(PacketSize);
+		Buffer.SetNumUninitialized(FMath::Max(PacketSize, 1u));
 
 		EOS_ProductUserId OutPeerId = nullptr;
 		EOS_P2P_SocketId OutSocketId = {};
@@ -441,7 +531,16 @@ bool UEEOSP2PSubsystem::PollIncomingPackets(float DeltaTime)
 		EOS_EResult RecvResult = EOS_P2P_ReceivePacket(P2PHandle, &RecvOptions,
 			&OutPeerId, &OutSocketId, &OutChannel, Buffer.GetData(), &OutBytesWritten);
 
-		if (RecvResult == EOS_EResult::EOS_Success && OutBytesWritten > 0)
+		if (RecvResult != EOS_EResult::EOS_Success)
+		{
+			break;
+		}
+		if (FCStringAnsi::Strcmp(OutSocketId.SocketName, EEOSP2P::SocketName) != 0)
+		{
+			// Somebody else's packet on one of this service's channels: what is in it, only they know.
+			FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("ReceivePacket"), TEXT("ForeignSocket"));
+		}
+		else if (OutBytesWritten > 0)
 		{
 			Buffer.SetNum(OutBytesWritten);
 
@@ -456,13 +555,7 @@ bool UEEOSP2PSubsystem::PollIncomingPackets(float DeltaTime)
 
 			OnPacketReceived.Broadcast(RemoteId, static_cast<int32>(OutChannel), Buffer);
 		}
-		else
-		{
-			break;
-		}
 	}
-
-	return true; // Keep ticking
 }
 
 // ── Sending ──────────────────────────────────────────────────────────────────
@@ -481,9 +574,10 @@ bool UEEOSP2PSubsystem::SendPacket(const FString& RemoteUserId, const TArray<uin
 		return false;
 	}
 
-	if (Channel < 0 || Channel > 255)
+	if (!IsServiceChannel(Channel))
 	{
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::SendPacket — Channel %d is out of range (0-255)"), Channel);
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::SendPacket — Channel %d is not one of this service's: 0 to %d (P2P Channels in the project settings), without the one the game's EOS net driver receives on"),
+			Channel, GetNumChannels() - 1);
 		return false;
 	}
 
@@ -515,14 +609,7 @@ bool UEEOSP2PSubsystem::SendPacket(const FString& RemoteUserId, const TArray<uin
 		return false;
 	}
 
-	// Use the socket this peer's connection runs on (tracked from accept/established);
-	// fall back to the current outgoing socket for peers we initiated to.
-	const FString* TrackedSocket = PeerSockets.Find(RemoteUserId);
-	const FString& SocketNameToUse = TrackedSocket ? *TrackedSocket : CurrentSocketName;
-
-	EOS_P2P_SocketId SocketId = {};
-	SocketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
-	FCStringAnsi::Strncpy(SocketId.SocketName, TCHAR_TO_ANSI(*SocketNameToUse), EOS_P2P_SOCKETID_SOCKETNAME_SIZE);
+	const EOS_P2P_SocketId SocketId = EEOSP2P::MakeSocketId();
 
 	// Map reliability
 	EOS_EPacketReliability EosReliability;
@@ -584,6 +671,12 @@ bool UEEOSP2PSubsystem::AcceptConnection(const FString& RemoteUserId, const FStr
 		return false;
 	}
 
+	if (!EEOSP2P::IsOwnSocket(SocketName))
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::AcceptConnection — Socket '%s' is not this service's"), *FEEOSNativeOperationLease::SafeField(SocketName));
+		return false;
+	}
+
 	EOS_HPlatform PlatformHandle = GetPlatformHandle();
 	if (!PlatformHandle)
 	{
@@ -612,11 +705,7 @@ bool UEEOSP2PSubsystem::AcceptConnection(const FString& RemoteUserId, const FStr
 		return false;
 	}
 
-	// The accept must use the socket ID the remote requested (delivered via OnConnectionRequest);
-	// accepting on any other socket never matches the pending request.
-	EOS_P2P_SocketId SocketId = {};
-	SocketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
-	FCStringAnsi::Strncpy(SocketId.SocketName, TCHAR_TO_ANSI(*SocketName), EOS_P2P_SOCKETID_SOCKETNAME_SIZE);
+	const EOS_P2P_SocketId SocketId = EEOSP2P::MakeSocketId();
 
 	EOS_P2P_AcceptConnectionOptions Options = {};
 	Options.ApiVersion = EOS_P2P_ACCEPTCONNECTION_API_LATEST;
@@ -627,10 +716,7 @@ bool UEEOSP2PSubsystem::AcceptConnection(const FString& RemoteUserId, const FStr
 	EOS_EResult Result = EOS_P2P_AcceptConnection(P2PHandle, &Options);
 	if (Result == EOS_EResult::EOS_Success)
 	{
-		// Track the socket per peer — deliberately does NOT retarget CurrentSocketName,
-		// which only governs connections we initiate.
-		PeerSockets.Add(RemoteUserId, SocketName);
-		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem::AcceptConnection — Accepted connection from %s on socket '%s'"), *FEEOSNativeOperationLease::SafeField(RemoteUserId), *FEEOSNativeOperationLease::SafeField(SocketName));
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem::AcceptConnection — Accepted connection from %s"), *FEEOSNativeOperationLease::SafeField(RemoteUserId));
 		// Note: OnConnectionEstablished will fire from the notification callback when the connection is actually established
 		return true;
 	}
@@ -644,6 +730,12 @@ void UEEOSP2PSubsystem::CloseConnection(const FString& RemoteUserId, const FStri
 	if (!IsEOSAvailable())
 	{
 		LogEOSUnavailable(TEXT("CloseConnection"));
+		return;
+	}
+
+	if (!EEOSP2P::IsOwnSocket(SocketName))
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSP2PSubsystem::CloseConnection — Socket '%s' is not this service's"), *FEEOSNativeOperationLease::SafeField(SocketName));
 		return;
 	}
 
@@ -669,18 +761,7 @@ void UEEOSP2PSubsystem::CloseConnection(const FString& RemoteUserId, const FStri
 
 	EOS_ProductUserId RemotePUID = EOS_ProductUserId_FromString(TCHAR_TO_ANSI(*RemoteUserId));
 
-	// Empty socket name = close the socket tracked for this peer (from accept/established),
-	// falling back to the current outgoing socket.
-	FString ResolvedSocketName = SocketName;
-	if (ResolvedSocketName.IsEmpty())
-	{
-		const FString* TrackedSocket = PeerSockets.Find(RemoteUserId);
-		ResolvedSocketName = TrackedSocket ? *TrackedSocket : CurrentSocketName;
-	}
-
-	EOS_P2P_SocketId SocketId = {};
-	SocketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
-	FCStringAnsi::Strncpy(SocketId.SocketName, TCHAR_TO_ANSI(*ResolvedSocketName), EOS_P2P_SOCKETID_SOCKETNAME_SIZE);
+	const EOS_P2P_SocketId SocketId = EEOSP2P::MakeSocketId();
 
 	EOS_P2P_CloseConnectionOptions Options = {};
 	Options.ApiVersion = EOS_P2P_CLOSECONNECTION_API_LATEST;
@@ -691,9 +772,8 @@ void UEEOSP2PSubsystem::CloseConnection(const FString& RemoteUserId, const FStri
 	EOS_EResult Result = EOS_P2P_CloseConnection(P2PHandle, &Options);
 	if (Result == EOS_EResult::EOS_Success)
 	{
-		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem::CloseConnection — Closed connection to %s on socket '%s'"), *FEEOSNativeOperationLease::SafeField(RemoteUserId), *FEEOSNativeOperationLease::SafeField(ResolvedSocketName));
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem::CloseConnection — Closed connection to %s"), *FEEOSNativeOperationLease::SafeField(RemoteUserId));
 		ConnectedPeers.Remove(RemoteUserId);
-		PeerSockets.Remove(RemoteUserId);
 		// No local OnConnectionClosed broadcast here: the PeerConnectionClosed notification
 		// (EOS_CCR_ClosedByLocalUser) delivers it — exactly one close event per actual close.
 	}
@@ -717,14 +797,22 @@ void UEEOSP2PSubsystem::CloseAllConnections()
 
 void UEEOSP2PSubsystem::SetRelayControl(EEOSRelayControl RelayMode)
 {
-	EOS_HPlatform PlatformHandle = GetPlatformHandle();
-	if (!PlatformHandle)
+	WantedRelayMode = RelayMode;
+	RelayModePlatform.Reset();
+	ApplyRelayMode();
+	StartTicker();
+}
+
+void UEEOSP2PSubsystem::ApplyRelayMode()
+{
+	const TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> Platform = GetOwningEOSPlatform();
+	if (!WantedRelayMode.IsSet() || !Platform.IsValid() || RelayModePlatform.Pin() == Platform)
 	{
-		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("SetRelayControl"), TEXT("CapabilityUnavailable"));
 		return;
 	}
+	RelayModePlatform = Platform;
 
-	EOS_HP2P P2PHandle = EOS_Platform_GetP2PInterface(PlatformHandle);
+	EOS_HP2P P2PHandle = EOS_Platform_GetP2PInterface(*Platform);
 	if (!P2PHandle)
 	{
 		FEEOSNativeOperationLease::ReportRepeated(GetOwningEOSInstanceName(), TEXT("SetRelayControl"), TEXT("CapabilityUnavailable"));
@@ -732,7 +820,7 @@ void UEEOSP2PSubsystem::SetRelayControl(EEOSRelayControl RelayMode)
 	}
 
 	EOS_ERelayControl EosRelayMode;
-	switch (RelayMode)
+	switch (WantedRelayMode.GetValue())
 	{
 	case EEOSRelayControl::NoRelays:    EosRelayMode = EOS_ERelayControl::EOS_RC_NoRelays; break;
 	case EEOSRelayControl::ForceRelays: EosRelayMode = EOS_ERelayControl::EOS_RC_ForceRelays; break;
@@ -746,12 +834,9 @@ void UEEOSP2PSubsystem::SetRelayControl(EEOSRelayControl RelayMode)
 	Options.RelayControl = EosRelayMode;
 
 	EOS_EResult Result = EOS_P2P_SetRelayControl(P2PHandle, &Options);
-	if (Result == EOS_EResult::EOS_Success)
+	if (Result == EOS_EResult::EOS_Success || Result == EOS_EResult::EOS_NoChange)
 	{
-		// Cache only what the SDK actually accepted so GetRelayControl never reports
-		// a mode that isn't in effect.
-		CurrentRelayControl = RelayMode;
-		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem::SetRelayControl — Set to %d"), static_cast<int32>(RelayMode));
+		UE_LOG(LogExtendedEOS, Log, TEXT("EEOSP2PSubsystem::SetRelayControl — Set to %d"), static_cast<int32>(WantedRelayMode.GetValue()));
 	}
 	else
 	{
@@ -761,7 +846,22 @@ void UEEOSP2PSubsystem::SetRelayControl(EEOSRelayControl RelayMode)
 
 EEOSRelayControl UEEOSP2PSubsystem::GetRelayControl() const
 {
-	return CurrentRelayControl;
+	// The engine can set the mode too, so EOS is asked.
+	EOS_HPlatform PlatformHandle = GetPlatformHandle();
+	EOS_HP2P P2PHandle = PlatformHandle ? EOS_Platform_GetP2PInterface(PlatformHandle) : nullptr;
+	EOS_P2P_GetRelayControlOptions Options = {};
+	Options.ApiVersion = EOS_P2P_GETRELAYCONTROL_API_LATEST;
+	EOS_ERelayControl Mode = EOS_ERelayControl::EOS_RC_AllowRelays;
+	if (P2PHandle && EOS_P2P_GetRelayControl(P2PHandle, &Options, &Mode) == EOS_EResult::EOS_Success)
+	{
+		switch (Mode)
+		{
+		case EOS_ERelayControl::EOS_RC_NoRelays:    return EEOSRelayControl::NoRelays;
+		case EOS_ERelayControl::EOS_RC_ForceRelays: return EEOSRelayControl::ForceRelays;
+		default:                                    return EEOSRelayControl::AllowRelays;
+		}
+	}
+	return WantedRelayMode.Get(EEOSRelayControl::AllowRelays);
 }
 
 bool UEEOSP2PSubsystem::QueryNATType()
@@ -797,9 +897,10 @@ bool UEEOSP2PSubsystem::QueryNATType()
 	struct FQueryNATTypeContext
 	{
 		TWeakObjectPtr<UEEOSP2PSubsystem> Self;
-		FEEOSRequestContext Ownership;
+		/** EFCallContext of the caller; active again while the result is broadcast. */
+		int64 CallContext = 0;
 	};
-	FQueryNATTypeContext* Context = new FQueryNATTypeContext{this, CaptureEOSContext()};
+	FQueryNATTypeContext* Context = new FQueryNATTypeContext{this, EFCallContext::GetActive()};
 
 	EOS_P2P_QueryNATType(P2PHandle, &Options, Context,
 		[](const EOS_P2P_OnQueryNATTypeCompleteInfo* Data)
@@ -807,8 +908,10 @@ bool UEEOSP2PSubsystem::QueryNATType()
 			if (!Data || !Data->ClientData || !EOS_EResult_IsOperationComplete(Data->ResultCode)) return;
 			TUniquePtr<FQueryNATTypeContext> Ctx(static_cast<FQueryNATTypeContext*>(Data->ClientData));
 
+			// The NAT type belongs to the network, not to whoever is logged in by now.
 			UEEOSP2PSubsystem* Self = Ctx->Self.Get();
-			if (!Self || !Self->IsEOSContextCurrent(Ctx->Ownership)) return;
+			if (!Self || Self->IsEOSShuttingDown()) return;
+			EFCallContext::FScope CallScope(Ctx->CallContext);
 
 			if (Data->ResultCode == EOS_EResult::EOS_Success)
 			{

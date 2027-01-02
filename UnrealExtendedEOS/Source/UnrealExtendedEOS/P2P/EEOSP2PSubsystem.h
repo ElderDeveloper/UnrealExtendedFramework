@@ -43,8 +43,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSNATTypeQueried, EEOSNATType, N
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSConnectionEstablished, const FString&, RemoteUserId, const FString&, SocketName);
 
 /**
- * Manages peer-to-peer connections through EOS relay and NAT traversal.
- * Supports multiple socket IDs, packet reliability modes, and relay control.
+ * Custom packets between players through EOS P2P, next to the game's own connection, and the relay mode of both.
+ *
+ * OWN SOCKET AND CHANNELS: the EOS net driver uses the same P2P interface for the same player. This service therefore has
+ * one socket of its own, which carries all its connections, and its own channels: 0 to P2P Channels minus one. It never
+ * reads another channel and hears nothing about connections on other sockets, so it can run during a match.
  *
  * All P2P SDK calls require a logged-in EOS Connect user (local Product User ID).
  * Notification registration and packet receiving therefore initialize lazily:
@@ -70,11 +73,10 @@ public:
 
 	/**
 	 * Send a raw byte packet to a remote user.
-	 * Uses the socket the peer was accepted/established on, falling back to the current
-	 * outgoing socket for peers we initiated to.
 	 * @return true if the SDK accepted the packet. Returns false (with a warning log) when
-	 * the payload exceeds EOS_P2P_MAX_PACKET_SIZE (1170 bytes), Channel is outside 0-255,
-	 * no Connect user is logged in, the remote ID is invalid, or the SDK call failed.
+	 * the payload exceeds EOS_P2P_MAX_PACKET_SIZE (1170 bytes), Channel is not one of this
+	 * service's (see P2P Channels in the project settings), no Connect user is logged in,
+	 * the remote ID is invalid, or the SDK call failed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|P2P")
 	bool SendPacket(const FString& RemoteUserId, const TArray<uint8>& Data, int32 Channel = 0, EEOSPacketReliability Reliability = EEOSPacketReliability::ReliableOrdered);
@@ -91,33 +93,36 @@ public:
 
 	/**
 	 * Accept an incoming P2P connection request.
-	 * SocketName must be the socket name delivered by OnConnectionRequest — the accept only
-	 * matches the pending request when the socket IDs are identical.
+	 * SocketName is the one delivered by OnConnectionRequest; empty means the same. The service
+	 * has one socket, and a request on any other is not its to accept.
 	 * @return true if the SDK accepted the request. False when rejected or failed to start:
-	 * EOS unavailable, no logged-in Connect user, invalid remote ID, or the SDK call failed.
+	 * EOS unavailable, another socket, no logged-in Connect user, invalid remote ID, or the SDK call failed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|P2P")
 	bool AcceptConnection(const FString& RemoteUserId, const FString& SocketName);
 
 	/**
-	 * Close a P2P connection to a specific user.
-	 * Leave SocketName empty to close the socket tracked for that peer (from accept/established),
-	 * falling back to the current outgoing socket.
+	 * Close this service's P2P connection to a specific user. SocketName can stay empty. With the
+	 * name of another socket nothing is closed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|P2P")
 	void CloseConnection(const FString& RemoteUserId, const FString& SocketName = TEXT(""));
 
-	/** Close all P2P connections */
+	/** Close all connections of this service. The game's own connection stays. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|P2P")
 	void CloseAllConnections();
 
 	// ── Relay & NAT ──────────────────────────────────────────────────────────
 
-	/** Set the relay control mode for P2P connections */
+	/**
+	 * Set how players reach each other. The mode holds for the whole EOS platform, so also for the EOS net driver,
+	 * and for connections that start from now on. It works without Enable P2P. When EOS is not up yet, or is created
+	 * anew, the mode is applied as soon as it is there.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "EOS|P2P")
 	void SetRelayControl(EEOSRelayControl RelayMode);
 
-	/** Get the current relay control setting */
+	/** The mode EOS uses now; before EOS is up, the one it will get. */
 	UFUNCTION(BlueprintPure, Category = "EOS|P2P")
 	EEOSRelayControl GetRelayControl() const;
 
@@ -177,15 +182,11 @@ private:
 	 *  given platform. Returns nullptr while no Connect user is logged in (or Platform is null). */
 	EOS_ProductUserId GetLocalProductUserId(EOS_HPlatform PlatformHandle) const;
 
-	/** Platform lookup WITHOUT the Shared base's unconditional not-available warning —
-	 *  the lazy-init/receive ticker runs every frame and must not spam while waiting. */
-	EOS_HPlatform GetPlatformHandleQuiet() const;
-
 	/** True if the given platform handle is still among the SDK manager's active platforms. */
 	static bool IsPlatformStillActive(EOS_HPlatform PlatformHandle);
 
-	/** Lazy init: registers the P2P notifications and applies the default relay mode
-	 *  once the EOS platform and a logged-in Connect user are both available.
+	/** Lazy init: registers the P2P notifications once the EOS platform and a logged-in
+	 *  Connect user are both available.
 	 *  Returns true once initialization has completed (now or previously). Re-runs after
 	 *  TeardownNotifications so a new login (possibly a different PUID) re-registers. */
 	bool TryLazyInitNotifications();
@@ -199,16 +200,30 @@ private:
 	void TeardownNotifications(const FString& CloseReason);
 
 	EEOSNATType CachedNATType = EEOSNATType::Unknown;
-	EEOSRelayControl CurrentRelayControl = EEOSRelayControl::AllowRelays;
 	TArray<FString> ConnectedPeers;
 
-	/** Current socket name for outgoing connections we initiate */
-	FString CurrentSocketName = TEXT("Default");
+	/** The relay mode the project or the game asked for. Unset: EOS keeps the one it starts with. */
+	TOptional<EEOSRelayControl> WantedRelayMode;
+	/** The platform that got WantedRelayMode. */
+	TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> RelayModePlatform;
+	/** Gives WantedRelayMode to the current platform, once. */
+	void ApplyRelayMode();
 
-	/** Socket name each peer's connection runs on (populated on accept and on ConnectionEstablished) */
-	TMap<FString /*PeerId*/, FString /*SocketName*/> PeerSockets;
+	int32 GetNumChannels() const;
+	/** Whether Channel belongs to this service: below P2P Channels, and not one the game's net driver receives on. */
+	bool IsServiceChannel(int32 Channel) const;
+	/** Whether one of the engine's EOS net drivers may receive on this channel. Taking its packets would break the match. */
+	bool IsNetDriverChannel(uint8 Channel) const;
+	/** Reads the EOS net drivers from the engine's list, which does not change while the game runs. */
+	void FindNetDrivers();
+	bool bHasEOSNetDriver = false;
+	/** The channels that follow from the net drivers' names. */
+	TArray<uint8> NetDriverNameChannels;
 
-	/** Whether lazy initialization (notification registration + default relay mode) has completed */
+	/** Hands every waiting packet of one channel to OnPacketReceived. */
+	void ReceivePackets(uint8 Channel);
+
+	/** Whether lazy initialization (notification registration) has completed */
 	bool bNotificationsInitialized = false;
 
 	/** The Product User ID the notifications were registered with. The EOS P2P notifications are
@@ -231,9 +246,12 @@ private:
 	/** Heap context passed as ClientData to the persistent EOS P2P notifications (holds a weak self pointer) */
 	struct FEEOSP2PNotifyContext* NotifyContext = nullptr;
 
-	/** Ticker handle for the lazy-init retry + receive poll loop */
+	/** Ticker handle for the relay mode, the lazy-init retry and the receive poll loop */
 	FTSTicker::FDelegateHandle ReceiveTickerHandle;
+	void StartTicker();
 
-	/** Called every tick: retries lazy init until ready, then drains incoming EOS P2P packets */
+	/** Gives a new platform the relay mode. With Enable P2P it then retries lazy init until ready and drains incoming EOS P2P packets. */
 	bool PollIncomingPackets(float DeltaTime);
+
+	friend struct FEEOSP2PTestAccess;
 };
