@@ -4,7 +4,10 @@
 #include "Platform/EEOSPlatformLobbies.h"
 #include "Sessions/EEOSLobbyJoinRequest.h"
 #include "Sessions/EEOSLobbySubsystem.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PendingNetGame.h"
 #include "OnlineSubsystemTypes.h"
 #include "Shared/EEOSSettings.h"
 #include "Misc/ScopeExit.h"
@@ -72,6 +75,18 @@ struct FEEOSLobbyTestAccess
 	{
 		Subsystem->CreateLobbyCompleteHandle = bPending ? FDelegateHandle(FDelegateHandle::GenerateNewHandle) : FDelegateHandle();
 	}
+	/** A lobby write that EOS has not answered yet. */
+	static void BeginWrite(UEEOSLobbySubsystem* S) { S->UpdateLobbyCompleteHandle = FDelegateHandle(FDelegateHandle::GenerateNewHandle); }
+	static void AnswerWrite(UEEOSLobbySubsystem* S, bool bSuccess) { S->HandleUpdateLobbySessionComplete(S->GetLobbySessionName(), bSuccess); }
+	/** What the ticker does, this many seconds after the exit was accepted. */
+	static void PumpExit(UEEOSLobbySubsystem* S, double SecondsLater)
+	{
+		if (S->WaitingExit.IsSet()) S->WaitingExit->AcceptedSeconds -= SecondsLater;
+		S->PumpWaitingExit();
+	}
+	/** As the engine reports a client that never got into the host's world. */
+	static void FailConnection(UEEOSLobbySubsystem* S, const UNetDriver* Driver)
+	{ S->HandleConnectionFailure(nullptr, Driver, TEXT("PendingConnectionFailure"), TEXT("The game is full.")); }
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSLobbyVisibilityTest,
@@ -285,6 +300,101 @@ bool FEEOSLobbyConnectionRecoveryScopeTest::RunTest(const FString& Parameters)
 	FEEOSLobbyTestAccess::Request(Lobby).Reset();
 	FEEOSLobbyTestAccess::SetShuttingDown(Lobby, true);
 	TestFalse(TEXT("No recovery operations during shutdown"), FEEOSLobbyTestAccess::ShouldRecover(Lobby, GI));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSLobbyExitWaitsForWriteTest,
+	"UnrealExtendedEOS.Lobbies.Lifecycle.ExitWaitsForWrite",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEEOSLobbyExitWaitsForWriteTest::RunTest(const FString&)
+{
+	// Without an online subsystem the exit itself fails, which still shows when it started and that it is answered once.
+	for (const bool bWriteAnswered : {true, false})
+	{
+		UGameInstance* GI = NewObject<UGameInstance>();
+		UEEOSLobbySubsystem* Lobby = NewObject<UEEOSLobbySubsystem>(GI);
+		UEEOSLobbyLifecycleTestObserver* Observer = NewObject<UEEOSLobbyLifecycleTestObserver>(GI);
+		Lobby->OnLobbyDestroyed.AddDynamic(Observer, &UEEOSLobbyLifecycleTestObserver::Destroyed);
+		FNamedOnlineSession Native(Lobby->GetLobbySessionName(), MakeLobbyResult(TEXT("room")).Session);
+		Native.SessionState = EOnlineSessionState::Pending;
+		FEEOSLobbyTestAccess::Refresh(Lobby, &Native);
+		FEEOSLobbyTestAccess::BeginWrite(Lobby);
+
+		TestTrue(TEXT("Leaving is accepted while a write is on its way"), Lobby->LeaveLobby());
+		TestTrue(TEXT("The caller sees an exit in progress"), Lobby->IsLobbyExitInProgress() && Lobby->IsLobbyOperationInFlight());
+		TestFalse(TEXT("A second exit cannot overlap"), Lobby->LeaveLobby());
+		TestEqual(TEXT("No write is queued behind the exit"), Lobby->QueueMemberAttribute(TEXT("Ready"), TEXT("1")), int64(0));
+		TestFalse(TEXT("No kick during the exit"), Lobby->KickMember(TEXT("member")));
+		TestFalse(TEXT("No switch during the exit"), Lobby->JoinLobbyResult(MakeLobbyResult(TEXT("other"))));
+		FEEOSLobbyTestAccess::PumpExit(Lobby, 5.0);
+		TestTrue(TEXT("The exit keeps waiting, and nobody got an answer yet"), Lobby->IsLobbyExitInProgress() && Observer->DestroyCount == 0);
+
+		if (bWriteAnswered) FEEOSLobbyTestAccess::AnswerWrite(Lobby, false);
+		else FEEOSLobbyTestAccess::PumpExit(Lobby, 11.0);
+		TestFalse(TEXT("The exit no longer waits once the write is answered, or overdue"), Lobby->IsLobbyOperationInFlight());
+		TestEqual(TEXT("The caller gets one answer"), Observer->DestroyCount, 1);
+		TestEqual(TEXT("It names the lobby"), Observer->LastId, FString(TEXT("room")));
+		FEEOSLobbyTestAccess::AnswerWrite(Lobby, true);
+		FEEOSLobbyTestAccess::PumpExit(Lobby, 30.0);
+		TestEqual(TEXT("A late answer to the write cannot repeat it"), Observer->DestroyCount, 1);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSLobbyEndsDuringExitWaitTest,
+	"UnrealExtendedEOS.Lobbies.Lifecycle.RemovalAnswersWaitingExit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEEOSLobbyEndsDuringExitWaitTest::RunTest(const FString&)
+{
+	UGameInstance* GI = NewObject<UGameInstance>();
+	UEEOSLobbySubsystem* Lobby = NewObject<UEEOSLobbySubsystem>(GI);
+	UEEOSLobbyLifecycleTestObserver* Observer = NewObject<UEEOSLobbyLifecycleTestObserver>(GI);
+	Lobby->OnLobbyDestroyed.AddDynamic(Observer, &UEEOSLobbyLifecycleTestObserver::Destroyed);
+	FNamedOnlineSession Native(Lobby->GetLobbySessionName(), MakeLobbyResult(TEXT("room")).Session);
+	Native.SessionState = EOnlineSessionState::Pending;
+	FEEOSLobbyTestAccess::Refresh(Lobby, &Native);
+	FEEOSLobbyTestAccess::BeginWrite(Lobby);
+	TestTrue(TEXT("Leaving is accepted"), Lobby->LeaveLobby());
+	FEEOSLobbyTestAccess::RemoteExit(Lobby, nullptr, true); // The owner closes the lobby first.
+	TestEqual(TEXT("The end of the lobby answers the caller"), Observer->DestroyCount, 1);
+	TestTrue(TEXT("Being out is what the caller asked for"), Observer->bLastSuccess && !Lobby->IsLobbyExitInProgress());
+	FEEOSLobbyTestAccess::AnswerWrite(Lobby, false);
+	FEEOSLobbyTestAccess::PumpExit(Lobby, 30.0);
+	TestEqual(TEXT("No second answer after the write"), Observer->DestroyCount, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSLobbyRefusedConnectionTest,
+	"UnrealExtendedEOS.Lobbies.Lifecycle.RefusedConnectionWithoutWorldLeaves",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FEEOSLobbyRefusedConnectionTest::RunTest(const FString&)
+{
+	UEEOSSettings* Settings = GetMutableDefault<UEEOSSettings>();
+	const bool bPreviousRecovery = Settings->bLeaveLobbyOnConnectionFailure;
+	ON_SCOPE_EXIT { Settings->bLeaveLobbyOnConnectionFailure = bPreviousRecovery; };
+	Settings->bLeaveLobbyOnConnectionFailure = true; // In-memory only; never SaveConfig.
+
+	UEEOSConnectingTestGameInstance* GI = NewObject<UEEOSConnectingTestGameInstance>();
+	FWorldContext Context;
+	GI->SetTestContext(&Context);
+	ON_SCOPE_EXIT { GI->SetTestContext(nullptr); };
+	const UNetDriver* Driver = GetDefault<UNetDriver>(); // Only its address matters here.
+	Context.PendingNetGame = NewObject<UPendingNetGame>();
+
+	UEEOSLobbySubsystem* Lobby = NewObject<UEEOSLobbySubsystem>(GI);
+	FNamedOnlineSession Native(Lobby->GetLobbySessionName(), MakeLobbyResult(TEXT("room")).Session);
+	Native.SessionState = EOnlineSessionState::Pending;
+	FEEOSLobbyTestAccess::Refresh(Lobby, &Native);
+	FEEOSLobbyTestAccess::BeginWrite(Lobby); // Usually the guest's own admission proof.
+
+	FEEOSLobbyTestAccess::FailConnection(Lobby, Driver);
+	TestFalse(TEXT("Another game instance's connection cannot affect this membership"), Lobby->IsLobbyExitInProgress());
+	Context.PendingNetGame->NetDriver = GetMutableDefault<UNetDriver>();
+	FEEOSLobbyTestAccess::FailConnection(Lobby, nullptr);
+	TestFalse(TEXT("A failure without world and net driver belongs to nobody"), Lobby->IsLobbyExitInProgress());
+	FEEOSLobbyTestAccess::FailConnection(Lobby, Driver);
+	TestTrue(TEXT("A refused guest leaves, even while a lobby write is on its way"), Lobby->IsLobbyExitInProgress());
+	TestTrue(TEXT("The host's reason stays readable"), Lobby->GetLastLobbyJoinError().Contains(TEXT("The game is full.")));
 	return true;
 }
 

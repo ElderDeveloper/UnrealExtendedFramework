@@ -24,6 +24,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSLobbyMemberJoined, const FStri
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSLobbyMemberLeft, const FString&, MemberId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSLobbyAttributeChanged, const FString&, Key, const FString&, Value);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSLobbyAttributeRemoved, const FString&, Key);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSLobbyMemberAttributesChanged, const FString&, MemberId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSLobbyRemoved, const FString&, LobbyId, const FString&, Reason);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEOSLobbyOwnerChanged, const FString&, NewOwnerId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSLobbyPromotionComplete, bool, bSuccess, const FString&, MemberId);
@@ -102,27 +103,31 @@ public:
 	bool JoinLobbyResult(const FOnlineSessionSearchResult& SearchResult, bool bAuthorized = true);
 
 	/** Leave the current lobby (any member). Completion: OnLobbyDestroyed (exactly once).
-	 *  @return false if rejected (a lobby membership operation is already in flight — no legacy completion
+	 *  While a lobby write is still on its way, the call is accepted and the leave starts after it, or after
+	 *  15 seconds when EOS does not answer the write. Writes still in the queue are canceled.
+	 *  @return false if rejected (a create, join, exit or promotion is already in flight — no legacy completion
 	 *  will fire) or failed pre-flight (not in a lobby / EOS unavailable / interface missing —
-	 *  these DO broadcast OnLobbyDestroyed(false)); true if the leave started. */
+	 *  these DO broadcast OnLobbyDestroyed(false)); true if the leave was accepted. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Lobbies")
 	bool LeaveLobby();
 
 	/** Destroy the current lobby (owner only — non-owners should call LeaveLobby).
 	 *  Uses EOS_Lobby_DestroyLobby, removing it for every member regardless of host migration.
 	 *  Completion: OnLobbyDestroyed after local session/voice cleanup (exactly once).
-	 *  @return false if rejected (a lobby membership operation is already in flight — no legacy completion
+	 *  Waits for a lobby write that is still on its way, as LeaveLobby does.
+	 *  @return false if rejected (a create, join, exit or promotion is already in flight — no legacy completion
 	 *  will fire) or failed pre-flight (not in a lobby / not the owner / EOS unavailable /
 	 *  interface missing — these DO broadcast OnLobbyDestroyed(false)); true if the destroy
-	 *  started. */
+	 *  was accepted. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Lobbies")
 	bool DestroyLobby();
 
 	// ── Lobby Attributes ─────────────────────────────────────────────────────
 
 	/** Set a lobby-level attribute (owner only; synced to all members).
-	 *  OnLobbyAttributeChanged broadcasts from the update completion on success.
-	 *  @return false if rejected (another lobby update is in flight) or failed pre-flight
+	 *  OnLobbyAttributeChanged broadcasts from the update completion on success. While another lobby write is
+	 *  on its way, this one waits its turn like QueueLobbyAttribute.
+	 *  @return false if rejected (the membership is changing, or the queue is full) or failed pre-flight
 	 *  (EOS unavailable / not the owner / interface or settings missing); no legacy change event fires
 	 *  for a false return. Detailed rejection/completion records remain separate. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Lobbies")
@@ -139,8 +144,10 @@ public:
 	// ── Member Attributes ────────────────────────────────────────────────────
 
 	/** Set a per-member attribute for the LOCAL member (e.g., ready status, character selection).
-	 *  Any member may call this; it is published to the lobby via the engine's MemberSettings path.
-	 *  @return false if rejected (another lobby update is in flight) or failed pre-flight;
+	 *  Any member may call this; it is published to the lobby via the engine's MemberSettings path, and the
+	 *  others hear of it through OnLobbyMemberAttributesChanged. While another lobby write is on its way, this
+	 *  one waits its turn like QueueMemberAttribute.
+	 *  @return false if rejected (the membership is changing, or the queue is full) or failed pre-flight;
 	 *  no legacy completion fires for a false return. Detailed records are separate. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Lobbies")
 	bool SetMemberAttribute(const FString& Key, const FString& Value);
@@ -225,15 +232,15 @@ public:
 
 	/** Change lobby joinability (public, friends-only, invite-only). Owner only — routed
 	 *  through UpdateSession, so it shares the single in-flight lobby-update slot with
-	 *  SetLobbyAttribute/SetMemberAttribute.
-	 *  @return false if rejected (another lobby update is in flight) or failed pre-flight;
+	 *  SetLobbyAttribute/SetMemberAttribute and waits its turn behind them, like QueueLobbyVisibility.
+	 *  @return false if rejected (the membership is changing, or the queue is full) or failed pre-flight;
 	 *  no legacy completion fires for a false return. Detailed records are separate. */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Lobbies")
 	bool SetLobbyJoinable(bool bIsPublic);
 
-	/** Send a lobby invite to a specific user.
+	/** Send a lobby invite to a specific user. A lobby write on its way does not block it.
 	 *  @return false if the invite could not be issued (EOS unavailable / interface missing /
-	 *  unparsable user id). */
+	 *  unparsable user id / the membership is changing). */
 	UFUNCTION(BlueprintCallable, Category = "EOS|Lobbies")
 	bool InviteToLobby(const FString& UserId);
 
@@ -243,7 +250,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "EOS|Lobbies")
 	bool IsInLobby() const;
 
-	/** Whether local leave/backend closure is still draining callbacks. */
+	/** Whether an accepted leave or destroy has not finished yet, including one that still waits for a lobby write. */
 	UFUNCTION(BlueprintPure, Category = "EOS|Lobbies")
 	bool IsLobbyExitInProgress() const;
 
@@ -280,6 +287,11 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Lobbies")
 	FOnEOSLobbyAttributeChanged OnLobbyAttributeChanged;
+
+	/** A member changed their attributes, for example ready or not. Read them with GetMemberAttribute.
+	 *  Not sent for what a member brings along when joining: OnLobbyMemberJoined covers that. */
+	UPROPERTY(BlueprintAssignable, Category = "EOS|Lobbies")
+	FOnEOSLobbyMemberAttributesChanged OnLobbyMemberAttributesChanged;
 
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Lobbies")
 	FOnEOSLobbyOwnerChanged OnLobbyOwnerChanged;
@@ -465,6 +477,7 @@ private:
 	FDelegateHandle ParticipantJoinedHandle;
 	FDelegateHandle ParticipantLeftHandle;
 	FDelegateHandle SessionSettingsUpdatedHandle;
+	FDelegateHandle ParticipantSettingsUpdatedHandle;
 
 	/** Lifetime destroy listener for REMOTE lobby closure (owner destroyed the lobby /
 	 *  backend closed it). Consumed only when no own leave/destroy op is in flight — the
@@ -522,10 +535,13 @@ private:
 	TMap<int64, double> AcceptedUpdateStartSeconds;
 	TArray<int64> UpdateOutcomeOrder;
 	void PublishLobbyUpdateOutcome(const FEEOSOperationOutcome& Outcome);
-	bool AcquireLobbyMembership(FName Operation, const FString& TargetId = FString());
+	IOnlineSessionPtr GetLobbySessions() const;
+	bool AcquireLobbyMembership(FName Operation, const FString& TargetId = FString(), int64 RequestId = 0);
 	bool SubmitLobbyCreation();
 	void FinishLobbyCreation(bool bSuccess, EEOSOperationCode Code, const FString& Message, EEOSResultSource Source = EEOSResultSource::Plugin, const FString& NativeResult = FString());
 	bool StartLobbyUpdate(EPendingLobbyUpdate Kind, const FString& Key, const FString& Value, int64 RequestId = 0);
+	/** Starts the write, or queues it while another one is on its way. */
+	bool WriteLobby(EPendingLobbyUpdate Kind, const FString& Key, const FString& Value);
 	int64 EnqueueLobbyUpdate(EPendingLobbyUpdate Kind, const FString& Key, const FString& Value);
 	void PumpLobbyUpdates();
 	void CancelQueuedLobbyUpdates();
@@ -550,7 +566,35 @@ private:
 
 	void HandleCreateSessionComplete(FName InSessionName, bool bWasSuccessful);
 	void HandleFindSessionsComplete(bool bWasSuccessful);
+	/** A create, join, exit or promotion is running, or an exit waits for a write. */
+	bool IsMembershipChangeInFlight() const;
+	/** The above, or a lobby write is running. */
 	bool IsMembershipOperationInFlight() const;
+
+	/** An accepted LeaveLobby or DestroyLobby that waits for the lobby write on its way: the native update
+	 *  completion carries only the session name, so leaving first would leave its answer to the next lobby. */
+	struct FWaitingExit
+	{
+		FName Operation;
+		int64 RequestId = 0;
+		FString LobbyId;
+		bool bDestroy = false;
+		int64 CallContext = 0;
+		double AcceptedSeconds = 0.0;
+	};
+	TOptional<FWaitingExit> WaitingExit;
+	bool RequestLobbyExit(FName Operation, bool bDestroy);
+	bool BeginLobbyExit(FName Operation, bool bDestroy, int64 RequestId = 0);
+	/** Starts the waiting exit once the write is answered, or once it has waited long enough. */
+	void PumpWaitingExit();
+	/** Answers an exit that did not start. */
+	void FailLobbyExit(FName Operation, EEOSOperationCode Code, const FString& Message, const FString& LobbyId);
+	/** Reports a lobby that ended by itself. This answers an exit that was still waiting for it, too. */
+	void BroadcastLobbyEnded(bool bSuccess, const FString& LobbyId);
+	/** Gives up on a lobby write that EOS does not answer. */
+	void AbandonLobbyUpdate();
+	void ClearActiveLobbyUpdate();
+
 	bool StartLobbyExit(const IOnlineSessionPtr& Sessions, bool bDeleteBackend, FEEOSLobbyExitRequest::EContinuation Continuation);
 	void HandleBackendLobbyDeleted(uint64 Token, const FString& LobbyId, bool bDeleted, const FString& SDKResult);
 	void FinishLobbyExit(bool bNativeSuccess);
@@ -572,6 +616,10 @@ private:
 	void RefreshLobbyState(const FNamedOnlineSession* Session);
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
+	/** World is null while a client is still connecting; NetDriver then tells whether the connection was ours. */
+	void HandleConnectionFailure(UWorld* World, const UNetDriver* NetDriver, const TCHAR* Reason, const FString& Error);
+	/** Whether our game instance is connecting through this driver and has not entered the host's world yet. */
+	bool IsPendingConnection(const UNetDriver* NetDriver) const;
 	bool ShouldLeaveAfterConnectionFailure(const UGameInstance* FailureGameInstance) const;
 	friend struct FEEOSLobbyTestAccess;
 
@@ -582,6 +630,7 @@ private:
 	void HandleSessionParticipantJoined(FName InSessionName, const FUniqueNetId& UniqueId);
 	void HandleSessionParticipantLeft(FName InSessionName, const FUniqueNetId& UniqueId, EOnSessionParticipantLeftReason Reason);
 	void HandleSessionSettingsUpdated(FName InSessionName, const FOnlineSessionSettings& UpdatedSettings);
+	void HandleParticipantSettingsUpdated(FName InSessionName, const FUniqueNetId& UniqueId, const FOnlineSessionSettings& UpdatedSettings);
 
 	/** Rebuild CachedLobbyAttributes from the given settings; optionally broadcast
 	 *  OnLobbyAttributeChanged for keys whose value actually changed. */

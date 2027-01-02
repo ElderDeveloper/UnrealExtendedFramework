@@ -17,6 +17,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Engine/NetDriver.h"
+#include "Engine/PendingNetGame.h"
 #include "Async/Async.h"
 
 #include "IEOSSDKManager.h"
@@ -27,6 +28,9 @@ static const FName LOBBY_SESSION_NAME = TEXT("EOS_Lobby");
 
 /** Owner tag this subsystem uses with the shared UEEOSSearchCoordinator. */
 static const FName LobbySearchOwner(TEXT("EEOSLobbySubsystem"));
+
+/** How long an accepted exit waits for a lobby write. EOS answers within a second or two; TickLobbyOwner reports the stall at the same time. */
+static constexpr double MaxExitWaitSeconds = 15.0;
 
 namespace
 {
@@ -238,6 +242,12 @@ bool UEEOSLobbySubsystem::ShutdownLobby(float MaxSeconds)
 	bShuttingDown = true; // No create/join continuation or gameplay broadcast may escape the drain.
 	if (bShutdownFlushed) return !IsMembershipOperationInFlight() && !bInLobby;
 	bShutdownFlushed = true;
+	if (WaitingExit.IsSet())
+	{
+		// The exit below takes over and keeps to what was asked: only a destroy closes an owned lobby for everybody.
+		HandOverLobbyId = WaitingExit->bDestroy ? FString() : WaitingExit->LobbyId;
+		WaitingExit.Reset();
+	}
 	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
 	const IOnlineSessionPtr Sessions = EOSSub ? EOSSub->GetSessionInterface() : IOnlineSessionPtr();
 	EOS_HPlatform Platform = GetPlatformHandle();
@@ -325,6 +335,7 @@ void UEEOSLobbySubsystem::Deinitialize()
 	JoinRequest.Reset();
 	RemoveExitCloseNotification();
 	ExitRequest.Reset();
+	WaitingExit.Reset();
 	bPromotionPending = false;
 	++PromotionToken;
 	PromotionLobbyId.Empty();
@@ -333,6 +344,7 @@ void UEEOSLobbySubsystem::Deinitialize()
 	ParticipantJoinedHandle.Reset();
 	ParticipantLeftHandle.Reset();
 	SessionSettingsUpdatedHandle.Reset();
+	ParticipantSettingsUpdatedHandle.Reset();
 	LifetimeDestroyHandle.Reset();
 
 	// If a lobby search of ours was still in flight, free the cross-subsystem search slot.
@@ -371,9 +383,11 @@ void UEEOSLobbySubsystem::UnbindLifetimeNotifications()
 		NotificationSessions->ClearOnSessionParticipantJoinedDelegate_Handle(ParticipantJoinedHandle);
 		NotificationSessions->ClearOnSessionParticipantLeftDelegate_Handle(ParticipantLeftHandle);
 		NotificationSessions->ClearOnSessionSettingsUpdatedDelegate_Handle(SessionSettingsUpdatedHandle);
+		NotificationSessions->ClearOnSessionParticipantSettingsUpdatedDelegate_Handle(ParticipantSettingsUpdatedHandle);
 		NotificationSessions->ClearOnDestroySessionCompleteDelegate_Handle(LifetimeDestroyHandle);
 	}
 	ParticipantJoinedHandle.Reset(); ParticipantLeftHandle.Reset(); SessionSettingsUpdatedHandle.Reset(); LifetimeDestroyHandle.Reset();
+	ParticipantSettingsUpdatedHandle.Reset();
 	NotificationSessions.Reset();
 }
 bool UEEOSLobbySubsystem::CanDeliverLobbyNotification(FName SessionName, bool bAllowRemoval) const
@@ -430,6 +444,8 @@ bool UEEOSLobbySubsystem::TryRegisterLifetimeNotifications()
 				FOnSessionParticipantLeftDelegate::CreateUObject(this, &UEEOSLobbySubsystem::HandleSessionParticipantLeft));
 			SessionSettingsUpdatedHandle = SessionInterface->AddOnSessionSettingsUpdatedDelegate_Handle(
 				FOnSessionSettingsUpdatedDelegate::CreateUObject(this, &UEEOSLobbySubsystem::HandleSessionSettingsUpdated));
+			ParticipantSettingsUpdatedHandle = SessionInterface->AddOnSessionParticipantSettingsUpdatedDelegate_Handle(
+				FOnSessionParticipantSettingsUpdatedDelegate::CreateUObject(this, &UEEOSLobbySubsystem::HandleParticipantSettingsUpdated));
 
 			// Lifetime destroy listener: a REMOTE lobby closure (owner destroyed it, backend
 			// closed it) makes the engine destroy the named lobby session without any local
@@ -658,9 +674,14 @@ bool UEEOSLobbySubsystem::FindLobbiesFiltered(int32 MaxResults, const TMap<FStri
 	return bStarted;
 }
 
+bool UEEOSLobbySubsystem::IsMembershipChangeInFlight() const
+{
+	return CreateLobbyCompleteHandle.IsValid() || ExitRequest.IsActive() || bPromotionPending || JoinRequest.IsActive() || WaitingExit.IsSet();
+}
+
 bool UEEOSLobbySubsystem::IsMembershipOperationInFlight() const
 {
-	return CreateLobbyCompleteHandle.IsValid() || ExitRequest.IsActive() || bPromotionPending || JoinRequest.IsActive() || UpdateLobbyCompleteHandle.IsValid();
+	return IsMembershipChangeInFlight() || UpdateLobbyCompleteHandle.IsValid();
 }
 
 bool UEEOSLobbySubsystem::JoinLobby(int32 SearchResultIndex)
@@ -839,8 +860,8 @@ void UEEOSLobbySubsystem::RefreshLobbyState(const FNamedOnlineSession* Session)
 	{
 		Local = TestLobbyUser;
 		bHasLocalId = !Local->ToString().IsEmpty();
-		TestNamedLobby.Reset();
-		if (Session) TestNamedLobby = MakeShared<FNamedOnlineSession>(*Session);
+		if (!Session) TestNamedLobby.Reset();
+		else if (Session != TestNamedLobby.Get()) TestNamedLobby = MakeShared<FNamedOnlineSession>(*Session);
 	}
 #endif
 	const bool bLocalMember = bHasLocalId && IsLocalLobbyMember(Session, Local);
@@ -906,7 +927,7 @@ void UEEOSLobbySubsystem::FinishJoiningLobby(bool bSuccess, const FString& Error
 	// retry would then be refused as "Already in the requested lobby". Skipped when a listener
 	// has already started other membership work.
 	if (!bSuccess && bContextCurrent && !bShuttingDown && bInLobby && !TargetId.IsEmpty() && CurrentLobbyId == TargetId
-		&& !IsMembershipOperationInFlight())
+		&& !IsMembershipChangeInFlight())
 	{
 		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLobbySubsystem: Join of '%s' failed but left this player in it; leaving so another join can start."),
 			*FEEOSNativeOperationLease::SafeField(TargetId));
@@ -916,15 +937,15 @@ void UEEOSLobbySubsystem::FinishJoiningLobby(bool bSuccess, const FString& Error
 
 bool UEEOSLobbySubsystem::ShouldLeaveAfterConnectionFailure(const UGameInstance* FailureGameInstance) const
 {
+	// A lobby write on its way is no reason to stay: the exit waits for it.
 	const UEEOSSettings* Settings = GetEOSSettings();
 	return !bShuttingDown && FailureGameInstance && FailureGameInstance == GetGameInstance()
-		&& (!Settings || Settings->bLeaveLobbyOnConnectionFailure) && !IsMembershipOperationInFlight();
+		&& (!Settings || Settings->bLeaveLobbyOnConnectionFailure) && !IsMembershipChangeInFlight();
 }
 
 void UEEOSLobbySubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& Error)
 {
-	if (!World || !ShouldLeaveAfterConnectionFailure(World->GetGameInstance()) || !NetDriver
-		|| NetDriver->GetNetDriverDefinition() != FName(TEXT("GameNetDriver"))) return;
+	if (!NetDriver || NetDriver->GetNetDriverDefinition() != FName(TEXT("GameNetDriver"))) return;
 	switch (FailureType)
 	{
 	case ENetworkFailure::PendingConnectionFailure:
@@ -935,8 +956,7 @@ void UEEOSLobbySubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
 	case ENetworkFailure::OutdatedServer:
 	case ENetworkFailure::NetGuidMismatch:
 	case ENetworkFailure::NetChecksumMismatch:
-		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLobbySubsystem: Game network failure: %s"), ENetworkFailure::ToString(FailureType));
-		HandleTravelFailure(World, ETravelFailure::ClientTravelFailure, Error);
+		HandleConnectionFailure(World, NetDriver, ENetworkFailure::ToString(FailureType), Error);
 		break;
 	default:
 		break;
@@ -945,78 +965,131 @@ void UEEOSLobbySubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
 
 void UEEOSLobbySubsystem::HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error)
 {
-	if (!World || !ShouldLeaveAfterConnectionFailure(World->GetGameInstance())) return;
-	IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
-	const IOnlineSessionPtr Sessions = EOSSub ? EOSSub->GetSessionInterface() : IOnlineSessionPtr();
-	const FNamedOnlineSession* Session = Sessions.IsValid() ? Sessions->GetNamedSession(LOBBY_SESSION_NAME) : nullptr;
+	HandleConnectionFailure(World, nullptr, ETravelFailure::ToString(FailureType), Error);
+}
+
+bool UEEOSLobbySubsystem::IsPendingConnection(const UNetDriver* NetDriver) const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const FWorldContext* Context = GameInstance ? GameInstance->GetWorldContext() : nullptr;
+	return NetDriver && Context && Context->PendingNetGame && Context->PendingNetGame->NetDriver.Get() == NetDriver;
+}
+
+void UEEOSLobbySubsystem::HandleConnectionFailure(UWorld* World, const UNetDriver* NetDriver, const TCHAR* Reason, const FString& Error)
+{
+	// A client gets a world from its net driver only when it enters the host's level. Until then the engine reports
+	// failures without one: a host that turns the player away (PendingConnectionFailure) as well as a host that
+	// never answers (ConnectionTimeout). The player joined the lobby to get there, so both end the membership.
+	const UGameInstance* FailedGameInstance = World ? World->GetGameInstance() : IsPendingConnection(NetDriver) ? GetGameInstance() : nullptr;
+	if (!ShouldLeaveAfterConnectionFailure(FailedGameInstance)) return;
 	// Hosting a lobby is independent of an unrelated travel failure; recover clients only.
-	if (!Session || World->GetNetMode() == NM_ListenServer || World->GetNetMode() == NM_DedicatedServer) return;
+	if (World && (World->GetNetMode() == NM_ListenServer || World->GetNetMode() == NM_DedicatedServer)) return;
+	const IOnlineSessionPtr Sessions = GetLobbySessions();
+	const FNamedOnlineSession* Session = Sessions.IsValid() ? Sessions->GetNamedSession(LOBBY_SESSION_NAME) : nullptr;
+#if WITH_DEV_AUTOMATION_TESTS
+	if (TestLobbyUser.IsValid()) Session = TestNamedLobby.Get();
+#endif
+	if (!Session) return;
 	RefreshLobbyState(Session);
-	LastLobbyJoinError = FString::Printf(TEXT("Game connection failed (%s): %s"), ETravelFailure::ToString(FailureType), *Error);
+	LastLobbyJoinError = FString::Printf(TEXT("Game connection failed (%s): %s"), Reason, *Error);
 	UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLobbySubsystem: %s; leaving lobby '%s' so another join can start"), *FEEOSNativeOperationLease::SafeField(LastLobbyJoinError), *FEEOSNativeOperationLease::SafeField(CurrentLobbyId));
 	LeaveLobby();
 }
 
-bool UEEOSLobbySubsystem::LeaveLobby()
+bool UEEOSLobbySubsystem::LeaveLobby() { return RequestLobbyExit(TEXT("LeaveLobby"), /*bDestroy*/ false); }
+
+bool UEEOSLobbySubsystem::DestroyLobby() { return RequestLobbyExit(TEXT("DestroyLobby"), /*bDestroy*/ true); }
+
+bool UEEOSLobbySubsystem::RequestLobbyExit(const FName Operation, const bool bDestroy)
 {
-	if (IsMembershipOperationInFlight() || bShuttingDown)
+	if (IsMembershipChangeInFlight() || bShuttingDown)
 	{
-		RejectOperation(TEXT("LeaveLobby"), EEOSOperationCode::Busy, TEXT("Lobby membership/update work is pending.")); return false;
+		RejectOperation(Operation, EEOSOperationCode::Busy, TEXT("Lobby membership work is pending.")); return false;
 	}
-	IOnlineSubsystem* OSS = GetEOSOnlineSubsystem();
-	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
+	const IOnlineSessionPtr Sessions = GetLobbySessions();
 	if (Sessions.IsValid()) RefreshLobbyState(Sessions->GetNamedSession(LOBBY_SESSION_NAME));
-	if (!Sessions.IsValid() || !bInLobby)
+	const bool bWritePending = UpdateLobbyCompleteHandle.IsValid();
+	if (!bInLobby || (!Sessions.IsValid() && !bWritePending) || (bDestroy && !IsLobbyOwner()))
 	{
-		const auto Outcome = CompleteOperation(TEXT("LeaveLobby"), false, EEOSOperationCode::InvalidTarget, TEXT("A usable native lobby is required."), CurrentLobbyId);
-		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-		OnLobbyDestroyed.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome); return false;
+		FailLobbyExit(Operation, EEOSOperationCode::InvalidTarget, bDestroy ? TEXT("A usable owned native lobby is required.") : TEXT("A usable native lobby is required."), CurrentLobbyId);
+		return false;
 	}
-	if (!AcquireLobbyMembership(TEXT("LeaveLobby"), CurrentLobbyId)) return false;
+	if (!bWritePending) return BeginLobbyExit(Operation, bDestroy);
+
+	FWaitingExit& Exit = WaitingExit.Emplace();
+	Exit.Operation = Operation; Exit.LobbyId = CurrentLobbyId; Exit.bDestroy = bDestroy;
+	Exit.CallContext = EFCallContext::GetActive(); Exit.AcceptedSeconds = FPlatformTime::Seconds();
+	Exit.RequestId = BeginOperation(Operation, CurrentLobbyId);
+	TagOperationContext(Operation, CurrentLobbyId, int64(LobbyGeneration));
+	SetOperationPhase(Operation, TEXT("WaitingForUpdate"));
+	UE_LOG(LogExtendedEOS, Log, TEXT("EOSLobbyExit Request=%lld Lobby=%s Phase=WaitingForUpdate Update=%lld"), Exit.RequestId, *FEEOSNativeOperationLease::SafeField(CurrentLobbyId), PendingUpdateRequestId);
+	CancelQueuedLobbyUpdates();
+	return true;
+}
+
+bool UEEOSLobbySubsystem::BeginLobbyExit(const FName Operation, const bool bDestroy, const int64 RequestId)
+{
+	if (!AcquireLobbyMembership(Operation, CurrentLobbyId, RequestId)) return false;
 	const int64 Token = MembershipLease.GetRequestId();
-	if (!StartLobbyExit(Sessions, false, FEEOSLobbyExitRequest::EContinuation::None))
+	if (!StartLobbyExit(OperationSessions, bDestroy, FEEOSLobbyExitRequest::EContinuation::None))
 	{
 		if (MembershipLease.GetRequestId() == Token)
 		{
 			MembershipLease.Reset(); OperationSessions.Reset();
-			const auto Outcome = CompleteOperation(TEXT("LeaveLobby"), false, EEOSOperationCode::NativeStartRejected, TEXT("Lobby exit could not start."), CurrentLobbyId);
-			FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-			OnLobbyDestroyed.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome);
+			FailLobbyExit(Operation, EEOSOperationCode::NativeStartRejected, TEXT("Lobby exit could not start."), CurrentLobbyId);
 		}
 		return false;
 	}
 	return true;
 }
 
-bool UEEOSLobbySubsystem::DestroyLobby()
+void UEEOSLobbySubsystem::PumpWaitingExit()
 {
-	if (IsMembershipOperationInFlight() || bShuttingDown)
+	if (!WaitingExit.IsSet() || bShuttingDown) return;
+	const auto IsLobbyGone = [this] { return !bInLobby || CurrentLobbyId != WaitingExit->LobbyId; };
+	if (UpdateLobbyCompleteHandle.IsValid() && !IsLobbyGone())
 	{
-		RejectOperation(TEXT("DestroyLobby"), EEOSOperationCode::Busy, TEXT("Lobby membership/update work is pending.")); return false;
+		if (FPlatformTime::Seconds() - WaitingExit->AcceptedSeconds < MaxExitWaitSeconds) return;
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSLobbySubsystem: EOS did not answer a lobby write for %.0f seconds; the exit from lobby '%s' goes ahead without it"),
+			MaxExitWaitSeconds, *FEEOSNativeOperationLease::SafeField(WaitingExit->LobbyId));
+		AbandonLobbyUpdate();
+		if (!WaitingExit.IsSet() || bShuttingDown) return; // A listener of the abandoned write shut the lobby down.
 	}
-	IOnlineSubsystem* OSS = GetEOSOnlineSubsystem();
-	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
-	if (Sessions.IsValid()) RefreshLobbyState(Sessions->GetNamedSession(LOBBY_SESSION_NAME));
-	if (!Sessions.IsValid() || !bInLobby || !IsLobbyOwner())
+	const bool bGone = IsLobbyGone();
+	const FWaitingExit Exit = WaitingExit.GetValue();
+	WaitingExit.Reset();
+	EFCallContext::FScope CallScope(Exit.CallContext);
+	if (bGone)
 	{
-		const auto Outcome = CompleteOperation(TEXT("DestroyLobby"), false, EEOSOperationCode::InvalidTarget, TEXT("A usable owned native lobby is required."), CurrentLobbyId);
-		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-		OnLobbyDestroyed.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome); return false;
+		FailLobbyExit(Exit.Operation, EEOSOperationCode::Canceled, TEXT("The lobby membership retired before the exit started."), Exit.LobbyId);
 	}
-	if (!AcquireLobbyMembership(TEXT("DestroyLobby"), CurrentLobbyId)) return false;
-	const int64 Token = MembershipLease.GetRequestId();
-	if (!StartLobbyExit(Sessions, true, FEEOSLobbyExitRequest::EContinuation::None))
+	else if (Exit.bDestroy && !IsLobbyOwner())
 	{
-		if (MembershipLease.GetRequestId() == Token)
-		{
-			MembershipLease.Reset(); OperationSessions.Reset();
-			const auto Outcome = CompleteOperation(TEXT("DestroyLobby"), false, EEOSOperationCode::NativeStartRejected, TEXT("Lobby exit could not start."), CurrentLobbyId);
-			FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-			OnLobbyDestroyed.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome);
-		}
-		return false;
+		FailLobbyExit(Exit.Operation, EEOSOperationCode::InvalidTarget, TEXT("The lobby got another owner before the exit started."), Exit.LobbyId);
 	}
-	return true;
+	else if (!BeginLobbyExit(Exit.Operation, Exit.bDestroy, Exit.RequestId) && GetActiveOperationOutcome(Exit.Operation).RequestId == Exit.RequestId)
+	{
+		// Refused before it began, which answers nobody; the caller was told that the exit is on its way.
+		FailLobbyExit(Exit.Operation, EEOSOperationCode::NativeStartRejected, TEXT("Lobby exit could not start."), Exit.LobbyId);
+	}
+}
+
+void UEEOSLobbySubsystem::FailLobbyExit(const FName Operation, const EEOSOperationCode Code, const FString& Message, const FString& LobbyId)
+{
+	const auto Outcome = CompleteOperation(Operation, false, Code, Message, CurrentLobbyId);
+	FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+	OnLobbyDestroyed.Broadcast(false, LobbyId); OnOperationCompleted.Broadcast(Outcome);
+}
+
+void UEEOSLobbySubsystem::BroadcastLobbyEnded(const bool bSuccess, const FString& LobbyId)
+{
+	if (!WaitingExit.IsSet()) { OnLobbyDestroyed.Broadcast(bSuccess, LobbyId); return; }
+	const FWaitingExit Exit = WaitingExit.GetValue();
+	WaitingExit.Reset();
+	const auto Outcome = CompleteOperation(Exit.Operation, true, EEOSOperationCode::Succeeded, TEXT("The lobby membership ended before the exit started."), CurrentLobbyId);
+	FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+	EFCallContext::FScope CallScope(Exit.CallContext);
+	OnLobbyDestroyed.Broadcast(bSuccess, LobbyId); OnOperationCompleted.Broadcast(Outcome);
 }
 
 bool UEEOSLobbySubsystem::StartLobbyExit(const IOnlineSessionPtr& Sessions, bool bDeleteBackend, FEEOSLobbyExitRequest::EContinuation Continuation)
@@ -1217,9 +1290,12 @@ void UEEOSLobbySubsystem::FinishLobbyExit(bool bNativeSuccess)
 	else
 	{
 		const FName Operation = MembershipLease.GetOperation();
-		MembershipLease.Reset(); OperationSessions.Reset();
+		// Report under the call context of the caller that started the exit (see EFCallContext).
+		const int64 CallContext = MembershipLease.IsValid() ? MembershipCallContext : EFCallContext::GetActive();
+		MembershipLease.Reset(); OperationSessions.Reset(); MembershipCallContext = 0;
 		const auto Outcome = CompleteOperation(Operation, bSuccess, bSuccess ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, bSuccess ? TEXT("Lobby exit completed.") : TEXT("Lobby exit failed; native membership was reconciled."), CurrentLobbyId, NativeResult, Source, SDKResult);
 		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+		EFCallContext::FScope CallScope(CallContext);
 		OnLobbyDestroyed.Broadcast(bSuccess, ClosedId); OnOperationCompleted.Broadcast(Outcome);
 	}
 }
@@ -1228,7 +1304,7 @@ void UEEOSLobbySubsystem::FinishLobbyExit(bool bNativeSuccess)
 
 bool UEEOSLobbySubsystem::SetLobbyAttribute(const FString& Key, const FString& Value)
 {
-	return StartLobbyUpdate(EPendingLobbyUpdate::LobbyAttribute, Key, Value);
+	return WriteLobby(EPendingLobbyUpdate::LobbyAttribute, Key, Value);
 }
 
 FString UEEOSLobbySubsystem::GetLobbyAttribute(const FString& Key) const
@@ -1249,7 +1325,7 @@ TMap<FString, FString> UEEOSLobbySubsystem::GetAllLobbyAttributes() const
 
 bool UEEOSLobbySubsystem::SetMemberAttribute(const FString& Key, const FString& Value)
 {
-	return StartLobbyUpdate(EPendingLobbyUpdate::MemberAttribute, Key, Value);
+	return WriteLobby(EPendingLobbyUpdate::MemberAttribute, Key, Value);
 }
 
 FString UEEOSLobbySubsystem::GetMemberAttribute(const FString& MemberId, const FString& Key) const
@@ -1396,7 +1472,7 @@ bool UEEOSLobbySubsystem::KickMember(const FString& MemberId)
 	{
 		return false; // the shutdown drain broadcasts nothing
 	}
-	if (CreateLobbyCompleteHandle.IsValid() || ExitRequest.IsActive() || JoinRequest.IsActive() || bPromotionPending)
+	if (IsMembershipChangeInFlight())
 	{
 		RejectOperation(TEXT("KickMember"), EEOSOperationCode::Busy, TEXT("Lobby membership or ownership is changing."));
 		return false;
@@ -1652,12 +1728,13 @@ bool UEEOSLobbySubsystem::PromoteMember(const FString& MemberId)
 
 bool UEEOSLobbySubsystem::SetLobbyJoinable(bool bIsPublic)
 {
-	return StartLobbyUpdate(EPendingLobbyUpdate::Joinability, FString(), bIsPublic ? TEXT("Public") : TEXT("Private"));
+	return WriteLobby(EPendingLobbyUpdate::Joinability, FString(), bIsPublic ? TEXT("Public") : TEXT("Private"));
 }
 
 bool UEEOSLobbySubsystem::InviteToLobby(const FString& UserId)
 {
-	if (bShuttingDown || IsMembershipOperationInFlight()) return false;
+	// An invite is a request of its own, like a kick: a lobby write on its way is no reason to refuse it.
+	if (bShuttingDown || IsMembershipChangeInFlight()) return false;
 	if (!IsEOSAvailable())
 	{
 		LogEOSUnavailable(TEXT("InviteToLobby"));
@@ -1823,7 +1900,7 @@ void UEEOSLobbySubsystem::ReconcileRemoteLobbyExit(const FNamedOnlineSession* Se
 	const bool bHadMembership = bInLobby;
 	const FString ClosedId = CurrentLobbyId;
 	RefreshLobbyState(Session); // Unreal removes the local named lobby even on an EOS leave error.
-	if (bHadMembership && !bInLobby && !bShuttingDown) OnLobbyDestroyed.Broadcast(bWasSuccessful, ClosedId);
+	if (bHadMembership && !bInLobby && !bShuttingDown) BroadcastLobbyEnded(bWasSuccessful, ClosedId);
 }
 
 bool UEEOSLobbySubsystem::ShouldHandleLocalMemberRemoval() const
@@ -1866,6 +1943,7 @@ bool UEEOSLobbySubsystem::TickLobbyOwner(float)
 		ResetLobbyState();
 		UE_LOG(LogExtendedEOS, Log, TEXT("EOSLobbyReconcile Phase=IdentityRetired Generation=%llu CachedMember=0 NativeRemovalNotAssumed=1"), LobbyGeneration);
 	}
+	PumpWaitingExit();
 	if (!bShuttingDown && !IsMembershipOperationInFlight())
 	{
 		IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
@@ -1900,13 +1978,7 @@ void UEEOSLobbySubsystem::HandleUpdateLobbySessionComplete(FName InSessionName, 
 	const bool bSubmissionRejected = bUpdateSubmissionRejected;
 	bUpdateSubmissionRejected = false;
 	if (!bWasSuccessful) RollbackStagedLobbyUpdate();
-	if (UpdateSessions.IsValid()) UpdateSessions->ClearOnUpdateSessionCompleteDelegate_Handle(UpdateLobbyCompleteHandle);
-	UpdateLobbyCompleteHandle.Reset();
-	PendingUpdateKind = EPendingLobbyUpdate::None;
-	PendingUpdateRequestId = 0;
-	PendingAttributeKey.Empty(); PendingAttributeValue.Empty(); PendingUpdateLobbyId.Empty();
-	PendingUpdateMember.Reset(); PreviousUpdateSetting.Reset();
-	UpdateSessions.Reset(); UpdateLease.Reset();
+	ClearActiveLobbyUpdate();
 	const auto Outcome = bAlreadyRetired ? UpdateOutcomeHistory.FindChecked(Completed.RequestId) : CompleteOperation(TEXT("UpdateLobby"), bWasSuccessful && bCurrent,
 		!bCurrent ? EEOSOperationCode::Canceled : bWasSuccessful ? EEOSOperationCode::Succeeded : bSubmissionRejected ? EEOSOperationCode::NativeStartRejected : EEOSOperationCode::NativeFailure,
 		!bCurrent ? TEXT("Lobby generation retired before update completion.") : bWasSuccessful ? TEXT("Lobby update applied.") : bSubmissionRejected ? TEXT("Native lobby update refused submission.") : TEXT("Native lobby update failed."),
@@ -1934,7 +2006,27 @@ void UEEOSLobbySubsystem::HandleUpdateLobbySessionComplete(FName InSessionName, 
 		FollowerOutcome.RequestId = Id;
 		PublishLobbyUpdateOutcome(FollowerOutcome);
 	}
-	if (bShuttingDown) CancelQueuedLobbyUpdates(); else PumpLobbyUpdates();
+	if (bShuttingDown) CancelQueuedLobbyUpdates();
+	else if (WaitingExit.IsSet()) PumpWaitingExit();
+	else PumpLobbyUpdates();
+}
+
+void UEEOSLobbySubsystem::ClearActiveLobbyUpdate()
+{
+	if (UpdateSessions.IsValid()) UpdateSessions->ClearOnUpdateSessionCompleteDelegate_Handle(UpdateLobbyCompleteHandle);
+	UpdateLobbyCompleteHandle.Reset();
+	PendingUpdateKind = EPendingLobbyUpdate::None;
+	PendingUpdateRequestId = 0;
+	PendingAttributeKey.Empty(); PendingAttributeValue.Empty(); PendingUpdateLobbyId.Empty();
+	PendingUpdateMember.Reset(); PreviousUpdateSetting.Reset();
+	UpdateSessions.Reset(); UpdateLease.Reset();
+}
+
+void UEEOSLobbySubsystem::AbandonLobbyUpdate()
+{
+	// Whether EOS applied the write stays unknown, so the staged value is not rolled back.
+	RetireActiveLobbyUpdate(TEXT("EOS did not answer the lobby write in time; its result is unknown."));
+	ClearActiveLobbyUpdate();
 }
 
 void UEEOSLobbySubsystem::HandleSessionParticipantJoined(FName InSessionName, const FUniqueNetId& UniqueId)
@@ -2014,7 +2106,7 @@ void UEEOSLobbySubsystem::HandleSessionParticipantLeft(FName InSessionName, cons
 			if (bShuttingDown || LobbyGeneration != RemovedGeneration) return;
 			OnLobbyRemoved.Broadcast(DestroyedId, RemovalReason);
 			if (bShuttingDown || LobbyGeneration != RemovedGeneration) return;
-			OnLobbyDestroyed.Broadcast(true, DestroyedId); OnOperationCompleted.Broadcast(Outcome);
+			BroadcastLobbyEnded(true, DestroyedId); OnOperationCompleted.Broadcast(Outcome);
 			return;
 		}
 	}
@@ -2048,6 +2140,12 @@ void UEEOSLobbySubsystem::HandleSessionSettingsUpdated(FName InSessionName, cons
 	ConfirmedVisibility.bKnown = true; ConfirmedVisibility.bShouldAdvertise = UpdatedSettings.bShouldAdvertise;
 	ConfirmedVisibility.LobbyId = CurrentLobbyId; ConfirmedVisibility.Generation = int64(Generation);
 	RefreshCachedLobbyAttributes(UpdatedSettings, /*bBroadcastChanges*/ true);
+}
+
+void UEEOSLobbySubsystem::HandleParticipantSettingsUpdated(FName InSessionName, const FUniqueNetId& UniqueId, const FOnlineSessionSettings& UpdatedSettings)
+{
+	// The engine has copied the member's attributes into MemberSettings already, where GetMemberAttribute reads them.
+	if (CanDeliverLobbyNotification(InSessionName)) OnLobbyMemberAttributesChanged.Broadcast(UniqueId.ToString());
 }
 
 void UEEOSLobbySubsystem::RefreshCachedLobbyAttributes(const FOnlineSessionSettings& InSettings, bool bBroadcastChanges)
@@ -2172,7 +2270,7 @@ int64 UEEOSLobbySubsystem::QueueLobbyCapacity(int32 MaxMembers)
 
 int64 UEEOSLobbySubsystem::EnqueueLobbyUpdate(EPendingLobbyUpdate Kind, const FString& Key, const FString& Value)
 {
-	if (bShuttingDown || !bInLobby || !IsEOSContextCurrent(LobbyContext) || ExitRequest.IsActive() || JoinRequest.IsActive() || CreateLobbyCompleteHandle.IsValid() || bPromotionPending)
+	if (bShuttingDown || !bInLobby || !IsEOSContextCurrent(LobbyContext) || IsMembershipChangeInFlight())
 	{
 		RejectOperation(TEXT("UpdateLobby"), EEOSOperationCode::Busy, TEXT("Lobby membership is unavailable or changing."));
 		return 0;
@@ -2221,6 +2319,12 @@ int64 UEEOSLobbySubsystem::EnqueueLobbyUpdate(EPendingLobbyUpdate Kind, const FS
 	if (Superseded.IsSet()) EmitQueuedUpdateOutcome(Superseded.GetValue(), EEOSOperationCode::Superseded, TEXT("Replaced by a newer desired value."));
 	PumpLobbyUpdates();
 	return Id;
+}
+bool UEEOSLobbySubsystem::WriteLobby(EPendingLobbyUpdate Kind, const FString& Key, const FString& Value)
+{
+	// Behind a write on its way, or an older value of the same key in the queue, the new one takes its turn.
+	if (!UpdateLobbyCompleteHandle.IsValid() && QueuedUpdates.IsEmpty()) return StartLobbyUpdate(Kind, Key, Value);
+	return EnqueueLobbyUpdate(Kind, Key, Value) != 0;
 }
 void UEEOSLobbySubsystem::PumpLobbyUpdates()
 {
@@ -2416,15 +2520,22 @@ void UEEOSLobbySubsystem::PublishLobbyUpdateOutcome(const FEEOSOperationOutcome&
 	if (UpdateOutcomeOrder.Num() > 128) { UpdateOutcomeHistory.Remove(UpdateOutcomeOrder[0]); UpdateOutcomeOrder.RemoveAt(0); }
 	if (!bShuttingDown) OnLobbyUpdateCompleted.Broadcast(Recorded);
 }
-bool UEEOSLobbySubsystem::AcquireLobbyMembership(FName Operation, const FString& TargetId)
+IOnlineSessionPtr UEEOSLobbySubsystem::GetLobbySessions() const
 {
+#if WITH_DEV_AUTOMATION_TESTS
+	if (TestLobbyUser.IsValid()) return nullptr; // The offline fixture must not reach a lobby of the running editor.
+#endif
 	IOnlineSubsystem* OSS = GetEOSOnlineSubsystem();
-	const auto Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
+	return OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr();
+}
+bool UEEOSLobbySubsystem::AcquireLobbyMembership(FName Operation, const FString& TargetId, int64 RequestId)
+{
+	const IOnlineSessionPtr Sessions = GetLobbySessions();
 	if (!Sessions.IsValid())
 	{
 		RejectOperation(Operation, EEOSOperationCode::UnsupportedCapability, TEXT("The native EOS session interface is unavailable.")); return false;
 	}
-	if (!MembershipLease.TryAcquire(Sessions.Get(), LOBBY_SESSION_NAME, this, Operation))
+	if (!MembershipLease.TryAcquire(Sessions.Get(), LOBBY_SESSION_NAME, this, Operation, RequestId))
 	{
 		RejectOperation(Operation, EEOSOperationCode::Busy, TEXT("The native lobby is owned by another operation."));
 		return false;
@@ -2632,5 +2743,5 @@ void UEEOSLobbySubsystem::HandleJoinCapacityPreflight(int64 RequestId, const FSt
 
 bool UEEOSLobbySubsystem::IsLobbyExitInProgress() const
 {
-	return ExitRequest.IsActive();
+	return ExitRequest.IsActive() || WaitingExit.IsSet();
 }
